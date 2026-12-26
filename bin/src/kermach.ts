@@ -242,7 +242,8 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
                                        Карта в фазе без --check — замечание в выводе: волна фазы не стартует, пока поле пусто.
                                        --check-run — команда проверки одной строкой; --check-by — кто решает, что работа верна:
                                        программа, проверяющий или человек, после тире — причина; --check-heavy — проверка
-                                       нагружает компьютер. Команда только записывается в карту, программа её не запускает
+                                       нагружает компьютер. Программа запускает команду сама, когда карту закрывают: готова карта
+                                       только после зелёной проверки. Команду сперва утверждает человек в окне «Роадмап»
                                        --priority — высокая, обычная или низкая; --complexity — простая или сложная;
                                        --priority-why и --complexity-why — причина одной строкой. --complexity без
                                        --complexity-why и неверное слово — отказ, код 1
@@ -1545,6 +1546,14 @@ function review(b: any, f: any) {
     : `  ревью ${rv.id}: ${rv.status}`;
 }
 
+/** "Done" whose check command has not passed yet is not done: the counts take such a card as one being checked. Its file does not change. */
+function withoutHeld(b: any, project: string) {
+  const rule = require('../../plugins/roadmap/check-close.js');
+  const home = copyMain(project) || project;
+  for (const c of b.cards) if (rule.held(roadmapDataDir(), home, c)) c.status = 'на проверке';
+  return b;
+}
+
 /** t1328: a short summary of the board. @param b the result of board.read @param [only] fN — one phase, without folding
  */
 function statusLines(b: any, only?: string): string[] {
@@ -2059,7 +2068,7 @@ async function roadmap(o: any) {
   if (o.start) return roadmapWindow('start', project, o);
   if (o.wave) return roadmapWindow('wave', project, o);
   if (o.status) {
-    const lines = statusLines(board.read(project), o.phase);
+    const lines = statusLines(withoutHeld(board.read(project), project), o.phase);
     // t1682: the load flag goes on the second line so that it is not lost when the output is folded to MAX_LINES: without it the "in progress: none" line explains nothing while the flag is up.
     const flag = flagNote(project, 'status');
     if (flag) lines.splice(1, 0, flag);
@@ -2082,7 +2091,7 @@ async function roadmap(o: any) {
     return;
   }
   if (o.stats) {
-    const b = board.read(project);
+    const b = withoutHeld(board.read(project), project);
     if (o.phase && !b.phases.some((f: any) => f.id === o.phase))
       return die(`roadmap stats: фазы ${o.phase} на доске нет`, 4);
     const size = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'size.js'));
@@ -2390,6 +2399,12 @@ async function roadmap(o: any) {
     let note = '';
     let checkHead: Record<string, string> = {};
     let verdict: any = null;
+    const report = {
+      done: o.done,
+      proof: o.nofile === undefined ? o.proof : `Без файла, причина: ${o.nofile}`,
+      ...(o.tested ? { tested: o.tested } : {}),
+      ...(o.used ? { used: o.used } : {}),
+    };
     if (checked) {
       try {
         verdict = await rule.close({
@@ -2407,7 +2422,7 @@ async function roadmap(o: any) {
       const v = verdict;
       if (v.head) checkHead = { check_result: v.head };
       if (!v.ok) {
-        const keys = { ...(v.status ? { status: v.status } : {}), ...checkHead };
+        const keys = { ...(v.status ? { status: v.status } : {}), ...checkHead, ...(v.keep ? report : {}) };
         try {
           for (const p of new Set([home, project]))
             if (Object.keys(keys).length && board.oneCard(p, o.close)) board.update(p, o.close, keys);
@@ -2425,11 +2440,8 @@ async function roadmap(o: any) {
       const fields = {
         ...checkHead,
         status: 'готово',
-        closed: board.stamp(),
-        done: o.done,
-        proof: o.nofile === undefined ? o.proof : `Без файла, причина: ${o.nofile}`,
-        ...(o.tested ? { tested: o.tested } : {}),
-        ...(o.used ? { used: o.used } : {}),
+        closed: (verdict && verdict.closed) || board.stamp(),
+        ...report,
       };
       // t1669 (d687): from a copy the card is also closed on the main project's board: the window, the wave and the reviewer see that one. The same record on the copy's board
       // equals the main project's file on a merge and does not trigger the "unsaved edits" refusal.

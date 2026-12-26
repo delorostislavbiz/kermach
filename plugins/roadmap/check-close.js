@@ -28,14 +28,14 @@ const FRESH_MS = 20;
 
 /**
  * @typedef {{ line: string, print: string, st: 'passed' | 'failed', code: number, out: string, at: string }} Last
- * @typedef {{ open?: string, since?: number, fails?: number, red?: string, near?: string, last?: Last, ok?: { by: string, line: string, closed: string, at: string }, stop?: { at: number, text: string, by: string }, consent?: boolean }} Rec
+ * @typedef {{ open?: string, since?: number, fails?: number, red?: string, near?: string, last?: Last, ok?: { by: string, line: string, closed: string, at: string }, stop?: { at: number, text: string, by: string }, consent?: boolean, root?: string }} Rec
  * open: the card was seen here not done, with this command, so its "done" is for us to judge; since: the launch of the agent that fails belongs to;
- * red: the "done" that was counted last; near: the "done" whose red check had a neighbour at work and was not counted; last: the last answer of the command and the files it was about;
+ * red: the "done" that was counted and still stands in the file, the card has not been returned yet; near: the "done" whose red check had a neighbour at work and was not counted, "+" once the card has left it; last: the last answer of the command and the files it was about;
  * ok: which "done" is accepted, and by whom ("program", "none": there is no command, "person"); stop: close has given the card to the person;
- * consent: the window has taken "done" back only because nobody has approved the command.
+ * consent: the card waits only because nobody has approved the command, root: and close was called for it in this copy of the project.
  * @typedef {{ project: string, since: number, cards: Record<string, Rec> }} Store
  * @typedef {{ id: string, status: string, closed: string, check_run: string, check_heavy: boolean }} Card
- * @typedef {{ st: 'green', by: string, line: string, head: string, same: boolean } | { st: 'red', line: string, code: number, out: string, head: string, n: number, last: boolean, same: boolean, near: string[] }
+ * @typedef {{ st: 'green', by: string, line: string, head: string, same: boolean } | { st: 'red', why: '' | 'timeout' | 'noFile', line: string, code: number, out: string, head: string, n: number, last: boolean, same: boolean, near: string[] }
  *   | { st: 'wait', why: string, text: string, head: string } | { st: 'stopped' }} Outcome
  */
 
@@ -60,18 +60,26 @@ const TEXT = {
     'на компьютере нет программы, которую называет команда: {line}', "на комп'ютері немає програми, яку називає команда: {line}",
     'a program the command names is not on this computer: {line}', 'ein Programm aus dem Befehl fehlt auf diesem Computer: {line}'],
   lost: ['команда проверки не запустилась или оборвалась: {line}', 'команда перевірки не запустилася або обірвалася: {line}', 'the check command did not start or was cut off: {line}', 'der Prüfbefehl startete nicht oder brach ab: {line}'],
-  limit: ['проверка не прошла {n} раза подряд: {line}', 'перевірка не пройшла {n} рази поспіль: {line}', 'the check failed {n} times in a row: {line}', 'die Prüfung ist {n}-mal hintereinander gescheitert: {line}'],
+  // What stands for {what} below: why the check is red.
+  code: ['код {code}', 'код {code}', 'code {code}', 'Code {code}'],
+  late: ['не уложилась в {n} мин и остановлена', 'не вклалася в {n} хв, її зупинено', 'it took longer than {n} min and was stopped', 'sie dauerte länger als {n} Min. und wurde beendet'],
+  absent: [
+    'нет файла, который называет команда, поэтому её не запускали', 'немає файлу, який називає команда, тому її не запускали',
+    'a file the command names is missing, so it was not run', 'eine Datei aus dem Befehl fehlt, daher lief er nicht'],
+  limit: [
+    'проверка не прошла {n} раза подряд (последний раз — {what}): {line}', 'перевірка не пройшла {n} рази поспіль (останнього разу — {what}): {line}',
+    'the check failed {n} times in a row (the last time: {what}): {line}', 'die Prüfung ist {n}-mal hintereinander gescheitert (zuletzt: {what}): {line}'],
   // To the agent, in its terminal and in its tab.
   notClosed: ['карта {id} не закрыта: ', 'картку {id} не закрито: ', 'card {id} is not closed: ', 'Karte {id} ist nicht abgeschlossen: '],
   tab: ['[Роадмап] {id}: карта снова «в работе», ', '[Роадмап] {id}: картка знову «в роботі», ', '[Roadmap] {id}: the card is in work again, ', '[Roadmap] {id}: die Karte ist wieder in Arbeit, '],
   red: [
-    'проверка не прошла (код {code}), раз {n} из {max}. Исправьте причину и закройте карту ещё раз. Команда: {line}', 'перевірка не пройшла (код {code}), раз {n} з {max}. Виправте причину і закрийте картку ще раз. Команда: {line}',
-    'the check failed (code {code}), {n} of {max}. Remove the cause and close the card again. The command: {line}', 'die Prüfung ist gescheitert (Code {code}), {n} von {max}. Beheben Sie die Ursache und schließen Sie die Karte erneut ab. Der Befehl: {line}'],
+    'проверка не прошла ({what}), раз {n} из {max}. Исправьте причину и закройте карту ещё раз. Команда: {line}', 'перевірка не пройшла ({what}), раз {n} з {max}. Виправте причину і закрийте картку ще раз. Команда: {line}',
+    'the check failed ({what}), {n} of {max}. Remove the cause and close the card again. The command: {line}', 'die Prüfung ist gescheitert ({what}), {n} von {max}. Beheben Sie die Ursache und schließen Sie die Karte erneut ab. Der Befehl: {line}'],
   near: [
-    'проверка не прошла (код {code}). Рядом работают {ids}: причина может быть в их файлах, поэтому этот раз не считается. Исправьте своё и закройте карту ещё раз. Команда: {line}',
-    'перевірка не пройшла (код {code}). Поруч працюють {ids}: причина може бути в їхніх файлах, тому цей раз не рахується. Виправте своє і закрийте картку ще раз. Команда: {line}',
-    'the check failed (code {code}). {ids} work beside you: the cause may be in their files, so this time does not count. Correct what is yours and close the card again. The command: {line}',
-    'die Prüfung ist gescheitert (Code {code}). Nebenan arbeiten {ids}: Die Ursache kann in deren Dateien liegen, daher zählt dieses Mal nicht. Beheben Sie Ihren Teil und schließen Sie die Karte erneut ab. Der Befehl: {line}'],
+    'проверка не прошла ({what}). Рядом работают {ids}: причина может быть в их файлах, поэтому этот раз не считается. Исправьте своё и закройте карту ещё раз. Команда: {line}',
+    'перевірка не пройшла ({what}). Поруч працюють {ids}: причина може бути в їхніх файлах, тому цей раз не рахується. Виправте своє і закрийте картку ще раз. Команда: {line}',
+    'the check failed ({what}). {ids} work beside you: the cause may be in their files, so this time does not count. Correct what is yours and close the card again. The command: {line}',
+    'die Prüfung ist gescheitert ({what}). Nebenan arbeiten {ids}: Die Ursache kann in deren Dateien liegen, daher zählt dieses Mal nicht. Beheben Sie Ihren Teil und schließen Sie die Karte erneut ab. Der Befehl: {line}'],
   same: [
     'Файлы с прошлой проверки не менялись, поэтому ответ прежний, команда второй раз не запускалась.', 'Файли з минулої перевірки не змінювалися, тому відповідь та сама, команда вдруге не запускалася.',
     'The files have not changed since the last check, so the answer is the same and the command was not run again.', 'Die Dateien sind seit der letzten Prüfung unverändert, daher gilt die gleiche Antwort, der Befehl lief nicht noch einmal.'],
@@ -88,6 +96,9 @@ const TEXT = {
   load: ['проверка тяжёлая и ждёт: стоит флаг нагрузки {flag}', 'перевірка важка і чекає: стоїть прапорець навантаження {flag}', 'the check is heavy and waits: the load flag {flag} is there', 'die Prüfung ist schwer und wartet: die Lastmarke {flag} ist gesetzt'],
   good: ['проверка прошла: {line}', 'перевірка пройшла: {line}', 'the check has passed: {line}', 'die Prüfung ist bestanden: {line}'],
   none: ['программа карту не проверяла: в ней нет команды check_run', 'програма картку не перевіряла: у ній немає команди check_run', 'the program has not checked the card: it has no check_run command', 'das Programm hat die Karte nicht geprüft: sie hat keinen Befehl check_run'],
+  decided: [
+    'карту {id} уже закрыл человек, без проверки. Это его решение, команда проверки его не меняет: карта остаётся готовой', 'картку {id} вже закрила людина, без перевірки. Це її рішення, команда перевірки його не змінює: картка лишається готовою',
+    'a person has already closed card {id}, without a check. It is their decision, and the check command does not change it: the card stays done', 'ein Mensch hat Karte {id} schon abgeschlossen, ohne Prüfung. Das ist seine Entscheidung, der Prüfbefehl ändert sie nicht: Die Karte bleibt fertig'],
   // To the person.
   askConsent: [
     '{why}. Откройте карту в окне «Роадмап», прочитайте команду и утвердите её или поправьте. Можно и закрыть карту самому, без проверки', '{why}. Відкрийте картку у вікні «Роадмап», прочитайте команду й затвердьте її або виправте. Можна й закрити картку самому, без перевірки',
@@ -95,8 +106,8 @@ const TEXT = {
   askRed: [
     '{why}. Что делать: ответьте агенту, как исправить, или закройте карту сами, без проверки. {out}', '{why}. Що робити: відповідьте агентові, як виправити, або закрийте картку самі, без перевірки. {out}',
     '{why}. What to do: tell the agent how to correct it, or close the card yourself, without a check. {out}', '{why}. Was tun: Sagen Sie dem Agenten, wie er es behebt, oder schließen Sie die Karte selbst ab, ohne Prüfung. {out}'],
-  noAgent: ['проверка не прошла (код {code}), а вкладки агента нет: {line}', 'перевірка не пройшла (код {code}), а вкладки агента немає: {line}', 'the check failed (code {code}), and there is no tab of the agent: {line}', 'die Prüfung ist gescheitert (Code {code}), und es gibt keinen Tab des Agenten: {line}'],
-  noTab: ['проверка не прошла (код {code}), а вкладка агента не приняла сообщение: {line}', 'перевірка не пройшла (код {code}), а вкладка агента не прийняла повідомлення: {line}', 'the check failed (code {code}), and the tab of the agent did not take the message: {line}', 'die Prüfung ist gescheitert (Code {code}), und der Tab des Agenten nahm die Nachricht nicht an: {line}'],
+  noAgent: ['проверка не прошла ({what}), а вкладки агента нет: {line}', 'перевірка не пройшла ({what}), а вкладки агента немає: {line}', 'the check failed ({what}), and there is no tab of the agent: {line}', 'die Prüfung ist gescheitert ({what}), und es gibt keinen Tab des Agenten: {line}'],
+  noTab: ['проверка не прошла ({what}), а вкладка агента не приняла сообщение: {line}', 'перевірка не пройшла ({what}), а вкладка агента не прийняла повідомлення: {line}', 'the check failed ({what}), and the tab of the agent did not take the message: {line}', 'die Prüfung ist gescheitert ({what}), und der Tab des Agenten nahm die Nachricht nicht an: {line}'],
 };
 /** @param {keyof typeof TEXT} key @param {string} lang @param {Record<string, string | number>} [vars] */
 const say = (key, lang, vars = {}) => TEXT[key][Math.max(0, board.LANGS.indexOf(lang))].replace(/\{(\w+)\}/g, (m, n) => (Object.hasOwn(vars, n) ? String(vars[n]) : m));
@@ -126,7 +137,7 @@ function read(dataDir, project, now = false) {
   if (had && had.key === key) { had.at = Date.now(); return had.s; }
   /** @type {Store} */
   let s = { project: checkAllow.projectKey(project), since: 0, cards: {} };
-  // A file that cannot be read is as none: a check is made once more than needed.
+  // A file that cannot be read is as none: the results are lost, and so is which cards were seen not done. A "done" written while no window was open is then taken as an old one, unless the program has started its agent.
   if (key) try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && j.project === s.project && j.cards && typeof j.cards === 'object') s = j; } catch { /* as none */ }
   Object.assign(s.cards, unsaved.get(file));
   cache.set(file, { at: Date.now(), key, s });
@@ -170,6 +181,12 @@ function patch(dataDir, project, id, fn) {
 /** @param {Rec | undefined} r @param {Card} c */
 const accepted = (r, c) => !!(r && r.ok && r.ok.closed === (c.closed || '') && (r.ok.by === 'person' || r.ok.line === (c.check_run || '')));
 
+/** The person has closed the card without the check, and it is still done. @param {string} dataDir @param {string} project @param {Card} c */
+function byPerson(dataDir, project, c) {
+  const r = read(dataDir, project, true).cards[c.id];
+  return c.status === 'готово' && accepted(r, c) && !!r && !!r.ok && r.ok.by === 'person';
+}
+
 /** The card is "done" in its file, and its command has not passed yet: nothing may take it as done. @param {string} dataDir @param {string} project @param {Card} c */
 function held(dataDir, project, c) {
   if (c.status !== 'готово') return false;
@@ -188,7 +205,7 @@ const any = (dataDir, project) => Object.values(read(dataDir, project).cards).so
  */
 function look(dataDir, project, b, launched) {
   const s = read(dataDir, project);
-  /** @type {Record<string, Rec | null>} */
+  /** What becomes of a record; null removes it. close may write the same record at this time, so it is applied to what is on the disk then. @type {Record<string, ((r: Rec) => Rec) | null>} */
   const ch = {};
   /** @type {any[]} */
   const out = [];
@@ -197,18 +214,22 @@ function look(dataDir, project, b, launched) {
     if (!r && !c.check_run) continue;
     if (c.status !== 'готово') {
       const open = c.check_run || (r && r.open) || '';
-      const consent = !!(r && r.consent && c.status === 'ждёт ответа');
-      if (!r || r.open !== open || r.ok || !!r.consent !== consent) { const { ok: _o, consent: _c, ...rest } = r || {}; ch[c.id] = { ...rest, open, ...(consent ? { consent } : {}) }; }
+      // close writes its record (stop) before the status.
+      const waits = c.status === 'ждёт ответа' || !!(r && r.stop);
+      // It has left the "done" that was counted: the next one is another one, even with the same "closed".
+      if (!r || r.open !== open || r.ok || r.red || (r.near && r.near !== '+') || (!waits && r.consent) || (!r.consent && r.root)) {
+        ch[c.id] = ({ ok: _o, red: _r, near, consent, root, ...rest }) => ({ ...rest, open, ...(near ? { near: '+' } : {}), ...(waits && consent ? { consent, ...(root ? { root } : {}) } : {}) });
+      }
       continue;
     }
     if (accepted(r, c)) continue;
     if (r && r.open !== undefined) { out.push(c); continue; }
     // Made while nobody looked at the board: its command is judged if the person has approved it, else it is one of a foreign board.
     const mine = launched(c.id) || (s.since > 0 && Date.parse(String(c.created || '').replace(' ', 'T')) >= s.since - 60000 && checkAllow.verdict(dataDir, project, c).st === 'ok');
-    if (mine) { ch[c.id] = { ...r, open: c.check_run }; out.push(c); }
+    if (mine) { ch[c.id] = (x) => ({ ...x, open: c.check_run }); out.push(c); }
   }
   if (!b.errors.length) { const ids = new Set(b.cards.map((c) => c.id)); for (const id of Object.keys(s.cards)) if (!ids.has(id)) ch[id] = null; }
-  if (Object.keys(ch).length || (!s.since && b.cards.length)) try { change(dataDir, project, () => ch); } catch { /* kept in memory */ }
+  if (Object.keys(ch).length || (!s.since && b.cards.length)) try { change(dataDir, project, (now) => Object.fromEntries(Object.entries(ch).map(([id, fn]) => [id, fn && fn(now.cards[id] || {})]))); } catch { /* kept in memory */ }
   return out;
 }
 
@@ -311,10 +332,14 @@ async function settle(o) {
   if (card.status === 'готово' && accepted(read(dataDir, project, true).cards[card.id], card)) return { st: 'green', by: 'kept', line: card.check_run, head: '', same: true };
   const v = checkAllow.verdict(dataDir, project, card, root);
   if (v.st === 'none') return { st: 'green', by: 'none', line: '', head: '', same: false };
+  // Perhaps no window has seen this card yet: from now on its "done" is for us to judge.
+  if ((read(dataDir, project).cards[card.id] || {}).open === undefined) patch(dataDir, project, card.id, (r) => ({ open: card.check_run, ...r }));
   const absent = v.st === 'new' && !!v.later;
   if (v.st !== 'ok' && !absent) return waiting(v, lang);
   const at = board.stamp();
   let code = -1, out = '', same = false, head = say('noFile', lang, { at });
+  /** @type {'' | 'timeout' | 'noFile'} */
+  let why = 'noFile';
   if (!absent) {
     const print = await printOf(root);
     const { last, near } = read(dataDir, project, true).cards[card.id] || {};
@@ -344,6 +369,7 @@ async function settle(o) {
     }
     if (r.st === 'passed') return { st: 'green', by: 'program', line: v.line, head: say('passed', lang, { at: r.at }), same };
     ({ code, out } = r);
+    why = r.st === 'timeout' ? 'timeout' : '';
     head = r.st === 'timeout' ? say('timeout', lang, { n: checkRun.LIMIT_MS / 60000, at: r.at }) : say('failed', lang, { code, at: r.at });
   }
   const had = read(dataDir, project, true).cards[card.id] || {};
@@ -351,29 +377,41 @@ async function settle(o) {
   const mine = !launched || had.since === launched ? had : {};
   const ids = !mine.near && o.near ? o.near() : [];
   // The window may have closed before the card was returned: one "done" is counted once.
-  const told = card.status === 'готово' && mine.red === markOf(card);
+  const done = card.status === 'готово';
+  const told = done && mine.red === markOf(card);
   const n = (mine.fails || 0) + (ids.length || told ? 0 : 1);
   patch(dataDir, project, card.id, ({ near: _n, red: _r, ...r }) => ({
-    ...r, ...(launched ? { since: launched } : {}), fails: n, ...(ids.length ? { near: markOf(card) } : { red: markOf(card) }),
+    ...r, ...(launched ? { since: launched } : {}), fails: n, ...(ids.length ? { near: done ? markOf(card) : '+' } : done ? { red: markOf(card) } : {}),
   }));
-  return { st: 'red', line: v.line, code, out, head, n, last: n >= TRIES && !ids.length, same, near: ids };
+  return { st: 'red', why, line: v.line, code, out, head, n, last: n >= TRIES && !ids.length, same, near: ids };
 }
+
+/** Why it is red. @param {Extract<Outcome, { st: 'red' }>} r @param {string} lang */
+const whatOf = (r, lang) => (r.why === 'noFile' ? say('absent', lang) : r.why === 'timeout' ? say('late', lang, { n: checkRun.LIMIT_MS / 60000 }) : say('code', lang, { code: r.code }));
 
 /** What the agent reads of a red check; it says "stop" after the last one. @param {Extract<Outcome, { st: 'red' }>} r @param {string} lang */
 function redText(r, lang) {
-  const vars = { code: r.code, n: r.n, max: TRIES, line: short(r.line), ids: r.near.join(', ') };
+  const vars = { what: whatOf(r, lang), n: r.n, max: TRIES, line: short(r.line), ids: r.near.join(', ') };
   const text = r.last ? `${say('limit', lang, vars)}. ${say('toPerson', lang)}` : say(r.near.length ? 'near' : 'red', lang, vars);
   return r.same ? `${text} ${say('same', lang)}` : text;
 }
 
 /**
  * kermach roadmap close: ok, or what to print and the status the card gets. The window may be closed, so what it must know of
- * a card given to the person is kept here too (stop).
+ * a card given to the person is kept here too (stop). keep: the report of the agent goes into the card though it is not done, since after the
+ * consent of the person the window goes on without the agent. closed: the person has closed the card, and this time stays.
  * @param {{ dataDir: string, project: string, root: string, card: Card, launched: number, lang: string, print: (s: string) => void }} o
- * @returns {Promise<{ ok: true, note: string, head: string, by: string } | { ok: false, text: string, head: string, status: string }>}
+ * @returns {Promise<{ ok: true, note: string, head: string, by: string, closed?: string } | { ok: false, text: string, head: string, status: string, keep?: boolean }>}
  */
 async function close(o) {
   const { dataDir, project, card, lang } = o;
+  /** The word of the person is above the command, whether it came before the check or while it went on. @returns {{ ok: true, note: string, head: string, by: string, closed: string } | null} */
+  const decided = () => {
+    const c = board.oneCard(project, card.id);
+    return c && byPerson(dataDir, project, c) ? { ok: true, note: say('decided', lang, { id: card.id }), head: '', by: 'person', closed: c.closed } : null;
+  };
+  const before = decided();
+  if (before) return before;
   const near = () => (path.resolve(o.root) === path.resolve(project) ? nearOf(require('./accept.js').recsOf(project, dataDir), card.id, (id) => board.oneCard(project, id)) : []);
   const r = await settle({
     dataDir, project, root: o.root, card: { ...card, status: 'в работе' }, launched: o.launched, lang, near,
@@ -382,6 +420,8 @@ async function close(o) {
     onWait: (what) => o.print(say(what, lang, { flag: checkRun.LOAD_FLAG })),
   });
   if (r.st === 'green') return { ok: true, note: r.line ? say('good', lang, { line: short(r.line) }) : say('none', lang), head: r.head, by: r.by };
+  const after = decided();
+  if (after) return after;
   const no = say('notClosed', lang, { id: card.id });
   if (r.st === 'stopped') return { ok: false, text: `${no}${say('lost', lang, { line: short(card.check_run) })}`, head: '', status: '' };
   if (r.st === 'red') {
@@ -389,17 +429,19 @@ async function close(o) {
     if (r.last) stopped(dataDir, project, card.id, question(r, lang), 'red');
     return { ok: false, text: `${no}${redText(r, lang)}${out}`, head: r.head, status: r.last ? 'ждёт ответа' : card.status === 'готово' ? 'в работе' : '' };
   }
-  stopped(dataDir, project, card.id, question(r, lang), r.why);
-  return { ok: false, text: `${no}${r.text}. ${say('toPerson', lang)}`, head: r.head, status: 'ждёт ответа' };
+  stopped(dataDir, project, card.id, question(r, lang), r.why, path.resolve(o.root) === path.resolve(project) ? '' : o.root);
+  return { ok: false, text: `${no}${r.text}. ${say('toPerson', lang)}`, head: r.head, status: 'ждёт ответа', keep: r.why === 'consent' };
 }
-/** Close gives the card to the person, and the red checks are counted anew. @param {string} dataDir @param {string} project @param {string} id @param {string} text @param {string} by */
-const stopped = (dataDir, project, id, text, by) => patch(dataDir, project, id, (r) => ({ ...r, fails: 0, stop: { at: Date.now(), text, by } }));
+/** Close gives the card to the person, and the red checks are counted anew. @param {string} dataDir @param {string} project @param {string} id @param {string} text @param {string} by @param {string} [root] the copy of the project it was called in */
+const stopped = (dataDir, project, id, text, by, root = '') => patch(dataDir, project, id, ({ consent: _c, root: _r, ...r }) => ({
+  ...r, fails: 0, stop: { at: Date.now(), text, by }, ...(by === 'consent' ? { consent: true, ...(root ? { root } : {}) } : {}),
+}));
 
 /** What the person is asked. @param {Extract<Outcome, { st: 'red' | 'wait' }>} r @param {string} lang @param {'limit' | 'noAgent' | 'noTab'} [why] */
 function question(r, lang, why = 'limit') {
   if (r.st === 'wait') return say('askConsent', lang, { why: r.text });
   const out = r.out ? `${say('output', lang)} ${tail(r.out, 200).replace(/\s+/g, ' ')}` : '';
-  return say('askRed', lang, { why: say(why, lang, { n: TRIES, code: r.code, line: short(r.line) }), out }).trim();
+  return say('askRed', lang, { why: say(why, lang, { n: TRIES, what: whatOf(r, lang), line: short(r.line) }), out }).trim();
 }
 
 /** Whether the folder is a copy of the project (a work tree of the same repository). @param {string} project @param {string} dir */
@@ -408,4 +450,4 @@ async function isCopy(project, dir) {
   return !!a && !!b && path.resolve(a.trim()) === path.resolve(b.trim());
 }
 
-module.exports = { held, any, look, accept, nearOf, markOf, settle, close, passed, printOf, isCopy, question, redText, say, tail, patch, read };
+module.exports = { held, byPerson, any, look, accept, nearOf, markOf, settle, close, passed, printOf, isCopy, question, redText, whatOf, say, tail, patch, read };

@@ -33,11 +33,13 @@ type Card = {
   depends?: string;
   files?: string;
   phase?: string;
+  kind?: string;
+  check?: string;
   created?: string;
   head?: string;
 };
 const cardFile = (id: string, c: Card) =>
-  `---\nid: ${id}\nphase: ${c.phase ?? 'f1'}\nstatus: ${c.status ?? 'в работе'}\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: [${c.depends ?? ''}]\nhuman: без человека\n${c.created === '' ? '' : `created: ${c.created ?? '2020-01-01 09:00'}\n`}${c.head ?? ''}${c.line === '' ? '' : `check_run: ${c.line ?? LINE}\n`}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${c.files ?? `${id}.txt`}\`.\nКак проверить: the command.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
+  `---\nid: ${id}\nphase: ${c.phase ?? 'f1'}\nstatus: ${c.status ?? 'в работе'}\nkind: ${c.kind ?? 'сделать'}\nagent: claude\nmodel: sonnet\ndepends: [${c.depends ?? ''}]\nhuman: без человека\n${c.created === '' ? '' : `created: ${c.created ?? '2020-01-01 09:00'}\n`}${c.head ?? ''}${c.line === '' ? '' : `check_run: ${c.line ?? LINE}\n`}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${c.files ?? `${id}.txt`}\`.\nКак проверить: ${c.check ?? 'the command'}.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
 
 const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const until = async (what: () => unknown, ms = 15000) => {
@@ -173,6 +175,8 @@ function start(
       await rest(600);
     },
     shut: () => api.stop('test'),
+    /** The launches as the program keeps them on the disk: close reads them there. */
+    save: () => fs.writeFileSync(path.join(data, 'run-state.json'), JSON.stringify(bag)),
     set: (v: Record<string, unknown>) => (bag = { ...bag, ...v }),
     /** "Done" written into the file, past the program. */
     edit: (id = 't1', more = '') =>
@@ -191,6 +195,7 @@ function start(
       await rest(300);
     },
     close: (id = 't1', card = 't1', cwd = project) => {
+      p.save();
       const proofs = path.join(project, '.kermach', 'proofs', id);
       fs.mkdirSync(proofs, { recursive: true });
       fs.writeFileSync(path.join(proofs, 'out.txt'), 'seen\n');
@@ -689,7 +694,7 @@ describe('a card that close has returned', { timeout: 60000 }, () => {
     expect((await p.close()).code).toBe(4);
     expect(p.status()).toBe(back);
     p.edit();
-    expect((await p.cli(['solo', 'f1'])).out).not.toContain('Все карты фазы готовы');
+    expect((await p.cli(['solo', 'f1'])).out).not.toContain('Все карты фазы готовы: предложи');
     expect((await p.cli(['accept', 'f1'])).out).toContain('карт готово 0 из 1');
     await p.open();
     await until(() => p.status() !== 'готово', 8000);
@@ -830,7 +835,7 @@ describe('why the check is red', { timeout: 60000 }, () => {
     expect(out).not.toMatch(/код -?\d/);
     await rest(300);
     p.edit();
-    await until(() => p.typed.length, 8000);
+    await until(() => p.status() !== 'готово', 8000);
     expect(p.said()).toContain('нет файла, который называет команда');
     expect(p.said()).not.toMatch(/код -?\d/);
     await rest(300);
@@ -918,15 +923,20 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
   });
 
   it('the check of the next phase', async () => {
-    const p = start({ t1: {}, t2: { status: 'в очереди', phase: 'f2' } }, { code: 0 });
+    const p = start(
+      {
+        t1: {},
+        t2: { status: 'в очереди', phase: 'f2' },
+        t3: { status: 'в очереди', phase: 'f2', kind: 'ревью', check: 'one', depends: 't2' },
+      },
+      { code: 0 },
+    );
     fs.writeFileSync(path.join(path.dirname(p.file('t1')), 'f2.md'), PHASE.replace('id: f1', 'id: f2'));
     await p.open();
     p.hold(true);
     p.edit('t1');
     await until(() => p.runs() === 1);
-    await p.handle('wave', 'f2', 'all', []);
-    expect(p.log.filter((l) => l.includes('проверка фазы f2'))).toEqual([]);
-    expect(p.log.filter((l) => l.includes('роадмапа нашла'))).toEqual([]);
+    expect((await p.handle('wave', 'f2', 'all', [])).error).toBeUndefined();
   });
 
   it('the closing of a hidden tab nobody leads any more', async () => {

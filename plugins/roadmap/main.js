@@ -2904,7 +2904,7 @@ module.exports = (ctx) => {
     const byId = new Map(b.cards.map((c) => [c.id, c]));
     const cardsOf = (/** @type {any} */ x) => x.cards.map((/** @type {string} */ id) => byId.get(id)).filter(Boolean);
     const prev = cardsOf(before);
-    if (before.status !== 'готова' && !(prev.length && prev.every((c) => c.status === 'готово'))) return null;
+    if (before.status !== 'готова' && !(prev.length && prev.every((c) => c.status === 'готово' && !cmdChecks.held(c)))) return null;
     if (cardsOf(f).some((c) => !PHASE_IDLE.includes(c.status))) return null;
     const ph = f.id;
     const busy = (/** @type {number} */ n) => ({ error: `${PHASE_BUSY} ${ph}: круг ${n} из ${REVIEW_ROUNDS}, свежий claude ${grader.MODEL} только читает карты фазы. Итог программа напечатает во вкладку главной сессии строкой «${PHASE_HEAD} ${ph}…», обычно через 1–20 минут; тогда выполните kermach roadmap wave ${ph} ещё раз${loadBusyNote()}` });
@@ -5163,7 +5163,7 @@ module.exports = (ctx) => {
       // t1998: only the cards of this tab, one at a time (cardNowOf), and only while all are "done": the whole board once per CLOSE_MS for each tab held the thread.
       /** @type {Map<string, any>} */
       const seen = new Map();
-      const ready = (/** @type {string} */ x) => { if (!seen.has(x)) seen.set(x, cardNowOf(x)); const c = seen.get(x); return !!c && c.status === 'готово'; };
+      const ready = (/** @type {string} */ x) => { if (!seen.has(x)) seen.set(x, cardNowOf(x)); const c = seen.get(x); return !!c && c.status === 'готово' && !cmdChecks.held(c); };
       return ids.every(ready) && Object.entries(runsOf()).every(([k, m]) => m.gone || m.sid !== sid || ready(k));
     } catch { return false; }
   };
@@ -5181,7 +5181,7 @@ module.exports = (ctx) => {
       if (!t.hidden || t.alive === false || closers.has(t.sid)) continue;
       const ids = cardsOfTitle(t.ownTitle);
       if (!ids.length || mine.some((m) => !m.gone && runTabOf([t], m))) continue;
-      if (ids.every((x) => { if (!seen.has(x)) seen.set(x, cardNowOf(x)); const c = seen.get(x); return c && c.status === 'готово'; })) closeLater(ids[0], t.sid, ids);
+      if (ids.every((x) => { if (!seen.has(x)) seen.set(x, cardNowOf(x)); const c = seen.get(x); return c && c.status === 'готово' && !cmdChecks.held(c); })) closeLater(ids[0], t.sid, ids);
     }
   };
   /** @param {string} id @param {string} sid @param {string[]} [ids] all cards of the tab when there is no launch record (t1717) */
@@ -6785,7 +6785,7 @@ module.exports = (ctx) => {
           if (base && typeof base === 'object') {
             if (it && Object.keys(changes).some((k) => k in base && valueOf(String(ref), it, k) !== valueOf(String(ref), { [k]: base[k] }, k, true))) return { clash: true, item: it };
           }
-          const closes = changes.status === 'готово' && !!c && c.status !== 'готово';
+          const closes = changes.status === 'готово' && !!c && (c.status !== 'готово' || cmdChecks.held(c));
           const all = closes ? { closed: board.stamp(), ...changes, ...cmdChecks.personHead({ ...c, ...changes }) } : { ...changes };
           // The model or effort was changed in the window: it was named by a person: a repeated attempt does not raise them (t830, FORMAT.md "pick").
           // Empty model and effort (the window reset them on an agent change) are not a person choice: we do not set pick.
@@ -6796,7 +6796,7 @@ module.exports = (ctx) => {
           // t1343: "done" was set by a person in the panel: he already decided the card is done: the checker does not check it, the card goes the ordinary "done" way.
           // The grade done mark in the same synchronous piece as the file write: the check (the folder watch, onState) will see "done" already with it.
           // "Done" written into the file bypassing the panel (kermach roadmap close, an edit in an editor) is checked as before.
-          const hr = all.status === 'готово' && c && c.status !== 'готово' && /** @type {any} */ (item).saved !== false ? runsOf()[String(ref)] : null;
+          const hr = closes && /** @type {any} */ (item).saved !== false ? runsOf()[String(ref)] : null;
           if (hr && !hr.gone && !(hr.grade && hr.grade.st === 'done')) {
             patchRuns({ [String(ref)]: { ...hr, grade: { st: 'done', round: Number(hr.grade && hr.grade.round) || 0, by: 'человек' } } });
             ctx.log(`${ref}: проверяющий не запускается — готово поставил человек`);
@@ -6904,7 +6904,7 @@ module.exports = (ctx) => {
         return checkOf(id, (c) => {
           checkAllow.approve(ctx.dataDir, project, c, { line: String(o.line ?? ''), pattern: String(o.pattern ?? ''), at: board.stamp() });
           ctx.log(`${id}: команда проверки утверждена человеком: ${String(o.pattern ?? '').slice(0, 500)}`);
-          cmdChecks.consented(id);
+          cmdChecks.consented();
         });
       }
       if (cmd === 'checkForget') {

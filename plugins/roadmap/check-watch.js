@@ -31,12 +31,14 @@ function watch(d) {
   const going = new Map();
   /** After a failure of the program itself: not before this time. @type {Map<string, number>} */
   const later = new Map();
+  /** Cards that stood closed by the person at the last look: an agent still at work may write its own "done" over it. @type {Set<string>} */
+  const his = new Set();
   const lang = () => board.boardLang(project);
   const keyOf = (/** @type {any} */ c) => `${rule.markOf(c)}|${c.check_run || ''}`;
   const rest = (/** @type {number} */ ms) => new Promise((ok) => { const t = setTimeout(ok, ms); if (t.unref) t.unref(); });
   const nearOf = (/** @type {string} */ id) => rule.nearOf(d.runs(), id, d.card);
-  /** It is the same "done". @param {any} c */
-  const still = (c) => { const x = d.stopped() ? null : d.card(c.id); return !!x && x.status === 'готово' && keyOf(x) === keyOf(c); };
+  /** It is the same "done", and it is still for the command to judge. @param {any} c */
+  const still = (c) => { const x = d.stopped() ? null : d.card(c.id); return !!x && x.status === 'готово' && keyOf(x) === keyOf(c) && !rule.byPerson(dataDir, project, x); };
 
   /** The status in place of "done"; false if the card has left "done" meanwhile. Only the write is repeated, not the check. @param {any} c @param {string} status @param {string} head @param {(own: any) => any} rec */
   const put = async (c, status, head, rec) => {
@@ -45,6 +47,8 @@ function watch(d) {
         const w = d.writeStatus(c.id, status, head ? { check_result: head } : {});
         const cur = d.runs()[c.id];
         if (cur) d.patchRuns({ [c.id]: { ...cur, ...w.own, ...rec(cur) } });
+        // It is returned: the next "done" is another one.
+        rule.patch(dataDir, project, c.id, ({ red: _r, ...x }) => x);
         return true;
       } catch (e) { d.log(`${c.id}: статус «${status}» после команды проверки не записан: ${/** @type {any} */ (e).message}`); }
     }
@@ -103,7 +107,8 @@ function watch(d) {
     try {
       const rec = d.runs()[c.id] || d.solos()[c.id];
       // The work of a job on credits is in its copy until the person takes it. The path came through a file of the project: only a copy of this project will do.
-      const copy = rec && rec.copy && fs.existsSync(rec.copy) && await rule.isCopy(project, rec.copy) ? String(rec.copy) : '';
+      const from = String((rec && rec.copy) || (rule.read(dataDir, project).cards[c.id] || {}).root || '');
+      const copy = from && fs.existsSync(from) && await rule.isCopy(project, from) ? from : '';
       const r = await rule.settle({
         dataDir, project, card: c, root: copy || project, launched: Number(rec && rec.started) || 0, lang: lang(), near: () => nearOf(c.id), signal: g.ctl.signal,
         now: () => d.card(c.id) || { ...c, check_run: '' },
@@ -120,8 +125,8 @@ function watch(d) {
         return;
       }
       if (r.st === 'wait') { await toPerson(c, r, rule.question(r, lang()), 'criteria'); return; }
-      if (r.near.length) { d.log(`${c.id}: команда проверки не прошла (код ${r.code}), рядом работают ${r.near.join(', ')} — повторю один раз после них`); return; }
-      d.log(`${c.id}: команда проверки не прошла (код ${r.code}), раз ${r.n}${r.same ? ', файлы не менялись, второй раз не запускал' : ''}`);
+      if (r.near.length) { d.log(`${c.id}: команда проверки не прошла (${rule.whatOf(r, 'ru')}), рядом работают ${r.near.join(', ')} — повторю один раз после них`); return; }
+      d.log(`${c.id}: команда проверки не прошла (${rule.whatOf(r, 'ru')}), раз ${r.n}${r.same ? ', файлы не менялись, второй раз не запускал' : ''}`);
       if (r.last) await toPerson(c, r, rule.question(r, lang()), 'rounds');
       else await toAgent(c, r);
     } catch (e) {
@@ -143,6 +148,12 @@ function watch(d) {
       const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
       for (const [id, g] of going) { const c = byId.get(id); if (!c || c.status !== 'готово' || keyOf(c) !== g.key) g.ctl.abort(); }
       const launched = (/** @type {string} */ id) => { const r = d.runs()[id] || d.solos()[id]; return !!r && !(r.grade && r.grade.st === 'done'); };
+      for (const c of b.cards) {
+        const { ok } = rule.read(dataDir, project).cards[c.id] || {};
+        if (c.status !== 'готово' || !ok || ok.by !== 'person') his.delete(c.id);
+        else if (ok.closed === (c.closed || '')) his.add(c.id);
+        else if (his.has(c.id)) rule.accept(dataDir, project, c, c.closed, 'person');
+      }
       const due = rule.look(dataDir, project, b, launched);
       const { cards } = rule.read(dataDir, project);
       for (const c of due) {
@@ -172,15 +183,23 @@ function watch(d) {
     /** What the person writes with "done" in the window: the card says that nobody has checked it. @param {any} c */
     personHead: (c) => (c.check_run || rule.read(dataDir, project).cards[c.id] ? { check_result: rule.say('person', lang(), { at: board.stamp() }) } : {}),
     /** @param {any} c the card after the write */
-    byPerson(c) { rule.accept(dataDir, project, c, c.closed, 'person'); },
-    /** The person has approved the command: a card that waited only for it is "done" again and is checked. @param {string} id */
-    consented(id) {
-      const r = rule.read(dataDir, project).cards[id];
-      const c = d.card(id);
-      if (!r || !r.consent || !c || c.status !== 'ждёт ответа' || checkAllow.verdict(dataDir, project, c).st !== 'ok') return;
-      rule.patch(dataDir, project, id, ({ consent: _c, ...x }) => x);
-      d.writeStatus(id, 'готово');
-      d.log(`${id}: команда проверки утверждена — карта снова «готово», проверяю`);
+    byPerson(c) {
+      rule.accept(dataDir, project, c, c.closed, 'person');
+      his.add(c.id);
+      const g = going.get(c.id);
+      if (g) g.ctl.abort();
+    },
+    /** The person has approved a command: the cards that waited only for that are "done" again and are checked. */
+    consented() {
+      for (const [id, r] of Object.entries(rule.read(dataDir, project, true).cards)) {
+        const c = r.consent ? d.card(id) : null;
+        if (!c || c.status !== 'ждёт ответа') continue;
+        const v = checkAllow.verdict(dataDir, project, c, r.root || project);
+        if (v.st !== 'ok' && !v.later) continue;
+        try { d.writeStatus(id, 'готово', { closed: board.stamp() }); } catch (e) { d.log(`${id}: статус «готово» после утверждения команды не записан: ${/** @type {any} */ (e).message}`); continue; }
+        rule.patch(dataDir, project, id, ({ consent: _c, ...x }) => x);
+        d.log(`${id}: команда проверки утверждена — карта снова «готово», проверяю`);
+      }
       d.sync();
     },
     stop() { for (const g of going.values()) g.ctl.abort(); },
