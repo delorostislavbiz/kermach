@@ -86,8 +86,9 @@ function env(more: Record<string, string>): NodeJS.ProcessEnv {
   });
 }
 type Env = Record<string, string>;
-function kermach(cwd: string, vars: Env, ...args: string[]) {
-  const r = spawnSync(process.execPath, [CLI, 'roadmap', ...args], {
+const kermach = (cwd: string, vars: Env, ...args: string[]) => command(cwd, vars, 'roadmap', ...args);
+function command(cwd: string, vars: Env, ...args: string[]) {
+  const r = spawnSync(process.execPath, [CLI, ...args], {
     cwd,
     env: env(vars),
     encoding: 'utf8',
@@ -216,6 +217,71 @@ describe('a card closed from a copy', { timeout: 120000 }, () => {
     await merges(project, copy);
     expect(read(project, 'src/a.js')).toBe('module.exports = 1;\n');
     expect(read(project, LIST)).toBe(`- run 1 — ${PROOF}\n`);
+  });
+
+  /** A project reached through a link above its folder: linked is its path through the link, real is the one git answers with. */
+  function linkedProject() {
+    const real = newProject();
+    const link = path.join(work, `link${count}`);
+    fs.symlinkSync(work, link, 'junction');
+    return { real, linked: path.join(link, path.basename(real)) };
+  }
+
+  for (const written of ['through the link', 'by the real path', 'in both ways'] as const)
+    it(`a project opened through a link, full paths in the list ${written}: the command merges the copy`, async () => {
+      const { real, linked } = linkedProject();
+      const copy = await newCopy(linked, { fromHead: true });
+      const asReal = fs.realpathSync.native(copy.path);
+      expect(asReal).not.toBe(copy.path);
+      const at = { 'through the link': [copy.path], 'by the real path': [asReal], 'in both ways': [copy.path, asReal] };
+      proveFully(copy.path, 1);
+      put(copy.path, LIST, at[written].map((dir) => `- run — ${path.join(dir, PROOF)}\n`).join(''));
+      expect(close(copy.path, tab(linked)).err).toBe('');
+      expect(await worktree.saveCopy(copy.path, 't1')).toMatchObject({ saved: true });
+      const r = command(linked, {}, 'copy', 'merge', 't1');
+      expect([r.code, r.err]).toEqual([0, '']);
+      expect(read(real, 'src/a.js')).toBe('module.exports = 1;\n');
+      const list = `- run — ${PROOF}\n`.repeat(at[written].length);
+      expect(read(real, LIST)).toBe(list);
+      expect(git(real, 'show', `HEAD:${LIST}`)).toBe(list);
+    });
+
+  it('a project opened through a link: the merge goes through when the folder of the copy is gone', async () => {
+    const { real, linked } = linkedProject();
+    const copy = await newCopy(linked, { fromHead: true });
+    const asReal = fs.realpathSync.native(copy.path);
+    proveFully(copy.path, 1);
+    expect(close(copy.path, tab(linked)).err).toBe('');
+    expect(await worktree.saveCopy(copy.path, 't1')).toMatchObject({ saved: true });
+    fs.rmSync(path.dirname(asReal), { recursive: true, force: true, maxRetries: 5 });
+    await merges(real, { ...copy, path: asReal });
+    expect(git(real, 'show', `HEAD:${LIST}`)).toBe(`- run 1 — ${PROOF}\n`);
+  });
+
+  it('a project opened through a link: a list the person has changed after close still stops the merge', async () => {
+    const { real, linked } = linkedProject();
+    const copy = await newCopy(linked, { fromHead: true });
+    proveFully(copy.path, 1);
+    expect(close(copy.path, tab(linked)).err).toBe('');
+    expect(await worktree.saveCopy(copy.path, 't1')).toMatchObject({ saved: true });
+    put(real, LIST, `- run 1 — ${PROOF}\n- mine — ${PROOF}\n`);
+    const r = command(linked, {}, 'copy', 'merge', 't1');
+    expect(r.code).toBe(4);
+    expect(r.err).toContain(LIST);
+    expect(read(real, LIST)).toContain('- mine');
+  });
+
+  it('a proof named by the real path when the project is opened through a link: it is brought', async () => {
+    const { real, linked } = linkedProject();
+    const copy = await newCopy(linked, { fromHead: true });
+    const asReal = fs.realpathSync.native(copy.path);
+    const file = put(asReal, 'spikes/t1/shot.txt', 'a shot\n');
+    const more = put(asReal, 'spikes/t1/more.txt', 'more\n');
+    put(copy.path, LIST, `- more — ${more}\n`);
+    expect(close(copy.path, tab(linked), file).err).toBe('');
+    expect(card(real).fields.proof).toBe('spikes/t1/shot.txt');
+    expect(read(real, '.kermach/proofs/t1/spikes/t1/shot.txt')).toBe('a shot\n');
+    expect(read(real, '.kermach/proofs/t1/spikes/t1/more.txt')).toBe('more\n');
   });
 
   it('the removal of the copy after it, when the board is ignored: the proofs of the project stay', async () => {

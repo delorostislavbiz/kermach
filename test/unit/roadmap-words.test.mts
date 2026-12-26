@@ -565,6 +565,26 @@ describe('a flag in the place of words', { timeout: 120000 }, () => {
     }
   });
 
+  it('answer: --text-file after other words is told its place, not called unknown', () => {
+    const { project, all } = working();
+    const before = all();
+    const r = roadmap(project, 'answer', 't1', 'yes', '--text-file', 'answer.md');
+    expect([r.status, r.stdout]).toEqual([1, '']);
+    expect(r.stderr).toContain('--text-file ставится сразу после номера карты');
+    expect(r.stderr).not.toContain('не понял');
+    expect(all()).toEqual(before);
+  });
+
+  it('answer: two dashes alone are no answer, among other words they are a dash', () => {
+    const { project, folder, all } = working();
+    const before = all();
+    const r = roadmap(project, 'answer', 't1', '--');
+    expect([r.status, r.stdout]).toEqual([1, '']);
+    expect(all()).toEqual(before);
+    roadmap(project, 'answer', 't1', 'variant 1', '--', 'the short one');
+    expect(fs.readFileSync(path.join(folder, 't1.md'), 'utf8')).toContain('variant 1 -- the short one');
+  });
+
   it('answer: words that only begin like a key are an answer still', () => {
     const { project, folder } = working();
     const r = roadmap(project, 'answer', 't1', '--force does not work');
