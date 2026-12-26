@@ -464,6 +464,21 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     expect(p.status(), 'the person may close it').toBe('готово');
   });
 
+  it('a command taken out with the consent of the person asks no more', async () => {
+    const p = start({ t1: { status: 'в очереди' } });
+    await p.open();
+    await p.launch();
+    fs.writeFileSync(p.file('t1'), p.text().replace(`check_run: ${LINE}\n`, ''));
+    await rest(800);
+    expect((await p.close()).code).toBe(4);
+    expect(p.status()).toBe('ждёт ответа');
+    expect((await p.handle('checkAllow', 't1', { line: '', pattern: '' })).st).toBe('none');
+    const r = await p.close();
+    expect(r.code, r.out).toBe(0);
+    await rest(800);
+    expect([p.status(), p.runs()]).toEqual(['готово', 0]);
+  });
+
   it('a command taken out before the start of the card asks nobody', async () => {
     const p = start({ t1: { status: 'в очереди' } });
     await p.open();
@@ -514,6 +529,20 @@ describe('the window and the others', { timeout: 60000 }, () => {
     expect(p.status()).toBe('готово');
     expect(p.runs()).toBe(1);
     expect((await p.handle('board')).cards[0].grading).toBeFalsy();
+  });
+
+  it('a card that is done and is closed once more stays done for the window while close checks it', async () => {
+    const p = start({ t1: {} }, { code: 0 });
+    await p.open();
+    expect((await p.close()).code).toBe(0);
+    p.hold(true);
+    const again = p.close();
+    await until(() => p.runs() === 2);
+    expect((await p.handle('board')).cards[0].grading).toBeFalsy();
+    p.hold(false);
+    expect((await again).code).toBe(0);
+    await rest(800);
+    expect([p.status(), p.runs()]).toEqual(['готово', 2]);
   });
 
   it('a card that has passed, was taken back into work and is done again is checked again', async () => {
