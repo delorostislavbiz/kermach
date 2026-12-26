@@ -45,6 +45,8 @@ const grader = require('./grader');
 const acceptMod = require('./accept');
 const checkAllow = require('./check-allow');
 const checkWatch = require('./check-watch');
+const checkPhase = require('./check-phase');
+const checkPhaseWatch = require('./check-phase-watch');
 const tabAsk = require('./tab-ask');
 const view = require('./view');
 /** The tab stands on a question of the agent: nothing was typed into it (#425). The typeTo answer. */
@@ -627,8 +629,10 @@ const decOfPhase = (d, ids) => (d.card ? [d.card] : d.title.match(/\bt\d{1,6}\b/
  * The phase report text without the agent section; a phase with no cards or with an unclosed card is empty. There is no build time in the text:
  * the same board gives the same text, and the file is not rewritten at every board edit.
  * @param {import('./board').Board} b @param {import('./board').Phase} f @param {(c: any) => boolean} [held] a "done" whose check command has not passed yet
+ * @param {boolean} [shut] the check of the whole project has not passed yet
  */
-function reportText(b, f, held = () => false) {
+function reportText(b, f, held = () => false, shut = false) {
+  if (shut) return '';
   const ix = boardIndex(b);
   const cards = f.cards.map((id) => ix.card.get(id)).filter((c) => !!c);
   if (!cards.length || cards.some((c) => c.status !== 'готово' || held(c))) return '';
@@ -1549,7 +1553,7 @@ module.exports = (ctx) => {
    * @returns {Promise<boolean>}
    */
   const soloOnDisk = async () => {
-    if (cmdChecks.any()) return true;
+    if (cmdChecks.any() || allChecks.any()) return true;
     try {
       const dir = board.root(project);
       const names = (await fs.promises.readdir(dir)).filter((n) => /^f\d{1,6}\.md$/.test(n));
@@ -1591,12 +1595,23 @@ module.exports = (ctx) => {
       return `${GRADES_DIR.split(path.sep).join('/')}/${name}`;
     },
   });
+  /** All cards of a phase are done and no agent is at work: the check of the whole project goes, and only then the phase is given to acceptance (check-phase-watch.js). */
+  const allChecks = checkPhaseWatch.watch({
+    dataDir: ctx.dataDir, project, retryMs: WRITE_RETRY_MS, tellMs: TELL_RETRY_MS, held: cmdChecks.held,
+    log: (m) => ctx.log(m), stopped: () => stopped, sync: () => { void sync(); }, changed: () => { if (panelOn) void sendSnapshot(); },
+    read: async () => { await board.prime(project, { fresh: true }); return board.read(project, { primed: true }); },
+    recs: () => ({ ...soloOf(), ...runsOf() }), terminals: () => ctx.terminals(),
+    tell: (ids, m) => { tells.push({ id: ids.join(','), kind: 'stuck', sid: '', from: '', q: prompt.defuseAt(m.text), at: Date.now(), human: m.human }); tellFlush(); },
+  });
   /** The check commands of the cards as their agent gets them (check-allow.js); an error means the cards do not start. @param {any[]} cards @returns {{ undo: () => void } | { error: string }} */
   const keepLines = (cards) => {
     const ids = cards.map((c) => c.id).join(', ');
     try {
       const kept = checkAllow.remember(ctx.dataDir, project, cards);
       if (kept.error) ctx.log(`${ids}: команда проверки при запуске не запомнена: ${kept.error}`);
+      // The command of the passport too: an agent may write it.
+      const all = checkPhase.cardOf(project);
+      if (all.check_run) try { checkAllow.remember(ctx.dataDir, project, [all]); } catch (e) { ctx.log(`${ids}: команда общей проверки при запуске не запомнена: ${why(e)}`); }
       return { undo: kept.undo };
     } catch (e) {
       return { error: tr('roadmap.chk.noStart', '{ids}: not started — the approvals of the check commands cannot be read or written: {why}', { ids, why: /** @type {any} */ (e).what || why(e) }) };
@@ -1605,7 +1620,7 @@ module.exports = (ctx) => {
   /** What the person does with the check command of a card in the window: only there, a terminal has no way to it. @param {string} id @param {(c: any) => void} [act] */
   const checkOf = (id, act) => {
     try {
-      const card = cardNowOf(id);
+      const card = id === checkPhase.ID ? checkPhase.cardOf(project) : cardNowOf(id);
       if (!card) return { error: 'gone' };
       // A card on credits without check_run: the program runs the command of its job, so the person sees and approves that one.
       const job = card.check_run ? null : credJobs()[id];
@@ -1806,7 +1821,7 @@ module.exports = (ctx) => {
     // The warm-up is asynchronous, fresh was started after this place: a read by it will not give text before the edit.
     await board.prime(project, { fresh: true });
     if (stopped) return;
-    { const b0 = board.read(project, { primed: true }); cmdChecks.pass(b0); if ((anySolo(b0) || Object.keys(soloOf()).length) && !b0.errors.some((e) => e.file === board.DIR)) soloPass(b0); }
+    { const b0 = board.read(project, { primed: true }); cmdChecks.pass(b0); allChecks.pass(b0); if ((anySolo(b0) || Object.keys(soloOf()).length) && !b0.errors.some((e) => e.file === board.DIR)) soloPass(b0); }
     if (!Object.keys(runsOf()).length && !Object.keys(pastOf()).length) return;
     // t1513: a batch tab finished its turn: whether the last answer ends with a question. The daemon reply.ask (pick in terminals.js, t1717) sees only a "?" at the end of the answer,
     // so if it is not there, by the screen text, before the waits below. If the screen could not be read, we count it a question: an extra "waits for an answer" is better than a missed question.
@@ -2981,7 +2996,7 @@ module.exports = (ctx) => {
   const sigNow = () => {
     const tries = Object.entries({ ...pastOf(), ...runsOf() }).map(([id, r]) => [id, r.tries, !!r.waited, !!r.gone, r.askScr ? r.askScr.text : '']);
     return JSON.stringify([waves.map(waveView), cut.map((w) => w.id), usedOf(), maxOf(), tries, bgTabs, reviewsView(), gradeRows(), gradeCosts(), [...sums].map(([ph, s]) => ph + s.st), [...checks].map(([ph, e]) => ph + e.why + e.at),
-      Object.entries(stallsOf()).map(([id, s]) => [id, s.key, s.to]), [...starting]]);
+      Object.entries(stallsOf()).map(([id, s]) => [id, s.key, s.to]), [...starting], allChecks.sig()]);
   };
   const sendIfChanged = () => {
     // The panel was not opened or was closed: we do not send to the window: when opened, it takes the board with the board command.
@@ -6208,7 +6223,7 @@ module.exports = (ctx) => {
     const rep = {};
     const ix = boardIndex(b);
     for (const f of b.phases) {
-      if (!f.cards.length || f.cards.some((id) => { const c = ix.card.get(id); return !c || c.status !== 'готово' || cmdChecks.held(c); })) continue;
+      if (!f.cards.length || f.cards.some((id) => { const c = ix.card.get(id); return !c || c.status !== 'готово' || cmdChecks.held(c); }) || allChecks.shut(b, f)) continue;
       const rel = reportRel(f.id);
       const sum = reportSum(path.join(project, rel));
       if (sum === null) continue;
@@ -6217,6 +6232,7 @@ module.exports = (ctx) => {
       if (s) rep[f.id].sumSt = s.st;
     }
     /** @type {any} */ (b).reports = rep;
+    /** @type {any} */ (b).phaseChecks = allChecks.view(b);
     // t1417: the own copy of the template in the data folder is behind the built-in: a line in the board "Remarks". Lines of the previous time (a board from the keepShot snapshot) go away.
     try {
       const st = prompt.staleAll(ctx.dataDir);
@@ -6325,7 +6341,7 @@ module.exports = (ctx) => {
           const pause = () => new Promise((res) => setImmediate(res));
           /** @type {import('./board').Board | undefined} */
           let b;
-          try { b = phaseRun(board.read(project, { primed: true })); cmdChecks.pass(b); } catch (e) { ctx.log(`отчёты фаз не собраны: ${why(e)}`); }
+          try { b = phaseRun(board.read(project, { primed: true })); cmdChecks.pass(b); allChecks.pass(b); } catch (e) { ctx.log(`отчёты фаз не собраны: ${why(e)}`); }
           await pause();
           if (stopped) return;
           if (b) { try { await writeReportsSliced(b); } catch (e) { ctx.log(`отчёты фаз не собраны: ${why(e)}`); } }
@@ -6411,7 +6427,7 @@ module.exports = (ctx) => {
    */
   const reportOne = (b, f, seen) => {
     {
-      const text = reportText(b, f, cmdChecks.held);
+      const text = reportText(b, f, cmdChecks.held, allChecks.shut(b, f));
       if (!text) return;
       try {
         const dir = path.join(project, REPORTS_DIR);
@@ -6517,6 +6533,7 @@ module.exports = (ctx) => {
     const b = board.read(project);
     const f = b.phases.find((x) => x.id === ph);
     if (!f) return { error: tr('roadmap.err39', 'phase {ph} is not on the board', { ph }) };
+    if (allChecks.shut(b, f)) return { error: tr('roadmap.chk.early', 'the check of the whole project has not passed — phase {ph} is not ready for acceptance', { ph }) };
     if (!reportText(b, f, cmdChecks.held)) return { error: tr('roadmap.err40', 'not all cards in phase {ph} are done — no report', { ph }) };
     writeReports(b);
     const rel = reportRel(ph);
@@ -6586,7 +6603,8 @@ module.exports = (ctx) => {
       if (!b.exists || b.errors.some((e) => e.file === board.DIR)) return;
       wb = b;
       cmdChecks.pass(b);
-      if (cmdChecks.any()) startWatch();
+      allChecks.pass(b);
+      if (cmdChecks.any() || allChecks.any()) startWatch();
       const old = forgetOld(ctx.settings.get(), key, b);
       if (old) {
         const what = `проверки фаз ${old.phases.length ? old.phases.join(', ') : '—'}, цены проверяющего карт ${old.cards.length}`;
@@ -6623,6 +6641,7 @@ module.exports = (ctx) => {
           try {
             b = phaseRun(board.read(project, { primed: true }));
             cmdChecks.pass(b);
+            allChecks.pass(b);
             await pause();
             // t1871: reports of 68 phases in one piece held the main process ~400 ms at the first open (the first read of each file).
             await writeReportsSliced(b);
@@ -6664,7 +6683,18 @@ module.exports = (ctx) => {
       }
       if (cmd === 'phaseSum') return phaseSum(String(args[0] || ''), args[1] === true);
       // "Accept the phase" in the window (t1394): the same text as kermach roadmap accept fN, the person gives it to the main session.
-      if (cmd === 'accept') { try { return require('./accept').accept(board.read(project), String(args[0] || ''), project, { dataDir: ctx.dataDir }); } catch (e) { return { error: why(e) }; } }
+      // without: the person has pressed "accept without the check".
+      if (cmd === 'accept') {
+        try {
+          const ph = String(args[0] || ''), b = board.read(project);
+          if (args[1] && args[1].without === true) allChecks.without(b, ph);
+          const f = b.phases.find((x) => x.id === ph);
+          if (f && allChecks.shut(b, f)) return { error: tr('roadmap.chk.early', 'the check of the whole project has not passed — phase {ph} is not ready for acceptance', { ph }) };
+          return require('./accept').accept(b, ph, project, { dataDir: ctx.dataDir, check: allChecks.fact(b, ph) });
+        } catch (e) { return { error: why(e) }; }
+      }
+      // "Check again" at a phase whose check of the whole project has not passed.
+      if (cmd === 'phaseCheck') { allChecks.check(String(args[0] || '')); return {}; }
       // t2003: the board for the prompt is like for the check: texts into memory by streams (prime), then read from memory without lstat.
       // build without a ready board read it synchronously: on 6000 files ~0.5 s of the main thread per call, and the preview called prompt at every board event.
       if (cmd === 'prompt') {
@@ -6999,7 +7029,7 @@ module.exports = (ctx) => {
       return { error: `нет команды ${cmd}` };
     },
     // Running waves go to the file with the stop time until stopped: after the window opens they are "interrupted" (t1422).
-    stop(/** @type {string} */ how) { if (!stopped) { stallBye(how); tellBye(how); } for (const sid of [...hushedMine]) hushTab(sid, false); clearTimeout(stallFirst); saveWaves(Date.now()); stopped = true; cmdChecks.stop(); GRADE_LINE.subs.delete(lineSub); for (const k of held) grader.release(k, GRADE_ADOPT_MS); held.clear(); if (wake) { clearTimeout(wake.h); wake = null; } if (checkedTimer) { clearTimeout(checkedTimer); checkedTimer = null; } if (credRetry) { clearTimeout(credRetry); credRetry = null; } if (loadTimer) { clearTimeout(loadTimer); loadTimer = null; } clearTimeout(warm); if (shotTimer) clearTimeout(shotTimer); live.delete(sync); if (tellTimer) clearTimeout(tellTimer); if (stallTimer) clearTimeout(stallTimer); clearInterval(stallIv); tgOff(); if (answerTimer) clearTimeout(answerTimer); unwatch(); for (const t of closers.values()) clearTimeout(t); closers.clear(); if (mapWait) clearTimeout(mapWait); offMap(); },
+    stop(/** @type {string} */ how) { if (!stopped) { stallBye(how); tellBye(how); } for (const sid of [...hushedMine]) hushTab(sid, false); clearTimeout(stallFirst); saveWaves(Date.now()); stopped = true; cmdChecks.stop(); allChecks.stop(); GRADE_LINE.subs.delete(lineSub); for (const k of held) grader.release(k, GRADE_ADOPT_MS); held.clear(); if (wake) { clearTimeout(wake.h); wake = null; } if (checkedTimer) { clearTimeout(checkedTimer); checkedTimer = null; } if (credRetry) { clearTimeout(credRetry); credRetry = null; } if (loadTimer) { clearTimeout(loadTimer); loadTimer = null; } clearTimeout(warm); if (shotTimer) clearTimeout(shotTimer); live.delete(sync); if (tellTimer) clearTimeout(tellTimer); if (stallTimer) clearTimeout(stallTimer); clearInterval(stallIv); tgOff(); if (answerTimer) clearTimeout(answerTimer); unwatch(); for (const t of closers.values()) clearTimeout(t); closers.clear(); if (mapWait) clearTimeout(mapWait); offMap(); },
   };
 };
 module.exports.prune = prune;

@@ -1,0 +1,140 @@
+// @ts-check
+'use strict';
+/**
+ * The window side of the check of the whole project (check-phase.js): it sees that all cards of a phase are done, waits until no agent
+ * is at work, runs the command and tells the result. While it is not green, shut() keeps the phase from acceptance.
+ */
+const board = require('./board.js');
+const rule = require('./check-phase.js');
+const checkClose = require('./check-close.js');
+
+/**
+ * @param {{
+ *   dataDir: string, project: string, retryMs: number, tellMs: number,
+ *   log: (m: string) => void, stopped: () => boolean, sync: () => void, changed: () => void, read: () => Promise<any>, held: (c: any) => boolean,
+ *   recs: () => Record<string, any>, terminals: () => Promise<any>, tell: (ids: string[], m: { text: string, human: string }) => void,
+ * }} d
+ */
+function watch(d) {
+  const { dataDir, project } = d;
+  /** The check that goes now; met: an agent has been seen at work since its command started. @type {{ ctl: AbortController, st: 'look' | 'turn' | 'load' | 'run', met: boolean } | null} */
+  let going = null;
+  /** The phase the person wants checked once more. */
+  let again = '';
+  /** Who holds the check, as it was seen last. @type {string[]} */
+  let busy = [];
+  /** After a failure of the program itself: not before this time. */
+  let later = 0;
+  /** @type {NodeJS.Timeout | null} */
+  let timer = null;
+  /** The board was read again while a check went on: it is to be looked at after it. */
+  let more = false;
+  const lang = () => board.boardLang(project);
+  const verdict = () => rule.verdictOf(dataDir, project);
+  const wake = (/** @type {number} */ ms) => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; if (!d.stopped()) d.sync(); }, ms);
+    if (timer.unref) timer.unref();
+  };
+
+  const go = async () => {
+    const g = { ctl: new AbortController(), st: /** @type {'look' | 'turn' | 'load' | 'run'} */ ('look'), met: false };
+    const mine = again;
+    going = g;
+    try {
+      const r = await rule.settle({
+        dataDir, project, read: d.read, held: d.held, again: mine, force: !!mine, signal: g.ctl.signal, met: () => g.met, log: d.log,
+        busy: async (b) => { const tl = await d.terminals(); return rule.busyOf(b, project, d.recs(), (tl && tl.tabs) || []); },
+        onRun: (line) => { g.st = 'run'; g.met = false; d.log(`общая проверка проекта: запускаю ${line}`); d.changed(); },
+        onWait: (what) => { g.st = what; d.log(`общая проверка проекта: ${checkClose.say(what, 'ru', { flag: '' }).trim()}`); d.changed(); },
+      });
+      if (d.stopped()) return;
+      const was = busy.join();
+      busy = r.st === 'busy' ? r.ids : [];
+      if (r.st === 'busy') { if (busy.join() !== was) d.log(`общая проверка проекта ждёт, пока работают: ${busy.join(', ')}`); wake(d.retryMs); return; }
+      if (r.st === 'stopped') { wake(d.tellMs); return; }
+      if (again === mine) again = '';
+      if (r.st === 'none') return;
+      // One message for one piece of news, over a restart of the window too.
+      const news = r.st === 'ask' ? `ask|${r.ids.join()}|${r.v.st}|${r.v.line}|${r.v.was || ''}` : `${r.st}|${r.ids.join()}|${'at' in r.view ? `${r.view.line}|${r.view.at}` : ''}`;
+      if ((checkClose.read(dataDir, project, true).whole || {}).told === news) return;
+      rule.change(dataDir, project, () => ({}), { told: news });
+      const view = r.st === 'ask' ? /** @type {import('./check-phase.js').View} */ ({ st: 'ask', v: r.v }) : r.view;
+      d.log(`общая проверка проекта, ${r.ids.join(', ')}: ${r.st === 'passed' ? 'прошла' : rule.whyOf(view, '')}`);
+      d.tell(r.ids, rule.message(view, r.ids, lang()));
+    } catch (e) {
+      later = Date.now() + d.retryMs;
+      wake(d.retryMs);
+      d.log(`общая проверка проекта: ${/** @type {any} */ (e).message}`);
+    } finally {
+      going = null;
+      if (!d.stopped()) { d.changed(); if (more) { more = false; d.sync(); } }
+    }
+  };
+
+  return {
+    /** The project has a command to check it: the board is watched for it. */
+    any: () => verdict().st !== 'none',
+    /** Looks at the board that was just read. @param {any} b */
+    pass(b) {
+      if (d.stopped() || b.errors.some((/** @type {any} */ e) => e.file === board.DIR)) return;
+      const v = verdict();
+      if (v.st === 'none') { if (going) going.ctl.abort(); return; }
+      for (const id of rule.mark(dataDir, project, b, d.held, v.line)) {
+        rule.note(project, id, rule.skippedHead(lang()), d.log);
+        d.log(`${id}: фаза принята без общей проверки проекта`);
+      }
+      const near = rule.busyOf(b, project, d.recs(), []);
+      if (going) {
+        if (near.length) going.met = true;
+        // The consent was taken back, or the command is another one.
+        if (v.st !== 'ok') going.ctl.abort();
+        more = true;
+        return;
+      }
+      const due = b.phases.some((/** @type {any} */ f) => { const w = rule.viewOf(dataDir, project, b, f, d.held, v); return w && (w.st === 'due' || w.st === 'ask' || f.id === again); });
+      if (!due) { busy = []; again = ''; return; }
+      // The cards say it already: no need to ask for the tabs.
+      if (near.length && v.st === 'ok') { busy = near; return; }
+      if (later <= Date.now()) void go();
+    },
+    /** The phase is over, but its check has not passed: it is not given to acceptance. The word of the person is above the check. @param {any} b @param {any} f */
+    shut(b, f) {
+      const w = rule.viewOf(dataDir, project, b, f, d.held);
+      return !!w && w.st !== 'passed' && !rule.isSkipped(dataDir, project, b, f);
+    },
+    /** What the window shows of the phases that are over. @param {any} b @returns {Record<string, any>} */
+    view(b) {
+      const v = verdict();
+      /** @type {Record<string, any>} */
+      const out = {};
+      if (v.st === 'none') return out;
+      for (const f of b.phases) {
+        const w = rule.viewOf(dataDir, project, b, f, d.held, v);
+        if (!w) continue;
+        const ask = w.st === 'ask' ? { st: 'ask', line: v.line, was: v.was || '' } : null;
+        const waits = w.st === 'due' || f.id === again;
+        out[f.id] = ask || (waits && going && going.st !== 'look' ? { st: going.st, line: v.line } : waits && busy.length ? { st: 'busy', line: v.line, ids: busy } : w);
+      }
+      return out;
+    },
+    /** What of it changes without the board. */
+    sig: () => [going && going.st, busy.join(), again],
+    /** The person accepts the phase without the check. @param {any} b @param {string} id */
+    without(b, id) {
+      const f = b.phases.find((/** @type {any} */ x) => x.id === id);
+      if (f && this.shut(b, f)) { rule.skip(dataDir, project, b, f); d.changed(); }
+    },
+    /** The line for the facts of acceptance; '' if there is nothing to check. @param {any} b @param {string} id */
+    fact(b, id) {
+      const f = b.phases.find((/** @type {any} */ x) => x.id === id);
+      const w = f ? rule.viewOf(dataDir, project, b, f, d.held) : null;
+      return w ? rule.factOf(w, lang(), busy) : '';
+    },
+    /** The person wants the check once more. @param {string} id */
+    check(id) { if (!going) { again = id; later = 0; } d.sync(); },
+    stop() { if (timer) clearTimeout(timer); timer = null; if (going) going.ctl.abort(); },
+  };
+}
+
+module.exports = { watch };

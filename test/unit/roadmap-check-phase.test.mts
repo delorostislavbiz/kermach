@@ -6,6 +6,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -24,6 +25,12 @@ while (fs.existsSync('../hold')) Atomics.wait(new Int32Array(new SharedArrayBuff
 console.log('total 1180, expected 1200');
 process.exit(Number(fs.readFileSync('../code', 'utf8')));
 `;
+/** Stands in for the checker agent of a card: it is satisfied once the file `judging` is gone. */
+const CHECKER = `const fs = require('fs');
+process.stdin.resume();
+while (fs.existsSync(__dirname + '/judging')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+process.stdout.write(JSON.stringify({ type: 'result', result: JSON.stringify({ verdict: 'выполнено', items: [], remarks: '' }) }), () => process.exit(0));
+`;
 type Card = { status?: string; phase?: string; closed?: string };
 const cardFile = (id: string, c: Card) =>
   `---\nid: ${id}\nphase: ${c.phase ?? 'f1'}\nstatus: ${c.status ?? 'в работе'}\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: []\nhuman: без человека\ncreated: 2020-01-01 09:00\n${c.closed ? `closed: ${c.closed}\n` : ''}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${id}.txt\`.\nКак проверить: by eye.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
@@ -40,6 +47,10 @@ const open: { stop: () => void; dir: string }[] = [];
 const dirs: string[] = [];
 beforeEach(() => {
   vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe'));
+  vi.stubEnv('T1419_RETRY_MS', '300');
+  // The process remembers over all projects that the checker agent cannot start: not from one test to the next.
+  const health = (globalThis as any).__kermachGraderHealth;
+  if (health) Object.assign(health, { limit: null, last: null, broken: null });
 });
 afterEach(async () => {
   for (const o of open.splice(0)) {
@@ -68,7 +79,14 @@ beforeAll(() => {
   fs.rmSync(data, { recursive: true, force: true });
 });
 
-type Opt = { code?: number; line?: string; approved?: boolean; git?: boolean; phases?: Record<string, string> };
+type Opt = {
+  code?: number;
+  line?: string;
+  approved?: boolean;
+  git?: boolean;
+  checker?: boolean;
+  phases?: Record<string, string>;
+};
 function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-phase-'));
   dirs.push(dir);
@@ -82,7 +100,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
   const passport = (line: string) =>
     fs.writeFileSync(
       path.join(root, 'passport.md'),
-      `---\ncard_check: нет\n${line ? `check_all: ${line}\n` : ''}---\n# Passport\n\n## Что это\nA shop.\n`,
+      `---\n${o.checker ? '' : 'card_check: нет\n'}${line ? `check_all: ${line}\n` : ''}---\n# Passport\n\n## Что это\nA shop.\n`,
     );
   passport(o.line ?? LINE);
   for (const [id, st] of Object.entries(o.phases ?? { f1: 'идёт' }))
@@ -135,6 +153,13 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
     /** The command goes on until it is let go. */
     hold: (on: boolean) =>
       on ? fs.writeFileSync(path.join(dir, 'hold'), '') : fs.rmSync(path.join(dir, 'hold'), { force: true }),
+    /** The checker agent of a card is at work until it is let go. */
+    judge: (on: boolean) => {
+      fs.writeFileSync(path.join(dir, 'checker.js'), CHECKER);
+      vi.stubEnv('KERMACH_GRADER', path.join(dir, 'checker.js'));
+      if (on) fs.writeFileSync(path.join(dir, 'judging'), '');
+      else fs.rmSync(path.join(dir, 'judging'), { force: true });
+    },
     /** The load flag of the project: a heavy check waits for its removal. */
     load: (on: boolean) =>
       on ? fs.writeFileSync(path.join(project, FLAG), '') : fs.rmSync(path.join(project, FLAG), { force: true }),
@@ -259,6 +284,60 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     p.tabs[0].state = 'done';
     await p.handle('sync');
     await until(() => p.runs() === 1, 8000);
+    expect(p.runs()).toBe(1);
+  });
+
+  it('the checker agent of a card holds the check, and it goes after the answer', async () => {
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0, checker: true });
+    p.judge(true);
+    await p.open();
+    await p.launch();
+    p.tabs[0].state = 'done';
+    p.put('готово');
+    await p.handle('sync');
+    await rest(2500);
+    expect(p.runs(), 'the checker is at work').toBe(0);
+    expect(await p.said()).toMatchObject({ st: 'busy', ids: ['t1'] });
+    p.judge(false);
+    await until(() => p.head('check_result'), 10000);
+    expect(p.head('checked', 't1')).toMatch(/^выполнено/);
+    expect([p.runs(), p.head('check_result').slice(0, 6)]).toEqual([1, 'прошла']);
+  });
+
+  it('a checker agent that cannot start does not hold the check for ever', async () => {
+    const card = { status: 'в очереди' };
+    const p = start({ t1: card, t2: card }, { code: 0, checker: true });
+    await p.open();
+    await p.launch('t1');
+    await p.launch('t2');
+    for (const t of p.tabs) t.state = 'done';
+    p.put('готово', 't1');
+    p.put('готово', 't2');
+    await p.handle('sync');
+    await until(() => p.head('check_result'), 15000);
+    expect(p.head('checked', 't1') + p.head('checked', 't2')).toContain('не проверена');
+    expect([p.runs(), p.head('check_result').slice(0, 6)], p.log.slice(-12).join('\n')).toEqual([1, 'прошла']);
+  });
+
+  it('a phase the main session makes by itself: the check goes after the checker agent', async () => {
+    const p = start({ t1: {} }, { code: 0, checker: true, phases: { f1: 'идёт\nsolo: да' } });
+    p.judge(true);
+    await p.open();
+    p.put('готово');
+    await rest(2500);
+    expect(p.runs(), 'the checker is at work').toBe(0);
+    expect(await p.said()).toMatchObject({ st: 'busy', ids: ['t1'] });
+    p.judge(false);
+    await until(() => p.head('check_result'), 10000);
+    expect(p.head('checked', 't1')).toMatch(/^выполнено/);
+    expect([p.runs(), p.head('check_result').slice(0, 6)]).toEqual([1, 'прошла']);
+  });
+
+  it('cards closed by hand have no checker agent to wait for', async () => {
+    const p = start({ t1: {} }, { code: 0, checker: true });
+    await p.open();
+    p.put('готово');
+    await until(() => p.head('check_result'), 8000);
     expect(p.runs()).toBe(1);
   });
 
@@ -398,6 +477,12 @@ describe('the consent of the person', { timeout: 60000 }, () => {
     const r = await p.accept();
     expect([r.code, p.runs()], r.out).toEqual([4, 0]);
     expect(r.out).toContain(LINE);
+    // The board is read again, and the window is opened anew: the person has been told already.
+    p.add('t7', { status: 'в очереди', phase: '' });
+    await rest(1000);
+    p.shut();
+    await p.open();
+    expect(p.notes.filter((x) => x.includes('f1'))).toHaveLength(1);
     expect((await p.handle('checkState', 'passport')).st).toBe('new');
     expect((await p.handle('checkAllow', 'passport', { line: LINE, pattern: LINE })).st).toBe('ok');
     await until(() => p.head('check_result'), 8000);
@@ -438,4 +523,101 @@ it('a board without the key goes as before', { timeout: 60000 }, async () => {
   expect(r.out.slice(0, r.out.indexOf('1. Признаки готовности'))).not.toMatch(/общ(?:ая|ей) проверк/i);
   expect(p.text('f1')).toBe(phaseFile('f1'));
   expect(p.runs()).toBe(0);
+});
+
+describe('the window', () => {
+  // The window part needs a page, so what it does with the check is taken out of it.
+  const src = fs.readFileSync(path.join(ROOT, 'plugins', 'roadmap', 'window.js'), 'utf8');
+  const cut = (what: RegExp) => {
+    const found = what.exec(src);
+    expect(found, String(what)).not.toBeNull();
+    return found![1]!;
+  };
+  const T = (_key: string, ru: string, v: any = {}) => ru.replace(/\{(\w+)\}/g, (_m, n) => String(v[n]));
+  const page = () => {
+    const w: any = { I18n: { t: T } };
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'plugins', 'roadmap', 'check-form.js'), 'utf8'), { window: w });
+    return w;
+  };
+
+  it('the passport shows its command and passes the consent on', async () => {
+    const w = page();
+    const calls: any[][] = [];
+    const heard: Record<string, (ev: any) => void> = {};
+    const box = { hidden: true, innerHTML: '', querySelector: () => null };
+    const names = {
+      w,
+      esc: String,
+      stopped: false,
+      cur: null,
+      ps: { notes: {} },
+      open: false,
+      last: null,
+      paintPhase: () => {},
+      style: { textContent: '' },
+      setTimeout: (go: () => void) => go(),
+      api: async (...a: any[]) => {
+        calls.push(a);
+        return { st: a[0] === 'checkForget' ? 'new' : 'ok', line: LINE, folder: '/shop', pattern: LINE };
+      },
+      cardEl: { querySelector: () => null },
+      passEl: {
+        querySelector: (what: string) => (what === '.chk' ? box : null),
+        addEventListener: (type: string, go: (ev: any) => void) => (heard[type] = go),
+      },
+    };
+    expect(cut(/\n( {2}const passHtml = [\s\S]*?)\n {2}const paintPassport = /)).toMatch(/class="[^"]*\bchk\b/);
+    const wiring = cut(/\n( {2}let ckf = null;\n[\s\S]*?)\n {2}const draw = /);
+    const click = cut(/\n( {2}passEl\.addEventListener\('click', [\s\S]*?\n {2}\}\);)\n/);
+    vm.runInNewContext(`${wiring}\n${click}`, names);
+    await expect.poll(() => box.hidden).toBe(false);
+    expect(box.innerHTML).toContain(LINE);
+    expect(box.innerHTML).toContain('Команда общей проверки проекта');
+    const button = { dataset: { act: /data-act="(chk\w+)"/.exec(box.innerHTML)![1] } };
+    heard.click!({ target: { closest: (what: string) => (what === '[data-act^="chk"]' ? button : null) } });
+    expect(calls.at(-1)).toEqual(['checkForget', 'passport']);
+  });
+
+  it.each(['openPassport', 'refreshPassport'])('asks for the command again: %s', (name) => {
+    expect(src.split(`\n  const ${name} = (`)[1]!.split('\n  };\n')[0]).toContain('ckp.refresh()');
+  });
+
+  const acceptBox = (check: any) => {
+    const names = {
+      esc: String,
+      T,
+      phDone: () => false,
+      fz: null,
+      ckAll: page().kermachCheckForm.phase({ esc: String }),
+      allCheck: () => check,
+    };
+    const make = vm.runInNewContext(`(${cut(/\n {2}const acceptBox = (\([\s\S]*?\n {2}\});\n/)})`, names);
+    return make({ id: 'f1', criteria: [] }, [{}], [{}]) as string;
+  };
+  const acts = (html: string) => [...html.matchAll(/data-zact="(\w+)"/g)].map((x) => x[1]);
+
+  it('a phase whose check is red has no acceptance button, but the reason and two ways on', () => {
+    const html = acceptBox({ st: 'failed', line: LINE, code: 1, out: 'total 1180', at: '2020-01-01 09:00' });
+    expect(acts(html)).toEqual(['check', 'without']);
+    expect(html).toContain('код 1');
+    expect(html).toContain('total 1180');
+    expect(html).not.toContain('фазу можно принять');
+  });
+
+  it.each([
+    [{ st: 'ask', line: LINE, was: '' }, ['passport', 'without']],
+    [{ st: 'busy', line: LINE, ids: ['t2'] }, ['without']],
+    [{ st: 'run', line: LINE }, ['without']],
+    [{ st: 'passed', line: LINE }, ['accept']],
+    [null, ['accept']],
+  ])('the buttons of the phase: %j', (check, buttons) => {
+    expect(acts(acceptBox(check))).toEqual(buttons);
+  });
+
+  it('the board says it under the name of the phase, and a passed check says nothing', () => {
+    const { row } = page().kermachCheckForm.phase({ esc: String });
+    expect(row({ st: 'busy', line: LINE, ids: ['t2', 't5'] })).toContain('t2, t5');
+    expect(row({ st: 'failed', line: LINE, code: 1 })).toContain('код 1');
+    expect(row({ st: 'passed', line: LINE })).toBe('');
+  });
 });

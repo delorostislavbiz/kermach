@@ -33,7 +33,7 @@ const STOPPED = new Error('stopped');
 
 /**
  * @typedef {{ st: 'passed' | 'failed' | 'notStarted' | 'timeout', code: number, out: string, why: '' | 'program' | 'refused' | 'stopped' | 'lost' | 'fail', what: string, ms: number }} Result
- * @typedef {{ cmd: string, cwd: string, ms?: number, heavy?: boolean, flag?: string, pollMs?: number, may?: () => string, signal?: AbortSignal,
+ * @typedef {{ cmd: string, cwd: string, ms?: number, heavy?: boolean, flag?: string, pollMs?: number, may?: () => string | Promise<string>, signal?: AbortSignal,
  *   onWait?: (what: 'turn' | 'load') => void, turn?: string, helper?: string }} Opt
  */
 
@@ -397,7 +397,7 @@ async function run(o) {
       const free = process.env[TURN_ENV] === name ? null : await place(name, () => waits('turn'), o.signal);
       try {
         if (held()) continue;
-        const no = o.may ? o.may() : '';
+        const no = o.may ? await o.may() : '';
         return no ? none('refused', no) : await start(o, name);
       } finally { if (free) await free(); }
     }

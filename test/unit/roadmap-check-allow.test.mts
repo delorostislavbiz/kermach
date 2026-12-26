@@ -705,6 +705,11 @@ describe('the window of the card', () => {
       RM_CHECK: '',
       stopped: false,
       cur: { id: 't1' },
+      // The same start makes the form of the passport, which is closed here.
+      ps: null,
+      passEl: { querySelector: () => null },
+      open: false,
+      paintPhase: () => {},
       style: { textContent: '' },
       host: { log: () => {} },
       setTimeout: (go: () => void) => go(),

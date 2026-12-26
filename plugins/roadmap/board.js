@@ -230,7 +230,7 @@ const HEAD_KEYS = {
 /** Own header keys of a card from FORMAT.md (t830): update writes them, and they are read like other foreign keys in extra. */
 // t1753: mcp is the MCP servers a card asks for (agents.cardMcp).
 // t2182: mode and mode-since of the passport are written by kermach roadmap mode (the project mode and the time it was switched on).
-const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'check_result', 'tries', 'mcp'], f: [], d: [], passport: ['lang', 'mode', 'mode-since'] };
+const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'check_result', 'tries', 'mcp'], f: ['check_result'], d: [], passport: ['lang', 'mode', 'mode-since', 'check_all'] };
 
 /**
  * @typedef {{ file: string, reason: string }} Problem
@@ -769,6 +769,11 @@ function langOfText(text) {
 /** The project board language (t1429): only the passport.md header, without a full read (d449). No passport means '' (Russian). @param {string} project */
 function boardLang(project) {
   try { return langOfText(readCached(path.join(root(project), 'passport.md'))); } catch { return ''; }
+}
+
+/** The command that checks the whole project, check_all in the passport.md header; none means ''. @param {string} project */
+function checkAll(project) {
+  try { const p = parse(readCached(path.join(root(project), 'passport.md'))); return p.error ? '' : String(headObj(p).check_all || '').trim(); } catch { return ''; }
 }
 
 /**
@@ -3315,4 +3320,4 @@ function proofChecklist(card, bases, start, say = sayRu) {
   return { ok: true, why: '', text };
 }
 
-module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist };
+module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, checkAll, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist };

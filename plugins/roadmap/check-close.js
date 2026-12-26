@@ -5,7 +5,8 @@
  * kermach roadmap close before it writes "done", and the window for a "done" that has come in any other way (check-watch.js).
  * What a check has said is kept in the data folder of the program and not in the card: an agent writes the cards. The key
  * check_result of a card is a copy for reading, nothing here reads it.
- *   check-results/<name of the project path>.json: { project, since, cards: { t1: Rec } }
+ *   check-results/<name of the project path>.json: { project, since, cards: { t1: Rec }, phases, whole }
+ * phases and whole are of the check of the whole project (check-phase.js); here they are only kept.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -36,7 +37,11 @@ const FRESH_MS = 20;
  * red: the "done" that was counted and still stands in the file, the card has not been returned yet; near: the "done" whose red check had a neighbour at work and was not counted, "+" once the card has left it; last: the last answer of the command and the files it was about;
  * ok: which "done" is accepted, and by whom ("program", "none": there is no command, "person"); stop: close has given the card to the person;
  * consent: the card waits only because nobody has approved the command, root: and close was called for it in this copy of the project.
- * @typedef {{ project: string, since: number, cards: Record<string, Rec> }} Store
+ * @typedef {{ key: string, st: string, at: string, code?: number, out?: string, why?: string, skip?: string }} PhaseRec
+ * The check of the whole project for a phase: key is the command and the "done" it was about; st: passed, failed, timeout, start (the command did not start) or wait (there was none yet); skip: the person accepts these "done" without it.
+ * @typedef {{ last?: { line: string, print: string, st: string, code: number, out: string, at: string }, told?: string }} Whole
+ * last: the last answer of that command and the files it was about; told: which news of it was told last.
+ * @typedef {{ project: string, since: number, cards: Record<string, Rec>, phases?: Record<string, PhaseRec>, whole?: Whole }} Store
  * @typedef {{ id: string, status: string, closed: string, check_run: string, check_heavy: boolean }} Card
  * @typedef {{ st: 'green', by: string, line: string, head: string, same: boolean } | { st: 'red', why: '' | 'timeout' | 'noFile', line: string, code: number, out: string, head: string, n: number, last: boolean, same: boolean, near: string[] }
  *   | { st: 'wait', why: string, text: string, head: string } | { st: 'stopped' }} Outcome
@@ -505,4 +510,4 @@ async function isCopy(project, dir) {
   return !!a && !!b && path.resolve(a.trim()) === path.resolve(b.trim());
 }
 
-module.exports = { held, damage, byPerson, any, look, accept, nearOf, markOf, settle, close, passed, printOf, isCopy, question, redText, whatOf, say, tail, patch, read };
+module.exports = { change, held, damage, byPerson, any, look, accept, nearOf, markOf, settle, close, passed, printOf, isCopy, question, redText, whatOf, say, tail, patch, read };

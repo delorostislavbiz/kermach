@@ -3,11 +3,12 @@
 // the main part decides). window.js loads this file, gives it a box in the card and calls refresh() when the board is read again.
 
 /**
- * kit is what window.js lends: esc, the call of the main part, the number of the open card and the box for the form.
+ * kit is what window.js lends: esc, the call of the main part, the number of the open card and the box for the form;
+ * whole: the form is about the command of the passport, which checks the whole project.
  * @param {any} kit
  */
 function roadmapCheckForm(kit) {
-  const { esc, api, card, box } = kit;
+  const { esc, api, card, box, whole = false } = kit;
   const I18n = /** @type {any} */ (window).I18n;
   const T = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => I18n.t(`roadmap.${k}`, ru, v);
 
@@ -42,12 +43,13 @@ function roadmapCheckForm(kit) {
     const row = (/** @type {string} */ name, /** @type {string} */ text) => `<div class="k">${esc(name)}</div><pre>${text ? esc(text) : '—'}</pre>`;
     const says = s.st === 'ok' ? T('chk.st.ok', 'Команда утверждена на этом компьютере.')
       : s.st === 'broken' ? T('chk.st.broken', 'Программа не запустит команду: файл утверждений не читается. Удалите его и утвердите команды заново: {what}', { what: s.what })
+      : changed && !s.line && whole ? T('chk.all.erased', 'Команду убрали после запуска агента. Без неё программа не проверит проект в конце фазы.')
       : changed && !s.line ? T('chk.st.erased', 'Команду убрали после запуска агента. Без неё программа не проверит карту сама.')
       : changed ? T('chk.st.changed', 'Команда изменилась после запуска агента. Программа не запустит её без вашего согласия.')
       : s.st === 'bad' ? T('chk.st.bad', 'Программа никогда не запустит такую команду.')
       : T('chk.st.new', 'Программа не запустит команду, пока вы её не утвердите.');
     const ask = !s.why && (changed || s.st === 'new');
-    let out = `<div class="cap">${esc(T('chk.cap', 'Команда проверки'))}</div><div class="says${s.st === 'ok' ? ' good' : ''}">${esc(says)}${s.why ? ` ${esc(whyText(s.why, s.what))}` : ''}</div>`;
+    let out = `<div class="cap">${esc(whole ? T('chk.all.cap', 'Команда общей проверки проекта') : T('chk.cap', 'Команда проверки'))}</div><div class="says${s.st === 'ok' ? ' good' : ''}">${esc(says)}${s.why ? ` ${esc(whyText(s.why, s.what))}` : ''}</div>`;
     out += `<div class="rows">${changed ? row(T('chk.was', 'Было'), s.was) : ''}${row(changed ? T('chk.now', 'Стало') : T('chk.line', 'Команда'), s.line)}${row(T('chk.folder', 'Папка'), s.folder)}`;
     if (s.st === 'ok') out += row(T('chk.pattern', 'Образец'), shown(s.pattern));
     out += '</div>';
@@ -113,12 +115,55 @@ function roadmapCheckForm(kit) {
   return { refresh, click };
 }
 
+/**
+ * The check of the whole project in the view of a phase (check-phase-watch.js of the main part tells how it stands).
+ * @param {any} kit esc of window.js
+ */
+function roadmapPhaseCheck(kit) {
+  const { esc } = kit;
+  const I18n = /** @type {any} */ (window).I18n;
+  const T = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => I18n.t(`roadmap.${k}`, ru, v);
+
+  /** How it stands, in one sentence. @param {any} s */
+  const words = (s) => {
+    if (s.st === 'run') return T('chk.all.run', 'Идёт общая проверка проекта.');
+    if (s.st === 'turn') return T('chk.all.turn', 'Общая проверка проекта ждёт: на этом компьютере идёт другая.');
+    if (s.st === 'load') return T('chk.all.load', 'Общая проверка проекта ждёт: стоит флаг нагрузки.');
+    if (s.st === 'busy') return T('chk.all.busy', 'Общая проверка проекта начнётся, когда остановятся агенты: {ids}.', { ids: s.ids.join(', ') });
+    if (s.st === 'failed') return T('chk.all.failed', 'Общая проверка проекта не прошла, код {code}.', { code: s.code });
+    if (s.st === 'timeout') return T('chk.all.timeout', 'Общая проверка проекта шла слишком долго, программа её остановила.');
+    if (s.st === 'start' && s.why === 'program') return T('chk.all.program', 'Общая проверка проекта не запустилась: на компьютере нет программы, которую называет команда.');
+    if (s.st === 'start') return T('chk.all.start', 'Общая проверка проекта не запустилась или оборвалась.');
+    if (s.st === 'ask') return T('chk.all.ask', 'Общая проверка проекта ждёт вас: прочитайте её команду в паспорте и утвердите.');
+    if (s.st === 'passed') return T('chk.all.passed', 'Общая проверка проекта прошла.');
+    return T('chk.all.due', 'Общей проверки проекта ещё не было.');
+  };
+  const button = (/** @type {string} */ act, /** @type {string} */ text, /** @type {string} */ title = '') => `<button type="button" class="btn" data-zact="${act}"${title ? ` title="${esc(title)}"` : ''}>${esc(text)}</button>`;
+
+  return {
+    /** The row under the name of a phase on the board; '' if there is nothing to say. @param {any} s */
+    row: (s) => (s && s.st !== 'passed' ? `<div class="wnote">${esc(words(s))}</div>` : ''),
+    /** The box of acceptance while the check has not passed. more: the text for the main session, if the person accepts without it. @param {any} s @param {string} more */
+    box: (s, more) => {
+      let h = `<div class="box cbox acc chk"><div class="cap">${esc(T('chk.all.wait', 'Все карты готовы, но принимать фазу рано'))}</div><div class="says">${esc(words(s))}</div>`;
+      if (s.line) h += `<div class="rows"><div class="k">${esc(T('chk.line', 'Команда'))}</div><pre>${esc(s.line)}</pre>${s.out ? `<div class="k">${esc(T('chk.all.out', 'Конец вывода'))}</div><pre class="out">${esc(s.out)}</pre>` : ''}</div>`;
+      h += '<div class="acts">';
+      if (s.st === 'ask') h += button('passport', T('chk.all.open', 'Открыть паспорт'));
+      if (['failed', 'timeout', 'start'].includes(s.st)) h += button('check', T('chk.all.again', 'Проверить ещё раз'));
+      h += button('without', T('chk.all.without', 'Принять без проверки'), T('chk.all.withoutTitle', 'Ваше решение важнее проверки. В файле фазы останется отметка, что её приняли без проверки'));
+      return `${h}</div>${more}</div>`;
+    },
+  };
+}
+
+/** @type {any} */ (roadmapCheckForm).phase = roadmapPhaseCheck;
 /** @type {any} */ (roadmapCheckForm).css = `
   #plugin-roadmap-panel .chk .says { color: var(--rm-warn); line-height: 17px; }
   #plugin-roadmap-panel .chk .says.good { color: var(--text); }
   #plugin-roadmap-panel .chk .rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; align-items: baseline; }
   #plugin-roadmap-panel .chk .k, #plugin-roadmap-panel .chk .tx { color: var(--muted); font-size: 11.5px; line-height: 16px; }
   #plugin-roadmap-panel .chk pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-family: var(--font-mono, Consolas, ui-monospace, monospace); font-size: 12px; }
+  #plugin-roadmap-panel .chk pre.out { max-height: 14em; overflow: auto; }
   #plugin-roadmap-panel .chk .warn { font-weight: 600; }
   #plugin-roadmap-panel .chk label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 11.5px; }
   #plugin-roadmap-panel .chk .pat { width: 100%; box-sizing: border-box; height: 26px; padding: 0 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line, rgba(141,145,165,.2)); border-radius: 4px; font-family: var(--font-mono, Consolas, ui-monospace, monospace); font-size: 12px; }

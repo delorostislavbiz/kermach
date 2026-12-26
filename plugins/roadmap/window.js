@@ -1069,7 +1069,7 @@ function roadmapSetup(host) {
     wrong: last.decisions.filter(isWrong).length,
   });
   const bvStart = () => {
-    bv = w.kermachRoadmapView({ body, esc, got, chevron, lasted, when, crBadge, cardRow, phDone, phStatus, phaseWord, statusWord, HEALTH, sumWord, cutLine, checkLine, waveLine, bgHtml, materials, useRows, warnings, api,
+    bv = w.kermachRoadmapView({ body, esc, got, chevron, lasted, when, crBadge, cardRow, phDone, phStatus, phaseWord, statusWord, HEALTH, sumWord, cutLine, checkLine, phaseCheck: (/** @type {any} */ f) => (allCheck(f) ? ckAll.row(allCheck(f)) : ''), waveLine, bgHtml, materials, useRows, warnings, api,
       healthWord: (/** @type {string[]} */ h) => T(`health.${h[1]}`, h[2]),
       settings: settingsHtml, draw: () => draw(), openInbox: () => openInbox(), newcard: () => newcardRun(), log: (/** @type {string} */ m) => host.log(m), untoldHint,
       note: (/** @type {string} */ phase, /** @type {string} */ text) => { if (text) waveNote = { phase, text }; else if (waveNote && waveNote.phase === phase) waveNote = null; },
@@ -1094,10 +1094,19 @@ function roadmapSetup(host) {
   // ——— The check command of the open card: check-form.js, loaded the same way ———
   /** @type {any} */
   let ckf = null;
+  /** The same form for the command of the passport, and the words for the check of the whole project. @type {any} */
+  let ckp = null, ckAll = null;
+  /** How the check of the whole project stands for a phase. @param {any} f */
+  const allCheck = (f) => (ckAll && last && last.phaseChecks && last.phaseChecks[f.id]) || null;
   const ckStart = () => {
     ckf = w.kermachCheckForm({ esc, api, card: () => (cur && !stopped ? cur.id : ''), box: () => cardEl.querySelector('.chk') });
     style.textContent += w.kermachCheckForm.css;
+    ckp = w.kermachCheckForm({ esc, api, whole: true, card: () => (ps && !stopped ? 'passport' : ''), box: () => passEl.querySelector('.chk') });
+    ckAll = w.kermachCheckForm.phase({ esc });
     void ckf.refresh();
+    void ckp.refresh();
+    if (open) draw();
+    paintPhase();
   };
   if (typeof w.kermachCheckForm === 'function') setTimeout(() => { if (!stopped) ckStart(); }, 0);
   else {
@@ -1786,7 +1795,7 @@ function roadmapSetup(host) {
   /** The view frame, once at open: input lives in the fields, a redraw touches only labels and marks. */
   const passHtml = () => '<div class="ctop"><div class="cbar"><span class="back" data-sact="back"></span><span class="ttl"></span><span class="pbadge"></span>'
     + `<span class="grow"></span><label class="plang"><span></span><select data-plang>${BOARD_LANGS.map((k) => `<option value="${k}">${esc(langName(k))}</option>`).join('')}</select></label><span class="saved"></span>`
-    + '<span class="cbtns"><button type="button" class="btn pri" data-sact="save"></button></span></div><div class="notes"></div></div>'
+    + '<span class="cbtns"><button type="button" class="btn pri" data-sact="save"></button></span></div><div class="notes"></div></div><div class="box cbox chk" hidden></div>'
     + RM_PASSPORT.map((s, i) => `<div class="box psec" data-sec="${esc(s.key)}"><div class="phd"><span class="pn">${String(i + 1).padStart(2, '0')}</span>`
       + `<span class="pt" data-pt="${esc(s.key)}"></span><span class="pnote warn" hidden></span></div>`
       + `<textarea data-s="${esc(s.key)}" rows="1" spellcheck="false"${s.mono ? ' class="mono"' : ''}></textarea><div class="ext" hidden></div></div>`).join('');
@@ -1886,6 +1895,7 @@ function roadmapSetup(host) {
     passEl.scrollTop = 0;
     paintPassport();
     for (const e of passEl.querySelectorAll('textarea')) grow(/** @type {HTMLTextAreaElement} */ (e));
+    if (ckp) void ckp.refresh();
   };
   const closePassport = () => {
     ps = null;
@@ -1899,6 +1909,7 @@ function roadmapSetup(host) {
   };
   /** The board arrived again: compare sections. If the file is missing or has an error: without edits back to the board, with edits a mark, input stays. */
   const refreshPassport = () => {
+    if (ckp) void ckp.refresh();
     if (!ps) return;
     const p = last && last.passport;
     if (p) { ps.notes.gone = ''; psync(p); paintPassport(); return; }
@@ -1964,6 +1975,8 @@ function roadmapSetup(host) {
     const a = /** @type {HTMLElement | null} */ (t.closest('[data-sact]'));
     if (a && a.dataset.sact === 'back') { pleave(closePassport); return; }
     if (a && a.dataset.sact === 'save') { psave(); return; }
+    const form = /** @type {HTMLElement | null} */ (t.closest('[data-act^="chk"]'));
+    if (form && ckp) { void ckp.click(form.dataset.act); return; }
     const note = /** @type {HTMLElement | null} */ (t.closest('[data-snote]'));
     if (!note) return;
     const n = ps.notes;
@@ -2033,21 +2046,28 @@ function roadmapSetup(host) {
     if (!cards.length || done.length < cards.length || phDone(f)) return '';
     const miss = f.criteria.filter((/** @type {any} */ c) => !c.done);
     const a = fz && fz.acc;
+    const all = allCheck(f);
+    if (all && all.st !== 'passed') return ckAll.box(all, a ? accText(f, a) : '');
     let h = `<div class="box cbox acc"><div class="cap">${esc(T('fz.accCap', 'Все карты готовы — фазу можно принять'))}</div>`;
     h += miss.length ? `<div class="tx">${esc(T('fz.accMiss', 'Не отмечены признаки:'))}</div>` + miss.map((/** @type {any} */ c) => `<div class="crit"><span class="si muted">·</span><span class="ct">${esc(c.text)}</span></div>`).join('')
       : f.criteria.length ? `<div class="tx">${esc(T('fz.accAll', 'Все признаки отмечены — осталось поставить статус «готова».'))}</div>`
         : `<div class="tx none">${esc(T('fz.accNoCrit', 'Признаков нет — по чему принимать, решает человек.'))}</div>`;
     h += `<div class="acts"><button type="button" class="btn" data-zact="accept"${a && a.busy ? ' disabled' : ''} title="${esc(T('fz.accTitle', 'То же, что kermach roadmap accept {id}: факты фазы и инструкция главной сессии', { id: f.id }))}">${esc(T('fz.accept', 'Принять фазу'))}</button></div>`;
-    if (a && a.err) h += `<div class="note bad">${esc(a.err)}</div>`;
-    if (a && a.text) h += `<div class="tx">${esc(T('fz.accHow', 'Отдайте главной сессии команду kermach roadmap accept {id} или этот текст; статус «готова» ставится после приёмки.', { id: f.id }))}</div><pre class="acctx" style="white-space:pre-wrap;user-select:text;max-height:24em;overflow:auto">${esc(a.text)}</pre>`;
+    if (a) h += accText(f, a);
     return h + '</div>';
   };
-  const acceptClick = () => {
+  /** What came of the click: the text for the main session or an error. @param {any} f @param {any} a */
+  const accText = (f, a) => {
+    if (a.err) return `<div class="note bad">${esc(a.err)}</div>`;
+    return !a.text ? '' : `<div class="tx">${esc(T('fz.accHow', 'Отдайте главной сессии команду kermach roadmap accept {id} или этот текст; статус «готова» ставится после приёмки.', { id: f.id }))}</div><pre class="acctx" style="white-space:pre-wrap;user-select:text;max-height:24em;overflow:auto">${esc(a.text)}</pre>`;
+  };
+  /** @param {boolean} [without] the person accepts without the check of the whole project */
+  const acceptClick = (without = false) => {
     if (!fz || (fz.acc && fz.acc.busy)) return;
     const z = fz, id = fz.id;
     z.acc = { busy: true, text: '', err: '' };
     paintPhase();
-    api('accept', id).then((/** @type {any} */ r) => {
+    api('accept', id, { without }).then((/** @type {any} */ r) => {
       if (fz !== z) return;
       z.acc = r && typeof r.text === 'string' ? { busy: false, text: r.text, err: '' } : { busy: false, text: '', err: T('fz.accFail', 'Приёмка не собрана: {why}', { why: (r && r.error) || '?' }) };
       if (!r || r.error) host.log(`приёмка ${id}: ${(r && r.error) || '?'}`);
@@ -2162,6 +2182,9 @@ function roadmapSetup(host) {
     if (!fz) return;
     if (t.closest('[data-zact="back"]')) { closePhase(); return; }
     if (t.closest('[data-zact="accept"]')) { acceptClick(); return; }
+    if (t.closest('[data-zact="without"]')) { acceptClick(true); return; }
+    if (t.closest('[data-zact="check"]')) { fz.acc = undefined; void api('phaseCheck', fz.id); return; }
+    if (t.closest('[data-zact="passport"]')) { closePhase(); openPassport(); return; }
     const c =/** @type {HTMLElement | null} */ (t.closest('[data-crit]'));
     if (c) { toggleCrit(Number(c.dataset.crit)); return; }
     if (t.closest('[data-znote="ok"]')) { fz.notes.upd = false; fz.notes.clash = false; paintPhase(); return; }

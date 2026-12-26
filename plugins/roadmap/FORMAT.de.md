@@ -279,6 +279,7 @@ Die Phasen folgen der Reihenfolge der Nummern: `f1`, `f2`, …
 | `health_why` | eine Zeile, warum dieser Zustand | Text |
 | `health_by` | wer ihn gesetzt hat | `Mensch`, `codex` |
 | `health_at` | wann | `2026-10-11 14:02` |
+| `check_result` | Ergebnis der Prüfung des ganzen Projekts (`check_all` des Steckbriefs), schreibt das Programm | `bestanden — 2026-12-26 10:00`, `nicht bestanden, Code 1 — …`, `länger als 10 Min. — …`, `nicht geprüft: … — …` oder `ohne Prüfung des Projekts abgenommen — …`. Eine Kopie zum Lesen |
 
 Pflicht sind `id` und `status`.
 Text: `# …` — der Name der Phase. Die Beschriftung `Ziel:` — das Ziel der Phase.
@@ -326,6 +327,7 @@ card_skills: нет
 | `card_mcp` | `все` · `никаких` · Namen durch Komma: `playwright, context7` | MCP-Server des Kartenagenten. `никаких` — das claude-Flag `--strict-mcp-config`. Eine Liste — nur diese Server: das Programm schreibt ihre Datei selbst aus den Claude-Einstellungen (`.claude.json` und `.mcp.json` des Projekts) und übergibt sie an `--mcp-config`; die Datei wird gelöscht, wenn der Tab des Agenten beendet ist. Server aus Claude-Plugins und claude.ai-Konnektoren findet die Liste nicht — eine Karte mit ihnen startet nicht: für sie `все`. |
 | `card_skills` | `да` · `нет` | `нет` — Skills und „/“-Befehle aus: das claude-Flag `--disable-slash-commands`. |
 | `card_check` | `да` · `нет` | Kartenprüfer (t1330). `да` — eine Karte, die der Agent aus „Starten“ geschlossen hat, prüft ein eigenes `claude -p` (sonnet, niedrig, nur lesen): er sieht „Was tun“, „Wie prüfen“ und die Änderungen seit Beginn der Karte, das Gespräch des Agenten sieht er nicht. Das Ergebnis ist die Zeile `checked:` in der Karte. „Nacharbeit nötig“ — die Anmerkungen gehen in den Tab des Agenten, die Karte ist wieder „in Arbeit“, höchstens 3 Runden, nach der dritten — „wartet auf Antwort“. „Kriterien passen nicht“ — „wartet auf Antwort“. Karten der Art `Review` und `Recherche` ohne Befehl in „Wie prüfen“ werden nicht geprüft. |
+| `check_all` | ein Befehl, eine Zeile | Prüfung des ganzen Projekts am Ende einer Phase, zum Beispiel `pnpm run check`. Das Programm startet ihn, wenn alle Karten der Phase fertig sind und kein Agent arbeitet, höchstens 10 Minuten lang. Scheitert er, wird die Phase nicht zur Abnahme gegeben. Ohne Zustimmung des Menschen läuft er nicht: Der Mensch liest ihn und gibt ihn im Fenster des Steckbriefs frei. Kein Schlüssel — keine solche Prüfung |
 
 Die Werte stehen in der Tabelle auf Russisch; die Wörter der anderen Board-Sprachen werden auch gelesen: `alle`, `keine`, `ja`, `nein`.
 Kein Schlüssel — bei `card_mcp` `никаких` (seit t1753: MCP-Server gibt der Karte ihr Feld `mcp`), bei `card_skills` und `card_check` — `да`, wie vor t1322 (die Prüfung ist an). Server aus dem Feld `mcp` der Karte kommen zur Liste `card_mcp` hinzu; bei `все` ist das Feld nicht nötig. Ein falscher Wert wirkt nicht, Fenster und Protokoll der „Roadmap“ warnen davor.

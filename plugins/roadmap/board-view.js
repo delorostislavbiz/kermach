@@ -178,6 +178,7 @@ function roadmapView(kit) {
     let html = '';
     if (waveNote && waveNote.phase === f.id) html += `<div class="wnote">${esc(waveNote.text)}</div>`;
     else if (b.reports && b.reports[f.id] && b.reports[f.id].sumSt) html += `<div class="wnote">${esc(kit.sumWord(b.reports[f.id].sumSt))}</div>`;
+    if (kit.phaseCheck) html += kit.phaseCheck(f);
     for (const w of Array.isArray(b.cut) ? b.cut : []) if (w.phase === f.id) html += kit.cutLine(w);
     for (const e of Array.isArray(b.checks) ? b.checks : []) if (e.phase === f.id) html += kit.checkLine(e);
     return html;

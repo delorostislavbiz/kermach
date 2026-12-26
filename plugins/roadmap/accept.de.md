@@ -20,6 +20,8 @@ Die Phase ist nur durch das Wort „ja" des Menschen abgenommen. Der Mensch sagt
 aber die Phase bleibt nicht abgenommen (`status: fertig` nicht setzen), und die nächste Phase läuft über der nicht abgenommenen — mit Warnung.
 
 1. Fertig-Kriterien. Prüfe jedes Kriterium aus der Liste oben selbst: ein Befehl und seine Ausgabe, Datei und Zeile, eine Seite oder ein Bildschirmfoto.
+   Die zweite Zeile der Fakten kann von der Prüfung des ganzen Projekts handeln: dem Befehl `check_all` aus dem Steckbrief. „Nicht bestanden“ heißt, dass der Mensch die Phase ohne sie abnehmen will: Sag das in Schritt 7 in der ersten Zeile.
+   Setze die Option `--without-check` nicht von dir aus und ändere den Befehl im Steckbrief nicht.
    „Was erledigt wurde" und „Nachweis" in den Karten sind Worte der Agenten: sie zeigen, wo man schauen soll, beweisen aber nichts.
    Ein Kriterium, das sich ohne Menschen nicht prüfen lässt (Programm, Website ansehen) — markiere „Mensch nötig" und sag, was anzusehen ist.
    In den Fakten steht die Zeile „Kein Prüfer lief" — diese Karten wurden per Befehl oder von Hand geschlossen, ohne Agenten-Tab: ihre Arbeit hat niemand geprüft.

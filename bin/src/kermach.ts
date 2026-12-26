@@ -338,7 +338,11 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
   kermach roadmap status [fN]          короткий итог доски, до 40 строк: по фазам сколько карт готово, карты «ждёт ответа»
                                        с первой строкой вопроса, «в работе», находки карты-ревью. fN — одна фаза
   kermach roadmap accept fN            «Прими фазу» для главной сессии: признаки фазы, ревью, записи, не начатые карты
-                                       других фаз и инструкция — проверить признаки, сверить черновики, спросить «да»
+                                       других фаз и инструкция — проверить признаки, сверить черновики, спросить «да».
+                                       В паспорте есть check_all — сначала общая проверка проекта, до 10 минут: не прошла,
+                                       не утверждена человеком или работают агенты — код 4 и причина, без инструкции
+  kermach roadmap accept fN --without-check
+                                       то же без общей проверки: только если так решил человек
   kermach roadmap human [--all]        что проверить человеку: открытые части строк «Не проверено человеком» из файлов фаз,
                                        по всем фазам. --all — и закрытые, с отметкой. Только главная и сопутствующая:
                                        из вкладки агента карты — отказ, код 5
@@ -1111,12 +1115,13 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     );
   }
   if (rest[0] === 'accept') {
-    if (rest.length !== 2 || !/^f\d{1,6}$/.test(rest[1]))
+    const without = rest[2] === '--without-check';
+    if (rest.length !== (without ? 3 : 2) || !/^f\d{1,6}$/.test(rest[1]))
       die(
         'roadmap accept: нужен один номер фазы, например kermach roadmap accept f1. Справка — kermach roadmap --help',
         1,
       );
-    return { accept: rest[1] };
+    return { accept: rest[1], without };
   }
   // t1328: status [fN] — a short summary of the board: by phase, cards waiting for an answer, in progress, review findings.
   if (rest[0] === 'status') {
@@ -1529,7 +1534,7 @@ function noteLines(board: any, b: any, all: boolean, whole: boolean = false): st
 function question(c: any) {
   const line = String(c.body || '')
     .split('\n')
-    .find((l) => /^Вопрос/.test(l));
+    .find((l) => l.startsWith('Вопрос'));
   return cut((line || c.fields.done || c.title).replace(/^Вопрос[^:]*:\s*/, ''), 110);
 }
 
@@ -1554,9 +1559,39 @@ function withoutHeld(b: any, project: string) {
   return b;
 }
 
-/** t1328: a short summary of the board. @param b the result of board.read @param [only] fN — one phase, without folding
+/** The tabs of a project at the daemon; none if it is not running: the check of the project then goes by the board and the launch records. */
+async function tabsNow(project: string): Promise<any[]> {
+  const key = require('../../plugins/roadmap/check-allow.js').projectKey;
+  let c: any = null;
+  try {
+    c = await daemonClient().connect({ role: 'cli', name: 'kermach roadmap accept' });
+    const r = c ? await c.request('list', {}, undefined, 15000) : null;
+    return ((r && r.sessions) || [])
+      .filter((s: any) => s.project && key(String(s.project)) === key(project))
+      .map((s: any) => ({
+        sid: s.sid,
+        kind: String((s.meta && s.meta.kind) || 'shell'),
+        state: String(s.state || ''),
+        ownTitle: String(s.title || ''),
+      }));
+  } catch {
+    return [];
+  } finally {
+    if (c) c.close();
+  }
+}
+
+/** How the check of the whole project stands of a phase whose cards are all done; null — there is nothing to check. */
+function phaseView(b: any, f: any, project: string): any {
+  const home = copyMain(project) || project;
+  const data = roadmapDataDir();
+  const rule = require('../../plugins/roadmap/check-close.js');
+  return require('../../plugins/roadmap/check-phase.js').viewOf(data, home, b, f, (c: any) => rule.held(data, home, c));
+}
+
+/** t1328: a short summary of the board. @param b the result of board.read @param project its folder @param [only] fN — one phase, without folding
  */
-function statusLines(b: any, only?: string): string[] {
+function statusLines(b: any, project: string, only?: string): string[] {
   const cards = b.cards;
   const count = (s: string) => cards.filter((c: any) => c.status === s).length;
   const phases = only ? b.phases.filter((f: any) => f.id === only) : b.phases;
@@ -1582,8 +1617,11 @@ function statusLines(b: any, only?: string): string[] {
   const closed = only ? [] : phases.filter((f: any) => done(f) && f.status === 'готова');
   for (const f of phases.filter((x: any) => !closed.includes(x))) {
     const own = f.cards.map((id: string) => cards.find((c: any) => c.id === id)).filter(Boolean);
+    const view = phaseView(b, f, project);
+    const why =
+      view && view.st !== 'passed' ? `, ${require('../../plugins/roadmap/check-phase.js').whyOf(view, '')}` : '';
     out.push(
-      `${f.id} ${cut(f.title, 40)} [${f.status}]: ${own.filter((c: any) => c.status === 'готово').length}/${own.length} готово`,
+      `${f.id} ${cut(f.title, 40)} [${f.status}]: ${own.filter((c: any) => c.status === 'готово').length}/${own.length} готово${why}`,
     );
     const rv = review(b, f);
     if (rv && (only || !done(f))) out.push(rv);
@@ -1760,7 +1798,7 @@ function notesAllow(project: string, ref: string, off: boolean) {
   const m = /^---(\r?\n)([\s\S]*?)\r?\n---/.exec(text);
   if (!m) return die(`roadmap note allow: у карты ${ref} нет шапки между строками ---`, 4);
   const eol = m[1];
-  const head = m[2].split(/\r?\n/).filter((l) => !/^notes:/.test(l));
+  const head = m[2].split(/\r?\n/).filter((l) => !l.startsWith('notes:'));
   if (!off) head.push('notes: да');
   const next = `---${eol}${head.join(eol)}${eol}---${text.slice(m[0].length)}`;
   const f = notesAllowFile();
@@ -1905,7 +1943,7 @@ function statsRow(
   const tries = Number.isInteger(n) && n >= 1 ? n : 0;
   const ch = String((c.extra && c.extra.checked) || '');
   const round = Number((/круг (\d+)/.exec(ch) || [])[1] || 0);
-  const back = round > 1 || /^нужна доработка/.test(ch.trim());
+  const back = round > 1 || ch.trim().startsWith('нужна доработка');
   return { kind: String(c.kind || '').trim() || 'сделать', agent, pick, tries, back, first: tries === 1 && !back };
 }
 
@@ -2068,7 +2106,7 @@ async function roadmap(o: any) {
   if (o.start) return roadmapWindow('start', project, o);
   if (o.wave) return roadmapWindow('wave', project, o);
   if (o.status) {
-    const lines = statusLines(withoutHeld(board.read(project), project), o.phase);
+    const lines = statusLines(withoutHeld(board.read(project), project), project, o.phase);
     // t1682: the load flag goes on the second line so that it is not lost when the output is folded to MAX_LINES: without it the "in progress: none" line explains nothing while the flag is up.
     const flag = flagNote(project, 'status');
     if (flag) lines.splice(1, 0, flag);
@@ -2145,7 +2183,29 @@ async function roadmap(o: any) {
     return;
   }
   if (o.accept) {
-    const b = board.read(project);
+    let b = board.read(project);
+    const home = copyMain(project) || project;
+    let check = '';
+    if (b.phases.some((f: any) => f.id === o.accept)) {
+      const phase = require('../../plugins/roadmap/check-phase.js');
+      const lang = board.boardLang(home);
+      const r = await phase.forAccept({
+        dataDir: roadmapDataDir(),
+        project: home,
+        id: o.accept,
+        without: !!o.without,
+        tabs: () => tabsNow(home),
+        print: (s: string) => process.stderr.write(`kermach: ${clean(s)}\n`),
+      });
+      if (r.view && r.view.st !== 'passed' && !o.without) {
+        process.stderr.write(`${clean(phase.refusal(r.view, o.accept, lang, r.busy, r.same))}\n`);
+        process.exitCode = 4;
+        return;
+      }
+      if (r.view) check = phase.factOf(r.view, lang, r.busy);
+      // The result has been written into the file of the phase.
+      b = board.read(project);
+    }
     // accept.js reads the data folder only for a phase that is on the board: without one its error comes first, as before.
     const r = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'accept.js')).accept(
       b,
@@ -2153,7 +2213,8 @@ async function roadmap(o: any) {
       project,
       {
         dataDir: b.phases.some((f: any) => f.id === o.accept) ? roadmapDataDir() : '',
-        home: copyMain(project) || project,
+        home,
+        check,
       },
     );
     if ('error' in r) return die(`roadmap accept: ${r.error}`, 4);
@@ -2624,7 +2685,7 @@ function print(o: any, r: any) {
             : `${t.active ? '*' : ' '} ${t.n}  ${t.title || '(без заголовка)'} — ${t.url || '(пустая вкладка, адрес не открыт)'}${tags(t)}`,
         );
     }
-  } else if (o.cmd === 'marks' || /^marks-/.test(o.cmd)) {
+  } else if (o.cmd === 'marks' || o.cmd.startsWith('marks-')) {
     // If the project window is closed there is no project name (cli.js knows it only from the window), but the bookmarks are there.
     // add | edit | move (t1960) print what was done, then the whole list, as marks does.
     if (r.say) out.push(`готово: ${r.say}`);
@@ -2875,7 +2936,11 @@ function roadmapSolo(board: any, project: string, ph: string, off: boolean) {
     cur
       ? `Следующая: ${cur.id}${cur.status === 'в работе' ? ' (уже «в работе» — продолжай её)' : ''}.`
       : order.every(isDone)
-        ? 'Все карты фазы готовы: предложи человеку принять фазу (kermach roadmap accept ' + ph + ').'
+        ? ((phaseView(b, f, project) || { st: 'passed' }).st === 'passed'
+            ? 'Все карты фазы готовы: предложи человеку принять фазу (kermach roadmap accept '
+            : 'Все карты фазы готовы, но общая проверка проекта ещё не пройдена. Дождись её или запусти сам — пройдёт, тогда предложи человеку приёмку (kermach roadmap accept ') +
+          ph +
+          ').'
         : 'Начать нечего: оставшиеся карты ждут ответа человека или зависимостей — напиши человеку, что от него нужно.',
   ];
   process.stdout.write(`${clean(out.join('\n'))}\n`);

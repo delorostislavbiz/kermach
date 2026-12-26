@@ -279,6 +279,7 @@ Phases go in number order: `f1`, `f2`, …
 | `health_why` | one line, why this health | text |
 | `health_by` | who set it | `human`, `codex` |
 | `health_at` | when | `2026-10-11 14:02` |
+| `check_result` | the result of the check of the whole project (`check_all` of the passport), written by the program | `passed — 2026-12-26 10:00`, `failed, code 1 — …`, `took longer than 10 min — …`, `not checked: … — …` or `accepted without the check of the project — …`. It is a copy for reading |
 
 `id` and `status` are required.
 Body: `# …` — the phase name. The label `Goal:` — the goal of the phase.
@@ -326,6 +327,7 @@ card_skills: нет
 | `card_mcp` | `все` · `никаких` · names separated by commas: `playwright, context7` | MCP servers of the card agent. `никаких` — the claude flag `--strict-mcp-config`. A list — only these servers: the program writes their file itself from the Claude settings (`.claude.json` and the project's `.mcp.json`) and passes it to `--mcp-config`; the file is deleted when the agent's tab has exited. Servers from Claude plugins and claude.ai connectors cannot be found from the list — a card with them will not start: use `все` for them. |
 | `card_skills` | `да` · `нет` | `нет` — skills and "/" commands are off: the claude flag `--disable-slash-commands`. |
 | `card_check` | `да` · `нет` | Card checker (t1330). `да` — a card closed by the agent from "Run" is checked by a separate `claude -p` (sonnet, low, read-only): it sees "What to do", "How to check" and the changes since the start of the card, it does not see the agent's conversation. The result is the line `checked:` in the card. "Needs more work" — the remarks go to the agent's tab, the card is "in progress" again, no more than 3 rounds, after the third — "awaiting answer". "Criteria do not fit" — "awaiting answer". Cards of kind `review` and `research` without a command in "How to check" are not checked. |
+| `check_all` | a command, one line | The check of the whole project at the end of a phase, for example `pnpm run check`. The program runs it when all cards of the phase are done and no agent is at work, for 10 minutes at most. If it fails, the phase is not given to acceptance. It does not run without the consent of the person, who reads and approves it in the passport window. No key — no such check |
 
 The values are in the table in Russian; the words of the other board languages are read too: `all`, `none`, `yes`, `no`.
 No key — `никаких` for `card_mcp` (since t1753: MCP servers come from the card's `mcp` field), `да` for `card_skills` and `card_check`, as before t1322 (the check is on). Servers from the card's `mcp` field are added to the `card_mcp` list; with `все` the field is not needed. A wrong value has no effect, the window and the "Roadmap" log warn about it.
