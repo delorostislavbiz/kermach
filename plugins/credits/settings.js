@@ -41,12 +41,20 @@ function kept(dir, dataDir) {
   } catch { return {}; }
 }
 
-/** The project this folder is a copy of, if git knows it as one; '' for none. A .git file with more than one such line is not made by git. @param {string} dir */
+/**
+ * The project this folder is a copy of, if git knows it as one; '' for none. A .git file with more than one such line is not made by git.
+ * A network path there is not followed, the folder is no copy then: a server that is off holds the call for 21 seconds, and with it all the windows.
+ * @param {string} dir
+ */
 function mainOf(dir) {
   const main = projectKey.mainOf(dir);
   if (!main) return '';
   try {
-    if ((fs.readFileSync(path.join(dir, '.git'), 'utf8').match(/gitdir:/g) || []).length !== 1) return '';
+    const text = fs.readFileSync(path.join(dir, '.git'), 'utf8');
+    if ((text.match(/gitdir:/g) || []).length !== 1) return '';
+    // The path as linked() takes it: "//.git/worktrees/x" is a server too, though the project cut out of it is not.
+    const [, to] = /^gitdir:\s*(.+?)\s*$/m.exec(text) || [];
+    if (!to || path.resolve(dir, to).startsWith('\\\\')) return '';
   } catch { return ''; }
   return projectKey.linked(dir) ? main : '';
 }
