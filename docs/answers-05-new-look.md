@@ -12,7 +12,8 @@ Read: `main` at `416b431`, `improve/design` at `0823ed3`, #436 at `2d14dff`, `ef
    agreed on the mockups. Before that this point said "straight corners" and "from edge to edge".)
 4. **Not in it:** what needs new markup. From the mockups: the tabs grouped by their state, the list of what needs the person, the status
    line, the agent's question as a card, the new pages of Settings. These come after 1.4.0, window by window.
-5. **Before the tag:** a build `next-v1.4.0-1`, one planned hour of the owner on it, and Rostyslav's couple of hours.
+5. **Before the tag:** a build `next-v1.4.0-1`, one planned hour of the owner on `pnpm start` at the commit of the build, and
+   Rostyslav's couple of hours on the installed build. (Corrected on 27.12.2026: before that this point put both on the build.)
 
 ## 2. How it is built: the restyle first, the components beside it
 

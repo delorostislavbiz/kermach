@@ -698,8 +698,11 @@ require('net')
       ),
     });
     const version = () => ps(`(Get-ItemProperty '${UNKEY}').DisplayVersion`);
-    // The tabs of an earlier round must not stand for the tabs of this one.
-    for (const f of ['sessions.json', 'sessions.previous.json']) fs.rmSync(path.join(DATA, f), { force: true });
+    // The tabs of an earlier round must not stand for the tabs of this one. Nor may its key: a legacy daemon renames its
+    // own key over the file only once, and Windows refuses that while a client reads the old one (D-013). With no old
+    // file there is nothing to read until the new key is there.
+    for (const f of ['sessions.json', 'sessions.previous.json', 'daemon.key'])
+      fs.rmSync(path.join(DATA, f), { force: true });
     check(`${W}: it is installed`, setup(['/S'], OLD) === 0);
     const before = names();
     console.log(`     older build ${version()}: ${JSON.stringify(before)}`);
@@ -720,6 +723,12 @@ require('net')
       olds.every((o) => !o.error && o.answers === true),
       olds.map((o) => o.error || '').join(' '),
     );
+    if (olds.some((o) => o.error || o.answers !== true)) {
+      const daemonLog = path.join(DATA, 'logs', 'daemon.log');
+      const lines = fs.existsSync(daemonLog) ? fs.readFileSync(daemonLog, 'utf8').trimEnd().split(/\r?\n/) : [];
+      console.log(`     the end of daemon.log (${lines.length} lines in all):`);
+      for (const line of lines.slice(-40)) console.log(`     ${line}`);
+    }
     check(
       `${W}: it works on the pipe and the folder of the test`,
       String(old.pipe).toLowerCase() === PIPE.toLowerCase() && path.resolve(String(old.data)) === path.resolve(DATA),
