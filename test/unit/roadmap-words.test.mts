@@ -565,6 +565,62 @@ describe('a flag in the place of words', { timeout: 120000 }, () => {
     }
   });
 
+  it.each([
+    ['ru', 'после {a} нужно значение', 'не понял аргумент --force', 'в кавычках', 'сразу после номера карты'],
+    ['uk', 'після {a} потрібне значення', 'не зрозумів аргумент --force', 'у лапках', 'одразу після номера картки'],
+    ['en', '{a} needs a value', 'argument --force not understood', 'in quotes', 'right after the card number'],
+    [
+      'de',
+      'nach {a} wird ein Wert benötigt',
+      'Argument --force nicht verstanden',
+      'in Anführungszeichen',
+      'direkt nach der Kartennummer',
+    ],
+  ] as const)('%s: the refusals of a key are in the language of the board', (lang, value, unknown, quotes, place) => {
+    const { project } = newBoard(lang, { t1: card('t1', ''), f1: phase('f1') });
+    const said = (...args: string[]) => {
+      const r = roadmap(project, ...args);
+      expect([r.status, r.stdout], args.join(' ')).toEqual([1, '']);
+      return r.stderr;
+    };
+    expect(said('start', '--summary', '--force')).toContain(value.replace('{a}', '--summary'));
+    expect(said('human', 'f1.1', '--skip', '--done')).toContain(value.replace('{a}', '--skip'));
+    expect(said('answer', 't1', 'yes', '--text-file', 'answer.md')).toContain(place);
+    const words = said('answer', 't1', 'yes', '--force');
+    expect(words).toContain(unknown);
+    expect(words).toContain(quotes);
+    // The shell takes the quotes off one word, so the ways that work are named.
+    for (const args of [['--force'], ['--', '--force']]) {
+      const word = said('answer', 't1', ...args);
+      expect(word).toContain(unknown);
+      expect(word).toContain('kermach roadmap answer t1 --text-file ');
+      expect(word).toMatch(/kermach roadmap answer t1 -[»”“"]/);
+      expect(word).not.toContain(quotes);
+    }
+  });
+
+  it('answer: one word with two dashes goes in the ways the refusal names, and who answers stays', () => {
+    for (const from of [[], ['--from', 'session']]) {
+      const { project, folder } = working();
+      const read = () => fs.readFileSync(path.join(folder, 't1.md'), 'utf8');
+      const command = ['kermach roadmap answer t1', ...from].join(' ');
+      const refusal = roadmap(project, 'answer', 't1', ...from, '--force').stderr;
+      expect(refusal).toContain(`${command} --text-file `);
+      expect(refusal).toContain(`${command} -»`);
+      fs.writeFileSync(path.join(project, 'answer.md'), '--by-file');
+      roadmap(project, 'answer', 't1', ...from, '--text-file', 'answer.md');
+      expect(read()).toContain('--by-file');
+      spawnSync(process.execPath, [CLI, 'roadmap', 'answer', 't1', ...from, '-'], {
+        cwd: project,
+        env: named(),
+        input: '--by-input',
+        windowsHide: true,
+        timeout: 30000,
+      });
+      expect(read()).toContain('--by-input');
+    }
+  });
+
   it('answer: --text-file after other words is told its place, not called unknown', () => {
     const { project, all } = working();
     const before = all();

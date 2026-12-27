@@ -435,6 +435,26 @@ describe('a card closed from a copy', { timeout: 120000 }, () => {
     expect(card(project).status).not.toBe('готово');
   });
 
+  it('a file of the person from the snapshot of his edits is no proof, whatever encoding git has for the messages', async () => {
+    for (const keys of [[], ['logOutput'], ['commit'], ['logOutput', 'commit']]) {
+      const project = newProject();
+      for (const k of keys) git(project, 'config', `i18n.${k}Encoding`, 'windows-1251');
+      put(project, 'spikes/old.txt', 'an edit of the person\n');
+      // Made before the work on the card: the one in the copy gets the time of the copy from git.
+      const before = new Date(Date.now() - 3600000);
+      fs.utimesSync(path.join(project, 'spikes/old.txt'), before, before);
+      const copy = await newCopy(project);
+      expect(copy.changed, keys.join()).toBeGreaterThan(0);
+      prove(copy.path);
+      const r = close(copy.path, tab(project), 'spikes/old.txt');
+      expect([r.code, r.out], keys.join()).toEqual([4, '']);
+      expect(card(project).status, keys.join()).not.toBe('готово');
+      // What the agent has written there since is its work.
+      put(copy.path, 'spikes/old.txt', 'a run of the agent\n');
+      expect(close(copy.path, tab(project), 'spikes/old.txt').err, keys.join()).toBe('');
+    }
+  });
+
   it('a project that is itself a linked working folder: its board, not that of the main folder', async () => {
     const main = newProject();
     const project = path.join(work, `linked${++count}`);
@@ -501,6 +521,66 @@ describe('the paths in the words of a card', () => {
     // Whichever path of the copy is known, the words are the same.
     for (const known of [own, linked])
       expect(proofs.localWords(text, known)).toBe(`src/a.js:2, src/a.js:3; ${foreign}`);
+  });
+
+  /** The ways to write a full path: with the slashes of the system, and on Windows as Git Bash does. */
+  const ways: [string, (p: string) => string][] = [['as the system writes them', (p) => p]];
+  if (process.platform === 'win32')
+    ways.push(['as Git Bash writes them', (p) => `/${p[0]!.toLowerCase()}${p.slice(2).split(path.sep).join('/')}`]);
+  /** A copy by its real path, and by the one through a link. */
+  function linkedCopy() {
+    const own = path.join(work, `many${++count}`, 'p-копии', 't1');
+    fs.mkdirSync(path.join(own, 'src'), { recursive: true });
+    const link = path.join(work, `many link${count}`);
+    fs.symlinkSync(path.dirname(path.dirname(own)), link, 'junction');
+    return { own, linked: path.join(link, 'p-копии', 't1') };
+  }
+
+  for (const [how, as] of ways) {
+    it(`many of them in one line, ${how}: the disk is asked once for a folder and once for the end of a path`, () => {
+      const { own, linked } = linkedCopy();
+      const text = (n: number, sep: string) =>
+        Array.from({ length: n }, (_, i) => as(path.join(i % 2 ? own : linked, 'src', `a${i}.js`))).join(sep);
+      const said = (n: number, sep: string) => Array.from({ length: n }, (_, i) => `src/a${i}.js`).join(sep);
+      const folders = linked.split(path.sep).length + own.split(path.sep).length + 10;
+      const spy = vi.spyOn(fs.realpathSync, 'native');
+      try {
+        for (const sep of [', ', '\n']) {
+          spy.mockClear();
+          expect(proofs.localWords(text(16, sep), own)).toBe(said(16, sep));
+          expect(spy.mock.calls.length, JSON.stringify(sep)).toBeLessThanOrEqual(folders + 16);
+        }
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  }
+
+  // Not as Git Bash writes them: without the look at the disk only once this is hours there, and the count above tells it.
+  it('500 of them in one line: the look for them is not felt, also when the copy is gone', { timeout: 600000 }, () => {
+    const { own, linked } = linkedCopy();
+    const gone = path.join(work, 'gone', 'p-копии', 't1');
+    for (const [copy, said] of [
+      [own, linked],
+      [gone, gone],
+    ] as const) {
+      const text = Array.from({ length: 500 }, (_, i) => path.join(said, `a${i}.js`)).join(', ');
+      const from = performance.now();
+      const out = proofs.localWords(text, copy);
+      // With a time that grows as the square of the number it takes seconds.
+      expect(performance.now() - from).toBeLessThan(1000);
+      expect(out).toBe(Array.from({ length: 500 }, (_, i) => `a${i}.js`).join(', '));
+    }
+  });
+
+  it('a copy that is gone is known through a link too; its neighbours stay', () => {
+    const { own, linked } = linkedCopy();
+    fs.rmSync(path.dirname(own), { recursive: true, force: true, maxRetries: 5 });
+    const near = `${path.join(linked, '..', 't10', 'c.js')}, ${path.join(linked, '..', 'x', 't1', 'c.js')}`;
+    for (const known of [own, linked])
+      expect(proofs.localWords(`${path.join(own, 'a.js')}, ${path.join(linked, 'b.js')}; ${near}`, known)).toBe(
+        `a.js, b.js; ${near}`,
+      );
   });
 
   it.skipIf(process.platform !== 'win32')('as Git Bash writes them, and in another case', () => {

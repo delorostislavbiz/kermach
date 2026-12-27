@@ -1157,6 +1157,16 @@ describe.concurrent('a copy made by an earlier version: no list of the files', {
     }
   });
 
+  it('a settings file that was under git already, with an edit of the person: the copy is taken, his edit stays', async () => {
+    const project = newProject({ '.npmrc': 'a=1\n' }, { '.npmrc': 'a=2\n' });
+    const copy = oldCopy(project);
+    expect(git(project, 'show', `${copy.branch}:.npmrc`)).toBe('a=2\n');
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'ls-files').split('\n')).toContain('src/t1.js');
+    expect(read(project, '.npmrc')).toBe('a=2\n');
+  });
+
   it('the snapshot is known whatever encoding git has for the messages', async () => {
     for (const keys of [['log'], ['commit'], ['log', 'commit']]) {
       const project = newProject({}, { 'server.key': ENV });
