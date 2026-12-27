@@ -288,10 +288,12 @@ function noFile(cmd, cwd) {
   return !['', ...String(process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';')].some((x) => fs.existsSync(at + x));
 }
 
+/** With these npm takes the script of another package than the one of the folder. */
+const OTHER_PACKAGE = /\s(?:-w|--?ws|--workspaces?|--prefix|-C)(?=[=\s]|$)/;
 /** The command names a script that is not in the package: with --silent npm ends without a word. @param {string} cmd @param {string} cwd */
 function noScript(cmd, cwd) {
   const name = (/^\s*npm(?:\.cmd)?\s+(?:(?:-s|--silent)\s+)*run(?:-script)?\s+(?:(?:-s|--silent)\s+)*([^\s"&|;<>()%^-][^\s"&|;<>()%^]*)(?=\s|$)/.exec(cmd) || [])[1];
-  if (!name) return false;
+  if (!name || OTHER_PACKAGE.test(cmd.split(/\s--(?=\s|$)/)[0])) return false;
   try { return !Object.hasOwn(JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')).scripts || {}, name); } catch { return false; }
 }
 
