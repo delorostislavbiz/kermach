@@ -18,6 +18,7 @@ const allow = require('../../plugins/roadmap/check-allow.js');
 const rule = require('../../plugins/roadmap/check-close.js');
 const checkPast = require('../../plugins/roadmap/check-past.js');
 const checkRun = require('../../plugins/roadmap/check-run.js');
+const { watch } = require('../../plugins/roadmap/check-watch.js');
 
 const LINE = 'node check.cjs';
 /** A queue of its own: other files of tests and the program of this computer run checks at the same time. */
@@ -742,6 +743,30 @@ describe('the window and the others', { timeout: 60000 }, () => {
     expect(p.runs()).toBe(2);
   });
 
+  it('close in a copy: what was accepted there before does not count while the command runs', async () => {
+    const p = start({ t1: {} }, { git: true });
+    const copy = path.join(path.dirname(p.project), 'copy');
+    const git = (...a: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: p.project, stdio: 'ignore' });
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    git('worktree', 'add', '-q', copy);
+    const closed = '2026-12-01 10:00';
+    const c = { id: 't1', check_run: LINE, closed };
+    rule.accept(p.data, copy, c, closed, 'program');
+    // It was taken back into work there, only by its status.
+    const file = path.join(copy, '.kermach', 'roadmap', 't1.md');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^status: .*$/m, `$&\nclosed: ${closed}`));
+    expect(rule.accepted(rule.read(p.data, copy, true).cards.t1, c)).toBe(true);
+    p.hold(true);
+    const end = p.close('t1', 't1', copy);
+    await until(() => p.runs() === 1);
+    const kept = rule.read(p.data, copy, true).cards.t1;
+    p.hold(false);
+    await end;
+    expect(rule.accepted(kept, c)).toBe(false);
+  });
+
   it('the order of a phase of the main session does not go on past a card that is not checked', async () => {
     const p = start({ t1: {}, t2: { status: 'в очереди', depends: 't1' } }, { git: true });
     const copy = path.join(path.dirname(p.project), 'copy');
@@ -1030,6 +1055,35 @@ describe('the word of the person', { timeout: 60000 }, () => {
     await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
     expect(p.runs()).toBe(1);
+  });
+
+  it('stays when the agent writes its own "done" right after git has brought the one of the person back', () => {
+    const closed = '2026-12-01 10:00';
+    const p = start({ t1: { status: 'готово', head: `closed: ${closed}\n` } });
+    rule.patch(p.data, p.project, 't1', () => ({
+      open: LINE,
+      past: [{ by: 'person', line: LINE, closed, at: closed }],
+    }));
+    const w = watch({
+      dataDir: p.data,
+      project: p.project,
+      retryMs: 100,
+      tellMs: 100,
+      typedMs: 100,
+      log: () => {},
+      stopped: () => false,
+      sync: () => {},
+      changed: () => {},
+      runs: () => ({}),
+      solos: () => ({}),
+      card: (id: string) => board.oneCard(p.project, id),
+    });
+    w.pass(board.read(p.project));
+    const other = '2030-01-01 10:00';
+    fs.writeFileSync(p.file('t1'), `${p.text().replace(closed, other)}\n`);
+    w.pass(board.read(p.project));
+    w.stop();
+    expect(p.kept().ok).toMatchObject({ by: 'person', closed: other });
   });
 
   it('is taken for a card that is being checked', async () => {
@@ -1437,6 +1491,254 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     fs.writeFileSync(p.file('t1'), done);
     await until(() => p.runs() > 0 && p.status() !== 'готово');
     expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 1]);
+  });
+
+  /** On another branch the accepted "done" goes back into work, and that is committed there. */
+  type Git = (...a: string[]) => string;
+  const inWork = (p: Plugin) => p.handle('update', 't1', { status: 'в работе' });
+  const noClosed = (t: string) => t.replace(/^closed: .*\n/m, '');
+  const DAY = '2026-12-01 10:00';
+  const AWAY: [string, 'person' | 'program', (git: Git, p: Plugin) => Promise<unknown>][] = [
+    [
+      'in the window',
+      'person',
+      async (git, p) => {
+        await inWork(p);
+        await seen(p);
+        commit(git, 'back in work');
+      },
+    ],
+    [
+      'only the status, by an agent',
+      'person',
+      async (git, p) => {
+        p.put('в работе');
+        await seen(p);
+        report(p);
+        await seen(p);
+        commit(git, 'back in work');
+      },
+    ],
+    [
+      'the program has closed it',
+      'program',
+      async (git, p) => {
+        await inWork(p);
+        await seen(p);
+        commit(git, 'back in work');
+      },
+    ],
+    [
+      'without "closed" from then on',
+      'person',
+      async (git, p) => {
+        fs.writeFileSync(p.file('t1'), noClosed(p.text()).replace(/^status: .*$/m, 'status: в работе'));
+        report(p);
+        await seen(p);
+        commit(git, 'back in work');
+      },
+    ],
+    [
+      'and done anew there',
+      'person',
+      async (git, p) => {
+        await inWork(p);
+        await seen(p);
+        p.code(0);
+        expect((await p.close()).code).toBe(0);
+        expect(p.head('closed')).not.toBe(DAY);
+        await seen(p);
+        commit(git, 'done anew');
+        p.code(1);
+      },
+    ],
+    [
+      'the window was closed until it was committed',
+      'person',
+      async (git, p) => {
+        p.shut();
+        p.put('в работе');
+        commit(git, 'back in work');
+        await p.open();
+      },
+    ],
+    [
+      'it is not committed but in a stash',
+      'person',
+      async (git, p) => {
+        await inWork(p);
+        await seen(p);
+        git('stash', '-q');
+      },
+    ],
+  ];
+  it.each(AWAY)('it stays when the card was taken back into work on another branch: %s', async (_how, by, trip) => {
+    const { p, git } = begin({ t1: {} }, { code: by === 'program' ? 0 : 1 });
+    await p.open();
+    if (by === 'person') await byPerson(p, { closed: DAY });
+    else expect((await p.close()).code).toBe(0);
+    await seen(p);
+    commit(git, 'two');
+    p.code(1);
+    const was = p.text();
+    git('checkout', '-q', '-b', 'fix');
+    await trip(git, p);
+    const runs = p.runs();
+    git('checkout', '-q', '-');
+    expect(p.text()).toBe(was);
+    await seen(p);
+    await rest(1500);
+    expect([p.text(), p.runs(), cardsOf(git)]).toEqual([was, runs, '']);
+    expect(p.kept().ok).toMatchObject({ by });
+  });
+
+  it('it stays when git has written the card and not yet moved to its branch', async () => {
+    const { p, git } = begin();
+    await p.open();
+    await byPerson(p);
+    commit(git, 'two');
+    const was = p.text();
+    const main = git('rev-parse', '--abbrev-ref', 'HEAD');
+    git('checkout', '-q', '-b', 'fix');
+    await inWork(p);
+    await seen(p);
+    commit(git, 'back in work');
+    git('checkout', '-q', main, '--', '.kermach/roadmap/t1.md');
+    await seen(p);
+    expect(rule.held(p.data, p.project, board.oneCard(p.project, 't1')), 'not done until git is there').toBe(true);
+    git('checkout', '-q', main);
+    await rest(1500);
+    expect([p.text(), p.runs(), cardsOf(git)]).toEqual([was, 0, '']);
+  });
+
+  /** An agent that has forgotten "closed": the program accepts its "done" after a green check. */
+  const unnamed = async (p: Plugin) => {
+    p.put('готово');
+    await until(() => p.head('check_result') && p.kept().ok);
+    await rest(300);
+  };
+  it('a "done" without "closed" stays through another branch', async () => {
+    const { p, git } = begin({ t1: {} }, { code: 0 });
+    await p.open();
+    await unnamed(p);
+    commit(git, 'two');
+    const was = p.text();
+    p.code(1);
+    for (let i = 0; i < 2; i++) {
+      git('checkout', '-q', 'old');
+      await seen(p);
+      git('checkout', '-q', '-');
+      await seen(p);
+    }
+    await rest(1200);
+    expect([p.text(), p.runs(), cardsOf(git)]).toEqual([was, 1, '']);
+  });
+
+  /** The card goes back into work here, on the branch of the "done", after git was on another one: the next "done" is of the agent. */
+  const REDONE: [string, (git: Git, p: Plugin, was: string) => Promise<unknown>][] = [
+    [
+      'the text is the same',
+      async (_git, p, was) => {
+        fs.writeFileSync(p.file('t1'), was);
+      },
+    ],
+    [
+      'it is committed before the window is opened',
+      async (git, p, was) => {
+        p.shut();
+        commit(git, 'back in work');
+        fs.writeFileSync(p.file('t1'), was);
+        commit(git, 'done again');
+        git('checkout', '-q', 'old');
+        git('checkout', '-q', '-');
+        await p.open();
+      },
+    ],
+    [
+      'it is committed in the second the program has seen it in work',
+      async (git, p, was) => {
+        p.shut();
+        commit(git, 'back in work');
+        fs.writeFileSync(p.file('t1'), was);
+        commit(git, 'done again');
+        rule.patch(p.data, p.project, 't1', (r: any) => ({
+          ...r,
+          back: r.back.map((x: any) => ({ ...x, left: Date.now() })),
+        }));
+        git('checkout', '-q', 'old');
+        git('checkout', '-q', '-');
+        await p.open();
+      },
+    ],
+  ];
+  it.each(REDONE)('a card without "closed" taken back into work here is checked again: %s', async (_how, done) => {
+    const { p, git } = begin({ t1: {} }, { code: 0 });
+    await p.open();
+    await unnamed(p);
+    commit(git, 'two');
+    const was = p.text();
+    git('checkout', '-q', 'old');
+    await seen(p);
+    git('checkout', '-q', '-');
+    await seen(p);
+    const runs = p.runs();
+    p.code(1);
+    p.put('в работе');
+    p.work('another try');
+    await seen(p);
+    await done(git, p, was);
+    await until(() => p.runs() > runs && p.status() !== 'готово');
+    expect([p.status() === 'готово', p.runs()]).toEqual([false, runs + 1]);
+  });
+
+  it('a card taken back into work here lay in a stash while git was on another branch: it is checked again', async () => {
+    const { p, git } = begin();
+    await p.open();
+    await byPerson(p, { closed: DAY });
+    commit(git, 'two');
+    const was = p.text();
+    await inWork(p);
+    await seen(p);
+    git('stash', '-q');
+    git('checkout', '-q', 'old');
+    await seen(p);
+    git('checkout', '-q', '-');
+    git('stash', 'pop', '-q');
+    await seen(p);
+    expect([p.status(), p.head('closed'), p.runs()]).toEqual(['в работе', DAY, 0]);
+    fs.writeFileSync(p.file('t1'), was);
+    await until(() => p.runs() > 0 && p.status() !== 'готово');
+    expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 1]);
+  });
+
+  it('close knows the "done" of the person on this branch, with the window closed', async () => {
+    const { p, git } = begin();
+    await p.open();
+    await byPerson(p, { closed: DAY });
+    commit(git, 'two');
+    git('checkout', '-q', '-b', 'fix');
+    await inWork(p);
+    await seen(p);
+    commit(git, 'back in work');
+    p.shut();
+    git('checkout', '-q', '-');
+    const r = await p.close();
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('уже закрыл человек');
+    expect([p.status(), p.head('closed'), p.runs()]).toEqual(['готово', DAY, 0]);
+  });
+
+  it('many cards leave "done" at once: the folder of the board is not read for each', () => {
+    const cards = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`t${i + 1}`, {}]));
+    const p = start(cards);
+    const ok = { by: 'program', line: LINE, closed: '2026-12-01 10:00', at: '2026-12-01 10:00' };
+    rule.change(p.data, p.project, () => Object.fromEntries(Object.keys(cards).map((id) => [id, { open: LINE, ok }])));
+    const b = board.read(p.project);
+    const list = vi.spyOn(fs, 'readdirSync');
+    rule.look(p.data, p.project, b, () => false);
+    const folders = list.mock.calls.filter(([d]) => String(d).endsWith('roadmap')).length;
+    expect(folders).toBeLessThan(10);
+    expect(p.kept('t60').past[0].blobs.length).toBeGreaterThan(0);
   });
 
   it('the "done" lists do not grow without an end', async () => {

@@ -195,6 +195,7 @@ describe('the outcome of a check', { timeout: 30000 }, () => {
     ['the script of the package', 'npm run none'],
     ['the script of the package, and npm says nothing', 'npm run none --silent'],
     ['the script of the package, and npm says nothing from the start', 'npm run -s none'],
+    ['the script of the package, and the script has a key like one of npm', 'npm run none --silent -- -w app'],
     ['the script of the package, for pnpm', 'pnpm run none'],
     ['the script in all packages, for pnpm', 'pnpm -r run none'],
     ['the program a script calls, for pnpm', 'pnpm test'],
@@ -231,6 +232,21 @@ describe('the outcome of a check', { timeout: 30000 }, () => {
       expect(await check(cmd)).toMatchObject({ st: 'failed', code: 3 });
     },
   );
+
+  it.each([
+    ['npm run lint -w app --silent'],
+    ['npm run lint --workspace=app --silent'],
+    ['npm run lint --workspaces --silent'],
+    ['npm run lint --prefix app --silent'],
+  ])('is "failed" when the script of a package inside is red without a word: %s', async (cmd) => {
+    const pack = (at: string, more: object) => {
+      fs.mkdirSync(at, { recursive: true });
+      fs.writeFileSync(path.join(at, 'package.json'), JSON.stringify({ version: '1.0.0', ...more }));
+    };
+    pack(dir, { name: 'shop', workspaces: ['app'] });
+    pack(path.join(dir, 'app'), { name: 'app', scripts: { lint: 'node -e "process.exit(3)"' } });
+    expect(await check(cmd)).toMatchObject({ st: 'failed', code: 3 });
+  });
 
   it.runIf(WIN).each([
     ['with a variable in it', '%SystemRoot%\\System32\\cmd.exe /c exit 3', 3],
