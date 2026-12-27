@@ -72,13 +72,13 @@ const HELP = `kermach code — поиск по карте кода проект�
 сюда входит и x.f(), когда метод f в проекте один: такой же метод бывает у языка и у чужих библиотек. В PHP импортов в карте нет,
 поэтому там «возможно» стоит у всех. Если вместе со связями по имени к месту обращается больше файлов, чем к первому в списке,
 оно названо над списком: «(40)» — все 40 по имени, «(1 и ещё 40)» — из одного файла точно и ещё из 40 по имени.
-Функции самого языка (setTimeout, fetch, print) в этой строке не называются, и обращения по таким именам в ней не считаются:
-зовут, скорее всего, встроенную. В списке ниже они остаются.
+Функции и классы самого языка (setTimeout, fetch, URL, print) в этой строке не называются, и обращения по таким именам в ней
+не считаются: зовут, скорее всего, встроенную. Если файл берёт такое имя импортом из проекта, оно считается своим. В списке ниже они остаются.
 Последними идут методы неизвестных объектов и то, что объявлено только в тестах: это бывают заглушки чужих функций. Папку
 с заглушками, которая называется иначе, top от программы не отличит — её можно убрать командой skip.
 Каких обращений top не видит: подключение файла без имён (require в PHP, import './x', import('./x')), export … from,
 from x import * в Python, импорт через псевдоним пути (@/lib/db или свой из tsconfig.json и jsconfig.json; сколько таких
-импортов, ответ top говорит сам), пакет Python не в корне проекта (src/app), а в Rust — модуль
+импортов, ответ top говорит сам, а о псевдонимах, которые заданы только в настройках сборщика — vite, webpack, — он не знает и молчит), пакет Python не в корне проекта (src/app), а в Rust — модуль
 целиком (use a::b, где b — модуль), use a::* и типы по полному пути без use. Файл, к которому обращаются только так, в список
 не попадёт. Функцию, взятую под другим именем ({ f as g }, import g from './f'), top засчитает только её файлу. Функция
 в обёртке (const f = memo(…)) для карты — переменная: среди функций её нет, её файл в списке есть. Чужая библиотека, которая лежит
@@ -113,12 +113,15 @@ function clip(s, max = LINE_CHARS) {
 /**
  * One place of an answer: a declaration of the asked name with its header, or the whole list with an empty header.
  * A row is `maybe` when the link is found by name only: the same row then stands under every declaration it may belong to.
- * @typedef {{ text: string, file: string, maybe: boolean }} Row
+ * Rows with one text are one row, unless they have a key: a long path is cut, and two places may look the same.
+ * @typedef {{ text: string, file: string, maybe: boolean, key?: string }} Row
  * @typedef {{ head: string, file: string, rows: Row[] }} Place
  */
 
+/** @param {Row} r */
+const keyOf = (r) => r.key || r.text;
 /** How many different rows the places have. @param {Place[]} places */
-const different = (places) => new Set(places.flatMap((p) => p.rows.map((r) => r.text))).size;
+const different = (places) => new Set(places.flatMap((p) => p.rows.map(keyOf))).size;
 
 /** The line for the places left out of an answer. @param {number} count @param {number} rows */
 const others = (count, rows) => `…ещё мест с этим именем: ${count}, в них всего ${rows} — уточните: Класс.метод`;
@@ -160,13 +163,13 @@ function fit(notes, places, closing = []) {
       more = false;
       for (let k = 0; k < places.length && seen.size < MAX_ROWS; k++) {
         const all = places[k].rows;
-        while (next[k] < all.length && all[next[k]].maybe === maybe && seen.has(all[next[k]].text)) next[k]++;
+        while (next[k] < all.length && all[next[k]].maybe === maybe && seen.has(keyOf(all[next[k]]))) next[k]++;
         const row = all[next[k]];
         if (!row || row.maybe !== maybe) continue;
         const text = clip(row.text);
         if (!(listed[k] ? take(text) : take(heads[k], text))) continue;
         listed[k] = true;
-        seen.add(row.text);
+        seen.add(keyOf(row));
         rows[k].push({ ...row, text });
         more = true;
       }
@@ -189,16 +192,35 @@ function fit(notes, places, closing = []) {
 }
 
 /**
- * A path whose end is the same as of others: it keeps its folders up to the one that tells it from them, before the cut end.
+ * A path whose end is the same as of others: before the cut end it keeps each folder that tells it from one of them, and what is before the last one.
  * @param {string} file @param {string[]} others @param {number} max
  */
 function told(file, others, max) {
   const t = clip(file, Infinity);
-  const at = Math.max(...others.map((o) => { const u = clip(o, Infinity); let i = 0; while (i < t.length && t[i] === u[i]) i++; return i; }));
-  const slash = t.indexOf('/', at);
-  let head = t.slice(0, Math.min(slash < 0 ? t.length : slash + 1, at + 20));
+  /** Where a folder that differs starts → where it ends, or not far behind the difference when its name is long. @type {Map<number, number>} */
+  const folders = new Map();
+  for (const o of others) {
+    const u = clip(o, Infinity);
+    let at = 0;
+    while (at < t.length && t[at] === u[at]) at++;
+    const slash = t.indexOf('/', at);
+    const start = t.lastIndexOf('/', at - 1) + 1;
+    folders.set(start, Math.max(folders.get(start) || 0, Math.min(slash < 0 ? t.length : slash + 1, at + 20)));
+  }
+  const kept = [...folders].sort((a, b) => a[0] - b[0]);
+  const end = kept[kept.length - 1][1];
   const half = Math.floor(max / 2);
-  if (head.length > half) head = `…${head.slice(1 - half)}`;
+  let head = t.slice(0, end);
+  if (head.length > half) {
+    // The folders that the cut takes away go first, as far as there is room for them.
+    let first = '';
+    for (const [start, stop] of kept.slice(0, -1)) {
+      if (start >= end - (half - first.length)) break;
+      const next = `${first}${stop - start > 40 ? `…${t.slice(stop - 39, stop)}` : t.slice(start, stop)}`;
+      if (next.length <= half - 40) first = next;
+    }
+    head = `${first}…${t.slice(end + 1 + first.length - half, end)}`;
+  }
   return `${head}…${t.slice(1 + head.length - max)}`.replace(/…[\udc00-\udfff]/g, '…');
 }
 

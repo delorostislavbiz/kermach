@@ -857,6 +857,8 @@ describe('kermach code top', { timeout: 120000 }, () => {
       ...many(12, (i) => `js/p${i}.js`, 'setTimeout(1);\nclearTimeout(1);\nfetch(1);\n'),
       ...many(3, (i) => `js/t${i}.js`, 'tick();\nsetTimeout(1);\n'),
       ...many(5, (i) => `js/q${i}.js`, 'show(1);\n'),
+      // The file after the ones that call tick() refers to js/wrap.js only by a name of the language.
+      'js/z.js': 'fetch(1);\n',
       // A method of a class of the project with such a name is not the function of the language.
       ...many(6, (i) => `src/f${i}.js`, 'Api.fetch();\n'),
     });
@@ -864,7 +866,7 @@ describe('kermach code top', { timeout: 120000 }, () => {
     expect(lineAbove(a, 'первая функция')).toBe(
       'по имени, зато из большего числа файлов, чем первая функция в списке: src/api.js:2 Api.fetch (6), js/tools.js:1 show (5), js/wrap.js:4 tick (3)',
     );
-    // Of the 15 files that refer to js/wrap.js only 3 do it by a name of its own.
+    // Of the 16 files that refer to js/wrap.js only 3 do it by a name of its own.
     expect(lineAbove(a, 'первый файл')).toBe(
       'по имени, зато из большего числа файлов, чем первый файл в списке: src/api.js (6), js/tools.js (5), js/wrap.js (3)',
     );
@@ -882,6 +884,41 @@ describe('kermach code top', { timeout: 120000 }, () => {
       }),
     );
     expect(a.functions.rows).toContain('src/http.js:1 function fetch — из файлов 1, мест 1, ещё из файлов 12 возможно');
+    expect(a.out).not.toContain('зато из большего');
+  });
+
+  it('a name of the language that the file imports from the project is of the project', async () => {
+    const a = top(
+      await mapped('built-in-imported', {
+        ...exactPair,
+        'ui/dialog.js': 'export function confirm(x) {}\nexport function ask(x) {}\n',
+        'ui/map.js': 'export class Map {}\n',
+        'ui/index.js': "export { confirm, ask } from './dialog';\nexport * from './map';\n",
+        ...many(8, (i) => `p/c${i}.js`, "import { confirm } from '../ui';\nconfirm(1);\n"),
+        ...many(6, (i) => `p/m${i}.js`, "import { Map } from '../ui';\nnew Map(1);\n"),
+        ...many(5, (i) => `p/d${i}.js`, "import { ask } from '../ui';\nask(1);\n"),
+        // Without the import these are the ones of the language.
+        ...many(3, (i) => `q/n${i}.js`, 'confirm(1);\nnew Map(1);\n'),
+      }),
+    );
+    expect(lineAbove(a, 'первая функция')).toBe(
+      'по имени, зато из большего числа файлов, чем первая функция в списке: ui/dialog.js:1 confirm (8), ui/map.js:1 Map (6), ui/dialog.js:2 ask (5)',
+    );
+  });
+
+  it('classes of the browser and rarer functions of Python are of the language too', async () => {
+    const js = ['URL', 'WebSocket', 'ResizeObserver', 'AbortController', 'Buffer', 'Uint8Array', 'RangeError'];
+    const py = ['eval', 'exec', 'ord', 'chr', 'pow', 'frozenset', 'ValueError'];
+    const a = top(
+      await mapped('built-in-more', {
+        ...exactPair,
+        't/fakes.js': js.map((n) => `class ${n} {}\n`).join(''),
+        ...many(8, (i) => `p/c${i}.js`, js.map((n) => `new ${n}(1);\n`).join('')),
+        'app/u.py': py.map((n) => `def ${n}(x):\n    return x\n`).join(''),
+        ...many(6, (i) => `c/p${i}.py`, py.map((n) => `${n}(1)\n`).join('')),
+      }),
+    );
+    expect(a.functions.total).toBe(1 + js.length + py.length);
     expect(a.out).not.toContain('зато из большего');
   });
 
@@ -933,6 +970,11 @@ describe('kermach code top', { timeout: 120000 }, () => {
     expect(only.status, only.err).toBe(6);
     expect(only.lines).toContain(unseen(3));
     expect(top(await mapped('alias-none', { ...exactPair, 'src/pk.ts': packages })).out).not.toContain('псевдоним');
+    // A folder without code has no imports to tell about.
+    const empty = await mapped('alias-empty', { ...exactPair, 'src/u.ts': card, 'docs/a.md': 'text\n' });
+    const none = code(empty, 'top', '--in', 'docs');
+    expect(none.status, none.err).toBe(6);
+    expect(none.out).not.toContain('псевдоним');
   });
 
   it('a path alias of tsconfig.json and jsconfig.json is an alias too', async () => {
@@ -952,6 +994,76 @@ describe('kermach code top', { timeout: 120000 }, () => {
       }),
     );
     expect(aboveLists(a)).toContain(unseen(3));
+  });
+
+  it('own paths of a config take the place of the ones it extends', async () => {
+    const paths = (...keys: string[]) => ({ paths: Object.fromEntries(keys.map((k) => [k, ['./src/*']])) });
+    const config = (json: object) => JSON.stringify(json);
+    const use = (...specs: string[]) => specs.map((s) => `import { a } from '${s}';\na();\n`).join('');
+    const a = top(
+      await mapped('alias-extends', {
+        ...exactPair,
+        // Of these two "new/*" is an alias, "lodash" is a package again.
+        'one/tsconfig.json': config({ extends: './base.json', compilerOptions: paths('new/*') }),
+        'one/base.json': config({ compilerOptions: paths('lodash') }),
+        'one/u.ts': use('lodash', 'new/x'),
+        // No aliases at all.
+        'two/tsconfig.json': config({ extends: '../one/base.json', compilerOptions: { paths: {} } }),
+        'two/u.ts': use('lodash', 'new/x'),
+        // Of several configs the last one that has paths.
+        'three/tsconfig.json': config({ extends: ['./x.json', './y.json', './z.json'] }),
+        'three/x.json': config({ compilerOptions: paths('x/*') }),
+        'three/y.json': config({ compilerOptions: paths('y/*') }),
+        'three/z.json': config({}),
+        'three/u.ts': use('x/a', 'x/b', 'y/a'),
+        // Parts of a project: two take their paths from one base, the third has its own.
+        'four/tsconfig.json': config({
+          references: [{ path: './app' }, { path: './web.json' }, { path: './own.json' }],
+        }),
+        'four/base.json': config({ compilerOptions: paths('b/*') }),
+        'four/other.json': config({ compilerOptions: paths('o/*') }),
+        'four/app/tsconfig.json': config({ extends: '../base.json' }),
+        'four/web.json': config({ extends: ['./other', './base'] }),
+        'four/own.json': config({ extends: './other', compilerOptions: paths('app/*') }),
+        'four/u.ts': use('b/a', 'app/a', 'o/a'),
+        // The end of a key after the star.
+        'five/tsconfig.json': config({ compilerOptions: paths('lib/*/api') }),
+        'five/u.ts': use('lib/x/api', 'lib/x/other'),
+      }),
+    );
+    expect(aboveLists(a)).toContain(unseen(1 + 0 + 1 + 2 + 1));
+  });
+
+  it('a config with mistakes or with a circle does not take the answer away', async () => {
+    const options = [[], 'x', 5, null, { paths: [] }, { paths: 'x' }, { paths: null }, { paths: { k: 'x', l: [5] } }];
+    const configs: unknown[] = [
+      ...[{}, 'a', 5, true, null, [null, 5, 'a', { path: 5 }, {}]].map((references) => ({ references })),
+      ...[{}, 5, null, [null, 5, {}], './none.json'].map((x) => ({ extends: x })),
+      ...options.map((compilerOptions) => ({ compilerOptions })),
+      [],
+      'a',
+      5,
+      null,
+    ];
+    const files: Files = { ...exactPair };
+    const add = (dir: string, text: string) => {
+      files[`${dir}/tsconfig.json`] = text;
+      files[`${dir}/u.ts`] = "import { a } from 'x';\na();\n";
+    };
+    configs.forEach((json, i) => add(`test/bad${i}`, JSON.stringify(json)));
+    add('test/text', '{ oops');
+    // Each of three configs names the other two: without an end to it the ways are twice as many at every step.
+    const names = ['tsconfig', 'one', 'two'];
+    const rest = (name: string) => names.filter((n) => n !== name).map((n) => `./${n}.json`);
+    add('test/extends', '');
+    add('test/refers', '');
+    for (const n of names) {
+      files[`test/extends/${n}.json`] = JSON.stringify({ extends: rest(n) });
+      files[`test/refers/${n}.json`] = JSON.stringify({ references: rest(n).map((p) => ({ path: p })) });
+    }
+    const a = top(await mapped('alias-bad', files));
+    expect(a.files.rows).toEqual(['src/pair.js — из файлов 2, мест 2']);
+    expect(a.out).not.toContain('псевдоним');
   });
 
   it('two files whose long paths end alike are two rows', async () => {
@@ -991,6 +1103,39 @@ describe('kermach code top', { timeout: 120000 }, () => {
       expect(files.rows.filter((r) => r.startsWith('…') && r.includes(name))).toHaveLength(1);
   });
 
+  it('long paths that differ in several folders are all there, each with these folders', async () => {
+    const end = `${'a-folder-with-a-long-name/'.repeat(8)}m.js`;
+    const deep = 'deep-folder-name/'.repeat(9);
+    const project = (paths: string[]): Files => ({
+      ...Object.fromEntries(paths.map((p) => [p, 'function twin() {}\nmodule.exports = { twin };\n'])),
+      'u.js': paths.map((p, i) => `const v${i} = require('./${p}');\nv${i}.twin();\n`).join(''),
+    });
+    const every = (...levels: string[][]) =>
+      levels.reduce((all, level) => all.flatMap((a) => level.map((b) => `${a}${b}/`)), ['']).map((p) => p + end);
+    const root = await mapped('long-four', project(every(['p', 'q'], [`${deep}one`, `${deep}two`])));
+    for (const args of [[], ['--short']]) {
+      const a = top(root, ...args);
+      for (const { total, rows } of [a.files, a.functions]) {
+        expect(total, args.join()).toBe(4);
+        expect(rows, args.join()).toHaveLength(4);
+        for (const [far, near] of [
+          ['p/…', '/one/…'],
+          ['p/…', '/two/…'],
+          ['q/…', '/one/…'],
+          ['q/…', '/two/…'],
+        ])
+          expect(
+            rows.filter((r) => r.startsWith(far) && r.includes(near)),
+            rows.join('\n'),
+          ).toHaveLength(1);
+      }
+    }
+    // The folders that differ do not fit into a line themselves: no place is lost, and the counts are right.
+    const long = (x: string) => [`${x}-${'long-'.repeat(12)}1`, `${x}-${'long-'.repeat(12)}2`];
+    const eight = top(await mapped('long-eight', project(every(long('a'), long('b'), long('c')))), '--short');
+    expect([eight.files.rows.length, eight.files.total, eight.functions.total, eight.total]).toEqual([8, 8, 8, 16]);
+  });
+
   it('--short: an exact row and a "maybe" row of one line are two rows', async () => {
     const root = await mapped('one-line', {
       'src/box.js': 'class Box { static open() {} }\nmodule.exports = { Box };\n',
@@ -1003,7 +1148,16 @@ describe('kermach code top', { timeout: 120000 }, () => {
 
   it('the help says which references are not in the map', () => {
     const { out } = code(root, '--help');
-    for (const x of ['require', "import './x'", 'export … from', 'import *', '@/', 'const f = memo(…)', 'jquery'])
+    for (const x of [
+      'require',
+      "import './x'",
+      'export … from',
+      'import *',
+      '@/',
+      'const f = memo(…)',
+      'jquery',
+      'vite',
+    ])
       expect(out).toContain(x);
   });
 

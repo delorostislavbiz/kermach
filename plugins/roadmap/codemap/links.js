@@ -29,17 +29,32 @@ const VARS = new Set(['const', 'variable']);
 /** Languages that call each other: JS and TS connect to each other, the others only to themselves. */
 const FAMILY = /** @type {Record<string, string>} */ ({ js: 'js', ts: 'js', tsx: 'js' });
 /**
- * Functions that the language itself has, by family. A call of such a name without a receiver is most likely that one and not a namesake of the project.
+ * Functions and classes that the language itself has, or the place where it runs, by family. A call of such a name without a receiver is most likely that one and not a namesake of the project.
  * PHP is not here: it does not let a project declare a function with such a name, outside a namespace.
  * @type {Record<string, Set<string>>}
  */
 const BUILT_IN = {
-  js: new Set(('setTimeout setInterval setImmediate clearTimeout clearInterval clearImmediate queueMicrotask requestAnimationFrame cancelAnimationFrame ' +
-    'requestIdleCallback cancelIdleCallback fetch structuredClone atob btoa parseInt parseFloat isNaN isFinite encodeURI encodeURIComponent ' +
-    'decodeURI decodeURIComponent eval require alert confirm prompt getComputedStyle matchMedia addEventListener removeEventListener ' +
-    'String Number Boolean Array Object Symbol BigInt Date RegExp Error TypeError Map Set WeakMap WeakSet Promise Proxy').split(' ')),
-  py: new Set(('print len range open str int float bool bytes list dict set tuple type isinstance issubclass getattr setattr hasattr max min sum ' +
-    'sorted reversed enumerate zip map filter any all abs round repr super iter next id hash input format vars dir callable').split(' ')),
+  // The language, then what a browser and Node add to it. Not here: names that a project often has for its own (open, close, stop, print, Node, Text).
+  js: new Set(('parseInt parseFloat isNaN isFinite encodeURI encodeURIComponent decodeURI decodeURIComponent escape unescape eval ' +
+    'String Number Boolean Array Object Function Symbol BigInt Date RegExp Map Set WeakMap WeakSet WeakRef FinalizationRegistry Promise Proxy ' +
+    'Error AggregateError EvalError RangeError ReferenceError SyntaxError TypeError URIError ArrayBuffer SharedArrayBuffer DataView ' +
+    'Int8Array Uint8Array Uint8ClampedArray Int16Array Uint16Array Int32Array Uint32Array Float32Array Float64Array BigInt64Array BigUint64Array ' +
+    'setTimeout setInterval setImmediate clearTimeout clearInterval clearImmediate queueMicrotask requestAnimationFrame cancelAnimationFrame ' +
+    'requestIdleCallback cancelIdleCallback fetch structuredClone atob btoa require alert confirm prompt getComputedStyle matchMedia ' +
+    'addEventListener removeEventListener dispatchEvent postMessage URL URLSearchParams Blob File FileReader FormData Headers Request Response ' +
+    'AbortController WebSocket EventSource XMLHttpRequest Worker SharedWorker BroadcastChannel MessageChannel Event EventTarget CustomEvent ' +
+    'KeyboardEvent MouseEvent PointerEvent MessageEvent DOMException DOMParser XMLSerializer MutationObserver ResizeObserver IntersectionObserver ' +
+    'PerformanceObserver TextEncoder TextDecoder ReadableStream WritableStream TransformStream Image Audio AudioContext Notification Buffer').split(' ')),
+  py: new Set(('abs aiter all anext any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex delattr dict dir divmod ' +
+    'enumerate eval exec exit filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list ' +
+    'locals map max memoryview min next object oct open ord pow print property quit range repr reversed round set setattr slice sorted staticmethod ' +
+    'str sum super tuple type vars zip BaseException Exception ArithmeticError AssertionError AttributeError BlockingIOError BrokenPipeError ' +
+    'BufferError ChildProcessError ConnectionAbortedError ConnectionError ConnectionRefusedError ConnectionResetError EOFError EnvironmentError ' +
+    'FileExistsError FileNotFoundError FloatingPointError GeneratorExit IOError ImportError IndentationError IndexError InterruptedError ' +
+    'IsADirectoryError KeyError KeyboardInterrupt LookupError MemoryError ModuleNotFoundError NameError NotADirectoryError NotImplementedError ' +
+    'OSError OverflowError PermissionError ProcessLookupError RecursionError ReferenceError RuntimeError StopAsyncIteration StopIteration ' +
+    'SyntaxError SystemError SystemExit TabError TimeoutError TypeError UnboundLocalError UnicodeDecodeError UnicodeEncodeError UnicodeError ' +
+    'ValueError ZeroDivisionError Warning DeprecationWarning RuntimeWarning UserWarning').split(' ')),
 };
 
 /**
@@ -448,7 +463,8 @@ function index(map) {
         const unknown = r.how === 'name' && !!row[3] && row[3] !== '!';
         const level = !byName ? 0 : unknown || (isTest(to[0].file) && !isTest(from)) ? 2 : 1;
         const others = to.filter((s) => s.file !== from);
-        const borrowed = byName && !row[3] && !!BUILT_IN[family.get(from) || '']?.has(row[0]);
+        // A name that the file imports is not of the language, even when the import leads only to a file that hands it on (export … from).
+        const borrowed = byName && !row[3] && !f.imports.has(row[0]) && !!BUILT_IN[family.get(from) || '']?.has(row[0]);
         for (const s of others) if (!VARS.has(s.kind)) add(usedSyms, s, from, level || Number(r.maybe), row[1], borrowed);
         // Two variants of a function in one file: which of them is called is not known, the file is. In Rust a link may be "maybe" for other reasons too.
         const sure = !r.maybe || (f.rec.lang !== 'rs' && to.length > 1 && to.every((s) => s.file === to[0].file));

@@ -24,25 +24,43 @@ function readConfig(file) {
   } catch { return null; }
 }
 
+/** A config named in another one: as it is written, without .json, or a folder. @param {string} from @param {string} name */
+function configAt(from, name) {
+  const to = path.resolve(path.dirname(from), name);
+  return [to, `${to}.json`, path.join(to, 'tsconfig.json')].find(isFile) || to;
+}
+
 /**
- * The keys of "paths" of a config and of the configs it extends or refers to. The key of anything ('*') and a key
+ * "paths" of a config. As in TypeScript, its own ones take the place of all that it extends, and of several extended configs the last one with paths is taken.
+ * A config taken from a package ("extends": "@org/tsconfig") is not looked for.
+ * @param {string} file @param {Set<string>} seen configs may extend each other @returns {Record<string, any> | undefined}
+ */
+function pathsOf(file, seen) {
+  if (seen.has(file)) return undefined;
+  seen.add(file);
+  const json = readConfig(file) || {};
+  const own = (json.compilerOptions || {}).paths;
+  if (own !== undefined) return own || {};
+  for (const name of [json.extends].flat().reverse()) {
+    const got = typeof name === 'string' && name.startsWith('.') ? pathsOf(configAt(file, name), seen) : undefined;
+    if (got) return got;
+  }
+  return undefined;
+}
+
+/**
+ * The keys of "paths" of a config and of the configs it refers to. The key of anything ('*') and a key
  * that only points to types in node_modules are not aliases.
- * @param {string} file @param {Set<string>} seen @returns {string[]}
+ * @param {string} file @param {Set<string>} seen configs may refer to each other @returns {string[]}
  */
 function keysOf(file, seen) {
   if (seen.has(file)) return [];
   seen.add(file);
-  const json = readConfig(file);
-  if (!json) return [];
-  const paths = Object.entries((json.compilerOptions || {}).paths || {});
-  const own = paths.filter(([key, targets]) => key !== '*' && Array.isArray(targets) && !targets.every((t) => /node_modules/.test(t))).map(([key]) => key);
-  // A config taken from a package ("extends": "@org/tsconfig") is not looked for.
-  const relative = (/** @type {any} */ x) => [x].flat().filter((s) => typeof s === 'string' && s.startsWith('.'));
-  const next = [...relative(json.extends), ...(json.references || []).map((/** @type {any} */ r) => r && r.path)].filter((s) => typeof s === 'string');
-  return [...own, ...next.flatMap((s) => {
-    const to = path.resolve(path.dirname(file), s);
-    return keysOf([to, `${to}.json`, path.join(to, 'tsconfig.json')].find(isFile) || to, seen);
-  })];
+  const own = Object.entries(pathsOf(file, new Set()) || {})
+    .filter(([key, targets]) => key !== '*' && Array.isArray(targets) && !targets.every((t) => /node_modules/.test(t))).map(([key]) => key);
+  const { references } = readConfig(file) || {};
+  const parts = Array.isArray(references) ? references.map((r) => r && r.path).filter((p) => typeof p === 'string') : [];
+  return [...own, ...parts.flatMap((p) => keysOf(configAt(file, p), seen))];
 }
 
 /** Is spec of the key: '@app/*' or 'config'. @param {string} key @param {string} spec */
