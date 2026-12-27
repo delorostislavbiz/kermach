@@ -867,20 +867,25 @@ async function personMarks(
 }
 
 /**
- * The snapshots of the person's edits (baseOf) among these commits: a commit to its parents. git gives the message in the encoding of its settings
- * (i18n.logOutputEncoding) or converts it by i18n.commitEncoding, so it is asked for UTF-8 and for the message as it was written.
+ * The snapshots of the person's edits (baseOf) among these commits: a commit to its parents. git log converts the message by i18n.commitEncoding,
+ * i18n.logOutputEncoding and, with --encoding=none, by the locale (LANG), so one that is not known in UTF-8 is read from the commit itself.
  * @param {string} dir where git runs @param {string[]} what arguments of git log
  */
 async function snapshotsOf(dir: string, what: string[]): Promise<Map<string, string> | { error: string }> {
   const found = new Map<string, string>();
-  for (const encoding of ['UTF-8', 'none']) {
-    const ask = ['log', '--no-show-signature', `--encoding=${encoding}`, '--format=%H%x09%P%x09%ae%x09%s'];
-    const log = await git([...ask, ...what], dir);
-    if (log.code !== 0) return { error: `git log: ${failText(log)}` };
-    for (const line of log.out.split('\n')) {
-      const [sha = '', parents = '', mail = '', subject = ''] = line.split('\t');
-      if (mail === SNAPSHOT_MAIL && subject.startsWith(SNAPSHOT)) found.set(sha, parents);
+  const ask = ['log', '--no-show-signature', '--encoding=UTF-8', '--format=%H%x09%P%x09%ae%x09%s'];
+  const log = await git([...ask, ...what], dir);
+  if (log.code !== 0) return { error: `git log: ${failText(log)}` };
+  for (const line of log.out.split('\n')) {
+    const [sha = '', parents = '', mail = '', subject = ''] = line.split('\t');
+    if (mail !== SNAPSHOT_MAIL) continue;
+    if (!subject.startsWith(SNAPSHOT)) {
+      const raw = await git(['cat-file', 'commit', sha], dir);
+      if (raw.code !== 0) return { error: `git cat-file: ${failText(raw)}` };
+      // The headers end at the first empty line.
+      if (!raw.out.slice(raw.out.indexOf('\n\n') + 2).startsWith(SNAPSHOT)) continue;
     }
+    found.set(sha, parents);
   }
   return found;
 }

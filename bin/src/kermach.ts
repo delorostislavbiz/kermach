@@ -1485,7 +1485,7 @@ function noteLines(board: any, b: any, all: boolean, whole: boolean = false): st
 function question(c: any) {
   const line = String(c.body || '')
     .split('\n')
-    .find((l) => /^Вопрос/.test(l));
+    .find((l) => l.startsWith('Вопрос'));
   return cut((line || c.fields.done || c.title).replace(/^Вопрос[^:]*:\s*/, ''), 110);
 }
 
@@ -1593,12 +1593,16 @@ function copyStale(copy: string, main: string): (file: string) => boolean {
     let base = fork;
     const first = (run(copy, ['rev-list', '--first-parent', '--reverse', `${fork}..HEAD`]).split('\n')[0] || '').trim();
     if (first) {
-      const [par = '', mail = '', subj = ''] = run(copy, ['log', '-1', '--format=%P%n%ae%n%s', first]).split('\n');
-      if (
-        par.trim() === fork &&
-        mail.trim() === 'copy@kermach.local' &&
-        subj.startsWith('Kermach: несохранённые правки проекта перед копией')
-      )
+      // git log converts the message by the settings and the locale, so one that is not known in UTF-8 is read from the commit itself
+      // (snapshotsOf in main/worktree.ts).
+      const ask = ['log', '-1', '--no-show-signature', '--encoding=UTF-8', '--format=%P%n%ae%n%s', first];
+      const [par = '', mail = '', subj = ''] = run(copy, ask).split('\n');
+      const isSnapshot = (text: string) => text.startsWith('Kermach: несохранённые правки проекта перед копией');
+      const raw = () => {
+        const text = run(copy, ['cat-file', 'commit', first]);
+        return text.slice(text.indexOf('\n\n') + 2);
+      };
+      if (par.trim() === fork && mail.trim() === 'copy@kermach.local' && (isSnapshot(subj) || isSnapshot(raw())))
         base = first;
     }
     const z = (out: string) => out.split('\0').filter(Boolean);
@@ -1708,7 +1712,7 @@ function notesAllow(project: string, ref: string, off: boolean) {
   const m = /^---(\r?\n)([\s\S]*?)\r?\n---/.exec(text);
   if (!m) return die(`roadmap note allow: у карты ${ref} нет шапки между строками ---`, 4);
   const eol = m[1];
-  const head = m[2].split(/\r?\n/).filter((l) => !/^notes:/.test(l));
+  const head = m[2].split(/\r?\n/).filter((l) => !l.startsWith('notes:'));
   if (!off) head.push('notes: да');
   const next = `---${eol}${head.join(eol)}${eol}---${text.slice(m[0].length)}`;
   const f = notesAllowFile();
@@ -1853,7 +1857,7 @@ function statsRow(
   const tries = Number.isInteger(n) && n >= 1 ? n : 0;
   const ch = String((c.extra && c.extra.checked) || '');
   const round = Number((/круг (\d+)/.exec(ch) || [])[1] || 0);
-  const back = round > 1 || /^нужна доработка/.test(ch.trim());
+  const back = round > 1 || ch.trim().startsWith('нужна доработка');
   return { kind: String(c.kind || '').trim() || 'сделать', agent, pick, tries, back, first: tries === 1 && !back };
 }
 
@@ -2507,7 +2511,7 @@ function print(o: any, r: any) {
             : `${t.active ? '*' : ' '} ${t.n}  ${t.title || '(без заголовка)'} — ${t.url || '(пустая вкладка, адрес не открыт)'}${tags(t)}`,
         );
     }
-  } else if (o.cmd === 'marks' || /^marks-/.test(o.cmd)) {
+  } else if (o.cmd === 'marks' || o.cmd.startsWith('marks-')) {
     // If the project window is closed there is no project name (cli.js knows it only from the window), but the bookmarks are there.
     // add | edit | move (t1960) print what was done, then the whole list, as marks does.
     if (r.say) out.push(`готово: ${r.say}`);
