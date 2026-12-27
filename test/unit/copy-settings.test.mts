@@ -121,6 +121,37 @@ const state = (dir: string) => [
   read(dir, '.env'),
 ];
 
+/** What the agent writes when git ignores a settings file of the person and nobody brought it into the copy, and the file the refusal names. */
+const BESIDE: { say: string; person: string; agent: Files; named: string }[] = [
+  {
+    say: 'the password of an ignored .env in a file of another name',
+    person: '.env',
+    agent: { 'other.key': `${ENV}A=1\n` },
+    named: 'other.key',
+  },
+  {
+    say: 'another text in the place of an ignored file',
+    person: 'secrets.json',
+    agent: { '.gitignore': '# nothing\n', 'secrets.json': '{ "of": "the agent" }\n' },
+    named: 'secrets.json',
+  },
+];
+/** Refused by name, as edits and as a commit of the agent: the history and the file of the person stay as they were. */
+async function besideRefused(b: (typeof BESIDE)[number], copyOf: (project: string) => Copy | Promise<Copy>) {
+  for (const committed of [false, true]) {
+    const project = newProject({ '.gitignore': `${b.person}\n` }, { [b.person]: ENV });
+    const copy = await copyOf(project);
+    expect(read(copy.path, b.person), 'not in the copy').toBe(null);
+    put(copy.path, b.agent);
+    if (committed) commit(copy.path, 'agent');
+    const before = state(project);
+    expect(await take(project, copy), `committed: ${committed}`).toContain(b.named);
+    expect(leaked(project, 'HEAD')).toBe(false);
+    expect(state(project)).toEqual(before);
+    expect(read(project, b.person), 'the file of the person').toBe(ENV);
+  }
+}
+
 const BOTH = 'node_modules/\n.env\n';
 const many = Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`probe/${i}.txt`, `${i}\n`]));
 
@@ -967,6 +998,9 @@ describe.concurrent('a new settings file of the agent is its work', { timeout: 1
     }
   });
 
+  for (const b of BESIDE)
+    it(`a copy of an automation, its list is empty; ${b.say}: refused`, () => besideRefused(b, newRun));
+
   it('a copy of an automation without an edit still goes away by itself', async () => {
     const project = newProject({}, { '.env': ENV });
     const copy = await newRun(project);
@@ -1083,6 +1117,8 @@ describe.concurrent('a copy made by an earlier version: no list of the files', {
     }
   });
 
+  for (const b of BESIDE) it(`${b.say}: refused`, () => besideRefused(b, (project) => oldCopy(project)));
+
   it('a settings file of its snapshot is the file of the person, also when the project has it no more', async () => {
     const ways: [string, (copy: string) => void][] = [
       ['server.key', () => {}],
@@ -1149,6 +1185,16 @@ describe.concurrent('a copy made by an earlier version: no list of the files', {
       expect(leaked(project, 'HEAD'), name).toBe(false);
       expect(state(project), name).toEqual(was);
     }
+  });
+
+  it('a settings file that was under git already, with an edit of the person: the copy is taken, his edit stays', async () => {
+    const project = newProject({ '.npmrc': 'a=1\n' }, { '.npmrc': 'a=2\n' });
+    const copy = oldCopy(project);
+    expect(git(project, 'show', `${copy.branch}:.npmrc`)).toBe('a=2\n');
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'ls-files').split('\n')).toContain('src/t1.js');
+    expect(read(project, '.npmrc')).toBe('a=2\n');
   });
 
   it('the snapshot is known whatever encoding git has for the messages', async () => {
