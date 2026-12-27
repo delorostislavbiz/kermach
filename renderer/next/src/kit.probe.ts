@@ -1,7 +1,7 @@
-// A page with the parts on the kit over the fake bridge, for test/smoke/kit-menu.cjs and kit-dialog.cjs: never part of the
-// app (run-kit.cjs). A field of the model says what is open, as a screen does it. The check opens a part with the event
+// A page with the parts on the kit over the fake bridge, for test/smoke/kit-menu.cjs, kit-dialog.cjs and kit-select.cjs:
+// never part of the app (run-kit.cjs). A field of the model says what is open, as a screen does it. The check opens a part with the event
 // `probe-open`, or by a right click; each answer is in `data-answers`. #term stands for the terminal: it writes down every
-// key and press it gets. #other is another field of the page.
+// key and press it gets. #other is another field of the page. A list to choose from is drawn by the event `probe-select`.
 import { Effect, Layer, Schema, Stream } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
 import { Component, Mount, Subscription, UiSchema } from 'effect/ui';
@@ -15,10 +15,12 @@ import { KitConfirm } from './shared/kit/confirm.ts';
 import { KitMenu } from './shared/kit/menu.ts';
 import { KitModal } from './shared/kit/modal.ts';
 import { KitRename } from './shared/kit/rename.ts';
+import { KitSelect, type SelectEntry } from './shared/kit/select.ts';
 import { lookAtom, lookWriter, type LookValue } from './shared/look.ts';
 import { Menu, type MenuEntry } from './shared/menu.ts';
 import { Modal } from './shared/modal.ts';
 import { Rename } from './shared/rename.ts';
+import { SELECT } from './shared/settings/section.ts';
 import { whenFree } from './shared/surface.ts';
 // The rules of projects.html that the parts lean on (box-sizing, .bbtn, [hidden]).
 import './projects/page.css';
@@ -74,6 +76,40 @@ type Dialogs = typeof Dialogs.Type;
 const CONFIRM = { title: 'Remove?', text: 'One', note: 'Files stay', ok: 'Remove', danger: true };
 const RENAME = { value: 'One', icon: 'cpu', color: '#C87814' };
 
+const SELECTS: Record<'plain' | 'long', readonly SelectEntry[]> = {
+  plain: [
+    // As "Same as a regular tab" of the credits (shared/settings/credits.ts).
+    { value: '', label: 'Same as a tab' },
+    {
+      head: 'Group',
+      items: [
+        { value: 'a', label: 'Alpha' },
+        { value: 'b', label: 'Beta' },
+        { value: 'off', label: 'Not now', disabled: true },
+        { value: 'kitConfirm', label: 'Kit question' },
+        { value: 'oldConfirm', label: 'Old question' },
+      ],
+    },
+    { value: 'd', label: 'Delta' },
+    { value: 'x', label: 'Beta two' },
+  ],
+  long: Array.from({ length: 80 }, (_, i) => ({
+    value: `n${i}`,
+    label: i % 10 ? `Number ${i}` : `Number ${i}, Verknüpfung aus der Projektübersicht entfernen und schließen`,
+  })),
+};
+/** Where the list stands: on the page, or in a dialog of either kind, as in "Settings". `native`: the <select> of today. */
+const ListAt = Schema.Struct({
+  host: Schema.Literals(['page', 'old', 'kit']),
+  items: Schema.Literals(['plain', 'long']),
+  value: Schema.String,
+  native: Schema.optionalKey(Schema.Boolean),
+  disabled: Schema.optionalKey(Schema.Boolean),
+  /** At the lower right corner of the window. */
+  low: Schema.optionalKey(Schema.Boolean),
+});
+const AskedList = Schema.Struct({ list: Schema.NullOr(ListAt) });
+
 const TakeFocus = Mount.make('TakeFocus', {}, (node: HTMLElement) =>
   Effect.sync(() => {
     node.focus();
@@ -97,6 +133,10 @@ const Msg = UiSchema.TaggedEnum({
   },
   OpenedDialog: AskedDialog.fields,
   AnsweredDialog: { part: Dialogs, answer: Schema.String },
+  /** The list to choose from, or none; what was chosen; what the dialog around it says. */
+  ShowedList: AskedList.fields,
+  Changed: { value: Schema.String },
+  AnsweredHost: { answer: Schema.String },
   /** The tab with the dialogs has gone from the screen: they go with it, unanswered. */
   Dropped: {},
   /** The code of a plugin asks for a menu or a dialog, or its ask has ended. */
@@ -117,6 +157,7 @@ const Probe = Html.component({
     confirm: Slot,
     dialogs: Schema.Array(Dialogs),
     ask: Schema.NullOr(Ask),
+    list: Schema.NullOr(ListAt),
     /** The field that an item opens. */
     field: Schema.Boolean,
     answers: Schema.Array(Schema.String),
@@ -134,6 +175,7 @@ const Probe = Html.component({
     confirm: null,
     dialogs: [],
     ask: null,
+    list: null,
     field: false,
     answers: [],
     keys: 0,
@@ -157,7 +199,20 @@ const Probe = Html.component({
         dialogs: $.model.dialogs.filter((d) => d !== part),
         answers: [...$.model.answers, `${part} ${answer}`],
       }),
-      Dropped: () => ({ ...$.model, dialogs: [] }),
+      Dropped: () => ({ ...$.model, dialogs: [], list: null }),
+      ShowedList: ({ list }) => ({ ...$.model, list }),
+      Changed: ({ value }) => ({
+        ...$.model,
+        list: $.model.list && { ...$.model.list, value },
+        // A choice that is asked about first, in the same update.
+        dialogs: Schema.is(Dialogs)(value) ? [...$.model.dialogs, value] : $.model.dialogs,
+        answers: [...$.model.answers, `list ${value}`],
+      }),
+      AnsweredHost: ({ answer }) => ({
+        ...$.model,
+        list: answer === 'cancelled' ? null : $.model.list,
+        answers: [...$.model.answers, `host ${answer}`],
+      }),
       PluginAsked: ({ ask }) => ({ ...$.model, ask }),
       PluginAnswered: (answer) => $.run(PluginAnswer.make(answer)),
       Pressed: ({ modal }) => (modal ? $.model : { ...$.model, keys: $.model.keys + 1 }),
@@ -173,10 +228,13 @@ const Probe = Html.component({
           ? Msg.OpenedDialog(detail)
           : Msg.Ignored(),
     ),
+    HtmlSubscription.onCustomEvent('probe-select', ({ detail }) =>
+      Schema.is(AskedList)(detail) ? Msg.ShowedList(detail) : Msg.Ignored(),
+    ),
     HtmlSubscription.onCustomEvent('probe-drop', () => Msg.Dropped()),
     Subscription.make('asks', asks.pipe(Stream.map((ask) => Msg.PluginAsked({ ask })))),
   ],
-  view: (h, { kit, second, old, confirm, dialogs, ask, field, answers, keys, reached }) => {
+  view: (h, { kit, second, old, confirm, dialogs, ask, list, field, answers, keys, reached }) => {
     const dialog = (part: Dialogs) => {
       const say = (answer: string) => Msg.AnsweredDialog({ part, answer });
       const yes = { Closed: ({ yes: agreed }: { readonly yes: boolean }) => say(String(agreed)) };
@@ -216,6 +274,54 @@ const Probe = Html.component({
         default:
           return KitModal(h, framed);
       }
+    };
+    const listed = ({ host, items, value, native, disabled = false, low }: typeof ListAt.Type) => {
+      const option = (it: { readonly value: string; readonly label: string; readonly disabled?: boolean }) =>
+        h.option.key(it.value).attr('value', it.value).disabled(!!it.disabled).children(it.label);
+      const row = (style: string) =>
+        h.div
+          .class('stepper')
+          .attr('style', style)
+          .children(
+            native &&
+              h.select
+                .attrs({ id: 'native', style: SELECT })
+                .disabled(disabled)
+                .value(value)
+                .on('change', (event) => Msg.Changed({ value: event.value }))
+                .children(
+                  ...SELECTS[items].map((it) =>
+                    'head' in it ? h.optgroup.attr('label', it.head).children(...it.items.map(option)) : option(it),
+                  ),
+                ),
+            !native &&
+              KitSelect(h, {
+                key: 'list',
+                props: { value, items: SELECTS[items], disabled, label: 'A list', kind: 'tms', testid: 'list' },
+                onEmit: { Changed: (event) => Msg.Changed({ value: event.value }) },
+              }),
+          );
+      if (host === 'page')
+        return row(`position:absolute;width:260px;display:flex;${low ? 'right:0;bottom:0' : 'left:100px;top:60px'}`);
+      const framed = {
+        key: 'host',
+        props: { title: 'A frame', width: 400, enter: true },
+        onEmit: {
+          Cancelled: () => Msg.AnsweredHost({ answer: 'cancelled' }),
+          Entered: () => Msg.AnsweredHost({ answer: 'entered' }),
+        },
+        slots: {
+          body: [
+            h.input.class('field').attr('id', 'words'),
+            row('margin:10px 0'),
+            h.button
+              .attr('id', 'keep')
+              .on('click', Msg.AnsweredHost({ answer: 'kept' }))
+              .children('Keep'),
+          ],
+        },
+      };
+      return host === 'old' ? Modal(h, framed) : KitModal(h, framed);
     };
     const menu = (part: 'kit' | 'second', at: typeof Slot.Type) =>
       at &&
@@ -261,6 +367,7 @@ const Probe = Html.component({
             props: { title: 'Remove?', text: 'One', note: 'Files stay', ok: 'Remove', danger: true },
             onEmit: { Closed: ({ yes }) => Msg.Answered({ part: 'confirm', answer: String(yes), next: null }) },
           }),
+        list && listed(list),
         ...dialogs.map(dialog),
         // As the project window draws what a plugin asks for (project/frame.ts).
         ask?.kind === 'menu' &&
