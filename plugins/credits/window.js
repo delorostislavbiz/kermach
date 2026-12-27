@@ -12,7 +12,7 @@
 //   the instruction and recipe (batchRecipes), the model and tools, a check (batchEstimate: the count, the price, what goes to the server, skipped secrets), then "Send";
 //   the price threshold and the confirmation number are checked by main.js, not the window. Then the batch list from the list command (packs) with the buttons Summary, Cancel, Repeat errors / expired, Send the unfinished, Remove from the list.
 // Translation: the program dictionary (I18n) takes one file per language, so the panel has its own, i18n.<language>.json, read by the i18n command of the main part.
-//   A key in the program dictionary wins; otherwise the panel's own; for Russian, the text from the call.
+//   A key in the program dictionary wins; otherwise the panel's own; without both, the English text from the call.
 // While a job is running or the tab is visible, the list refreshes every 3 s, otherwise every 15 s.
 
 /** @param {any} host */
@@ -21,10 +21,10 @@ function creditsSetup(host) {
   const esc = (/** @type {any} */ s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   /** @type {Record<string, any> | null} */
   let own = null;
-  /** Text in the window language. @param {string} k @param {string} ru @param {Record<string, any>} [v] */
-  const T = (k, ru, v) => {
+  /** Text in the window language. @param {string} k @param {string} en @param {Record<string, any>} [v] */
+  const T = (k, en, v) => {
     const key = `credits.${k}`;
-    const mine = own && typeof own[key] === 'string' ? own[key] : ru;
+    const mine = own && typeof own[key] === 'string' ? own[key] : en;
     return w.I18n ? w.I18n.t(key, mine, v) : mine.replace(/\{(\w+)\}/g, (/** @type {string} */ m, /** @type {string} */ x) => (v && x in v ? String(v[x]) : m));
   };
   const lang = () => (w.I18n && w.I18n.lang ? w.I18n.lang() : '');
@@ -35,7 +35,7 @@ function creditsSetup(host) {
    */
   const busyUnknown = (e) => {
     const m = /^(\S+) уже идёт \(процесс (\d+)\): Windows не сказала/.exec(String(e || ''));
-    return m ? T('busyUnknown', '{id} уже идёт (процесс {pid}): Windows не сказала, когда запущен этот процесс, поэтому считаю, что задание ещё идёт, — второй запуск оплатился бы второй раз. Подождите минуту и повторите; задание зависло — нажмите «Стоп»: процесс не тронется, задание снимется с «идёт»', { id: m[1], pid: m[2] }) : '';
+    return m ? T('busyUnknown', '{id} is already running (process {pid}): Windows did not report when this process started, so the task is treated as still running — a second run would be paid twice. Wait a minute and try again; if the task is stuck, press “Stop”: the process is left alone and the task stops being “running”', { id: m[1], pid: m[2] }) : '';
   };
   const ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2.5 0 0 0-2.5-1.5c-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2A2.5 2.5 0 0 1 9.5 15M12 6v1.5M12 16.5V18"/></svg>';
 
@@ -113,6 +113,8 @@ function creditsSetup(host) {
   row.id = 'plugin-credits';
   row.style.cssText = 'margin:6px 6px 0;height:34px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--muted);font-size:12px;'
     + 'border-top:1px solid rgba(var(--muted-rgb),.14);cursor:default;flex-shrink:0';
+  // Until the panel's own dictionary has come the row keeps its place without its texts: they would be English for a moment.
+  row.style.visibility = 'hidden';
   row.innerHTML = `${ICON}<span class="lb" style="flex:1;min-width:0"></span><span class="n" style="color:var(--faint,var(--muted))"></span>`;
   if (host.side) { host.side.appendChild(row); host.side.hidden = false; }
 
@@ -153,8 +155,8 @@ function creditsSetup(host) {
 
   const usd = (/** @type {number} */ n) => `$${(n >= 0.1 || n === 0 ? n.toFixed(2) : n.toFixed(3)).replace('.', lang() === 'en' ? '.' : ',')}`;
   const dayOf = (/** @type {string} */ s) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || ''); return m ? `${m[3]}.${m[2]}` : s; };
-  const kindName = (/** @type {string} */ k) => (k === 'запрос' ? T('kindAsk', 'запрос') : k === 'агент' ? T('kindAgent', 'агент') : k || '—');
-  const effortName = (/** @type {string} */ e) => ({ низкое: T('effLow', 'низкое'), среднее: T('effMid', 'среднее'), высокое: T('effHigh', 'высокое') })[/** @type {'низкое'} */ (e)] || e;
+  const kindName = (/** @type {string} */ k) => (k === 'запрос' ? T('kindAsk', 'request') : k === 'агент' ? T('kindAgent', 'agent') : k || '—');
+  const effortName = (/** @type {string} */ e) => ({ низкое: T('effLow', 'low'), среднее: T('effMid', 'medium'), высокое: T('effHigh', 'high') })[/** @type {'низкое'} */ (e)] || e;
 
   /** The nearest grant is computed by the main part (main.js, balance, t1521): journal turns are charged to the grant that expires earlier. */
   const nearest = () => {
@@ -167,13 +169,13 @@ function creditsSetup(host) {
 
   /** The job result in words and color. @param {any} j */
   const resultOf = (j) => {
-    if (j.error) return { cls: 'bad', text: T('broken', 'файл не читается: {e}', { e: j.error }) };
-    if (j.status === 'идёт') return j.running ? { cls: 'run', text: T('running', '◐ идёт') } : { cls: 'bad', text: T('lost', 'идёт, но процесса нет — запустите заново') };
-    if (j.decision === 'принято') return { cls: 'ok', text: T('accepted', '✓ принято') };
-    if (j.decision === 'отклонено') return { cls: 'muted', text: T('rejected', '✕ отклонено') };
-    if (j.status === 'прошло') return { cls: 'ok', text: `✓ ${j.result || T('passed', 'прошло')}` };
-    if (j.status === 'не прошло') return { cls: j.need ? 'warn' : 'bad', text: `! ${j.result || T('failed', 'не прошло')}` };
-    return { cls: 'muted', text: T('queued', '○ в очереди') };
+    if (j.error) return { cls: 'bad', text: T('broken', 'file unreadable: {e}', { e: j.error }) };
+    if (j.status === 'идёт') return j.running ? { cls: 'run', text: T('running', '◐ running') } : { cls: 'bad', text: T('lost', 'running, but the process is gone — run again') };
+    if (j.decision === 'принято') return { cls: 'ok', text: T('accepted', '✓ accepted') };
+    if (j.decision === 'отклонено') return { cls: 'muted', text: T('rejected', '✕ rejected') };
+    if (j.status === 'прошло') return { cls: 'ok', text: `✓ ${j.result || T('passed', 'passed')}` };
+    if (j.status === 'не прошло') return { cls: j.need ? 'warn' : 'bad', text: `! ${j.result || T('failed', 'failed')}` };
+    return { cls: 'muted', text: T('queued', '○ queued') };
   };
 
   /** Job buttons by state. @param {any} j */
@@ -182,25 +184,25 @@ function creditsSetup(host) {
     /** @type {[string, string, string][]} */
     const a = [];
     const hasCopy = !!(j.copy && j.branch);
-    if (j.status === 'в очереди') a.push(['run', 'ok', T('run', 'Запустить')]);
-    if (j.status === 'идёт' && j.running) a.push(['log', '', T('log', 'Журнал')], ['stop', 'bad', T('stop', 'Остановить')]);
-    if (j.status === 'идёт' && !j.running) a.push(['run', '', T('runAgain', 'Запустить заново')]);
-    if (j.status === 'прошло' && j.kind === 'агент' && hasCopy && !j.decision) a.push(['accept', 'ok', T('accept', 'Принять')], ['diff', '', T('diff', 'Правки')]);
-    if (j.status === 'не прошло' && j.need) a.push(['retry', 'warn', T('retry', 'Разрешить и повторить')]);
-    else if (j.status === 'не прошло') a.push(['run', '', T('runAgain', 'Запустить заново')]);
-    if (j.status === 'не прошло' && hasCopy) a.push(['diff', '', T('diff', 'Правки')]);
-    if (j.canRedo) a.push(['redo', '', T('redo', 'Доработать')]);
-    if (j.hasAnswer) a.push(['answer', '', T('answer', 'Ответ')]);
-    if ((j.status === 'прошло' || j.status === 'не прошло') && hasCopy && !j.decision) a.push(['reject', 'bad', confirmRej === j.id ? T('rejectSure', 'Точно удалить правки?') : T('reject', 'Отклонить')]);
-    if (j.hasLog && !a.some((x) => x[0] === 'log')) a.push(['log', '', T('log', 'Журнал')]);
+    if (j.status === 'в очереди') a.push(['run', 'ok', T('run', 'Run')]);
+    if (j.status === 'идёт' && j.running) a.push(['log', '', T('log', 'Log')], ['stop', 'bad', T('stop', 'Stop')]);
+    if (j.status === 'идёт' && !j.running) a.push(['run', '', T('runAgain', 'Run again')]);
+    if (j.status === 'прошло' && j.kind === 'агент' && hasCopy && !j.decision) a.push(['accept', 'ok', T('accept', 'Accept')], ['diff', '', T('diff', 'Changes')]);
+    if (j.status === 'не прошло' && j.need) a.push(['retry', 'warn', T('retry', 'Allow and retry')]);
+    else if (j.status === 'не прошло') a.push(['run', '', T('runAgain', 'Run again')]);
+    if (j.status === 'не прошло' && hasCopy) a.push(['diff', '', T('diff', 'Changes')]);
+    if (j.canRedo) a.push(['redo', '', T('redo', 'Rework')]);
+    if (j.hasAnswer) a.push(['answer', '', T('answer', 'Answer')]);
+    if ((j.status === 'прошло' || j.status === 'не прошло') && hasCopy && !j.decision) a.push(['reject', 'bad', confirmRej === j.id ? T('rejectSure', 'Really delete the changes?') : T('reject', 'Reject')]);
+    if (j.hasLog && !a.some((x) => x[0] === 'log')) a.push(['log', '', T('log', 'Log')]);
     return a;
   };
 
   const paintRow = () => {
-    /** @type {HTMLElement} */ (row.querySelector('.lb')).textContent = T('title', 'Кредиты');
+    /** @type {HTMLElement} */ (row.querySelector('.lb')).textContent = T('title', 'Credits');
     const q = data && data.jobs ? data.jobs.filter((/** @type {any} */ j) => j.status === 'в очереди' || j.status === 'идёт').length : 0;
     /** @type {HTMLElement} */ (row.querySelector('.n')).textContent = q ? String(q) : '';
-    row.title = T('rowTitle', 'Задания на кредитах API: список, запуск, принять и отклонить');
+    row.title = T('rowTitle', 'Jobs on API credits: list, run, accept and reject');
   };
 
   function render() {
@@ -212,47 +214,47 @@ function creditsSetup(host) {
     const topup = !!(data && data.settings && data.settings.topup);
     const agentsPack = !!(data && data.settings && data.settings.batchAgents);
     const pname = (host.project && host.project.name) || '';
-    let h = `<div class="cr-head"><b>${esc(T('title', 'Кредиты'))}${pname ? ` · ${esc(pname)}` : ''}</b>`
-      + `<button data-act="queue">${esc(T('queue', 'Запустить очередь'))}</button><button data-act="form">${esc(formOpen ? T('formClose', 'Скрыть форму') : T('add', 'Добавить задание'))}</button></div>`;
+    let h = `<div class="cr-head"><b>${esc(T('title', 'Credits'))}${pname ? ` · ${esc(pname)}` : ''}</b>`
+      + `<button data-act="queue">${esc(T('queue', 'Run queue'))}</button><button data-act="form">${esc(formOpen ? T('formClose', 'Hide form') : T('add', 'Add job'))}</button></div>`;
     h += '<div class="cr-cards">';
-    h += `<div class="cr-card" data-card="spent"><span class="l">${esc(T('spentLabel', 'Потрачено за месяц'))}</span>`
+    h += `<div class="cr-card" data-card="spent"><span class="l">${esc(T('spentLabel', 'Spent this month'))}</span>`
       + `<span class="v">${spent && typeof spent.month === 'number' ? usd(spent.month) : '—'}</span>`
-      + `<span class="l">${esc(spent && typeof spent.month === 'number' ? T('spentNote', 'по журналу Kermach, ходов: {n}', { n: spent.turns || 0 }) : T('spentNone', 'журнала расходов ещё нет'))}</span></div>`;
+      + `<span class="l">${esc(spent && typeof spent.month === 'number' ? T('spentNote', 'from the Kermach log, turns: {n}', { n: spent.turns || 0 }) : T('spentNone', 'no spending log yet'))}</span></div>`;
     if (n) {
-      h += `<div class="cr-card${n.days <= 5 ? ' soon' : ''}" data-card="grant"><span class="l">${esc(T('grantLabel', 'Ближайшее начисление'))}</span>`
-        + `<span class="v">${esc(T('leftOf', '{left} из {amount}', { left: usd(n.left), amount: usd(n.amount) }))}</span>`
-        + `<span class="l">${esc(T('burns', 'сгорает {d} — через {n} дн.', { d: dayOf(n.expires), n: Math.max(0, n.days) }))}</span></div>`;
-      if (n.next) h += `<div class="cr-card"><span class="l">${esc(T('nextLabel', 'Следующее'))}</span><span class="v">${usd(n.next.amount)}</span>`
-        + `<span class="l">${esc(T('until', 'до {d}', { d: dayOf(n.next.expires) }))}</span></div>`;
+      h += `<div class="cr-card${n.days <= 5 ? ' soon' : ''}" data-card="grant"><span class="l">${esc(T('grantLabel', 'Nearest grant'))}</span>`
+        + `<span class="v">${esc(T('leftOf', '{left} of {amount}', { left: usd(n.left), amount: usd(n.amount) }))}</span>`
+        + `<span class="l">${esc(T('burns', 'expires {d} — in {n} d', { d: dayOf(n.expires), n: Math.max(0, n.days) }))}</span></div>`;
+      if (n.next) h += `<div class="cr-card"><span class="l">${esc(T('nextLabel', 'Next'))}</span><span class="v">${usd(n.next.amount)}</span>`
+        + `<span class="l">${esc(T('until', 'until {d}', { d: dayOf(n.next.expires) }))}</span></div>`;
     } else {
-      h += `<div class="cr-card" data-card="grant"><span class="l">${esc(T('grantLabel', 'Ближайшее начисление'))}</span><span class="v">—</span>`
-        + `<span class="l">${esc(T('grantNone', 'начисления вводятся в «Настройки» → «Кредиты API»'))}</span></div>`;
+      h += `<div class="cr-card" data-card="grant"><span class="l">${esc(T('grantLabel', 'Nearest grant'))}</span><span class="v">—</span>`
+        + `<span class="l">${esc(T('grantNone', 'grants are entered in “Settings” → “API credits”'))}</span></div>`;
     }
-    h += `<div class="cr-card"><label><input type="checkbox" data-act="topup"${topup ? ' checked' : ''}>${esc(T('topup', 'Добрать остаток'))}</label>`
-      + `<span class="l">${esc(T('topupNote', 'В последние 5 дней перед тем, как сгорит начисление, Kermach сам запускает очередь, пока не останется запас $5. Флаг нагрузки — пауза.'))}</span></div>`;
+    h += `<div class="cr-card"><label><input type="checkbox" data-act="topup"${topup ? ' checked' : ''}>${esc(T('topup', 'Use up the balance'))}</label>`
+      + `<span class="l">${esc(T('topupNote', 'In the last 5 days before a grant expires, Kermach runs the queue itself until a $5 reserve is left. The load flag pauses it.'))}</span></div>`;
     // t1675: the batchAgents flag in the project's settings.json; earlier it was set only by the command kermach batch allow on.
-    h += `<div class="cr-card"><label><input type="checkbox" data-act="batchAgents"${agentsPack ? ' checked' : ''}>${esc(T('batchAgents', 'Агенты карт могут отправлять пачки'))}</label>`
-      + `<span class="l">${esc(T('batchAgentsNote', 'Агент карты сам отправит пачку запросов командой kermach batch new — за деньги с ключа API. Выключено — пачки отправляет только человек.'))}</span></div>`;
+    h += `<div class="cr-card"><label><input type="checkbox" data-act="batchAgents"${agentsPack ? ' checked' : ''}>${esc(T('batchAgents', 'Card agents may send batches'))}</label>`
+      + `<span class="l">${esc(T('batchAgentsNote', 'A card agent sends a batch of requests itself with kermach batch new — paid from the API key. Off — only a person sends batches.'))}</span></div>`;
     h += '</div>';
     if (formOpen) {
-      h += `<form class="cr-form" data-form="add"><input class="wide" name="title" placeholder="${esc(T('fTitle', 'Что сделать — одной строкой'))}">`
-        + `<textarea class="wide" name="text" placeholder="${esc(T('fText', 'Подробно (необязательно)'))}"></textarea>`
-        + `<select name="kind"><option value="">${esc(T('fKindAuto', 'Вид — предложит программа'))}</option><option value="агент">${esc(kindName('агент'))}</option><option value="запрос">${esc(kindName('запрос'))}</option></select>`
-        + `<input name="model" placeholder="${esc(T('fModel', 'Модель (sonnet, haiku…)'))}">`
-        + `<select name="effort"><option value="">${esc(T('fEffort', 'Усилие — по умолчанию'))}</option><option value="низкое">${esc(effortName('низкое'))}</option><option value="среднее">${esc(effortName('среднее'))}</option><option value="высокое">${esc(effortName('высокое'))}</option></select>`
-        + `<input class="wide" name="check" placeholder="${esc(T('fCheck', 'Как проверить — команда (для агента)'))}">`
-        + `<div class="wide"><button type="submit" class="ok" data-act="save">${esc(T('save', 'Добавить'))}</button></div></form>`;
+      h += `<form class="cr-form" data-form="add"><input class="wide" name="title" placeholder="${esc(T('fTitle', 'What to do — one line'))}">`
+        + `<textarea class="wide" name="text" placeholder="${esc(T('fText', 'Details (optional)'))}"></textarea>`
+        + `<select name="kind"><option value="">${esc(T('fKindAuto', 'Kind — chosen by the program'))}</option><option value="агент">${esc(kindName('агент'))}</option><option value="запрос">${esc(kindName('запрос'))}</option></select>`
+        + `<input name="model" placeholder="${esc(T('fModel', 'Model (sonnet, haiku…)'))}">`
+        + `<select name="effort"><option value="">${esc(T('fEffort', 'Effort — default'))}</option><option value="низкое">${esc(effortName('низкое'))}</option><option value="среднее">${esc(effortName('среднее'))}</option><option value="высокое">${esc(effortName('высокое'))}</option></select>`
+        + `<input class="wide" name="check" placeholder="${esc(T('fCheck', 'How to check — command (for an agent)'))}">`
+        + `<div class="wide"><button type="submit" class="ok" data-act="save">${esc(T('save', 'Add'))}</button></div></form>`;
     }
     if (msg) h += `<div class="cr-msg">${esc(msg)}</div>`;
-    if (failed && !data) h += `<div class="cr-msg">${esc(T('loadFail', 'Список не получен: {e}', { e: failed }))}</div>`;
+    if (failed && !data) h += `<div class="cr-msg">${esc(T('loadFail', 'List not loaded: {e}', { e: failed }))}</div>`;
     h += '<div class="cr-tbl">';
-    h += `<div class="cr-row th"><span>№</span><span>${esc(T('cJob', 'Задание'))}</span><span>${esc(T('cKind', 'Вид'))}</span><span>${esc(T('cModel', 'Модель'))}</span>`
-      + `<span>${esc(T('cCost', 'Цена'))}</span><span>${esc(T('cResult', 'Итог'))}</span><span></span></div>`;
-    if (!jobs.length) h += `<div class="empty">${esc(T('empty', 'Заданий нет. «Добавить задание» вверху или команда kermach credits add.'))}</div>`;
+    h += `<div class="cr-row th"><span>№</span><span>${esc(T('cJob', 'Job'))}</span><span>${esc(T('cKind', 'Kind'))}</span><span>${esc(T('cModel', 'Model'))}</span>`
+      + `<span>${esc(T('cCost', 'Cost'))}</span><span>${esc(T('cResult', 'Result'))}</span><span></span></div>`;
+    if (!jobs.length) h += `<div class="empty">${esc(T('empty', 'No jobs. “Add job” above or the command kermach credits add.'))}</div>`;
     for (const j of jobs) {
       const r = resultOf(j);
       const b = busy.get(j.id);
-      const sub = [j.kind_by === 'программа' ? T('byProgram', 'вид выбрала программа') : '', j.batch === 'да' ? T('batch', 'пакетом') : '', j.branch ? T('copy', 'копия {b}', { b: j.branch }) : '', j.created || ''].filter(Boolean).join(' · ');
+      const sub = [j.kind_by === 'программа' ? T('byProgram', 'kind chosen by the program') : '', j.batch === 'да' ? T('batch', 'batch') : '', j.branch ? T('copy', 'copy {b}', { b: j.branch }) : '', j.created || ''].filter(Boolean).join(' · ');
       h += `<div class="cr-row${sel === j.id ? ' sel' : ''}" data-id="${esc(j.id)}"><span class="muted">${esc(j.id)}</span>`
         + `<span class="t" data-act="select"><span>${esc(j.title || '—')}</span><span class="muted">${esc(sub)}</span></span>`
         + `<span>${esc(kindName(j.kind))}</span><span>${esc([j.model, effortName(j.effort)].filter(Boolean).join(' · ') || '—')}</span>`
@@ -265,19 +267,19 @@ function creditsSetup(host) {
     // The "Rework" form (t1560) is right in the panel, like the "Add" form, so the typed text survives the list poll (t1558).
     const rj = redoOpen ? jobs.find((/** @type {any} */ x) => x.id === redoOpen) : null;
     if (rj) {
-      h += `<form class="cr-form" data-form="redo" data-redo="${esc(rj.id)}"><b class="wide">${esc(T('redoHead', 'Доработать {id} · {t}', { id: rj.id, t: rj.title || '' }))}</b>`
-        + `<span class="wide muted">${esc(T('redoNote', 'Замечания уйдут агенту в тот же разговор, он поправит в той же копии. Итог и цена допишутся в задание.'))}</span>`
-        + `<textarea class="wide" name="text" placeholder="${esc(T('redoText', 'Что поправить в результате'))}"></textarea>`
-        + `<div class="wide"><button type="submit" class="ok"${busy.has(rj.id) ? ' disabled' : ''}>${esc(T('redoSend', 'Отправить на доработку'))}</button>`
-        + `<button type="button" data-act="redoCancel">${esc(T('redoCancel', 'Отмена'))}</button></div></form>`;
+      h += `<form class="cr-form" data-form="redo" data-redo="${esc(rj.id)}"><b class="wide">${esc(T('redoHead', 'Rework {id} · {t}', { id: rj.id, t: rj.title || '' }))}</b>`
+        + `<span class="wide muted">${esc(T('redoNote', 'Your notes go to the agent in the same conversation; it fixes things in the same copy. The result and cost are added to the job.'))}</span>`
+        + `<textarea class="wide" name="text" placeholder="${esc(T('redoText', 'What to fix in the result'))}"></textarea>`
+        + `<div class="wide"><button type="submit" class="ok"${busy.has(rj.id) ? ' disabled' : ''}>${esc(T('redoSend', 'Send for rework'))}</button>`
+        + `<button type="button" data-act="redoCancel">${esc(T('redoCancel', 'Cancel'))}</button></div></form>`;
     }
     h += packsHtml();
     if (sel) {
       const pk = showWhat === 'summary' ? ((data && data.packs) || []).find((/** @type {any} */ x) => x.id === sel) : null;
       const j = jobs.find((/** @type {any} */ x) => x.id === sel);
-      const head = showWhat === 'summary' ? T('summaryOf', 'Итог пачки {id}', { id: sel }) : showWhat === 'diff' ? T('diffOf', 'Правки задания {id}', { id: sel }) : showWhat === 'answer' ? T('answerOf', 'Ответ задания {id}', { id: sel }) : T('logOf', 'Журнал задания {id}', { id: sel });
+      const head = showWhat === 'summary' ? T('summaryOf', 'Batch summary {id}', { id: sel }) : showWhat === 'diff' ? T('diffOf', 'Changes of job {id}', { id: sel }) : showWhat === 'answer' ? T('answerOf', 'Answer of job {id}', { id: sel }) : T('logOf', 'Log of job {id}', { id: sel });
       const title = pk ? pk.name : j ? j.title : '';
-      h += `<div class="cr-log" data-bottom="${esc(showWhat)}"><b>${esc(head)}${title ? ` · ${esc(title)}` : ''}</b><pre>${esc(bottom || T('nothing', '(пусто)'))}</pre></div>`;
+      h += `<div class="cr-log" data-bottom="${esc(showWhat)}"><b>${esc(head)}${title ? ` · ${esc(title)}` : ''}</b><pre>${esc(bottom || T('nothing', '(empty)'))}</pre></div>`;
     }
     const sc = panel.scrollTop;
     // Forms are not redrawn while someone types in them: otherwise the timer wipes the typed text.
@@ -321,28 +323,28 @@ function creditsSetup(host) {
 
   /** The batch state in words and color. @param {any} p */
   const packState = (p) => {
-    if (p.state === 'идёт') return { cls: 'run', text: T('pkRun', '◐ идёт · {ok} из {n}', { ok: p.ok, n: p.total }) };
-    if (p.state === 'отменяется') return { cls: 'warn', text: T('pkCanceling', '◐ отменяется') };
+    if (p.state === 'идёт') return { cls: 'run', text: T('pkRun', '◐ running · {ok} of {n}', { ok: p.ok, n: p.total }) };
+    if (p.state === 'отменяется') return { cls: 'warn', text: T('pkCanceling', '◐ canceling') };
     const c = p.counts || {};
     // The counter keys are data (in Russian), and the label is in the window language.
-    const stLabel = { 'ошибка': T('pkStError', 'ошибка'), 'истёк': T('pkStExpired', 'истёк'), 'отменён': T('pkStCanceled', 'отменён'),
-      'не закончен': T('pkStPaused', 'не закончен'), 'отказ': T('pkStRefused', 'отказ'), 'обрезан': T('pkStTruncated', 'обрезан') };
+    const stLabel = { 'ошибка': T('pkStError', 'error'), 'истёк': T('pkStExpired', 'expired'), 'отменён': T('pkStCanceled', 'canceled'),
+      'не закончен': T('pkStPaused', 'unfinished'), 'отказ': T('pkStRefused', 'refused'), 'обрезан': T('pkStTruncated', 'truncated') };
     const rest = Object.keys(stLabel).filter((k) => c[k]).map((k) => `${stLabel[/** @type {'ошибка'} */ (k)]} ${c[k]}`).join(', ');
-    const head = p.state === 'отменена' ? T('pkCanceled', '✕ отменена') : '✓';
-    return { cls: rest ? 'warn' : p.state === 'отменена' ? 'muted' : 'ok', text: `${head} ${T('pkDone', '{ok} из {n}', { ok: p.ok, n: p.total })}${rest ? ` · ${rest}` : ''}` };
+    const head = p.state === 'отменена' ? T('pkCanceled', '✕ canceled') : '✓';
+    return { cls: rest ? 'warn' : p.state === 'отменена' ? 'muted' : 'ok', text: `${head} ${T('pkDone', '{ok} of {n}', { ok: p.ok, n: p.total })}${rest ? ` · ${rest}` : ''}` };
   };
 
   /** Batch buttons. @param {any} p */
   const packActs = (p) => {
     /** @type {[string, string, string][]} */
-    const a = [['pkSummary', '', T('pkSummary', 'Итог')]];
-    if (p.can.cancel) a.push(['pkCancel', 'bad', confirmCancel === p.id ? T('pkCancelSure', 'Точно отменить?') : T('pkCancel', 'Отменить')]);
-    if (p.can.errored) a.push(['pkErrored', 'warn', T('pkErrored', 'Повторить ошибки')]);
-    if (p.can.expired) a.push(['pkExpired', 'warn', T('pkExpired', 'Повторить истёкшие')]);
-    if (p.can.paused) a.push(['pkPaused', 'warn', T('pkPaused', 'Дослать незаконченные')]);
+    const a = [['pkSummary', '', T('pkSummary', 'Summary')]];
+    if (p.can.cancel) a.push(['pkCancel', 'bad', confirmCancel === p.id ? T('pkCancelSure', 'Really cancel?') : T('pkCancel', 'Cancel')]);
+    if (p.can.errored) a.push(['pkErrored', 'warn', T('pkErrored', 'Retry errors')]);
+    if (p.can.expired) a.push(['pkExpired', 'warn', T('pkExpired', 'Retry expired')]);
+    if (p.can.paused) a.push(['pkPaused', 'warn', T('pkPaused', 'Continue unfinished')]);
     // Truncated ones (t1563): again with a twice larger limit; for old batches, also with the effort low.
-    if (p.can.truncated) a.push(['pkTruncated', 'warn', T('pkTruncated', 'Повторить обрезанные (лимит ×2)')]);
-    if (p.can.remove) a.push(['pkRemove', '', T('pkRemove', 'Убрать из списка')]);
+    if (p.can.truncated) a.push(['pkTruncated', 'warn', T('pkTruncated', 'Retry truncated (limit ×2)')]);
+    if (p.can.remove) a.push(['pkRemove', '', T('pkRemove', 'Remove from list')]);
     return a;
   };
 
@@ -353,23 +355,23 @@ function creditsSetup(host) {
   /** The reason a file was skipped (batch.js writes it in Russian), in the window language. @param {string} why */
   const whyText = (why) => {
     const big = /^больше (\d+) КБ$/.exec(why || '');
-    if (big) return T('whyBig', 'больше {n} КБ', { n: big[1] });
-    return ({ 'нет файла': T('whyMissing', 'нет файла'), 'не файл': T('whyNotFile', 'не файл'), 'секрет: имя файла': T('whyName', 'имя секретного файла'),
-      'секрет: ключ или пароль в тексте': T('whyText', 'внутри ключ или пароль') })[/** @type {'не файл'} */ (why)] || why;
+    if (big) return T('whyBig', 'larger than {n} KB', { n: big[1] });
+    return ({ 'нет файла': T('whyMissing', 'no such file'), 'не файл': T('whyNotFile', 'not a file'), 'секрет: имя файла': T('whyName', 'secret file name'),
+      'секрет: ключ или пароль в тексте': T('whyText', 'contains a key or password') })[/** @type {'не файл'} */ (why)] || why;
   };
   const isSecret = (/** @type {any} */ s) => /^секрет/.test(String(s.why || ''));
 
   /** The card list of step 1 (filled by loadCards). */
   const cardsHtml = () => {
-    if (!cardsData) return `<div class="muted">${esc(T('loading', 'загружаю…'))}</div>`;
-    if (cardsData.error) return `<div class="cr-msg">${esc(T('pkCardsFail', 'Карты не получены: {e}', { e: cardsData.error }))}</div>`;
+    if (!cardsData) return `<div class="muted">${esc(T('loading', 'loading…'))}</div>`;
+    if (cardsData.error) return `<div class="cr-msg">${esc(T('pkCardsFail', 'Cards not loaded: {e}', { e: cardsData.error }))}</div>`;
     const c = cardsData.cards || [];
-    let h = `<div class="muted">${esc(T('pkCardsShown', 'Под фильтр: {total}, показано {n}.', { total: cardsData.total || 0, n: c.length }))} <span data-pk-picked>${esc(T('pkPicked', 'Отмечено: {n}', { n: picked.size }))}</span></div>`;
-    if (!c.length) return `${h}<div class="muted">${esc(T('pkCardsNone', 'Карт под этот фильтр нет.'))}</div>`;
+    let h = `<div class="muted">${esc(T('pkCardsShown', 'Matching: {total}, shown {n}.', { total: cardsData.total || 0, n: c.length }))} <span data-pk-picked>${esc(T('pkPicked', 'Selected: {n}', { n: picked.size }))}</span></div>`;
+    if (!c.length) return `${h}<div class="muted">${esc(T('pkCardsNone', 'No cards match this filter.'))}</div>`;
     h += '<div class="pk-cards">';
     for (const x of c) {
       h += `<label class="chk"><input type="checkbox" data-card="${esc(x.id)}"${picked.has(x.id) ? ' checked' : ''}><span class="muted">${esc(x.id)}</span>`
-        + `<span>${esc(x.title || '—')}</span><span class="muted">${esc([x.phase, x.status, x.draft ? T('pkDraft', 'черновик') : ''].filter(Boolean).join(' · '))}</span></label>`;
+        + `<span>${esc(x.title || '—')}</span><span class="muted">${esc([x.phase, x.status, x.draft ? T('pkDraft', 'draft') : ''].filter(Boolean).join(' · '))}</span></label>`;
     }
     return `${h}</div>`;
   };
@@ -378,7 +380,7 @@ function creditsSetup(host) {
 
   /** Steps 1-3 as a form and step 4 as a check. */
   function wizardHtml() {
-    const steps = [T('pkStep1', 'Что обработать'), T('pkStep2', 'Указание'), T('pkStep3', 'Модель и инструменты'), T('pkStep4', 'Проверка')];
+    const steps = [T('pkStep1', 'What to process'), T('pkStep2', 'Instruction'), T('pkStep3', 'Model and tools'), T('pkStep4', 'Review')];
     let h = `<div class="pk-steps">${steps.map((t, i) => `<button type="button" data-act="pkStep" data-step="${i + 1}" class="${packStep === i + 1 ? 'cur' : ''}">${i + 1}. ${esc(t)}</button>`).join('')}</div>`;
     const sec = (/** @type {number} */ n) => `<div class="wide pk-sec" data-sec="${n}"${packStep === n ? '' : ' hidden'}>`;
     const src = (/** @type {string} */ k) => (packSrc === k ? '' : ' hidden');
@@ -387,79 +389,79 @@ function creditsSetup(host) {
     // On step 4 the form is hidden: the fields of steps 1-3 stay in the document for sending, and there is no empty frame above the estimate.
     h += `<form class="cr-form" data-form="pack"${packStep === 4 ? ' hidden' : ''}>`;
     // 1. What to process
-    h += `${sec(1)}<input class="wide" name="name" placeholder="${esc(T('pkName', 'Имя пачки — так назовётся папка результатов'))}">`
-      + `<label class="wide muted">${esc(T('pkSource', 'Что обработать'))}</label>`
-      + `<select class="wide" name="source" data-act="pkSource"><option value="files"${packSrc === 'files' ? ' selected' : ''}>${esc(T('pkSrcFiles', 'Файлы проекта по маске'))}</option>`
-      + `<option value="cards"${packSrc === 'cards' ? ' selected' : ''}>${esc(T('pkSrcCards', 'Карты доски'))}</option>`
-      + `<option value="lines"${packSrc === 'lines' ? ' selected' : ''}>${esc(T('pkSrcLines', 'Список строк: строка — запрос'))}</option></select>`
-      + `<input class="wide" name="files" data-src="files"${src('files')} placeholder="${esc(T('pkFiles', 'Файлы: маска от папки проекта, например docs/*.md (через запятую)'))}">`
+    h += `${sec(1)}<input class="wide" name="name" placeholder="${esc(T('pkName', 'Batch name — the results folder gets this name'))}">`
+      + `<label class="wide muted">${esc(T('pkSource', 'What to process'))}</label>`
+      + `<select class="wide" name="source" data-act="pkSource"><option value="files"${packSrc === 'files' ? ' selected' : ''}>${esc(T('pkSrcFiles', 'Project files by mask'))}</option>`
+      + `<option value="cards"${packSrc === 'cards' ? ' selected' : ''}>${esc(T('pkSrcCards', 'Board cards'))}</option>`
+      + `<option value="lines"${packSrc === 'lines' ? ' selected' : ''}>${esc(T('pkSrcLines', 'List of lines: one line — one request'))}</option></select>`
+      + `<input class="wide" name="files" data-src="files"${src('files')} placeholder="${esc(T('pkFiles', 'Files: mask from the project folder, e.g. docs/*.md (comma-separated)'))}">`
       + `<div class="wide pk-sec" data-src="cards"${src('cards')}>`
-      + `<select name="cPhase" data-act="pkFilter">${optsOf(ph, cardFilter.phase, T('pkAllPhases', 'Все фазы'))}</select>`
-      + `<select name="cStatus" data-act="pkFilter">${optsOf(stt, cardFilter.status, T('pkAllStatuses', 'Все статусы'))}</select>`
-      + `<select name="cDraft" data-act="pkFilter"><option value="">${esc(T('pkDraftAll', 'С черновиками'))}</option>`
-      + `<option value="no"${cardFilter.draft === 'no' ? ' selected' : ''}>${esc(T('pkDraftNo', 'Без черновиков'))}</option>`
-      + `<option value="only"${cardFilter.draft === 'only' ? ' selected' : ''}>${esc(T('pkDraftOnly', 'Только черновики'))}</option></select>`
-      + `<input class="wide" name="cQ" data-act="pkFilter" placeholder="${esc(T('pkCardQ', 'Номер или слова названия — Enter'))}">`
-      + `<div class="wide"><button type="button" data-act="pkAll">${esc(T('pkAll', 'Отметить показанные'))}</button> <button type="button" data-act="pkClear">${esc(T('pkClear', 'Снять все'))}</button></div>`
+      + `<select name="cPhase" data-act="pkFilter">${optsOf(ph, cardFilter.phase, T('pkAllPhases', 'All phases'))}</select>`
+      + `<select name="cStatus" data-act="pkFilter">${optsOf(stt, cardFilter.status, T('pkAllStatuses', 'All statuses'))}</select>`
+      + `<select name="cDraft" data-act="pkFilter"><option value="">${esc(T('pkDraftAll', 'With drafts'))}</option>`
+      + `<option value="no"${cardFilter.draft === 'no' ? ' selected' : ''}>${esc(T('pkDraftNo', 'Without drafts'))}</option>`
+      + `<option value="only"${cardFilter.draft === 'only' ? ' selected' : ''}>${esc(T('pkDraftOnly', 'Drafts only'))}</option></select>`
+      + `<input class="wide" name="cQ" data-act="pkFilter" placeholder="${esc(T('pkCardQ', 'Number or words of the title — Enter'))}">`
+      + `<div class="wide"><button type="button" data-act="pkAll">${esc(T('pkAll', 'Select shown'))}</button> <button type="button" data-act="pkClear">${esc(T('pkClear', 'Clear all'))}</button></div>`
       + `<div class="wide" data-pk-cards>${cardsHtml()}</div></div>`
-      + `<textarea class="wide" name="lines" data-src="lines"${src('lines')} placeholder="${esc(T('pkLines', 'Или строки: каждая строка — отдельный запрос'))}"></textarea></div>`;
+      + `<textarea class="wide" name="lines" data-src="lines"${src('lines')} placeholder="${esc(T('pkLines', 'Or lines: each line is a separate request'))}"></textarea></div>`;
     // 2. The instruction and recipe
     const rs = recipes || [];
-    h += `${sec(2)}<select class="wide" name="recipe" data-act="pkRecipe"><option value="">${esc(T('pkRecipe', 'Рецепт — заполнит мастер, текст можно поправить'))}</option>`
-      + rs.map((/** @type {any} */ r) => `<option value="${esc(r.id)}"${r.error ? ' disabled' : ''}>${esc(r.name)}${r.own ? ` · ${esc(T('pkOwn', 'свой'))}` : ''}${r.error ? ` — ${esc(r.error)}` : ''}</option>`).join('')
+    h += `${sec(2)}<select class="wide" name="recipe" data-act="pkRecipe"><option value="">${esc(T('pkRecipe', 'Recipe — fills in the wizard, you can edit the text'))}</option>`
+      + rs.map((/** @type {any} */ r) => `<option value="${esc(r.id)}"${r.error ? ' disabled' : ''}>${esc(r.name)}${r.own ? ` · ${esc(T('pkOwn', 'own'))}` : ''}${r.error ? ` — ${esc(r.error)}` : ''}</option>`).join('')
       + '</select>'
-      + `<textarea class="wide pk-instr" name="instruction" placeholder="${esc(T('pkInstr', 'Указание — общее для всех запросов'))}"></textarea>`
-      + `<div class="wide muted">${esc(T('pkInstrHint', 'Указание одно на все запросы и стоит в начале каждого — сервер его кэширует. Свои рецепты — файлы .md в .kermach\\batch\\recipes\\ проекта.'))}</div></div>`;
+      + `<textarea class="wide pk-instr" name="instruction" placeholder="${esc(T('pkInstr', 'Instruction — shared by all requests'))}"></textarea>`
+      + `<div class="wide muted">${esc(T('pkInstrHint', 'One instruction for all requests, placed at the start of each — the server caches it. Your own recipes are .md files in the project’s .kermach\\batch\\recipes\\.'))}</div></div>`;
     // 3. The model and tools
     h += `${sec(3)}<select name="model"><option value="haiku">Haiku</option><option value="sonnet" selected>Sonnet</option><option value="opus">Opus</option></select>`
-      + `<input name="maxTokens" type="number" min="1" placeholder="${esc(T('pkMax2', 'Длина ответа с размышлениями, токенов (8000)'))}">`
-      + `<select name="effort" title="${esc(T('pkEffortHint', 'Глубина размышлений модели. Размышления входят в длину ответа: на high лимит кончается раньше'))}">`
-      + `<option value="low" selected>${esc(T('pkEffLow', 'Усилие: low — коротко думает'))}</option><option value="medium">${esc(T('pkEffMid', 'Усилие: medium'))}</option>`
-      + `<option value="high">${esc(T('pkEffHigh', 'Усилие: high — думает долго, нужен лимит больше'))}</option></select>`
+      + `<input name="maxTokens" type="number" min="1" placeholder="${esc(T('pkMax2', 'Answer length incl. thinking, tokens (8000)'))}">`
+      + `<select name="effort" title="${esc(T('pkEffortHint', 'How deeply the model thinks. Thinking counts toward the answer length: on high the limit runs out sooner'))}">`
+      + `<option value="low" selected>${esc(T('pkEffLow', 'Effort: low — thinks briefly'))}</option><option value="medium">${esc(T('pkEffMid', 'Effort: medium'))}</option>`
+      + `<option value="high">${esc(T('pkEffHigh', 'Effort: high — thinks long, needs a bigger limit'))}</option></select>`
       + `<span></span>`
-      + `<div class="wide muted">${esc(T('pkThinkHint', 'Модели Claude 5 сначала размышляют, и размышления входят в длину ответа. Мал лимит — ответ обрезан, а то и пуст. Цена «в худшем случае» считает весь лимит.'))}</div>`
-      + `<label class="chk wide"><input type="checkbox" name="web">${esc(T('pkWeb', 'Веб-поиск'))}<span class="muted">${esc(T('pkWebHint', 'до 5 поисков на запрос, $0,01 за поиск — без скидки пачки'))}</span></label>`
-      + `<label class="chk wide"><input type="checkbox" name="fetch">${esc(T('pkFetch', 'Чтение страниц'))}<span class="muted">${esc(T('pkFetchHint', 'до 5 страниц на запрос, до 20 000 токенов каждая — входят в цену на входе'))}</span></label>`
-      + `<label class="chk wide"><input type="checkbox" name="code">${esc(T('pkCode', 'Выполнение кода'))}<span class="muted">${esc(T('pkCodeHint', 'песочница Anthropic: 1 550 часов в месяц бесплатно, дальше $0,05 за час — в расчёт не входит'))}</span></label></div>`;
-    h += `<div class="wide pk-nav">${packStep > 1 && packStep < 4 ? `<button type="button" data-act="pkBack">${esc(T('pkBack', '← Назад'))}</button>` : ''}`
-      + `${packStep < 3 ? `<button type="button" data-act="pkNext">${esc(T('pkNext', 'Далее →'))}</button>` : ''}`
-      + `${packStep === 3 ? `<button type="button" class="ok" data-act="pkEstimate">${esc(T('pkEstimate', 'Посчитать'))}</button>` : ''}</div>`;
+      + `<div class="wide muted">${esc(T('pkThinkHint', 'Claude 5 models think first, and thinking counts toward the answer length. Too small a limit cuts the answer short or leaves it empty. The worst-case price counts the whole limit.'))}</div>`
+      + `<label class="chk wide"><input type="checkbox" name="web">${esc(T('pkWeb', 'Web search'))}<span class="muted">${esc(T('pkWebHint', 'up to 5 searches per request, $0.01 per search — no batch discount'))}</span></label>`
+      + `<label class="chk wide"><input type="checkbox" name="fetch">${esc(T('pkFetch', 'Page reading'))}<span class="muted">${esc(T('pkFetchHint', 'up to 5 pages per request, up to 20,000 tokens each — counted as input'))}</span></label>`
+      + `<label class="chk wide"><input type="checkbox" name="code">${esc(T('pkCode', 'Code execution'))}<span class="muted">${esc(T('pkCodeHint', 'Anthropic sandbox: 1,550 hours a month free, then $0.05 per hour — not in the estimate'))}</span></label></div>`;
+    h += `<div class="wide pk-nav">${packStep > 1 && packStep < 4 ? `<button type="button" data-act="pkBack">${esc(T('pkBack', '← Back'))}</button>` : ''}`
+      + `${packStep < 3 ? `<button type="button" data-act="pkNext">${esc(T('pkNext', 'Next →'))}</button>` : ''}`
+      + `${packStep === 3 ? `<button type="button" class="ok" data-act="pkEstimate">${esc(T('pkEstimate', 'Estimate'))}</button>` : ''}</div>`;
     h += '</form>';
     if (packStep === 4) h += reviewHtml();
     return h;
   }
 
   /** A piece name from batch.js, "line N" (a Russian phrase in the code), in the window language; file names as they are. @param {string} n */
-  const lineName = (n) => { const m = /^строка (\d+)$/.exec(n); return m ? T('pkLineN', 'строка {n}', { n: m[1] }) : n; };
+  const lineName = (n) => { const m = /^строка (\d+)$/.exec(n); return m ? T('pkLineN', 'line {n}', { n: m[1] }) : n; };
   /** Step 4: the number of requests, the price, what goes to the server, what was skipped, and the "Send" button. */
   function reviewHtml() {
-    const back = `<button type="button" data-act="pkBack">${esc(T('pkBack', '← Назад'))}</button>`;
-    if (!est) return `<div class="pk-review muted">${esc(T('pkCounting', 'считаю…'))}</div>`;
+    const back = `<button type="button" data-act="pkBack">${esc(T('pkBack', '← Back'))}</button>`;
+    if (!est) return `<div class="pk-review muted">${esc(T('pkCounting', 'estimating…'))}</div>`;
     if (est.error) return `<div class="pk-review"><div class="cr-msg">${esc(est.error)}</div><div>${back}</div></div>`;
     const lines = !!(lastO && lastO.source === 'lines');
     let h = '<div class="pk-review">';
-    h += `<div>${esc(T('pkRevCount', 'Запросов: {n}, пакетов сервера: {parts}. Модель {m}.', { n: est.count, parts: est.parts, m: est.model }))}</div>`;
-    h += `<div>${esc(T('pkRevTokens', 'Токенов на входе — примерно {n}.', { n: Number(est.inTokens || 0).toLocaleString() }))}`
-      + `${est.fetchTokens ? ` ${esc(T('pkRevFetch', 'Со страниц — до {n} в худшем случае.', { n: Number(est.fetchTokens).toLocaleString() }))}` : ''}</div>`;
-    if (est.priced) h += `<div>${esc(T('pkRevPrice', 'Примерно {typ}. В худшем случае {worst}: каждый ответ максимальной длины, без кэша.', { typ: usd(est.typical), worst: usd(est.worst) }))}</div>`;
-    if (est.maxTokens) h += `<div>${esc(T('pkRevLimit', 'Лимит ответа — {mt} токенов вместе с размышлениями модели, усилие {e}. Худший случай считает весь лимит.', { mt: Number(est.maxTokens).toLocaleString(), e: est.effort || 'low' }))}</div>`;
-    if (!est.priced) h += `<div class="res warn">${esc(T('pkNoPriceWarn', 'Цены модели {m} нет в таблице цен — сумму посчитать нельзя. Отправка только с вашим подтверждением.', { m: est.model }))}</div>`;
-    if (est.priced && est.needConfirm) h += `<div class="res warn">${esc(T('pkOver', 'Цена в худшем случае {worst} выше порога {th}. Отправка только с подтверждением суммы.', { worst: usd(est.worst), th: usd(est.threshold) }))}</div>`;
+    h += `<div>${esc(T('pkRevCount', 'Requests: {n}, server batches: {parts}. Model {m}.', { n: est.count, parts: est.parts, m: est.model }))}</div>`;
+    h += `<div>${esc(T('pkRevTokens', 'Input tokens — about {n}.', { n: Number(est.inTokens || 0).toLocaleString() }))}`
+      + `${est.fetchTokens ? ` ${esc(T('pkRevFetch', 'From pages — up to {n} in the worst case.', { n: Number(est.fetchTokens).toLocaleString() }))}` : ''}</div>`;
+    if (est.priced) h += `<div>${esc(T('pkRevPrice', 'About {typ}. Worst case {worst}: every answer at full length, no cache.', { typ: usd(est.typical), worst: usd(est.worst) }))}</div>`;
+    if (est.maxTokens) h += `<div>${esc(T('pkRevLimit', 'Answer limit: {mt} tokens including the model\'s thinking, effort {e}. The worst case counts the whole limit.', { mt: Number(est.maxTokens).toLocaleString(), e: est.effort || 'low' }))}</div>`;
+    if (!est.priced) h += `<div class="res warn">${esc(T('pkNoPriceWarn', 'Model {m} is not in the price table — the sum cannot be estimated. Sending only with your confirmation.', { m: est.model }))}</div>`;
+    if (est.priced && est.needConfirm) h += `<div class="res warn">${esc(T('pkOver', 'Worst-case price {worst} is above the limit {th}. Sending only with confirmation of the sum.', { worst: usd(est.worst), th: usd(est.threshold) }))}</div>`;
     const names = est.names || [];
     if (names.length) {
-      h += `<div class="pk-send-to"><b>${esc(lines ? T('pkToAnthropicLines', 'Эти строки уйдут на сервер Anthropic:') : T('pkToAnthropic', 'Эти файлы уйдут на сервер Anthropic:'))}</b>`
+      h += `<div class="pk-send-to"><b>${esc(lines ? T('pkToAnthropicLines', 'These lines will be sent to the Anthropic server:') : T('pkToAnthropic', 'These files will be sent to the Anthropic server:'))}</b>`
         + `<div class="pk-names" data-pk-names>${names.slice(0, 40).map((/** @type {string} */ n) => `<span>${esc(lineName(n))}</span>`).join('')}`
-        + `${names.length > 40 ? `<span class="muted">${esc(T('pkMore', '… и ещё {n}', { n: names.length - 40 }))}</span>` : ''}</div></div>`;
-    } else h += `<div class="cr-msg">${esc(T('pkNone', 'Нечего отправлять: ни одного куска.'))}</div>`;
+        + `${names.length > 40 ? `<span class="muted">${esc(T('pkMore', '… and {n} more', { n: names.length - 40 }))}</span>` : ''}</div></div>`;
+    } else h += `<div class="cr-msg">${esc(T('pkNone', 'Nothing to send: no pieces.'))}</div>`;
     const sk = est.skipped || [];
     const secret = sk.filter(isSecret);
     const other = sk.filter((/** @type {any} */ s) => !isSecret(s));
     if (secret.length) {
-      h += `<div class="pk-secret" data-pk-secret><b>${esc(T('pkSecretHead', 'Пропущены как секретные — не уйдут:'))}</b>`
+      h += `<div class="pk-secret" data-pk-secret><b>${esc(T('pkSecretHead', 'Skipped as secret — will not be sent:'))}</b>`
         + secret.map((/** @type {any} */ s) => `<span>${esc(s.file)} <span class="muted">(${esc(whyText(s.why))})</span></span>`).join('') + '</div>';
     }
-    if (other.length) h += `<div class="muted">${esc(T('pkSkipped', 'Пропущены: {list}', { list: other.map((/** @type {any} */ s) => `${s.file} (${whyText(s.why)})`).join(', ') }))}</div>`;
-    const label = !est.priced ? T('pkSendNoPrice', 'Отправить без расчёта цены') : est.needConfirm ? T('pkSendSure', 'Отправить — согласен на {usd}', { usd: usd(est.worst) }) : T('pkSend', 'Отправить');
+    if (other.length) h += `<div class="muted">${esc(T('pkSkipped', 'Skipped: {list}', { list: other.map((/** @type {any} */ s) => `${s.file} (${whyText(s.why)})`).join(', ') }))}</div>`;
+    const label = !est.priced ? T('pkSendNoPrice', 'Send without a price estimate') : est.needConfirm ? T('pkSendSure', 'Send — I agree to {usd}', { usd: usd(est.worst) }) : T('pkSend', 'Send');
     const sending = busy.has('pack:send');
     h += `<div class="pk-nav">${back}<button type="button" class="ok" data-act="pkSend"${names.length && !sending ? '' : ' disabled'}>${esc(sending ? `${label}…` : label)}</button></div>`;
     return `${h}</div>`;
@@ -476,8 +478,8 @@ function creditsSetup(host) {
       const el = /** @type {HTMLSelectElement | null} */ (panel.querySelector(`form[data-form="pack"] select[name="${n}"]`));
       if (el && el.options.length !== list.length + 1) { const v = el.value; el.innerHTML = optsOf(list, v, all); el.value = v; }
     };
-    fill('cPhase', cardsData.phases || [], T('pkAllPhases', 'Все фазы'));
-    fill('cStatus', cardsData.statuses || [], T('pkAllStatuses', 'Все статусы'));
+    fill('cPhase', cardsData.phases || [], T('pkAllPhases', 'All phases'));
+    fill('cStatus', cardsData.statuses || [], T('pkAllStatuses', 'All statuses'));
   }
   /** Recipes in the window language (batchRecipes). */
   async function loadRecipes() {
@@ -512,17 +514,17 @@ function creditsSetup(host) {
   /** The "Batches" section: the new batch button, the form, the estimate, the list. */
   function packsHtml() {
     const packs = (data && data.packs) || [];
-    let h = `<div class="cr-sub"><b>${esc(T('packs', 'Пачки'))}</b><button data-act="pkCheck">${esc(T('pkCheck', 'Проверить сейчас'))}</button>`
-      + `<button data-act="pkForm">${esc(packOpen ? T('formClose', 'Скрыть форму') : T('pkNew', 'Новая пачка'))}</button></div>`;
+    let h = `<div class="cr-sub"><b>${esc(T('packs', 'Batches'))}</b><button data-act="pkCheck">${esc(T('pkCheck', 'Check now'))}</button>`
+      + `<button data-act="pkForm">${esc(packOpen ? T('formClose', 'Hide form') : T('pkNew', 'New batch'))}</button></div>`;
     if (packOpen) h += wizardHtml();
     h += '<div class="cr-tbl">';
-    h += `<div class="cr-pk th"><span>${esc(T('pkCol', 'Пачка'))}</span><span>${esc(T('cModel', 'Модель'))}</span><span>${esc(T('cResult', 'Итог'))}</span><span>${esc(T('cCost', 'Цена'))}</span><span></span></div>`;
-    if (!packs.length) h += `<div class="empty">${esc(T('pkEmpty', 'Пачек нет. Пачка — много запросов одним заказом за полцены, ответ обычно в течение часа.'))}</div>`;
+    h += `<div class="cr-pk th"><span>${esc(T('pkCol', 'Batch'))}</span><span>${esc(T('cModel', 'Model'))}</span><span>${esc(T('cResult', 'Result'))}</span><span>${esc(T('cCost', 'Cost'))}</span><span></span></div>`;
+    if (!packs.length) h += `<div class="empty">${esc(T('pkEmpty', 'No batches. A batch is many requests in one order at half price; the answer usually comes within an hour.'))}</div>`;
     for (const p of packs) {
       const st = packState(p);
       const b = busy.get(p.id);
-      const sub = [p.created ? new Date(p.created).toLocaleString() : '', p.kind && p.from ? `${p.kind} ${p.from}` : '', p.parts > 1 ? T('pkParts', 'пакетов {n}', { n: p.parts }) : '',
-        p.web ? T('pkWebOn', 'поиск: {n}', { n: p.searches }) : '', p.folder].filter(Boolean).join(' · ');
+      const sub = [p.created ? new Date(p.created).toLocaleString() : '', p.kind && p.from ? `${p.kind} ${p.from}` : '', p.parts > 1 ? T('pkParts', 'batches {n}', { n: p.parts }) : '',
+        p.web ? T('pkWebOn', 'searches: {n}', { n: p.searches }) : '', p.folder].filter(Boolean).join(' · ');
       h += `<div class="cr-pk${sel === p.id ? ' sel' : ''}" data-pack="${esc(p.id)}"><span class="t" data-act="pkSummary"><span>${esc(p.name)}</span><span class="muted">${esc(sub)}</span>`
         + `${p.warn ? `<span class="res warn">${esc(p.warn)}</span>` : ''}${p.error ? `<span class="res bad">${esc(p.error)}</span>` : ''}</span>`
         + `<span>${esc(p.model)}</span><span class="res ${st.cls}">${esc(st.text)}</span>`
@@ -544,11 +546,11 @@ function creditsSetup(host) {
 
   /** The journal, changes or answer at the bottom. @param {string} id @param {string} what */
   async function showBottom(id, what) {
-    sel = id; showWhat = what; bottom = T('loading', 'загружаю…');
+    sel = id; showWhat = what; bottom = T('loading', 'loading…');
     render();
     if (what === 'diff') {
       const r = await api('diff', id);
-      bottom = r.error ? T('diffFail', 'Правки не получены: {e}', { e: r.error }) : r.patch != null ? (r.patch || T('noDiff', 'Агент ничего не изменил.')) : JSON.stringify(r, null, 2);
+      bottom = r.error ? T('diffFail', 'Changes not loaded: {e}', { e: r.error }) : r.patch != null ? (r.patch || T('noDiff', 'The agent changed nothing.')) : JSON.stringify(r, null, 2);
     } else {
       const r = await api('log', id);
       bottom = r.error ? r.error : what === 'answer' ? r.answer : r.log;
@@ -591,7 +593,7 @@ function creditsSetup(host) {
   /** The "Run the queue" button (t1521): kermach credits run without an id runs jobs one at a time from top to bottom. */
   async function queue() {
     const r = await api('runQueue');
-    msg = r && r.error ? T('queueFail', 'Очередь не запущена: {e}', { e: busyUnknown(r.error) || r.error }) : '';
+    msg = r && r.error ? T('queueFail', 'Queue not started: {e}', { e: busyUnknown(r.error) || r.error }) : '';
     await load();
   }
 
@@ -611,7 +613,7 @@ function creditsSetup(host) {
   async function packAct(a, id) {
     if (a === 'pkSummary') {
       if (sel === id && showWhat === 'summary') { sel = ''; render(); return; }
-      sel = id; showWhat = 'summary'; bottom = T('loading', 'загружаю…'); render();
+      sel = id; showWhat = 'summary'; bottom = T('loading', 'loading…'); render();
       const r = await api('batchSummary', id);
       bottom = r.error ? r.error : r.text;
       if (!stopped) render();
@@ -638,16 +640,16 @@ function creditsSetup(host) {
       packStep = 4; est = null; lastO = o; render();
       const r = await api('batchEstimate', o);
       if (lastO !== o) return;
-      est = r && r.error ? { error: T('pkEstFail', 'Не посчитано: {e}', { e: r.error }) } : r;
+      est = r && r.error ? { error: T('pkEstFail', 'Not estimated: {e}', { e: r.error }) } : r;
       render();
       return;
     }
-    if (!o.name) { est = { error: T('pkNeedName', 'Напишите имя пачки на шаге 1') }; render(); return; }
+    if (!o.name) { est = { error: T('pkNeedName', 'Enter a batch name in step 1') }; render(); return; }
     busy.set('pack:send', 'pkSend'); render();
     // main.js issued the confirmation number at the estimate; if the input changed, main.js recomputes and refuses if the amount grew.
     const r = await api('batchSend', { ...o, confirm: est && est.token ? est.token : undefined });
     busy.delete('pack:send');
-    if (r && r.error) { est = { error: T('pkSendFail', 'Пачка не отправлена: {e}', { e: r.error }) }; render(); return; }
+    if (r && r.error) { est = { error: T('pkSendFail', 'Batch not sent: {e}', { e: r.error }) }; render(); return; }
     est = null; packOpen = false; packStep = 1; lastO = null; picked.clear(); f.reset();
     await load();
   }
@@ -681,7 +683,7 @@ function creditsSetup(host) {
     if (t.dataset.card) {
       if (t.checked) picked.add(t.dataset.card); else picked.delete(t.dataset.card);
       const c = panel.querySelector('[data-pk-picked]');
-      if (c) c.textContent = T('pkPicked', 'Отмечено: {n}', { n: picked.size });
+      if (c) c.textContent = T('pkPicked', 'Selected: {n}', { n: picked.size });
       est = null;
       return;
     }
@@ -702,13 +704,13 @@ function creditsSetup(host) {
     if (t.dataset.act === 'pkRecipe') { if (t.value) applyRecipe(t.value); return; }
     if (t.dataset.act === 'batchAgents') {
       const r = await api('batchAgents', t.checked);
-      msg = r && r.error ? T('batchAgentsFail', '«Агенты карт могут отправлять пачки» не сохранён: {e}', { e: r.error }) : '';
+      msg = r && r.error ? T('batchAgentsFail', '“Card agents may send batches” not saved: {e}', { e: r.error }) : '';
       await load();
       return;
     }
     if (t.dataset.act !== 'topup') return;
     const r = await api('topup', t.checked);
-    msg = r && r.error ? T('topupFail', '«Добрать остаток» не сохранён: {e}', { e: r.error }) : '';
+    msg = r && r.error ? T('topupFail', '“Use up the balance” not saved: {e}', { e: r.error }) : '';
     await load();
   });
   panel.addEventListener('submit', async (ev) => {
@@ -724,20 +726,20 @@ function creditsSetup(host) {
     if (f.dataset.form === 'redo') {
       // t1560: the remarks go into the job and kermach credits redo cN runs; on an error the form stays with the text.
       const id = f.dataset.redo || '';
-      if (!v('text')) { msg = T('redoNeed', 'Напишите, что поправить'); render(); return; }
+      if (!v('text')) { msg = T('redoNeed', 'Write what to fix'); render(); return; }
       if (busy.has(id)) return;
       busy.set(id, 'redo'); msg = ''; blurForm(); render();
       const r = await api('redo', id, v('text'));
       busy.delete(id);
-      if (r && r.error) { msg = T('redoFail', 'Доработка не запущена: {e}', { e: r.error }); render(); return; }
+      if (r && r.error) { msg = T('redoFail', 'Rework not started: {e}', { e: r.error }); render(); return; }
       redoOpen = ''; f.reset();
       await load();
       showBottom(id, 'log');
       return;
     }
-    if (!v('title')) { msg = T('needTitle', 'Напишите, что сделать'); render(); return; }
+    if (!v('title')) { msg = T('needTitle', 'Write what to do'); render(); return; }
     const r = await api('add', { title: v('title'), text: v('text'), kind: v('kind'), model: v('model'), effort: v('effort'), check: v('check') });
-    if (r && r.error) { msg = T('addFail', 'Задание не добавлено: {e}', { e: r.error }); render(); return; }
+    if (r && r.error) { msg = T('addFail', 'Job not added: {e}', { e: r.error }); render(); return; }
     msg = '';
     formOpen = false;
     f.reset();
@@ -752,7 +754,7 @@ function creditsSetup(host) {
     if (host.pages) {
       const sid = 'credits:page';
       const t = host.pages.addTab({
-        sid, kind: 'credits', title: T('title', 'Кредиты'), icon: 'coin', color: '#21B568',
+        sid, kind: 'credits', title: T('title', 'Credits'), icon: 'coin', color: '#21B568',
         focus: () => panel.focus({ preventScroll: true }),
         close: () => { tab = null; panel.hidden = true; panel.remove(); return true; },
       });
@@ -770,12 +772,23 @@ function creditsSetup(host) {
   };
   row.onclick = open;
 
-  // The panel's own dictionary when the language changes.
+  // The panel's own dictionary when the language changes. A refused call is made again, in 1 s, 2 s, 4 s … 16 s: a plugin just
+  // switched on is still off for main at the first one. After the third refusal the row is shown as it is, in English.
+  /** @type {ReturnType<typeof setTimeout> | null} */ let dictTimer = null;
+  let refused = 0;
   const loadDict = async () => {
-    const l = lang();
-    if (!l) { own = null; render(); return; }
+    if (dictTimer) clearTimeout(dictTimer);
+    dictTimer = null;
+    // lang() is '' for Russian: its texts are a dictionary like the others.
+    const l = lang() || 'ru';
     const r = await api('i18n', l);
+    // The language changed while the answer was on its way: the call after it brings its own.
+    if (stopped || l !== (lang() || 'ru')) return;
     own = r && r.dict ? r.dict : null;
+    const no = !!(r && r.error);
+    if (no) dictTimer = setTimeout(loadDict, 1000 * 2 ** Math.min(refused, 4));
+    refused = no ? refused + 1 : 0;
+    if (!no || refused > 2) row.style.visibility = '';
     render();
     if (packOpen) loadRecipes();
   };
@@ -802,6 +815,7 @@ function creditsSetup(host) {
   return () => {
     stopped = true;
     if (timer) clearTimeout(timer);
+    if (dictTimer) clearTimeout(dictTimer);
     if (offLang) offLang();
     if (tab && host.pages) host.pages.removeTab(tab.sid);
     panel.remove(); row.remove(); style.remove();

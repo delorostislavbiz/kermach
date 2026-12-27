@@ -297,9 +297,9 @@ function historySetup(host) {
   const paintAgents = () => {
     const rank = (/** @type {string} */ a) => (AGENT_ORDER.includes(a) ? AGENT_ORDER.indexOf(a) : AGENT_ORDER.length);
     const list = Object.keys(counts).filter((a) => counts[a] > 0).sort((x, y) => rank(x) - rank(y) || x.localeCompare(y));
-    agentSel.innerHTML = `<option value="all">${esc(I18n.t('history.allAgents', 'Все агенты'))}</option>`
+    agentSel.innerHTML = `<option value="all">${esc(I18n.t('history.allAgents', 'All agents'))}</option>`
       + list.map((a) => `<option value="${esc(a)}">${esc(agentName(a))} · ${counts[a]}</option>`).join('');
-    agentSel.title = I18n.t('history.agentFilter', 'Показать разговоры одного агента');
+    agentSel.title = I18n.t('history.agentFilter', 'Show one agent’s conversations');
     agentSel.value = list.includes(agent) ? agent : 'all';
   };
   const setAgent = (/** @type {string} */ a) => {
@@ -334,45 +334,45 @@ function historySetup(host) {
     const p2 = (/** @type {number} */ n) => String(n).padStart(2, '0');
     const time = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
     const min = Math.floor((now.getTime() - at) / 60000);
-    if (min < 1) return I18n.t('history.justNow', 'только что');
-    if (min < 60) return I18n.t('history.minutesAgo', '{n} мин назад', { n: min });
+    if (min < 1) return I18n.t('history.justNow', 'just now');
+    if (min < 60) return I18n.t('history.minutesAgo', '{n} min ago', { n: min });
     const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    if (at >= day0) return I18n.t('history.today', 'сегодня, {time}', { time });
-    if (at >= day0 - 86400000) return I18n.t('history.yesterday', 'вчера, {time}', { time });
+    if (at >= day0) return I18n.t('history.today', 'today, {time}', { time });
+    if (at >= day0 - 86400000) return I18n.t('history.yesterday', 'yesterday, {time}', { time });
     const days = Math.ceil((day0 - at) / 86400000);
-    if (days < 7) return I18n.n('history.daysAgo', days, ['{n} день назад', '{n} дня назад', '{n} дней назад']);
+    if (days < 7) return I18n.n('history.daysAgo', days, ['{n} day ago', '{n} days ago', '{n} days ago']);
     return d.getFullYear() === now.getFullYear() ? `${p2(d.getDate())}.${p2(d.getMonth() + 1)}` : `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()}`;
   };
   /** A match excerpt: [word] from the main part is the highlight, and the rest is escaped. @param {string} s */
   const marked = (s) => esc(s).replace(/\[([^\[\]]{1,200})\]/g, '<mark>$1</mark>');
-  const youOrAgent = (/** @type {string} */ role) => (role === 'user' ? I18n.t('history.you', 'Вы') : I18n.t('history.agent', 'Агент'));
+  const youOrAgent = (/** @type {string} */ role) => (role === 'user' ? I18n.t('history.you', 'You') : I18n.t('history.agent', 'Agent'));
 
   const labels = () => {
-    /** @type {HTMLElement} */ (row.querySelector('.lb')).textContent = I18n.t('history.button', 'История');
+    /** @type {HTMLElement} */ (row.querySelector('.lb')).textContent = I18n.t('history.button', 'History');
     paintBadge();
-    row.title = I18n.t('history.sideTitle', 'Прошлые разговоры Claude и Codex: поиск и продолжение');
-    $('.hh b').textContent = I18n.t('history.title', 'История разговоров');
-    $('[data-act="refresh"]').title = I18n.t('history.refresh', 'Обновить');
-    $('[data-act="pmenu"]').title = I18n.t('history.more', 'Ещё');
-    $('[data-act="close"]').title = I18n.t('history.close', 'Закрыть');
-    $('[data-act="clear"]').title = I18n.t('history.clearSearch', 'Очистить поиск');
-    $('.hmore').title = I18n.t('history.more', 'Ещё');
-    input.placeholder = frameOn() ? I18n.t('history.searchShort', 'Найти в разговорах…') : I18n.t('history.search', 'Найти в разговорах');
-    $('[data-scope="project"]').textContent = I18n.t('history.scopeProject', 'Этот проект');
-    $('[data-scope="all"]').textContent = I18n.t('history.scopeAll', 'Все');
-    $('[data-scope="waiting"]').textContent = I18n.t('history.scopeWaiting', 'Ждут меня');
-    $('[data-scope="waiting"]').title = I18n.t('history.scopeWaitingTitle', 'Разговоры всех проектов, которые ждут вас');
+    row.title = I18n.t('history.sideTitle', 'Past Claude and Codex conversations: search and resume');
+    $('.hh b').textContent = I18n.t('history.title', 'Conversation history');
+    $('[data-act="refresh"]').title = I18n.t('history.refresh', 'Refresh');
+    $('[data-act="pmenu"]').title = I18n.t('history.more', 'More');
+    $('[data-act="close"]').title = I18n.t('history.close', 'Close');
+    $('[data-act="clear"]').title = I18n.t('history.clearSearch', 'Clear search');
+    $('.hmore').title = I18n.t('history.more', 'More');
+    input.placeholder = frameOn() ? I18n.t('history.searchShort', 'Search conversations…') : I18n.t('history.search', 'Search conversations');
+    $('[data-scope="project"]').textContent = I18n.t('history.scopeProject', 'This project');
+    $('[data-scope="all"]').textContent = I18n.t('history.scopeAll', 'All');
+    $('[data-scope="waiting"]').textContent = I18n.t('history.scopeWaiting', 'Waiting for me');
+    $('[data-scope="waiting"]').title = I18n.t('history.scopeWaitingTitle', 'Conversations from all projects that are waiting for you');
     paintAgents();
     paintFull();
     if (tab && host.pages) host.pages.setTab(tab.sid, { title: tabTitle() });
   };
-  const tabTitle = () => `${I18n.t('history.button', 'История')} · ${host.project.name || ''}`;
+  const tabTitle = () => `${I18n.t('history.button', 'History')} · ${host.project.name || ''}`;
   /** The header button: in the column it is "full window", in a tab it is "collapse". If the core has no host.pages, there is no button. */
   const paintFull = () => {
     const b = $('[data-act="full"]');
     b.hidden = !host.pages;
     b.innerHTML = ICON(tab ? I_SHRINK : I_FULL);
-    b.title = tab ? I18n.t('history.shrink', 'Свернуть в колонку справа') : I18n.t('history.expand', 'Во всё окно');
+    b.title = tab ? I18n.t('history.shrink', 'Back to the right column') : I18n.t('history.expand', 'Expand to window');
   };
   const paintRow = () => {
     const on = open || !!tab;
@@ -391,14 +391,14 @@ function historySetup(host) {
     const run = !!index && index.total > 0 && index.done < index.total;
     st.hidden = !run;
     if (!run || !index) return;
-    /** @type {HTMLElement} */ (st.firstElementChild).textContent = I18n.t('history.indexing', 'Индексирую: {n} из {total} журналов — поиск дополнится', { n: index.done, total: index.total });
+    /** @type {HTMLElement} */ (st.firstElementChild).textContent = I18n.t('history.indexing', 'Indexing {n} of {total} logs — results will grow', { n: index.done, total: index.total });
     /** @type {HTMLElement} */ ($('.st .bar i')).style.width = `${Math.round((index.done / index.total) * 100)}%`;
   };
 
   /** The "running outside Kermach" tooltip: for Codex the pid is unknown (live.js, a lock file), so it has no number (t782). @param {any} l */
   const outsideHint = (l) => (l.pid
-    ? I18n.t('history.liveOutsideHint', 'Идёт в другом окне (pid {pid}) — продолжить нельзя, пока он не закрыт', { pid: l.pid })
-    : I18n.t('history.liveOutsideHintNoPid', 'Идёт в другом окне — продолжить нельзя, пока он не закрыт'));
+    ? I18n.t('history.liveOutsideHint', 'Running in another window (pid {pid}) — close it to resume here', { pid: l.pid })
+    : I18n.t('history.liveOutsideHintNoPid', 'Running in another window — close it to resume here'));
   /** The "running" label of a row: green in this window's tab, yellow outside Kermach, with the pid in the tooltip if known. @param {any} it */
   const liveMark = (it) => {
     const l = it.live;
@@ -406,20 +406,20 @@ function historySetup(host) {
     if (l.where === 'tab') {
       const t = host.terminals().find((x) => x.sid === l.sid);
       // The tab was just closed: the list was redrawn on onTerminals while the mark is still old, so the tooltip has no name (t784).
-      const tip = t && t.title ? I18n.t('history.liveTab', 'Идёт во вкладке «{name}»', { name: t.title }) : I18n.t('history.liveTabNoName', 'Идёт во вкладке этого окна');
-      return `<span class="live" title="${esc(tip)}">${frameOn() ? '◉ ' : '● '}${esc(I18n.t('history.live', 'идёт'))}</span>`;
+      const tip = t && t.title ? I18n.t('history.liveTab', 'Running in tab “{name}”', { name: t.title }) : I18n.t('history.liveTabNoName', 'Running in a tab of this window');
+      return `<span class="live" title="${esc(tip)}">${frameOn() ? '◉ ' : '● '}${esc(I18n.t('history.live', 'running'))}</span>`;
     }
-    return `<span class="live out" title="${esc(outsideHint(l))}">${frameOn() ? '' : '● '}${esc(I18n.t('history.liveOutside', 'в другом окне'))}</span>`;
+    return `<span class="live out" title="${esc(outsideHint(l))}">${frameOn() ? '' : '● '}${esc(I18n.t('history.liveOutside', 'in another window'))}</span>`;
   };
   /** The main details button: continue, go to the tab, open the project, or unavailable. @param {any} it */
   const mainButton = (it) => {
     const l = it.live;
-    if (l && l.where === 'tab') return `<button class="btn pri" data-do="jump">${esc(I18n.t('history.jump', 'Перейти к вкладке'))}</button>`;
+    if (l && l.where === 'tab') return `<button class="btn pri" data-do="jump">${esc(I18n.t('history.jump', 'Go to tab'))}</button>`;
     if (l && l.where === 'outside') {
-      return `<button class="btn pri" data-do="none" aria-disabled="true" title="${esc(outsideHint(l))}">${esc(I18n.t('history.resume', 'Продолжить в новой вкладке'))}</button>`;
+      return `<button class="btn pri" data-do="none" aria-disabled="true" title="${esc(outsideHint(l))}">${esc(I18n.t('history.resume', 'Resume in new tab'))}</button>`;
     }
-    if (!mine(it)) return it.projectId ? `<button class="btn pri" data-do="project">${esc(I18n.t('history.openProject', 'Открыть проект'))}</button>` : '';
-    return `<button class="btn pri" data-do="resume">${esc(I18n.t('history.resume', 'Продолжить в новой вкладке'))}</button>`;
+    if (!mine(it)) return it.projectId ? `<button class="btn pri" data-do="project">${esc(I18n.t('history.openProject', 'Open project'))}</button>` : '';
+    return `<button class="btn pri" data-do="resume">${esc(I18n.t('history.resume', 'Resume in new tab'))}</button>`;
   };
   /** The details of the open row. @param {any} it */
   const detHtml = (it) => {
@@ -428,43 +428,43 @@ function historySetup(host) {
     // "More..." exists when there is something to show under it.
     let rest = !mine(it);
     let h = `<div class="det${k === full ? ' full' : ''}">`;
-    if (!d) h += `<div class="k">${esc(I18n.t('history.loading', 'Загружаю…'))}</div>`;
-    else if (d.error) h += `<div class="why">${esc(I18n.t('history.detailsFailed', 'Подробности не пришли: {why}', { why: d.error }))}</div><button class="btn nw redo" data-do="redetails">${esc(I18n.t('history.refresh', 'Обновить'))}</button>`;
+    if (!d) h += `<div class="k">${esc(I18n.t('history.loading', 'Loading…'))}</div>`;
+    else if (d.error) h += `<div class="why">${esc(I18n.t('history.detailsFailed', 'Details did not arrive: {why}', { why: d.error }))}</div><button class="btn nw redo" data-do="redetails">${esc(I18n.t('history.refresh', 'Refresh'))}</button>`;
     else {
-      if (d.first) h += `<div class="kv"><div class="k">${esc(I18n.t('history.firstPrompt', 'Первое сообщение'))}</div><div class="v">${esc(d.first)}</div></div>`;
+      if (d.first) h += `<div class="kv"><div class="k">${esc(I18n.t('history.firstPrompt', 'First message'))}</div><div class="v">${esc(d.first)}</div></div>`;
       const turns = Array.isArray(d.turns) ? d.turns : [];
       const subs = Array.isArray(d.subagents) ? d.subagents : [];
       if (turns.length || subs.length) { rest = true; h += '<div class="dmore">'; }
       if (turns.length) {
-        h += `<div class="k">${esc(I18n.t('history.lastTurns', 'Последние реплики'))}</div>`;
+        h += `<div class="k">${esc(I18n.t('history.lastTurns', 'Latest turns'))}</div>`;
         for (const t of turns) h += `<div class="turn"><b>${esc(youOrAgent(t.role))}:</b> ${esc(t.text)}</div>`;
       }
       if (subs.length) {
-        h += `<div class="k">${esc(I18n.n('history.subagents', subs.length, ['{n} субагент', '{n} субагента', '{n} субагентов']))}</div>`;
+        h += `<div class="k">${esc(I18n.n('history.subagents', subs.length, ['{n} subagent', '{n} subagents', '{n} subagents']))}</div>`;
         for (const s of subs.slice(0, 3)) h += `<div class="turn">${esc(s.description || s.agentType || s.id || '')}</div>`;
       }
       if (turns.length || subs.length) h += '</div>';
     }
-    h += `<div class="kv fb"><div class="k">${esc(I18n.t('history.folderBranch', 'Папка · ветка'))}</div><div class="v">${esc(it.cwd || '')}${it.branch ? ` · ${esc(it.branch)}` : ''}</div></div>`;
-    if (!mine(it)) h += `<div class="why oth">${esc(I18n.t('history.otherProject', 'Разговор из другой папки — откройте его в окне того проекта или скопируйте команду'))}</div>`;
+    h += `<div class="kv fb"><div class="k">${esc(I18n.t('history.folderBranch', 'Folder · branch'))}</div><div class="v">${esc(it.cwd || '')}${it.branch ? ` · ${esc(it.branch)}` : ''}</div></div>`;
+    if (!mine(it)) h += `<div class="why oth">${esc(I18n.t('history.otherProject', 'This conversation belongs to another folder — open it from that project or copy the command'))}</div>`;
     const e = why.get(k);
     if (e) h += `<div class="why">${esc(e)}</div>`;
-    h += `<div class="acts">${mainButton(it)}<button class="btn od" data-do="copyCmd">${esc(I18n.t('history.copyCommand', 'Копировать команду'))}</button>`
-      + (rest ? `<button class="btn nw" data-do="details">${esc(k === full ? I18n.t('history.detailsLess', 'Свернуть') : I18n.t('history.detailsMore', 'Подробнее…'))}</button>` : '') + '</div></div>';
+    h += `<div class="acts">${mainButton(it)}<button class="btn od" data-do="copyCmd">${esc(I18n.t('history.copyCommand', 'Copy command'))}</button>`
+      + (rest ? `<button class="btn nw" data-do="details">${esc(k === full ? I18n.t('history.detailsLess', 'Less') : I18n.t('history.detailsMore', 'More…'))}</button>` : '') + '</div></div>';
     return h;
   };
   /** The conversation's project name for "Waiting for me": this project, a project from the list, otherwise the last folder of the path. @param {any} it */
   const projName = (it) => {
     if (it.projectId === host.project.id) return host.project.name || '';
     if (it.projectId && names && names.get(it.projectId)) return names.get(it.projectId);
-    return String(it.cwd || '').split(/[\\/]/).filter(Boolean).pop() || I18n.t('history.otherFolders', 'Другие папки');
+    return String(it.cwd || '').split(/[\\/]/).filter(Boolean).pop() || I18n.t('history.otherFolders', 'Other folders');
   };
   /** The state as a word (t1115): waiting for you, can continue, abandoned; for "waiting for you" the reason is in the tooltip. @param {any} it @param {boolean} [at] next to the title */
   const stateHtml = (it, at = false) => {
-    const label = it.state === 'wait' ? I18n.t('history.stateWait', 'ждёт вас') : it.state === 'next' ? I18n.t('history.stateNext', 'можно дальше') : I18n.t('history.stateStale', 'брошен');
-    const tip = it.state !== 'wait' ? '' : it.stateWhy === 'options' ? I18n.t('history.whyOptions', 'Агент предложил варианты на выбор')
-      : it.stateWhy === 'plan' ? I18n.t('history.whyPlan', 'Агент ждёт одобрения плана') : it.stateWhy === 'permission' ? I18n.t('history.whyPermission', 'Вкладка ждёт ответа')
-        : I18n.t('history.whyQuestion', 'Агент закончил вопросом');
+    const label = it.state === 'wait' ? I18n.t('history.stateWait', 'waiting for you') : it.state === 'next' ? I18n.t('history.stateNext', 'can continue') : I18n.t('history.stateStale', 'abandoned');
+    const tip = it.state !== 'wait' ? '' : it.stateWhy === 'options' ? I18n.t('history.whyOptions', 'The agent offered options to choose from')
+      : it.stateWhy === 'plan' ? I18n.t('history.whyPlan', 'The agent is waiting for plan approval') : it.stateWhy === 'permission' ? I18n.t('history.whyPermission', 'The tab is waiting for an answer')
+        : I18n.t('history.whyQuestion', 'The agent ended with a question');
     // The state is in two places of the markup: next to the title (the new frame, with an icon) and in the second line (the old themes).
     const sign = it.state === 'wait' ? '● ' : it.state === 'next' ? '○ ' : '';
     return `<span class="wst s-${esc(it.state)} ${at ? 'nw' : 'od'}"${tip ? ` title="${esc(tip)}"` : ''}>${at ? sign : ''}${esc(label)}</span>`;
@@ -474,7 +474,7 @@ function historySetup(host) {
   const headHtml = (it, state) => {
     const k = keyOf(it);
     return `<div class="it${k === sel ? ' sel' : ''}${k === ctx ? ' ctx' : ''}" data-k="${esc(k)}"><div class="t1"><span class="badge od ${agentCls(it)}">${agentName(it.agent)}</span>`
-      + `<span class="tt" title="${esc(it.title)}">${esc(it.title || it.id)}</span>${state ? stateHtml(it, true) : ''}${liveMark(it)}<div class="ib" data-do="menu" title="${esc(I18n.t('history.actions', 'Действия'))}">${ICON(I_MORE, 13)}</div></div>`;
+      + `<span class="tt" title="${esc(it.title)}">${esc(it.title || it.id)}</span>${state ? stateHtml(it, true) : ''}${liveMark(it)}<div class="ib" data-do="menu" title="${esc(I18n.t('history.actions', 'Actions'))}">${ICON(I_MORE, 13)}</div></div>`;
   };
   /** The start of the second line: the agent as a word (the new frame); parts is the whole content, for the tooltip. @param {any} it @param {string[]} parts */
   const metaHtml = (it, parts) => `<div class="t2"${frameOn() ? ` title="${esc([agentName(it.agent), ...parts].filter(Boolean).join(' · '))}"` : ''}><span class="nw ag ${agentCls(it)}">${agentName(it.agent)}</span>`;
@@ -489,8 +489,8 @@ function historySetup(host) {
     let h = headHtml(it, true) + metaHtml(it, [folder, at])
       + `${folder ? `<span>${esc(folder)}</span>` : ''}${stateHtml(it)}<span>${esc(at)}</span></div>`;
     if (it.last) h += `<div class="wl" title="${esc(it.last)}">${esc(youOrAgent('assistant'))}: ${esc(it.last)}</div>`;
-    h += `<div class="wb"><button class="btn" data-do="snooze">${esc(I18n.t('history.snooze', 'Отложить…'))}</button>`
-      + `<button class="btn" data-do="done">${esc(I18n.t('history.done', 'Сделано'))}</button></div>`;
+    h += `<div class="wb"><button class="btn" data-do="snooze">${esc(I18n.t('history.snooze', 'Snooze…'))}</button>`
+      + `<button class="btn" data-do="done">${esc(I18n.t('history.done', 'Done'))}</button></div>`;
     if (k === sel) h += detHtml(it);
     return `${h}</div>`;
   };
@@ -499,14 +499,14 @@ function historySetup(host) {
     if (scope === 'waiting') return waitHtml(it);
     const k = keyOf(it);
     const meta = [when(it.updatedAt || it.createdAt)];
-    if (it.messages) meta.push(I18n.n('history.messages', it.messages, ['{n} сообщение', '{n} сообщения', '{n} сообщений']));
-    if (it.subagents) meta.push(I18n.n('history.subagents', it.subagents, ['{n} субагент', '{n} субагента', '{n} субагентов']));
+    if (it.messages) meta.push(I18n.n('history.messages', it.messages, ['{n} message', '{n} messages', '{n} messages']));
+    if (it.subagents) meta.push(I18n.n('history.subagents', it.subagents, ['{n} subagent', '{n} subagents', '{n} subagents']));
     const model = String(it.model || '');
     if (model) meta.push(model);
     let h = headHtml(it, !!it.pin) + metaHtml(it, meta)
       + `${it.pin ? stateHtml(it) : ''}${meta.filter(Boolean).map((m) => (m === model ? `<span class="od">${esc(m)}</span><span class="nw" title="${esc(m)}">${esc(modelShort(m))}</span>` : `<span>${esc(m)}</span>`)).join('')}</div>`;
     if (it.hit && it.hit.snippet) h += `<div class="hit">${esc(youOrAgent(it.hit.role))}: «${marked(it.hit.snippet)}»</div>`;
-    else if (q) h += `<div class="hit">${esc(I18n.t('history.hitMeta', 'Совпадение в названии, папке или номере'))}</div>`;
+    else if (q) h += `<div class="hit">${esc(I18n.t('history.hitMeta', 'Match in title, folder or ID'))}</div>`;
     if (k === sel) h += detHtml(it);
     return `${h}</div>`;
   };
@@ -531,28 +531,28 @@ function historySetup(host) {
     const top = listEl.scrollTop;
     let h = '';
     const msgBtn = (/** @type {string} */ act, /** @type {string} */ label) => `<button class="btn nw" data-do="${act}">${esc(label)}</button>`;
-    if (failed) h = `<div class="msg bad">${esc(I18n.t('history.failed', 'Список не пришёл: {why}', { why: failed }))}${msgBtn('refresh', I18n.t('history.refresh', 'Обновить'))}</div>`;
+    if (failed) h = `<div class="msg bad">${esc(I18n.t('history.failed', 'The list did not arrive: {why}', { why: failed }))}${msgBtn('refresh', I18n.t('history.refresh', 'Refresh'))}</div>`;
     else if (!items.length) {
-      const none = q ? I18n.t('history.nothing', 'Ничего не нашлось') : scope === 'waiting' ? I18n.t('history.waitingEmpty', 'Ничего не ждёт вашего внимания') : I18n.t('history.empty', 'Разговоров пока нет');
+      const none = q ? I18n.t('history.nothing', 'Nothing found') : scope === 'waiting' ? I18n.t('history.waitingEmpty', 'Nothing needs your attention') : I18n.t('history.empty', 'No conversations yet');
       // The button exists only where it changes something: in an empty "All" there is nothing more to show.
-      const btn = loading ? '' : q ? msgBtn('clear', I18n.t('history.clearSearch', 'Очистить поиск')) : scope === 'all' ? '' : msgBtn('all', I18n.t('history.showAll', 'Показать все'));
-      h = `<div class="msg">${esc(loading ? I18n.t('history.loading', 'Загружаю…') : none)}${btn}</div>`;
+      const btn = loading ? '' : q ? msgBtn('clear', I18n.t('history.clearSearch', 'Clear search')) : scope === 'all' ? '' : msgBtn('all', I18n.t('history.showAll', 'Show all'));
+      h = `<div class="msg">${esc(loading ? I18n.t('history.loading', 'Loading…') : none)}${btn}</div>`;
     } else if (scope === 'waiting') {
-      h = `<div class="grp gn">${esc(I18n.n('history.waitingCount', total || items.length, ['{n} разговор ждёт внимания', '{n} разговора ждут внимания', '{n} разговоров ждут внимания']))}</div>`;
+      h = `<div class="grp gn">${esc(I18n.n('history.waitingCount', total || items.length, ['{n} conversation needs attention', '{n} conversations need attention', '{n} conversations need attention']))}</div>`;
       // Groups by project, in the same order as in "All" (t1129); inside a group the order is the main part's (by state).
       for (const [g, list] of groupsOf(items)) {
-        const name = !g ? I18n.t('history.otherFolders', 'Другие папки') : projName(list[0]);
+        const name = !g ? I18n.t('history.otherFolders', 'Other folders') : projName(list[0]);
         const tip = !g ? [...new Set(list.map((it) => String(it.cwd || '')).filter(Boolean))].join('\n') : g === host.project.id ? host.project.path || '' : paths.get(g) || list[0].cwd || '';
         h += `<div class="grp wg" data-g="${esc(g)}" title="${esc(tip)}">${esc(I18n.t('history.groupCount', '{name} · {n}', { name, n: list.length }))}</div>${list.map(itemHtml).join('')}`;
       }
-    } else if (q) h = `<div class="grp">${esc(I18n.t('history.found', 'Найдено {n} · по совпадению', { n: total || items.length }))}</div>${items.map(itemHtml).join('')}`;
+    } else if (q) h = `<div class="grp">${esc(I18n.t('history.found', '{n} found · by relevance', { n: total || items.length }))}</div>${items.map(itemHtml).join('')}`;
     else if (scope === 'all') {
       for (const [g, list] of groupsOf(items)) {
-        const name = !g ? I18n.t('history.otherFolders', 'Другие папки') : g === host.project.id ? host.project.name : (names && names.get(g)) || g;
+        const name = !g ? I18n.t('history.otherFolders', 'Other folders') : g === host.project.id ? host.project.name : (names && names.get(g)) || g;
         h += `<div class="grp">${esc(name)}</div>${list.map(itemHtml).join('')}`;
       }
     } else h = items.map(itemHtml).join('');
-    if (hasMore && !failed) h += `<button class="more" data-do="more">${esc(I18n.t('history.showMore', 'Показать ещё'))}</button>`;
+    if (hasMore && !failed) h += `<button class="more" data-do="more">${esc(I18n.t('history.showMore', 'Show more'))}</button>`;
     listEl.innerHTML = h;
     listEl.scrollTop = top;
     drawnLive = liveSig();
@@ -623,7 +623,7 @@ function historySetup(host) {
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { panel.querySelector('.toast')?.remove(); }, 1600);
   };
-  const copy = (/** @type {string} */ text) => { if (!text) return; host.caps.clipboard.write(text); toast(I18n.t('history.copied', 'Скопировано')); };
+  const copy = (/** @type {string} */ text) => { if (!text) return; host.caps.clipboard.write(text); toast(I18n.t('history.copied', 'Copied')); };
 
   /** "Continue": a tab of this window with the same conversation. A core error is shown as a line in the details. @param {any} it */
   const resume = async (it) => {
@@ -635,7 +635,7 @@ function historySetup(host) {
       : it.agent === 'grok' ? { kind: 'agent:grok', args: ['--resume', it.id], cwd: it.cwd || host.project.path } : { kind: it.agent === 'codex' ? 'codex' : 'claude', resume: it.id, cwd: it.cwd || host.project.path, ...(it.agentName ? { agent: it.agentName } : {}) };
     const r = await host.openTab(o);
     if (stopped) return;
-    if (r && r.error) { why.set(k, I18n.t('history.resumeFailed', 'Не продолжить: {why}', { why: r.error })); sel = k; draw(); return; }
+    if (r && r.error) { why.set(k, I18n.t('history.resumeFailed', 'Cannot resume: {why}', { why: r.error })); sel = k; draw(); return; }
     // t1822: the main part sets the "running in a tab" mark from the daemon list, and a new tab does not re-read the list itself:
     // without this the mark waited for a random index "changed" and under load did not come. fresh bypasses the tab cache (LIVE_MS).
     if (open || tab) load(false, true);
@@ -693,9 +693,9 @@ function historySetup(host) {
   const moreMenu = async () => {
     const at = $('.hmore');
     at.classList.add('open');
-    const list = [{ id: 'refresh', label: I18n.t('history.refresh', 'Обновить') }];
-    if (host.pages) list.push({ id: 'full', label: tab ? I18n.t('history.shrink', 'Свернуть в колонку справа') : I18n.t('history.expand', 'Во всё окно') });
-    await showGroups(at, [...list, '-', { id: 'clearIndex', label: I18n.t('history.clearIndex', 'Очистить индекс поиска') }], headAct);
+    const list = [{ id: 'refresh', label: I18n.t('history.refresh', 'Refresh') }];
+    if (host.pages) list.push({ id: 'full', label: tab ? I18n.t('history.shrink', 'Back to the right column') : I18n.t('history.expand', 'Expand to window') });
+    await showGroups(at, [...list, '-', { id: 'clearIndex', label: I18n.t('history.clearIndex', 'Clear search index') }], headAct);
     at.classList.remove('open');
   };
   /** The actions of the former header. @param {string} act */
@@ -718,30 +718,30 @@ function historySetup(host) {
     const list = [];
     // A separator; in the new frame a group label follows it.
     const cut = (/** @type {string} */ head) => { list.push('-'); if (fr) list.push({ head }); };
-    if (fr) list.push({ head: I18n.t('history.actions', 'Действия') });
-    if (mine(it)) list.push({ id: 'resume', label: I18n.t('history.resume', 'Продолжить в новой вкладке'), off: !!l, tip: outHint });
-    if (mine(it)) list.push({ id: 'handoff', label: I18n.t('history.handoff', 'Передать другому агенту…') });
-    else if (it.projectId) list.push({ id: 'project', label: I18n.t('history.openProject', 'Открыть проект') });
-    if (l && l.where === 'tab') list.push({ id: 'jump', label: I18n.t('history.jump', 'Перейти к вкладке') });
+    if (fr) list.push({ head: I18n.t('history.actions', 'Actions') });
+    if (mine(it)) list.push({ id: 'resume', label: I18n.t('history.resume', 'Resume in new tab'), off: !!l, tip: outHint });
+    if (mine(it)) list.push({ id: 'handoff', label: I18n.t('history.handoff', 'Hand off to another agent…') });
+    else if (it.projectId) list.push({ id: 'project', label: I18n.t('history.openProject', 'Open project') });
+    if (l && l.where === 'tab') list.push({ id: 'jump', label: I18n.t('history.jump', 'Go to tab') });
     // A folder without a project has no actions, so no labels without items either.
     if (fr && list.length === 1) list.pop();
     if (scope === 'waiting') {
-      cut(I18n.t('history.scopeWaiting', 'Ждут меня'));
-      list.push({ id: 'snooze', label: I18n.t('history.snooze', 'Отложить…') }, { id: 'done', label: I18n.t('history.done', 'Сделано') });
+      cut(I18n.t('history.scopeWaiting', 'Waiting for me'));
+      list.push({ id: 'snooze', label: I18n.t('history.snooze', 'Snooze…') }, { id: 'done', label: I18n.t('history.done', 'Done') });
     }
-    cut(I18n.t('history.groupCopy', 'Копировать'));
+    cut(I18n.t('history.groupCopy', 'Copy'));
     list.push(
-      { id: 'copyPrompt', label: fr ? I18n.t('history.firstPrompt', 'Первое сообщение') : I18n.t('history.copyPrompt', 'Копировать первое сообщение') },
-      { id: 'copyId', label: fr ? I18n.t('history.copyIdShort', 'Номер разговора') : I18n.t('history.copyId', 'Копировать номер разговора') },
-      { id: 'copyCmd', label: fr ? I18n.t('history.copyResumeShort', 'Команду продолжения') : I18n.t('history.copyResume', 'Копировать команду продолжения') },
-      { id: 'copyPath', label: fr ? I18n.t('history.copyPathShort', 'Путь к журналу') : I18n.t('history.copyPath', 'Копировать путь к журналу'), off: !it.file });
-    cut(I18n.t('history.groupShow', 'Показать'));
+      { id: 'copyPrompt', label: fr ? I18n.t('history.firstPrompt', 'First message') : I18n.t('history.copyPrompt', 'Copy first message') },
+      { id: 'copyId', label: fr ? I18n.t('history.copyIdShort', 'Session ID') : I18n.t('history.copyId', 'Copy session ID') },
+      { id: 'copyCmd', label: fr ? I18n.t('history.copyResumeShort', 'Resume command') : I18n.t('history.copyResume', 'Copy resume command') },
+      { id: 'copyPath', label: fr ? I18n.t('history.copyPathShort', 'Log path') : I18n.t('history.copyPath', 'Copy log path'), off: !it.file });
+    cut(I18n.t('history.groupShow', 'Show'));
     list.push(
-      { id: 'openCwd', label: fr ? I18n.t('history.openCwdShort', 'Рабочую папку') : I18n.t('history.openCwd', 'Открыть рабочую папку') },
-      { id: 'reveal', label: fr ? I18n.t('history.revealShort', 'Журнал в папке') : I18n.t('history.reveal', 'Показать журнал в папке') },
-      { id: 'toggle', label: keyOf(it) === sel ? I18n.t('history.hideDetails', 'Скрыть подробности') : fr ? I18n.t('history.detailsShort', 'Подробности') : I18n.t('history.showDetails', 'Показать подробности') },
+      { id: 'openCwd', label: fr ? I18n.t('history.openCwdShort', 'Working folder') : I18n.t('history.openCwd', 'Open working folder') },
+      { id: 'reveal', label: fr ? I18n.t('history.revealShort', 'Log in folder') : I18n.t('history.reveal', 'Show log in folder') },
+      { id: 'toggle', label: keyOf(it) === sel ? I18n.t('history.hideDetails', 'Hide details') : fr ? I18n.t('history.detailsShort', 'Details') : I18n.t('history.showDetails', 'Show details') },
       '-',
-      { id: 'trash', label: I18n.t('history.trash', 'Удалить в Корзину…'), red: true, off: !!l, tip: l ? I18n.t('history.trashLive', 'Идущий разговор удалить нельзя') : '' });
+      { id: 'trash', label: I18n.t('history.trash', 'Move to Recycle Bin…'), red: true, off: !!l, tip: l ? I18n.t('history.trashLive', 'A running conversation can’t be deleted') : '' });
     if (list[0] === '-') list.shift();
     const k0 = keyOf(it);
     const pick = async (/** @type {string} */ id) => {
@@ -773,10 +773,10 @@ function historySetup(host) {
   const askTrash = (it) => {
     closeModal();
     const m = document.createElement('div');
-    m.innerHTML = `<div class="shade"></div><div class="modal" role="dialog"><div class="q">${esc(I18n.t('history.trashAsk', 'Удалить разговор «{title}»?', { title: it.title || it.id }))}</div>`
-      + `<div class="w">${esc(I18n.t('history.trashWarn', 'Журнал и папка разговора уйдут в Корзину. Продолжить его будет нельзя — ни отсюда, ни из {agent}. Вернуть можно из Корзины Windows.', { agent: agentName(it.agent) }))}</div>`
+    m.innerHTML = `<div class="shade"></div><div class="modal" role="dialog"><div class="q">${esc(I18n.t('history.trashAsk', 'Delete conversation “{title}”?', { title: it.title || it.id }))}</div>`
+      + `<div class="w">${esc(I18n.t('history.trashWarn', 'The log and its folder go to the Recycle Bin. You won’t be able to resume it here or in {agent}. Restore it from the Windows Recycle Bin.', { agent: agentName(it.agent) }))}</div>`
       + '<div class="why" hidden></div>'
-      + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.cancel', 'Отмена'))}</button><button class="btn red" data-do="yes">${esc(I18n.t('history.trashOk', 'В Корзину'))}</button></div></div>`;
+      + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.cancel', 'Cancel'))}</button><button class="btn red" data-do="yes">${esc(I18n.t('history.trashOk', 'Move to Recycle Bin'))}</button></div></div>`;
     panel.appendChild(m);
     modalEl = m;
     /** @type {HTMLElement} */ (m.querySelector('[data-do="no"]')).focus();
@@ -789,7 +789,7 @@ function historySetup(host) {
       if (stopped || modalEl !== m) return;
       if (r && r.error) {
         const e = /** @type {HTMLElement} */ (m.querySelector('.why'));
-        e.textContent = I18n.t('history.trashFailed', 'Не удалось: {why}', { why: r.error });
+        e.textContent = I18n.t('history.trashFailed', 'Failed: {why}', { why: r.error });
         e.hidden = false;
         b.removeAttribute('aria-disabled');
         return;
@@ -817,7 +817,7 @@ function historySetup(host) {
   const markDone = async (it) => {
     const r = await mark(it, { done: true });
     if (stopped) return;
-    if (r && r.error) toast(String(r.error)); else { dropRow(keyOf(it)); toast(I18n.t('history.doneToast', 'Убрано до нового сообщения')); }
+    if (r && r.error) toast(String(r.error)); else { dropRow(keyOf(it)); toast(I18n.t('history.doneToast', 'Hidden until a new message')); }
   };
   /** Tomorrow's date YYYY-MM-DD, local. */
   const tomorrow = () => { const d = new Date(Date.now() + 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -825,10 +825,10 @@ function historySetup(host) {
   const askSnooze = (it) => {
     closeModal();
     const m = document.createElement('div');
-    m.innerHTML = `<div class="shade"></div><div class="modal" role="dialog"><div class="q">${esc(I18n.t('history.snoozeAsk', 'Отложить «{title}» до:', { title: it.title || it.id }))}</div>`
-      + `<div class="w">${esc(I18n.t('history.snoozeWarn', 'До этой даты разговора не будет в «Ждут меня». Новое сообщение в нём вернёт его раньше.'))}</div>`
+    m.innerHTML = `<div class="shade"></div><div class="modal" role="dialog"><div class="q">${esc(I18n.t('history.snoozeAsk', 'Snooze “{title}” until:', { title: it.title || it.id }))}</div>`
+      + `<div class="w">${esc(I18n.t('history.snoozeWarn', 'Until this date the conversation is not shown in “Waiting for me”. A new message in it brings it back earlier.'))}</div>`
       + `<input type="date" min="${tomorrow()}" value="${tomorrow()}"><div class="why" hidden></div>`
-      + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.cancel', 'Отмена'))}</button><button class="btn pri" data-do="yes">${esc(I18n.t('history.snoozeOk', 'Отложить'))}</button></div></div>`;
+      + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.cancel', 'Cancel'))}</button><button class="btn pri" data-do="yes">${esc(I18n.t('history.snoozeOk', 'Snooze'))}</button></div></div>`;
     panel.appendChild(m);
     modalEl = m;
     const date = /** @type {HTMLInputElement} */ (m.querySelector('input'));
@@ -844,7 +844,7 @@ function historySetup(host) {
       }
       closeModal();
       dropRow(keyOf(it));
-      toast(I18n.t('history.snoozeToast', 'Отложено до {date}', { date: date.value.split('-').reverse().join('.') }));
+      toast(I18n.t('history.snoozeToast', 'Snoozed until {date}', { date: date.value.split('-').reverse().join('.') }));
     };
     date.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go(); });
     m.onclick = (ev) => {
@@ -859,8 +859,8 @@ function historySetup(host) {
   const closeHand = () => { if (handEl) { handEl.remove(); handEl = null; } };
   /** A dialog with an error and a "Close" button. @param {HTMLElement} box @param {string} text */
   const handFail = (box, text) => {
-    box.innerHTML = `<div class="q">${esc(I18n.t('history.handoffTitle', 'Передать другому агенту'))}</div><div class="why">${esc(text)}</div>`
-      + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.close', 'Закрыть'))}</button></div>`;
+    box.innerHTML = `<div class="q">${esc(I18n.t('history.handoffTitle', 'Hand off to another agent'))}</div><div class="why">${esc(text)}</div>`
+      + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.close', 'Close'))}</button></div>`;
     /** @type {HTMLElement} */ (box.querySelector('[data-do="no"]')).focus();
   };
   /**
@@ -872,7 +872,7 @@ function historySetup(host) {
     closeHand();
     const m = document.createElement('div');
     m.id = 'plugin-history-handoff';
-    m.innerHTML = `<div class="shade"></div><div class="box" role="dialog" tabindex="-1"><div class="w">${esc(I18n.t('history.handoffLoading', 'Собираю выжимку разговора…'))}</div></div>`;
+    m.innerHTML = `<div class="shade"></div><div class="box" role="dialog" tabindex="-1"><div class="w">${esc(I18n.t('history.handoffLoading', 'Collecting the conversation summary…'))}</div></div>`;
     document.body.appendChild(m);
     handEl = m;
     const box = /** @type {HTMLElement} */ (m.querySelector('.box'));
@@ -886,23 +886,23 @@ function historySetup(host) {
     if (fail || !ref) { handFail(box, fail || '—'); return; }
     const info = await api('handoffInfo', ref);
     if (stopped || handEl !== m) return;
-    if (!info || info.error) { handFail(box, I18n.t('history.handoffFailed', 'Не передать: {why}', { why: String((info && info.error) || '—') })); return; }
+    if (!info || info.error) { handFail(box, I18n.t('history.handoffFailed', 'Cannot hand off: {why}', { why: String((info && info.error) || '—') })); return; }
     /** @type {any[]} */
     const targets = Array.isArray(info.targets) ? info.targets : [];
     const live = info.live;
-    const warn = !live ? '' : I18n.t('history.handoffLive', '{agent} ещё работает {where}. Два агента будут править одни и те же файлы — остановите его или дождитесь, пока он закончит.',
-      { agent: info.fromName, where: live.where === 'tab' ? I18n.t('history.handoffInTab', 'во вкладке') : I18n.t('history.handoffOutside', 'вне Kermach') });
-    box.innerHTML = `<div class="q">${esc(I18n.t('history.handoffTitle', 'Передать другому агенту'))}</div>`
-      + `<div class="w">${esc(I18n.t('history.handoffFrom', 'Разговор {agent}: «{title}». Он не изменится и не удалится.', { agent: info.fromName, title: info.title || info.id }))}</div>`
+    const warn = !live ? '' : I18n.t('history.handoffLive', '{agent} is still running {where}. Two agents will edit the same files — stop it or wait until it finishes.',
+      { agent: info.fromName, where: live.where === 'tab' ? I18n.t('history.handoffInTab', 'in a tab') : I18n.t('history.handoffOutside', 'outside Kermach') });
+    box.innerHTML = `<div class="q">${esc(I18n.t('history.handoffTitle', 'Hand off to another agent'))}</div>`
+      + `<div class="w">${esc(I18n.t('history.handoffFrom', '{agent} conversation: “{title}”. It will not be changed or deleted.', { agent: info.fromName, title: info.title || info.id }))}</div>`
       + (note ? `<div class="w">${esc(note)}</div>` : '')
-      + `<div class="hrow"><label>${esc(I18n.t('history.handoffAgent', 'Кому передать'))}<select data-k="to">`
-      + targets.map((t) => `<option value="${esc(t.id)}"${t.id === info.to ? ' selected' : ''}>${esc(t.title)}${t.id === info.from ? ` — ${esc(I18n.t('history.handoffSame', 'тот же агент'))}` : ''}</option>`).join('')
-      + `</select></label><label>${esc(I18n.t('history.handoffModel', 'Модель'))}<select data-k="model"></select></label></div>`
-      + `<div class="hrow"><label>${esc(I18n.t('history.handoffText', 'Первое сообщение. Его написала программа — допишите своё, если нужно'))}<textarea data-k="text" spellcheck="false"></textarea></label></div>`
-      + `<div class="w" style="margin-top:8px">${esc(I18n.t('history.handoffWhere', 'Новая вкладка откроется в папке {cwd}. Выжимка разговора ляжет в {rel}.', { cwd: info.cwd, rel: info.excerpt }))}</div>`
+      + `<div class="hrow"><label>${esc(I18n.t('history.handoffAgent', 'Hand off to'))}<select data-k="to">`
+      + targets.map((t) => `<option value="${esc(t.id)}"${t.id === info.to ? ' selected' : ''}>${esc(t.title)}${t.id === info.from ? ` — ${esc(I18n.t('history.handoffSame', 'same agent'))}` : ''}</option>`).join('')
+      + `</select></label><label>${esc(I18n.t('history.handoffModel', 'Model'))}<select data-k="model"></select></label></div>`
+      + `<div class="hrow"><label>${esc(I18n.t('history.handoffText', 'First message. The program wrote it — add your own text if needed'))}<textarea data-k="text" spellcheck="false"></textarea></label></div>`
+      + `<div class="w" style="margin-top:8px">${esc(I18n.t('history.handoffWhere', 'The new tab will open in {cwd}. The conversation summary will be saved to {rel}.', { cwd: info.cwd, rel: info.excerpt }))}</div>`
       + (warn ? `<div class="warn">${esc(warn)}</div>` : '')
       + '<div class="why" hidden></div>'
-      + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.cancel', 'Отмена'))}</button><button class="btn pri" data-do="yes">${esc(I18n.t('history.handoffOk', 'Передать'))}</button></div>`;
+      + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.cancel', 'Cancel'))}</button><button class="btn pri" data-do="yes">${esc(I18n.t('history.handoffOk', 'Hand off'))}</button></div>`;
     const to = /** @type {HTMLSelectElement} */ (box.querySelector('[data-k="to"]'));
     const model = /** @type {HTMLSelectElement} */ (box.querySelector('[data-k="model"]'));
     const text = /** @type {HTMLTextAreaElement} */ (box.querySelector('[data-k="text"]'));
@@ -913,13 +913,13 @@ function historySetup(host) {
       const t = targets.find((x) => x.id === to.value);
       /** @type {string[]} */
       const ms = t && t.canModel && Array.isArray(t.models) ? t.models : [];
-      model.innerHTML = `<option value="">${esc(I18n.t('history.handoffModelDefault', 'по умолчанию'))}</option>` + ms.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+      model.innerHTML = `<option value="">${esc(I18n.t('history.handoffModelDefault', 'default'))}</option>` + ms.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
       model.disabled = !ms.length;
-      model.title = t && !t.canModel ? I18n.t('history.handoffNoModel', 'Модель этому агенту программа не передаёт: он запустится со своей') : '';
+      model.title = t && !t.canModel ? I18n.t('history.handoffNoModel', 'The program does not pass a model to this agent: it starts with its own') : '';
     };
     paintModels();
     to.addEventListener('change', paintModels);
-    if (!targets.length) { errEl.textContent = I18n.t('history.handoffNoTargets', 'Нет ни одного найденного и включённого агента — включите их в окне «Агенты»'); errEl.hidden = false; yes.setAttribute('aria-disabled', 'true'); }
+    if (!targets.length) { errEl.textContent = I18n.t('history.handoffNoTargets', 'No agent is found and turned on — turn them on in the “Agents” window'); errEl.hidden = false; yes.setAttribute('aria-disabled', 'true'); }
     to.focus();
     yes.addEventListener('click', async () => {
       if (yes.getAttribute('aria-disabled') === 'true') return;
@@ -928,7 +928,7 @@ function historySetup(host) {
       const r = await api('handoff', { agent: info.agent, id: info.id, to: to.value, model: model.value, text: text.value });
       if (stopped || handEl !== m) return;
       if (!r || r.error) {
-        errEl.textContent = I18n.t('history.handoffFailed', 'Не передать: {why}', { why: String((r && r.error) || '—') });
+        errEl.textContent = I18n.t('history.handoffFailed', 'Cannot hand off: {why}', { why: String((r && r.error) || '—') });
         errEl.hidden = false;
         yes.removeAttribute('aria-disabled');
         return;
@@ -942,7 +942,7 @@ function historySetup(host) {
     const r = await api('handoffOf', d);
     if (stopped) return;
     if (!r || r.error) { askHandoff(null, '', String((r && r.error) || '—')); return; }
-    askHandoff({ agent: r.agent, id: r.id }, r.guessed ? I18n.t('history.handoffGuessed', 'Вкладка не хранит номер своего разговора — взят разговор, начатый в ней после открытия. Проверьте заголовок.') : '');
+    askHandoff({ agent: r.agent, id: r.id }, r.guessed ? I18n.t('history.handoffGuessed', 'The tab does not keep its conversation number — the conversation started in it after it opened was taken. Check the title.') : '');
   };
   window.addEventListener('kermach:handoff', onHandoff);
 
@@ -1016,7 +1016,7 @@ function historySetup(host) {
   function paintBadge() {
     badge.hidden = !waitN;
     badge.textContent = waitN > 99 ? '99+' : String(waitN);
-    badge.title = I18n.n('history.badgeTitle', waitN, ['{n} разговор ждёт вашего ответа', '{n} разговора ждут вашего ответа', '{n} разговоров ждут вашего ответа']);
+    badge.title = I18n.n('history.badgeTitle', waitN, ['{n} conversation is waiting for your reply', '{n} conversations are waiting for your reply', '{n} conversations are waiting for your reply']);
   }
   const loadBadge = async () => {
     if (badgeBusy) { badgeAgain = true; return; }
@@ -1043,7 +1043,7 @@ function historySetup(host) {
   $('.hh').addEventListener('click', (ev) => {
     const b = /** @type {HTMLElement} */ (ev.target).closest('[data-act]');
     const act = b && /** @type {HTMLElement} */ (b).dataset.act;
-    if (act === 'pmenu') showMenu(/** @type {HTMLElement} */ (b), [{ id: 'clearIndex', label: I18n.t('history.clearIndex', 'Очистить индекс поиска') }], headAct);
+    if (act === 'pmenu') showMenu(/** @type {HTMLElement} */ (b), [{ id: 'clearIndex', label: I18n.t('history.clearIndex', 'Clear search index') }], headAct);
     else if (act) headAct(act);
   });
   $('.hmore').addEventListener('click', moreMenu);
