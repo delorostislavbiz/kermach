@@ -2006,8 +2006,11 @@ fn x() {
 }
 fn y() {
     use gone::Kind::*;
-    use std::cmp::*;
     f(); //= a
+}
+fn y2() {
+    use std::cmp::*;
+    f(); //= a?
 }
 fn z() {
     use b::kit::*;
@@ -2677,6 +2680,428 @@ pub fn part() {
         b: 'pub fn other() {}\n',
       },
     ],
+    [
+      'a star of an enum: a variant may have the name of a struct',
+      'Circle',
+      {
+        main: `struct Circle(u32);
+enum Shape { Circle(Circle), Dot }
+fn wrap(c: Circle) -> Shape {
+    use Shape::*;
+    Circle(c) //= main?
+}
+fn plain() { Circle(1); } //= main
+`,
+      },
+    ],
+    [
+      'a star of an enum: a variant may have the name of a constant, by value too',
+      'DOT',
+      {
+        main: `mod e;
+const DOT: u32 = 7;
+fn by() { use e::Shape::*; take(DOT); } //= main?
+fn far() { use e::*; take(DOT); } //= main?
+fn plain() { take(DOT); } //= main
+`,
+        e: 'pub enum Shape { DOT, LINE }\npub use Shape::*;\n',
+      },
+    ],
+    [
+      'one variant behind a star of a file',
+      'DOT',
+      {
+        main: `mod e;
+const DOT: u32 = 7;
+fn far() { use e::*; take(DOT); } //= main?
+`,
+        e: 'pub enum Shape { DOT, LINE }\npub use Shape::DOT;\n',
+      },
+    ],
+    [
+      'a star of the language',
+      'max',
+      {
+        main: `fn max(a: u8, b: u8) {}
+fn a() { use std::cmp::*; max(1, 2); } //= main?
+fn b() {
+    #[cfg(windows)]
+    use core::cmp::*;
+    max(1, 2); //= main?
+}
+fn c() { max(1, 2); } //= main
+fn d() { use std::cmp::*; self::max(1, 2); } //= main
+`,
+      },
+    ],
+    [
+      'a star of a module that gives names of the language',
+      'swap',
+      {
+        main: `mod a;
+mod b;
+fn swap() {}
+fn x() { use a::*; swap(); } //= main?
+fn y() { use b::*; swap(); } //= main?
+fn z() { use a::kit::*; swap(); } //= main
+`,
+        a: 'pub use std::mem::*;\npub mod kit {}\n',
+        b: 'pub use std::mem::swap;\n',
+      },
+    ],
+    [
+      'a private `use` of the language in the module above is seen from inside',
+      'swap',
+      {
+        main: `use std::mem::swap;
+mod t {
+    fn swap() {}
+    fn go() { use super::*; swap(); }
+}
+`,
+      },
+    ],
+    [
+      'a `use` of the language hides what a star brings',
+      'id',
+      {
+        main: `mod a;
+pub use a::*;
+pub use std::process::id;
+mod t {
+    fn go() { use super::id; id(); } //= a?
+}
+`,
+        a: 'pub fn id() {}\n',
+      },
+    ],
+    [
+      'a function under #[cfg], and otherwise a name of the language',
+      'id',
+      {
+        main: `use std::process::id;
+fn go() {
+    #[cfg(windows)]
+    fn id() {}
+    id(); //= main?
+}
+`,
+      },
+    ],
+    [
+      'a declaration under #[cfg] next to a star of the language',
+      'max',
+      {
+        main: `use std::cmp::*;
+#[cfg(windows)]
+fn max() {}
+fn go() { max(); } //= main?
+`,
+      },
+    ],
+    [
+      'a type under another name in a function',
+      'make',
+      {
+        main: `struct B;
+impl B { fn make() {} }
+fn go() {
+    type B = C;
+    B::make(); //= main:9
+}
+struct C;
+impl C {
+    fn make() {}
+}
+`,
+      },
+    ],
+    [
+      'a type under another name in a function, under #[cfg]',
+      'make',
+      {
+        main: `mod b;
+mod c;
+use b::B;
+fn go() {
+    #[cfg(windows)]
+    type B = c::C;
+    B::make(); //= b? c?
+}
+`,
+        b: 'pub struct B;\nimpl B { pub fn make() {} }\n',
+        c: 'pub struct C;\nimpl C { pub fn make() {} }\n',
+      },
+    ],
+    [
+      'a type under another name in a function: the other name is of the language there',
+      'make',
+      {
+        main: `struct File;
+impl File { fn make() {} }
+fn go() {
+    use std::fs::File;
+    type F = File;
+    F::make(); //= main?
+}
+`,
+      },
+    ],
+    [
+      'a type under another name in a function, of the function around',
+      'make',
+      {
+        main: `struct C;
+impl C { fn make() {} }
+fn go() {
+    fn low() {
+        type B = C;
+        B::make(); //= main:2? main:11?
+    }
+    struct C;
+    impl C {
+        //
+        fn make() {}
+    }
+}
+`,
+      },
+    ],
+    [
+      'a type of the language under another name behind a star',
+      'make',
+      {
+        main: `mod a;
+mod c;
+use c::*;
+fn go() { use a::*; Desk::make(); } //= c?
+`,
+        a: 'use std::path::PathBuf;\npub type Desk = PathBuf;\n',
+        c: 'pub struct Desk;\nimpl Desk { pub fn make() {} }\n',
+      },
+    ],
+    [
+      '#[cfg] in a pattern: the variable may be not there',
+      'path',
+      {
+        main: `struct S { #[cfg(windows)] path: u8, other: u8 }
+fn path() {}
+fn a(s: S) {
+    let S { #[cfg(windows)] path, .. } = s;
+    path(); //= main?
+    by(path); //= main?
+}
+fn b(s: S) { match s { S { #[cfg(windows)] path, .. } => path() } } //= main?
+fn c(s: S) { if let S { #[cfg(windows)] path, .. } = s { path(); } } //= main?
+fn d(l: L) { for S { #[cfg(windows)] path, .. } in l { path(); } } //= main?
+fn e(S { #[cfg(windows)] path, .. }: S) { path(); } //= main?
+fn f() { let g = |#[cfg(windows)] path: F| path(); } //= main?
+fn g() { path(); } //= main
+fn h(s: S) { let S { #[cfg(windows)] other, path } = s; path(); }
+fn i() { let g = |#[cfg(windows)] other: u8, path: F| path(); }
+fn j(s: S) { let S { #[allow(unused)] path, .. } = s; path(); }
+`,
+      },
+    ],
+    [
+      '#[cfg] in a pattern in the text of a macro',
+      'path',
+      {
+        main: `struct S { #[cfg(windows)] path: u8, other: u8 }
+fn path() {}
+fn a(s: S) {
+    run! {
+        let S { #[cfg(windows)] path, .. } = s;
+        by(path); //= main?
+    }
+}
+fn b(s: S) { run! { match s { S { #[cfg(windows)] path, .. } => by(path) } } } //= main?
+fn c() { run! { |#[cfg(windows)] path: F| by(path) } } //= main?
+run! {
+    fn d(S { #[cfg(windows)] path, .. }: S) { by(path) } //= main?
+    fn e(S { path, .. }: S) { by(path) }
+}
+`,
+      },
+    ],
+    [
+      '#[cfg] in a pattern: what is after it stays in the map',
+      'after',
+      {
+        main: `struct S { #[cfg(windows)] path: u8, other: u8 }
+fn a(s: S) {
+    if let S { #[cfg(windows)] path, .. } = s { after(); } //= main
+    after(); //= main
+}
+fn after() {}
+`,
+      },
+    ],
+    [
+      'a variable outside and a star in a block inside',
+      'f',
+      {
+        main: `mod a;
+fn f() {}
+fn main() {
+    let f = || 1;
+    {
+        use a::*;
+        f(); //= a? main?
+        by(f); //= a? main?
+    }
+}
+`,
+        a: 'pub fn f() {}\n',
+      },
+    ],
+    [
+      'a star of the module above under #[cfg]',
+      'f',
+      {
+        main: `mod a;
+mod b;
+use a::f;
+mod t {
+    #[cfg(unix)]
+    use super::*;
+    #[cfg(not(unix))]
+    use crate::b::*;
+    fn go() { f(); } //= a? b?
+}
+`,
+        a: 'pub fn f() {}\n',
+        b: 'pub fn f() {}\n',
+      },
+    ],
+    [
+      'behind a star: pub(crate) is seen',
+      'f',
+      {
+        main: `mod a;
+use a::*;
+fn go() { f(); } //= a
+`,
+        a: 'pub(crate) fn f() {}\n',
+      },
+    ],
+    [
+      'a `use` in the block of a constant is not of the file',
+      'f',
+      {
+        main: `mod a;
+mod b;
+use b::*;
+const _: () = { use a::f; };
+fn go() { f(); } //= b
+`,
+        a: 'pub fn f() {}\n',
+        b: 'pub fn f() {}\n',
+      },
+    ],
+    [
+      'behind a star of a file, next to one of what is not in the map: a `use` that is not pub',
+      'f',
+      {
+        main: `mod a;
+mod d;
+use a::*;
+use gone::*;
+fn go() { f(); } //= d?
+`,
+        a: 'use crate::d::f;\n',
+        d: 'pub fn f() {}\n',
+      },
+    ],
+    [
+      'behind a star of a file, next to one of what is not in the map: another name of a type that is not pub',
+      'make',
+      {
+        main: `mod a;
+use a::*;
+use gone::*;
+fn go() { B::make(); } //= a?
+`,
+        a: 'type B = D;\npub struct D;\nimpl D { pub fn make() {} }\n',
+      },
+    ],
+    [
+      'behind a star of a file, next to one of what is not in the map: a module that is not pub',
+      'f',
+      {
+        main: `mod a;
+use a::*;
+use gone::*;
+fn go() { kit::f(); } //= a?
+`,
+        a: 'mod kit { pub fn f() {} }\n',
+      },
+    ],
+    [
+      'behind a star of a file, next to one of what is not in the map: a module of its own file',
+      'f',
+      {
+        main: `mod a;
+use a::*;
+use gone::*;
+fn go() { low::f(); } //= a/low?
+`,
+        a: 'mod low;\n',
+        'a/low': 'pub fn f() {}\n',
+      },
+    ],
+    [
+      'a star of the language and a type that is not brought here',
+      'make',
+      {
+        main: `mod c;
+use std::path::*;
+fn go() { PathBuf::make(); } //= c?
+`,
+        c: 'pub struct PathBuf;\nimpl PathBuf { pub fn make() {} }\n',
+      },
+    ],
+    [
+      'a star of the language in another module of the file does not matter',
+      'make',
+      {
+        main: `run! { struct Board; }
+impl Board {
+    fn make() {}
+    fn go() { Board::make(); } //= main
+}
+mod sys {
+    use std::path::*;
+}
+`,
+      },
+    ],
+    [
+      'a star of an enum: a path does not start with a variant',
+      'make',
+      {
+        main: `struct Board;
+impl Board { fn make() {} }
+enum Kind { One }
+fn go() { use Kind::*; Board::make(); } //= main
+`,
+      },
+    ],
+    [
+      'a variant of an enum under another name and under #[cfg]',
+      'DOT',
+      {
+        main: `mod a;
+mod e;
+use a::*;
+#[cfg(windows)]
+use e::Shape::LINE as DOT;
+fn go() { take(DOT); } //= a?
+`,
+        a: 'pub const DOT: u32 = 7;\n',
+        e: 'pub enum Shape { LINE }\n',
+      },
+    ],
   ])('not sure: %s', async (title, name, texts) => {
     const files = Object.fromEntries(Object.entries(texts).map(([file, text]) => [`src/${file}.rs`, text]));
     const r = await mapped(`unsure ${title.replace(/\W+/g, ' ').trim()}`, files);
@@ -3019,7 +3444,7 @@ fn own() {
 });
 
 describe('maps made before Rust', { timeout: 120000 }, () => {
-  it.each([7, 8, 9, 10, 11, 12, 13, 14, 15, 16])(
+  it.each([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18])(
     'the CLI does not answer by a map of the rules %i',
     async (extract) => {
       const r = await mapped(`rules-${extract}`, { 'src/lib.rs': 'fn helper() {}\n' });
