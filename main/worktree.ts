@@ -658,7 +658,7 @@ async function projectOf(copy: string): Promise<string | null> {
   const main = path.basename(gitDir) === '.git' ? path.dirname(gitDir) : null;
   const root = path.dirname(path.resolve(copy));
   const beside = root.endsWith(COPIES) ? root.slice(0, -COPIES.length) : '';
-  if (!gitDir || !beside || !isGit(beside) || (main && samePath(main, beside))) return main;
+  if (!gitDir || !beside || !isGit(beside) || (main && sameFolder(main, beside))) return main;
   const other = await common(beside);
   return other && samePath(other, gitDir) ? beside : main;
 }
@@ -668,6 +668,19 @@ const samePath = (a: string, b: string) =>
   process.platform === 'win32'
     ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
     : path.resolve(a) === path.resolve(b);
+
+/**
+ * One folder, however it is spelled. git answers with the real path, and ours may go through a link or have a short 8.3 name in it.
+ * @param {string} a @param {string} b
+ */
+function sameFolder(a: string, b: string): boolean {
+  if (samePath(a, b)) return true;
+  try {
+    return samePath(fs.realpathSync.native(a), fs.realpathSync.native(b));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Where we are (kermach copy, t1172): the main project and the copy, if the folder is inside a copy. If it is not git, null.
