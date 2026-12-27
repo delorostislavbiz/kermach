@@ -407,6 +407,7 @@ describe('the menu of a project (m05 S5, W11)', () => {
     );
   });
 
+  // divergence: D-091
   it('a new copy where git sees settings files: they are named first, and the copy opens on the word of the person', async () => {
     const made = project('a2');
     let there = false;

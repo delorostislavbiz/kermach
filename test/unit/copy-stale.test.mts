@@ -1,6 +1,6 @@
 // `kermach roadmap close` in a copy of the project (copyStale in bin/src/kermach.ts): a file that git wrote there with the snapshot of the
 // person's edits has the time of the copy, and is no proof of the work, whatever encoding git has for the messages.
-// The repositories are temporary and real. The build is made before the tests (`pnpm run build`).
+// The repositories are temporary and real. The build is made before the tests (`pnpm run build`). divergence: D-091
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';

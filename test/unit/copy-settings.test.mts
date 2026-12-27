@@ -2,7 +2,7 @@
 // but never into the project's history: not with the snapshot of `kermach copy new`, not when the edits of the copy are
 // recorded, not with the merge (main/worktree.ts). The password here is made up, the repositories are temporary, and
 // it is looked for in every commit (`git log -p`), not only in the last one: a merge brings all the commits of a copy.
-// The modules are the built ones (dist/): the build is made before the tests (`pnpm run build`).
+// The modules are the built ones (dist/): the build is made before the tests (`pnpm run build`). divergence: D-091
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -1262,6 +1262,20 @@ describe.concurrent('a job on credits', { timeout: 120000 }, () => {
     git(project, 'commit', '-qm', 'ignore');
     expect(await credits.accept(project, 'c1')).toMatchObject({ merged: ['src/t1.js'], removed: true });
     expect(leaked(project, '--all')).toBe(false);
+  });
+
+  it('... and records the rest as before: under its own name, and no hook of the project is in the way', async () => {
+    const project = newProject();
+    const copy = await newCopy(project, 'credits-c1');
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    put(project, {
+      '.kermach/credits/c1.md': `---\nstatus: прошло\nkind: агент\ncopy: ${copy.path}\nbranch: ${copy.branch}\n---\n\nTask\n`,
+      '.git/hooks/pre-commit': '#!/bin/sh\necho the hook says no >&2\nexit 1\n',
+    });
+    fs.chmodSync(path.join(project, '.git/hooks/pre-commit'), 0o755);
+    expect(await credits.accept(project, 'c1')).toMatchObject({ merged: ['src/t1.js'], removed: true });
+    const who = 'Kermach <credits@kermach.local>';
+    expect(git(project, 'log', '-1', '--format=%an <%ae>, %cn <%ce>', '--', 'src/t1.js').trim()).toBe(`${who}, ${who}`);
   });
 });
 
