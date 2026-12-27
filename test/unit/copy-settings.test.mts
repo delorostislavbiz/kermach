@@ -25,6 +25,8 @@ fs.writeFileSync(
 );
 process.env.GIT_CONFIG_GLOBAL = path.join(work, 'gitconfig');
 process.env.GIT_CONFIG_NOSYSTEM = '1';
+// A UTF-8 locale, as on Linux, macOS and the runners of GitHub: git converts the messages by it even with --encoding=none.
+process.env.LC_ALL = 'en_US.UTF-8';
 
 const worktree = require('../../dist/main/worktree.js') as typeof import('../../main/worktree.ts');
 worktree.useText((_key, text) => text);
