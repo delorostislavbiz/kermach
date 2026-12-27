@@ -5922,6 +5922,8 @@ module.exports = (ctx) => {
   const credLaterFile = ctx.dataDir ? path.join(ctx.dataDir, 'cred-run-later', `${require('crypto').createHash('sha1').update(key).digest('hex').slice(0, 16)}.json`) : '';
   /** The text that lies in credLaterFile now ('' means no file). */
   let credLaterText = '';
+  /** Files under the former names of the project: they go when what was in them is written under the present one. @type {string[]} */
+  let credLaterFormer = [];
   /** credRunLater → the file (atomically); if empty, delete the file. The same text is not written. */
   const credLaterSave = () => {
     if (!credLaterFile) return;
@@ -5929,35 +5931,40 @@ module.exports = (ctx) => {
     const later = {};
     for (const [cid, f] of credRunLater) later[cid] = { rec: f.rec, job: f.job, fails: f.fails, why: f.why };
     const text = Object.keys(later).length ? JSON.stringify({ v: 1, project: key, later }) : '';
-    if (text === credLaterText) return;
+    if (text === credLaterText && !credLaterFormer.length) return;
     try {
       if (!text) fs.rmSync(credLaterFile, { force: true });
-      else {
+      else if (text !== credLaterText) {
         fs.mkdirSync(path.dirname(credLaterFile), { recursive: true });
         const tmp = `${credLaterFile}.${process.pid}.tmp`;
         fs.writeFileSync(tmp, text);
         fs.renameSync(tmp, credLaterFile);
       }
       credLaterText = text;
+      projectKey.drop(credLaterFormer);
+      credLaterFormer = [];
     } catch (e) { ctx.log(`кредиты: повтор записи запуска не сохранён в ${credLaterFile}: ${why(e)} — при закрытии окна он пропадёт`); }
   };
-  // The name of the project may have been another one when the window was closed.
-  for (const file of credLaterFile ? [credLaterFile, ...projectKey.formerFiles(path.dirname(credLaterFile), project)] : []) {
+  // The name of the project may have been another one when the window was closed. Of two records of a card the later launch counts.
+  for (const file of credLaterFile ? [...projectKey.formerFiles(path.dirname(credLaterFile), project), credLaterFile] : []) {
     try {
       const text = fs.readFileSync(file, 'utf8');
       const j = JSON.parse(text);
       const later = j && typeof j === 'object' && (file !== credLaterFile || j.project === key) && j.later && typeof j.later === 'object' ? j.later : {};
       for (const [cid, f] of Object.entries(later)) {
         if (!/^t\d{1,6}$/.test(cid) || !f || typeof f !== 'object' || !f.rec || typeof f.rec !== 'object' || typeof f.job !== 'string') continue;
+        const had = credRunLater.get(cid);
+        if (had && projectKey.when(had.rec) > projectKey.when(f.rec)) continue;
         credRunLater.set(cid, { rec: f.rec, job: f.job, fails: Number(f.fails) || 0, next: 0, why: String(f.why || '') });
       }
       if (file === credLaterFile) credLaterText = text;
-      else { credLaterSave(); projectKey.drop([file]); }
-      if (credRunLater.size) ctx.log(`кредиты: после прошлого окна не записаны записи запуска карт ${[...credRunLater.keys()].join(', ')} — пробую снова`);
+      else credLaterFormer.push(file);
     } catch (e) {
       if (!e || /** @type {any} */ (e).code !== 'ENOENT') ctx.log(`кредиты: ${file} не прочитан: ${why(e)}`);
     }
   }
+  if (credLaterFormer.length) credLaterSave();
+  if (credRunLater.size) ctx.log(`кредиты: после прошлого окна не записаны записи запуска карт ${[...credRunLater.keys()].join(', ')} — пробую снова`);
   /**
    * The launch record was not written: a journal line (one per attempt) and a retry; if retries ended, a line to the person.
    * @param {string} cid the card @param {string} job the task @param {any} rec the launch record @param {string} err the reason

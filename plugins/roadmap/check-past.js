@@ -27,7 +27,8 @@ const HISTORY_MS = 10000;
 /** So many last moves of HEAD are looked at. */
 const MOVES = 1000;
 /** Git writes the files first and moves HEAD after them: it is asked so many times, ms apart, and up to HOLDS times while it holds its index. */
-const TIMES = 5, PAUSE_MS = 300, HOLDS = 100;
+const TIMES = 5, HOLDS = 100;
+const pauseMs = () => Number(process.env.KERMACH_GIT_READY_MS) || 300;
 /** So many texts or folders go in one question. */
 const PART = 200;
 /** The folder of the board as git writes it. */
@@ -222,14 +223,26 @@ async function movesOf(project, ref) {
 }
 
 /**
+ * The stashes of this folder. Git keeps one list for all copies of the project (work trees), but each has its own list of the moves of its HEAD:
+ * a stash is made on the commit HEAD is at, so it is of this folder if HEAD was at its first parent when it was made. Git counts whole seconds,
+ * so every place HEAD had in that second will do. null: git has not answered.
+ * @param {string} project @param {{ name: string, at: number }[]} head all moves of HEAD, the last first @param {{ name: string, at: number }[]} stash
+ */
+async function ownStashes(project, head, stash) {
+  const parents = await fullNames(project, stash.map((s) => `${s.name}^1`));
+  return parents && stash.filter((s, n) => head.some((m, i) => m.name === parents[n] && m.at <= s.at && (i === 0 || head[i - 1].at >= s.at)));
+}
+
+/**
  * Whether git has brought each of these "done" back. HEAD is at it now; since the card was seen without it, HEAD was at another text of the card or
- * a stash has taken that text; and no commit has touched the card between the "done" of before and the one of now. A hand that writes "done" moves
+ * a stash of this folder has taken that text; and no commit has touched the card between the "done" of before and the one of now. A hand that writes "done" moves
  * no HEAD, and what it commits touches the card. null: git has not answered; 'other': the last commit does not have this "done".
  * @param {string} project @param {{ id: string, x: Back }[]} list @returns {Promise<(boolean | 'other' | null)[]>}
  */
 async function homeNow(project, list) {
   const none = list.map(() => null);
-  const [all, stash] = await Promise.all([movesOf(project, 'HEAD'), movesOf(project, 'refs/stash')]);
+  const [all, stashes] = await Promise.all([movesOf(project, 'HEAD'), movesOf(project, 'refs/stash')]);
+  const stash = all && stashes && await ownStashes(project, all, stashes);
   if (!all || !stash) return none;
   const head = all.slice(0, MOVES);
   const fileOf = filesOf(project);
@@ -297,7 +310,7 @@ async function home(project, list) {
       wait = !!lock && fs.existsSync(path.resolve(project, lock));
     }
     if (!wait) return got.map((g) => (g === 'other' ? false : g));
-    await new Promise((ok) => { setTimeout(ok, PAUSE_MS); });
+    await new Promise((ok) => { setTimeout(ok, pauseMs()); });
   }
 }
 

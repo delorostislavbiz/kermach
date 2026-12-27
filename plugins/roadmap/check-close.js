@@ -65,11 +65,11 @@ const TEXT = {
   person: ['закрыто человеком без проверки — {at}', 'закрито людиною без перевірки — {at}', 'closed by a person without a check — {at}', 'von einem Menschen ohne Prüfung abgeschlossen — {at}'],
   new: ['команда проверки не утверждена: {line}', 'команду перевірки не затверджено: {line}', 'the check command is not approved: {line}', 'der Prüfbefehl ist nicht freigegeben: {line}'],
   changed: [
-    'команду проверки изменили после запуска агента, было: {was}, стало: {line}', 'команду перевірки змінили після запуску агента, було: {was}, стало: {line}',
-    'the check command was changed after the agent started, before: {was}, now: {line}', 'der Prüfbefehl wurde nach dem Start des Agenten geändert, vorher: {was}, jetzt: {line}'],
+    'команда проверки не та, что была раньше под этим номером, было: {was}, стало: {line}', 'команда перевірки не та, що була раніше під цим номером, було: {was}, стало: {line}',
+    'the check command is not the one that was under this number earlier, before: {was}, now: {line}', 'der Prüfbefehl ist nicht der, der früher unter dieser Nummer stand, vorher: {was}, jetzt: {line}'],
   gone: [
-    'команду проверки убрали из карты, была: {was}', 'команду перевірки прибрали з картки, була: {was}',
-    'the check command was taken out of the card, it was: {was}', 'der Prüfbefehl wurde aus der Karte entfernt, er war: {was}'],
+    'команды проверки в карте нет, а раньше под этим номером была: {was}', 'команди перевірки в картці немає, а раніше під цим номером була: {was}',
+    'the card has no check command, but there was one under this number earlier: {was}', 'die Karte hat keinen Prüfbefehl, früher stand unter dieser Nummer einer: {was}'],
   bad: ['такую команду программа не запускает: {line}', 'таку команду програма не запускає: {line}', 'the program never runs such a command: {line}', 'einen solchen Befehl startet das Programm nicht: {line}'],
   broken: ['файл утверждений не читается: {what}', 'файл затверджень не читається: {what}', 'the file of approvals cannot be read: {what}', 'die Datei der Freigaben ist nicht lesbar: {what}'],
   program: [

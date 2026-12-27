@@ -851,7 +851,7 @@ describe('the form of the card', () => {
     expect(w.box.innerHTML).toMatch(/<input[^]*data-act="chkOk"/);
     // A command the agent has changed needs the consent, whatever files are there.
     await w.show({ ...NEW, st: 'changed', was: 'npm run old', later: true, absent: 'src/new.test.ts' });
-    expect(w.text()).toContain('Команда изменилась');
+    expect(w.text()).toContain('Команда не та, что была раньше под этим номером');
     expect(w.box.innerHTML).toContain('data-act="chkOk"');
   });
 

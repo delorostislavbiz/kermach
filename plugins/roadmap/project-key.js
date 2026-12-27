@@ -79,7 +79,7 @@ function namesIn(all, project) {
   return Object.hasOwn(all, key) ? [...former, key] : former;
 }
 
-/** @param {any} v */
+/** When a launch record began, 0 if it does not say. @param {any} v */
 const when = (v) => Number(v && (v.started || v.at)) || 0;
 
 /** The records of the project by card, { t1: ... }; of two records of a card the one that began later. @param {any} all @param {string} project @returns {Record<string, any>} */
@@ -165,4 +165,4 @@ function drop(files) {
   for (const f of files) fs.rmSync(f, { force: true, recursive: true, maxRetries: 5, retryDelay: 20 });
 }
 
-module.exports = { keyOf, asWritten, same, mainOf, linked, namesIn, recsIn, moved, namesBeside, nameOf, formerFiles, drop };
+module.exports = { keyOf, asWritten, same, mainOf, linked, when, namesIn, recsIn, moved, namesBeside, nameOf, formerFiles, drop };

@@ -832,7 +832,7 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     [
       'the card has got another command',
       async (b: Board) => fs.writeFileSync(b.file('t1'), cardFile('t1', { run: 'node test/red.cjs' })),
-      /команду проверки изменили/,
+      /команда проверки не та, что была раньше под номером этой карты/,
     ],
   ])('does not go when %s while it waits in the queue', async (_what, act, said) => {
     const b = board({ t1: { run: 'node test/ok.cjs' } });
