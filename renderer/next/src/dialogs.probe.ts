@@ -20,7 +20,9 @@ const Msg = UiSchema.TaggedEnum({
   Pressed: { modal: Schema.Boolean },
   Reached: {},
 });
-const Open = Schema.Literals(['menu', 'rename', 'confirm', 'color']);
+const Open = Schema.Literals(['menu', 'rename', 'confirm', 'long', 'color']);
+/** A question that names more files than the window has lines. */
+const MANY = Array.from({ length: 200 }, (_, i) => `packages/service-number-${i}/config/.env`).join(', ');
 
 const Probe = Html.component({
   name: 'Probe',
@@ -70,6 +72,7 @@ const Probe = Html.component({
                   { head: 'Group' },
                   { id: 'off', label: 'Not now', disabled: true },
                   { id: 'color', label: 'Color' },
+                  { id: 'long', label: 'Copy' },
                 ],
               },
               onEmit: { Closed: ({ id }) => Msg.Chose({ id }) },
@@ -85,6 +88,12 @@ const Probe = Html.component({
           ? Confirm(h, {
               props: { title: 'Remove?', text: 'One', note: 'Files stay', ok: 'Remove', danger: true },
               onEmit: { Closed: ({ yes }) => Msg.Answered({ last: `confirm:${yes}` }) },
+            })
+          : null,
+        open === 'long'
+          ? Confirm(h, {
+              props: { title: 'The copy is made', text: MANY, note: 'Files stay', ok: 'Open the copy' },
+              onEmit: { Closed: ({ yes }) => Msg.Answered({ last: `long:${yes}` }) },
             })
           : null,
         open === 'color'

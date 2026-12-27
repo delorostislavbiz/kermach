@@ -182,6 +182,20 @@ const run = async () => {
     await press(OK);
     check('confirm: the button agrees', !!(await said('confirm:true')), await last());
 
+    // A question that names many files (divergence: D-091).
+    await open('long');
+    const long = await js(`(() => { const m = document.querySelector('.dlg .msg');
+      return { more: m.scrollHeight > m.clientHeight, wide: m.scrollWidth > m.clientWidth, y: getComputedStyle(m).overflowY }; })()`);
+    same('a long question: its text scrolls down, not aside', long, { more: true, wide: false, y: 'auto' });
+    const [box, words, no, yes] = [await rect('.dlg'), await rect('.dlg .msg'), await rect(CANCEL), await rect(OK)];
+    check(
+      'a long question: both buttons are under the text, in the dialog, in the window',
+      [no, yes].every((b) => words.bottom <= b.y && b.height > 20 && b.bottom <= box.bottom) && box.bottom <= vh,
+      JSON.stringify({ box, words, no, yes, vh }),
+    );
+    await press(OK);
+    check('a long question: its button is there to press', !!(await said('long:true')), await last());
+
     // "Color and icon" of a project: a picture and an icon of one's own.
     await wc.debugger.attach('1.3');
     const cdp = (m, p) => wc.debugger.sendCommand(m, p);
