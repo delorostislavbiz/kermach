@@ -47,6 +47,10 @@
     "the window is loaded again": {
       "calls": [
         [
+          "credits i18n",
+          "ru"
+        ],
+        [
           "credits list"
         ],
         [
@@ -101,6 +105,10 @@
     },
     "it does not come back with the window": {
       "calls": [
+        [
+          "credits i18n",
+          "ru"
+        ],
         [
           "credits list"
         ],

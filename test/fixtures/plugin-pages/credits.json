@@ -290,6 +290,10 @@
   },
   "at the start": [
     [
+      "credits i18n",
+      "ru"
+    ],
+    [
       "credits list"
     ]
   ],
@@ -2768,6 +2772,10 @@
           {
             "lang": "ru"
           }
+        ],
+        [
+          "credits i18n",
+          "ru"
         ]
       ],
       "shows": {

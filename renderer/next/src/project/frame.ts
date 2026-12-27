@@ -1913,7 +1913,7 @@ const ProjectNoDeps = Html.component({
                         .key(sid)
                         .class('pane', shownNow && 'on', lay && j >= 0 && j === lay.focus && 'focus', own && 'tinted')
                         .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
-                        .style({ ...paneStyle(lay, sid), ...(own && { '--tab-c': own, ...paneCorners(lay, sid) }) })
+                        .style({ ...paneStyle(lay, sid), ...(own && { '--tab-c': own, ...paneCorners(lay, j) }) })
                         .onMount(
                           Xterm({
                             sid,

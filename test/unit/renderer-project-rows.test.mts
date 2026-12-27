@@ -569,6 +569,11 @@ describe('renderer/next: the rows of the project window, played from their cases
         dom.resized();
         yield* sync;
         expect(dom.width()).toBe('376px');
+        dom.frame.border = 1;
+        dom.resized();
+        yield* sync;
+        expect(dom.width()).toBe('374px');
+        dom.frame.border = 0;
         dom.size.main = 1400;
         dom.resized();
         yield* sync;

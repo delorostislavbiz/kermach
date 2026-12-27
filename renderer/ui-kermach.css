@@ -26,7 +26,8 @@ html:is([data-ui="kermach"], [data-ui="termius"]) {
   --ease-in: cubic-bezier(.2,.8,.2,1); --ease-spring: cubic-bezier(.3,1.5,.5,1);
 }
 /* The corners of these looks. A radius is written var(--corner, <its number>), and no sheet sets --corner: one line that sets it
-   to 0 makes all of them straight. What is round in any case (a switch, a dot of a state, a bubble with a count) has a plain number. */
+   to 0 makes all of them straight. What is round in any case (a switch, a dot of a state, a bubble with a count) has a plain number, and so have
+   the pages of Tasks, Automations and Dashboard (their window.html), which do not follow --corner. */
 /* The program sets --r-sm, --r-md and --r-lg of a look on <html> itself: only !important is above that. */
 html:is([data-ui="kermach"], [data-ui="termius"]) {
   --r-sm: var(--corner, 6px) !important; --r-md: var(--corner, 8px) !important; --r-lg: var(--corner, 10px) !important;
@@ -127,7 +128,7 @@ html.k-hidden :is(.k-ring, .k-breathe, .k-sweep, .k-blink, .k-frame) { animation
 
 /* Рамка цвета вкладки вокруг терминала (t1053): класс tinted и --tab-c ставит project-page.js, когда цвет вкладки не по виду.
    Рамка — наложение ::before: размер .pane, который мерит подгонка xterm, не меняется. В старых темах — в поле 16 px вокруг xterm,
-   чтобы не лечь на полосу прокрутки; в Kermach и Termius Dark — на месте серой рамки карточки. */
+   чтобы не лечь на полосу прокрутки; в Kermach и Termius Dark — по краю самого терминала. */
 html .pane.tinted:not(.page)::before { content: ''; position: absolute; inset: -6px; border: 2px solid var(--tab-c); border-radius: var(--corner, 6px); pointer-events: none; z-index: 9; }
 html:is([data-ui="kermach"], [data-ui="termius"]) .pane.tinted:not(.page)::before { inset: 0; }
 

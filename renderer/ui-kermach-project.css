@@ -74,9 +74,10 @@ html:is([data-ui="kermach"], [data-ui="termius"]) { --pane-pad: 0px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.pane, .pane.page) { inset: var(--pane-pad); overflow: hidden; }
 html:is([data-ui="kermach"], [data-ui="termius"]) .pane:not(.page) { background: var(--term); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #panes > .lgrip { z-index: 9; }
-/* The frame of the tab's colour goes along the lower corners of the panel, which cuts what lies over them. In a layout only the parts
+/* The frame of the tab's colour, and the light of a part a tab is carried to, go along the lower corners of the panel, which cuts what lies over them. In a layout only the parts
    that stand in a corner have it round: paneCorners (project/layout-view.ts) says which. */
 html:is([data-ui="kermach"], [data-ui="termius"]) .pane.tinted:not(.page)::before { border-radius: 0 0 calc(var(--pane-right, 1) * var(--corner, 11px)) calc(var(--pane-left, 1) * var(--corner, 11px)); z-index: 10; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .ldrop { border-radius: 0 0 calc(var(--pane-right, 1) * var(--corner, 11px)) calc(var(--pane-left, 1) * var(--corner, 11px)); }
 /* The header of a part, 34 px: a dot of 8 px in the colour of the terminal, the name (700), "· state". Its place is the padding-top of .xterm: the fit of xterm takes the padding of .xterm itself off. */
 html:is([data-ui="kermach"], [data-ui="termius"]) .pane > .phead { display: flex; align-items: center; gap: 8px; position: absolute; left: 0; right: 0; top: 0; height: 34px; padding: 0 12px 0 16px; z-index: 8;
   background: linear-gradient(var(--selected), var(--selected)) var(--bg); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; }
@@ -183,7 +184,8 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #tabs, html:is([data-ui="kerma
 html:is([data-ui="kermach"], [data-ui="termius"]) #curTab { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #curTab i { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #curTab b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #curTab span { color: var(--muted); }
+/* In a narrow line the state gives way first, then the name. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #curTab span { color: var(--muted); flex-shrink: 1000; overflow: hidden; text-overflow: ellipsis; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn { width: auto; height: 26px; gap: 6px; padding: 0 8px; margin: 0; font-size: var(--fs-btn, 12.5px); white-space: nowrap; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn .lt { display: inline; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn > svg { display: none; }

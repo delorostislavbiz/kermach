@@ -496,9 +496,9 @@ export const paneStyle = (lay: Layout | null, sid: string, pad = 'var(--pane-pad
   return r ? placeIn(r, pad) : {};
 };
 
-/** Whether the part stands in a lower corner of the area, 1 or 0: the frame of the tab's colour is round there, as the panel is. */
-export const paneCorners = (lay: Layout | null, sid: string): Record<string, string> => {
-  const r = lay && rects(lay.kind, lay.fr)[lay.parts.indexOf(sid)];
+/** Whether the part stands in a lower corner of the area, 1 or 0: what frames the part is round there, as the panel is. */
+export const paneCorners = (lay: Layout | null, part: number): Record<string, string> => {
+  const r = lay && rects(lay.kind, lay.fr)[part];
   if (!r) return {};
   // The sums of the fractions of the dividers are not exact.
   const low = r.y + r.h > 1 - 1e-6;

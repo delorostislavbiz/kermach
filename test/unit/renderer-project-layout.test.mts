@@ -468,7 +468,7 @@ it('only a part in a lower corner of the area has that corner round, whatever th
   ];
   const corners = (kind: string, fr: readonly number[]) => {
     const parts = rects(kind, fr).map((_r, i) => `s${i}`);
-    return parts.map((sid) => paneCorners({ kind, fr, parts, focus: 0 } as never, sid));
+    return parts.map((_sid, i) => paneCorners({ kind, fr, parts, focus: 0 } as never, i));
   };
   for (const a of [0.15, 0.3333, 0.5, 0.8499]) {
     expect(corners('cols2', [a])).toEqual([left, right]);
@@ -476,5 +476,5 @@ it('only a part in a lower corner of the area has that corner round, whatever th
     expect(corners('one2', [a, 0.4567])).toEqual([left, none, right]);
     expect(corners('grid4', [a, 0.4567])).toEqual([none, none, left, right]);
   }
-  expect(paneCorners(null, 's0')).toEqual({});
+  expect(paneCorners(null, 0)).toEqual({});
 });

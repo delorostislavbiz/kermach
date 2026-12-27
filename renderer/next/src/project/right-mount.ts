@@ -128,8 +128,11 @@ export const RightPanel = Mount.makeStream(
           };
           const sideW = side && side.offsetWidth ? side.offsetWidth + margins(side) : 0;
           const ui = doc.documentElement.dataset.ui || '';
-          // The gaps around the middle and the right panel are room of neither.
-          const mainW = main ? Math.max(0, main.clientWidth - margins($('center')) - margins($('right'))) : 0;
+          // The gaps around the middle and the right panel are room of neither, and the border of the middle is not of the tab.
+          const center = $('center');
+          const edge = center && win.getComputedStyle(center);
+          const border = edge ? (parseFloat(edge.borderLeftWidth) || 0) + (parseFloat(edge.borderRightWidth) || 0) : 0;
+          const mainW = main ? Math.max(0, main.clientWidth - margins(center) - border - margins($('right'))) : 0;
           const key = `${mainW},${sideW},${ui}`;
           if (key === toldSize) return;
           toldSize = key;

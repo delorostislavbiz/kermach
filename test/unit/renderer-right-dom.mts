@@ -51,7 +51,7 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
   const pressed: string[] = [];
   /** The width of the panel's strip and of each of its captions. */
   const size = { room: 600, tab: 100, main: 1400 };
-  /** The border of the right panel, and the margins at the left and the right of a panel. */
+  /** The border of the middle and the right panel, and the margins at the left and the right of a panel. */
   const frame = { border: 0, margins: {} as Record<string, readonly [number, number]> };
   const rect = () => ({ left: 700, top: 40, width: size.room });
   const badge = {
@@ -125,7 +125,16 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
     devicePixelRatio: 1,
     getComputedStyle: (el: { readonly id?: string }) => {
       const [left, end] = frame.margins[el.id ?? ''] ?? [0, 0];
-      return { columnGap: '0', paddingLeft: '0', paddingRight: '0', marginLeft: `${left}px`, marginRight: `${end}px` };
+      const border = el.id === 'center' ? `${frame.border}px` : '0px';
+      return {
+        columnGap: '0',
+        paddingLeft: '0',
+        paddingRight: '0',
+        marginLeft: `${left}px`,
+        marginRight: `${end}px`,
+        borderLeftWidth: border,
+        borderRightWidth: border,
+      };
     },
   });
   const html = { classList: classes(), dataset: {} as Record<string, string> };

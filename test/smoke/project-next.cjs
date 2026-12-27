@@ -1064,10 +1064,12 @@ const run = async () => {
     let w = null;
     let s = null;
     // The plugins load one tag after another, and the first list of the terminals waits for them at most 500 ms (t277).
-    // So the frame is read once all that the checks below read is there: the rows of Roadmap, Files and History and the
-    // strip of Frame. A page whose plugins never come fails those checks after the same 20 s.
+    // So the frame is read once all that the checks below read is there: the rows of Roadmap, Files and History, the
+    // strip of Frame and three items of the plugins in "+". A page whose plugins never come fails those checks after the same 20 s.
+    const items = pluginItems();
     const theirs = (x) =>
       x.grip === 'project-frame-grip' &&
+      (x.adds || []).filter((id) => items.includes(id)).length >= 3 &&
       ['plugin-roadmap', 'plugin-files', 'plugin-history'].every((id) => (x.rows || []).includes(`sideFoot ${id}`));
     for (let i = 0; i < 80 && !(s && s.ready && s.name && theirs(s)); i++) {
       await sleep(250);
@@ -1095,7 +1097,6 @@ const run = async () => {
     );
     // The items of the agents are those of the computer (its PATH, ~/.claude/agents) and come when main has answered:
     // they are not compared, on either page. The items of the plugins are checked by their place just below.
-    const items = pluginItems();
     check('the plugins have items of "+" the check knows', items.length >= 3, items.join());
     const ids = s.ids.filter((id) => !/^(addAgent-|addClaudeAgent-|addsAgentsSep$)/.test(id) && !items.includes(id));
     const theirItems = s.adds.filter((id) => items.includes(id));
