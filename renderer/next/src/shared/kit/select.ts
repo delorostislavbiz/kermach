@@ -53,6 +53,8 @@ type Said = 'close' | 'alone';
  * The work of an open list; `button` is the id of its button.
  * - Esc, Enter and Tab are heard by the window, before the document: a dialog hears Esc and Enter there (`Surface`), and
  *   would close, or agree, over the open list. Enter and Tab press the option of the kit, which chooses it.
+ * - The kit hears of the pointer when it moves. By itself it also takes for a move that the list opens or scrolls under a
+ *   pointer at rest, and Enter would choose what is there instead of the option of the keys.
  * - Then the focus goes to the button, as in the list of the browser, unless something has taken it. A question that the
  *   choice has opened is waited for (D-050, D-051, D-053), but not the dialog the list stands in. The kit's own way does not
  *   know of either, and is off.
@@ -78,9 +80,32 @@ const Listen = Mount.makeStream('Listen', { args: { button: Schema.String } }, (
           if (option) option.click();
           else say('close');
         };
-        win?.addEventListener('keydown', key, { capture: true });
+        const optionAt = (at: EventTarget | null): Element | null =>
+          at instanceof Element && node.contains(at) ? at.closest('[role=option]') : null;
+        const still = (ev: PointerEvent): void => {
+          if (ev.isTrusted && ev.target === optionAt(ev.target)) ev.stopPropagation();
+        };
+        let last: { readonly x: number; readonly y: number } | null = null;
+        let under: Element | null = null;
+        const move = (ev: PointerEvent): void => {
+          const { clientX: x, clientY: y, pointerType } = ev;
+          const moved = ev.movementX !== 0 || ev.movementY !== 0 || (last !== null && (last.x !== x || last.y !== y));
+          last = { x, y };
+          if (!moved) return;
+          const option = optionAt(ev.target);
+          if (under !== option) under?.dispatchEvent(new PointerEvent('pointerleave', { pointerType }));
+          under = option;
+          if (option && !option.matches('[data-highlighted]'))
+            option.dispatchEvent(new PointerEvent('pointerenter', { pointerType }));
+        };
+        const heard = new AbortController();
+        const first = { capture: true, signal: heard.signal };
+        win?.addEventListener('keydown', key, first);
+        win?.addEventListener('pointerenter', still, first);
+        win?.addEventListener('pointerleave', still, first);
+        win?.addEventListener('pointermove', move, first);
         return () => {
-          win?.removeEventListener('keydown', key, { capture: true });
+          heard.abort();
           dropRepeats(doc);
           const back = (): void => {
             const at = doc.activeElement;

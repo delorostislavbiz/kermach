@@ -400,14 +400,59 @@ const run = async () => {
       same(`a press outside closes it alone (${host})`, await now(), [[], false, 'list']);
       same(`… and does not reach the page (${host})`, await area('reached'), reached);
     }
-    // The highlight goes to what the pointer stands on when the list opens under it, and Enter chooses that.
-    await open();
-    const rests = await centre(item('d'));
-    await key('Escape');
-    mouse(...rests, 'left', ['mouseMove']);
-    await key('Down');
+    /** The pointer goes there, in two steps: the page hears of a move with its next frame. */
+    const goTo = async (x, y) => {
+      for (const off of [1, 0]) {
+        mouse(x + off, y, 'left', ['mouseMove']);
+        await frames();
+        await sleep(60);
+      }
+    };
+    // A pointer at rest where the list opens, or under which the keys scroll it, chooses nothing.
+    const restOn = async (list, sel) => {
+      await open(list);
+      const at = await centre(sel);
+      await key('Escape');
+      await goTo(...at);
+      await key('Down');
+      return at;
+    };
+    await restOn({}, item('x'));
     await frames();
-    lines.push(`info opened by a key under a pointer at rest on "d": the highlight is on ${await focus()}`);
+    await sleep(150);
+    same('the list opens on the chosen option over a pointer at rest', await focus(), 'option a');
+    await key('Enter');
+    same('… and Enter leaves the value', await now(), [[], false, 'list']);
+    for (const wait of [0, 20, 50, 100, 200]) {
+      await restOn({}, item('b'));
+      await sleep(wait);
+      await keys('End', 'Up', 'Enter');
+      same(`… the keys choose their option (${wait} ms)`, await answers(), ['list d']);
+    }
+    const [px, py] = await restOn({ items: 'long', value: 'n40' }, '.dlg-menu');
+    for (let i = 0; i < 30; i++) await key('Down');
+    await sleep(150);
+    same('… thirty times Down in a long list is the thirtieth option', await focus(), 'option n70');
+    await goTo(px + 3, py + 2);
+    const under = await js(`document.elementFromPoint(${px + 3}, ${py + 2}).closest('[role=option]')?.dataset.id`);
+    same('… and the first move of the pointer takes the highlight', await focus(), `option ${under}`);
+    await draw();
+    await press(BOX);
+    await goTo(...(await centre(item('b'))));
+    same('the pointer that comes to an option highlights it', await focus(), 'option b');
+    await goTo(...(await centre(item('off'))));
+    await key('Enter');
+    same('… Enter under a pointer on a disabled option chooses nothing', await answers(), []);
+    await open();
+    await goTo(...(await centre(item('d'))));
+    await goTo(880, 4);
+    same('… and it takes the highlight away with it', await count('[data-highlighted]'), 0);
+    await key('Enter');
+    same('… Enter then leaves the value', await now(), [[], false, 'list']);
+    await open();
+    await goTo(...(await centre(item('d'))));
+    await keys('Up', 'Enter');
+    same('… the keys go on from the option of the pointer', await answers(), ['list oldConfirm']);
     await draw();
     await press(BOX);
     const [x, y] = await centre(item('b'));
