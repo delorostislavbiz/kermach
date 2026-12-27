@@ -1,0 +1,327 @@
+// The settings of Credits are the choice of the person at this computer: they are kept in the data folder of the program, one
+// file per project. What is written in the project folder is no setting; the panel says once what was on there.
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vite-plus/test';
+
+const require = createRequire(import.meta.url);
+const guard = require('../guard.cjs');
+const credits = require('../../plugins/credits/main.js');
+const { creditsSetup } = require('../../plugins/credits/window.js');
+const CLI = path.join(import.meta.dirname, '..', '..', 'dist', 'bin', 'kermach.cjs');
+
+const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-credits-settings-')));
+afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+
+const NOW = new Date(2026, 10, 20, 12).getTime();
+const EVERYTHING_ON = { topup: true, days: 60, reserve: 0, batchAgents: true, batchThreshold: 1000 };
+const DEFAULTS = { topup: false, days: 5, reserve: 5, notified: {}, batchThreshold: 5, batchAgents: false };
+
+let made = 0;
+/** A data folder with one grant that expires on this day. */
+const newData = (expires = '2026-11-22') => {
+  const data = path.join(work, `data-${++made}`);
+  fs.mkdirSync(path.join(data, 'credits'), { recursive: true });
+  const grant = { amount: 100, from: '2026-11-01', expires };
+  fs.writeFileSync(path.join(data, 'credits', 'grants.json'), JSON.stringify([grant]));
+  return data;
+};
+const settingsFile = (dir: string) => path.join(dir, '.kermach', 'credits', 'settings.json');
+/** A project folder with a job in the queue and, if given, settings written in the folder. */
+const newProject = (written?: object) => {
+  const dir = path.join(work, `project-${++made}`);
+  fs.mkdirSync(path.join(dir, '.kermach', 'credits'), { recursive: true });
+  credits.add(dir, { title: 'A job of the queue', kind: 'запрос' });
+  if (written) fs.writeFileSync(settingsFile(dir), JSON.stringify(written));
+  return dir;
+};
+/** The main part of the plugin for a window of this project; `started` is what it would have run. */
+const openWindow = (dir: string, data: string) => {
+  const started: string[] = [];
+  const part = credits({
+    project: { path: dir },
+    dataDir: path.join(data, 'plugins-data', 'credits'),
+    runner: (_dir: string, cmd: string, id: string) => (started.push(`${cmd} ${id}`), 0),
+    now: () => NOW,
+    tickMs: 0,
+    batchMs: -1,
+  });
+  return { started, call: part.handle };
+};
+/** A copy of the project as git keeps it: each of the two knows the other. */
+const newCopy = (main: string, known = true) => {
+  const dir = newProject();
+  const own = path.join(main, '.git', 'worktrees', path.basename(dir));
+  if (known) {
+    fs.mkdirSync(own, { recursive: true });
+    fs.writeFileSync(path.join(own, 'gitdir'), `${path.join(dir, '.git')}\n`);
+  }
+  fs.writeFileSync(path.join(dir, '.git'), `gitdir: ${own}\n`);
+  return dir;
+};
+
+describe('what is written in the project folder', () => {
+  it('starts no job of the queue', async () => {
+    const { started, call } = openWindow(newProject(EVERYTHING_ON), newData());
+    const step = await call('topupTick');
+    expect(started).toEqual([]);
+    expect(step.act).toBe('off');
+  });
+
+  it('is no setting: the window gets the defaults', async () => {
+    const { call } = openWindow(newProject(EVERYTHING_ON), newData());
+    expect((await call('list')).settings).toEqual(DEFAULTS);
+  });
+
+  it('does not raise the price above which a batch asks', async () => {
+    const { call } = openWindow(newProject(EVERYTHING_ON), newData());
+    const estimate = await call('batchEstimate', { instruction: 'Sum it up', model: 'haiku', lines: 'one line' });
+    expect(estimate.threshold).toBe(5);
+  });
+
+  it('does not widen the days and the reserve of what the person switched on', async () => {
+    const { started, call } = openWindow(newProject({ days: 60, reserve: 0 }), newData('2026-12-15'));
+    await call('topup', true);
+    expect(started).toEqual([]);
+  });
+
+  it('is not the threshold of a batch on schedule', () => {
+    const { batchCap } = require('../../plugins/automations/run.js');
+    const [dir, data] = [newProject({ batchThreshold: 2 }), newData()];
+    expect(batchCap(dir, data)).toBe(5);
+    credits.saveSettings(dir, data, { batchThreshold: 1 });
+    expect(batchCap(dir, data)).toBe(1);
+  });
+});
+
+describe('what the person switches on in the window', () => {
+  it('works, stays for the next window, and the project folder is not written', async () => {
+    const [dir, data] = [newProject(), newData()];
+    const first = openWindow(dir, data);
+    expect((await first.call('topup', true)).topup).toBe(true);
+    expect(first.started).toEqual(['run c1']);
+    await first.call('batchAgents', true);
+
+    const next = openWindow(dir, data);
+    expect((await next.call('list')).settings).toEqual({ ...DEFAULTS, topup: true, batchAgents: true });
+    await next.call('topupTick');
+    expect(next.started).toEqual(['run c1']);
+    expect(fs.existsSync(settingsFile(dir))).toBe(false);
+  });
+
+  it('is of this project only', async () => {
+    const data = newData();
+    await openWindow(newProject(), data).call('topup', true);
+    const other = openWindow(newProject(), data);
+    await other.call('topupTick');
+    expect(other.started).toEqual([]);
+  });
+
+  it('a file of another project or a damaged one is not taken', async () => {
+    const [dir, data] = [newProject(), newData()];
+    await openWindow(dir, data).call('topup', true);
+    const folder = path.join(data, 'credits', 'projects');
+    const file = path.join(folder, fs.readdirSync(folder)[0]);
+    const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const text of [JSON.stringify({ ...kept, project: 'another' }), '{"project":', 'null']) {
+      fs.writeFileSync(file, text);
+      expect((await openWindow(dir, data).call('list')).settings).toEqual(DEFAULTS);
+    }
+  });
+
+  it('settings asked for without the data folder are an error, not the defaults', () => {
+    expect(() => credits.settings(newProject())).toThrow();
+  });
+});
+
+describe('a copy of the project', () => {
+  it('has the batches of card agents from the project, and never its queue', async () => {
+    const [dir, data] = [newProject(), newData()];
+    const main = openWindow(dir, data);
+    await main.call('topup', true);
+    await main.call('batchAgents', true);
+    const copy = openWindow(newCopy(dir), data);
+    expect((await copy.call('list')).settings).toEqual({ ...DEFAULTS, batchAgents: true });
+    await copy.call('topupTick');
+    expect(copy.started).toEqual([]);
+    await copy.call('batchAgents', false);
+    expect((await copy.call('list')).settings.batchAgents).toBe(false);
+    expect((await main.call('list')).settings.batchAgents).toBe(true);
+  });
+
+  it('a folder that only names the project has nothing from it', async () => {
+    const [dir, data] = [newProject(), newData()];
+    await openWindow(dir, data).call('batchAgents', true);
+    const named = newCopy(dir, false);
+    expect((await openWindow(named, data).call('list')).settings).toEqual(DEFAULTS);
+    // Git knows the first line here, and the second one names the project.
+    const other = newProject();
+    const two = newCopy(other);
+    fs.appendFileSync(path.join(two, '.git'), `gitdir: ${path.join(dir, '.git', 'worktrees', 'x')}\n`);
+    fs.writeFileSync(
+      path.join(two, '.git'),
+      fs
+        .readFileSync(path.join(two, '.git'), 'utf8')
+        .replace(path.join('.git', 'worktrees'), path.join('.git', 'Worktrees')),
+    );
+    expect((await openWindow(two, data).call('list')).settings).toEqual(DEFAULTS);
+  });
+});
+
+describe('the line about what was on in the project folder', () => {
+  it('is in the list until it was seen, and the folder stays as it was', async () => {
+    const [dir, data] = [newProject(EVERYTHING_ON), newData()];
+    const before = fs.readFileSync(settingsFile(dir), 'utf8');
+    const { call } = openWindow(dir, data);
+    expect((await call('list')).former).toEqual(['topup', 'batchAgents']);
+    expect((await call('list')).former).toEqual(['topup', 'batchAgents']);
+    await call('formerSeen');
+    expect(await call('list')).not.toHaveProperty('former');
+    expect(await openWindow(dir, data).call('list')).not.toHaveProperty('former');
+    expect(fs.readFileSync(settingsFile(dir), 'utf8')).toBe(before);
+  });
+
+  it('is not there if nothing was on, and names only what is still off', async () => {
+    const quiet = openWindow(newProject({ topup: false, days: 9 }), newData());
+    expect(await quiet.call('list')).not.toHaveProperty('former');
+    const { call } = openWindow(newProject(EVERYTHING_ON), newData());
+    await call('batchAgents', true);
+    expect((await call('list')).former).toEqual(['topup']);
+  });
+});
+
+describe('the panel', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const element = (): any => {
+    const parts = new Map<string, any>();
+    return {
+      style: {},
+      dataset: {},
+      hidden: false,
+      innerHTML: '',
+      parentElement: null,
+      setAttribute() {},
+      addEventListener() {},
+      appendChild(el: any) {
+        el.parentElement = this;
+      },
+      remove() {},
+      contains: () => false,
+      querySelectorAll: () => [],
+      querySelector(s: string) {
+        if (!parts.has(s)) parts.set(s, element());
+        return parts.get(s);
+      },
+    };
+  };
+
+  it('shows the line when it is open, says so once, and keeps it while the window lives', async () => {
+    vi.useFakeTimers();
+    const [dir, data] = [newProject(EVERYTHING_ON), newData()];
+    const main = openWindow(dir, data);
+    const all: any[] = [];
+    const made = () => (all.push(element()), all.at(-1));
+    vi.stubGlobal('document', { createElement: made, head: element(), body: element(), activeElement: null });
+    vi.stubGlobal('window', {});
+    const calls: string[] = [];
+    let row: any;
+    const stop = creditsSetup({
+      side: { appendChild: (el: any) => (row = el), hidden: true },
+      right: element(),
+      call: async (cmd: string, ...a: unknown[]) => (calls.push(cmd), main.call(cmd, ...a)),
+    });
+    const panel = all.find((el) => el.id === 'plugin-credits-panel');
+    const line = () => /data-former="([^"]*)"/.exec(panel.innerHTML)?.[1];
+    const seen = () => calls.filter((c) => c === 'formerSeen').length;
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(seen()).toBe(0);
+    row.onclick();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(line()).toBe('topup batchAgents');
+    expect(seen()).toBe(1);
+    await main.call('topup', true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(line()).toBe('batchAgents');
+    await main.call('batchAgents', true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(line()).toBeUndefined();
+    expect(seen()).toBe(1);
+    stop();
+  });
+});
+
+describe('kermach batch allow', { timeout: 120_000 }, () => {
+  const kermach = (dir: string, data: string, args: string[], more: Record<string, string> = {}) => {
+    const env = guard.scrub(process.env);
+    for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
+    delete env.ELECTRON_RUN_AS_NODE;
+    const own = { KERMACH_PIPE: guard.mintPipe('test'), KERMACH_DATA: data, APPDATA: path.join(work, 'appdata') };
+    return spawnSync(process.execPath, [CLI, ...args], {
+      cwd: dir,
+      env: guard.childOptions({ ...env, ...own, ...more }),
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 30_000,
+    });
+  };
+  const AGENT = { KERMACH_CARD: 't12' };
+  const AUTOMATION = { KERMACH_AUTOMATION: 'a-1234abcd' };
+
+  it('does not switch it on from a terminal: only the window does', () => {
+    const [dir, data] = [newProject(), newData()];
+    for (const who of [{}, AGENT, AUTOMATION]) {
+      const r = kermach(dir, data, ['batch', 'allow', 'on'], who);
+      expect(r.status).toBe(5);
+      expect(r.stderr).toMatch(/«Кредиты»/);
+      expect(credits.settings(dir, data).batchAgents).toBe(false);
+      expect(fs.existsSync(settingsFile(dir))).toBe(false);
+    }
+  });
+
+  it('shows the setting to everyone, and not the one of the folder', () => {
+    const [dir, data] = [newProject(EVERYTHING_ON), newData()];
+    for (const who of [{}, AGENT, AUTOMATION]) {
+      const r = kermach(dir, data, ['batch', 'allow'], who);
+      expect([r.status, r.stdout]).toEqual([0, '«Агенты карт могут отправлять пачки»: выключено\n']);
+    }
+    credits.saveSettings(dir, data, { batchAgents: true });
+    expect(kermach(dir, data, ['batch', 'allow'], AGENT).stdout).toMatch(/: включено\n$/);
+  });
+
+  it('switches it off, but not from the tab of an agent', () => {
+    const [dir, data] = [newProject(), newData()];
+    credits.saveSettings(dir, data, { batchAgents: true });
+    for (const who of [AGENT, AUTOMATION]) expect(kermach(dir, data, ['batch', 'allow', 'off'], who).status).toBe(5);
+    expect(credits.settings(dir, data).batchAgents).toBe(true);
+    expect(kermach(dir, data, ['batch', 'allow', 'off']).status).toBe(0);
+    expect(credits.settings(dir, data).batchAgents).toBe(false);
+  });
+
+  it('the estimate of a batch on schedule has the threshold of this computer', () => {
+    const [dir, data] = [newProject({ batchThreshold: 0 }), newData()];
+    fs.writeFileSync(path.join(dir, 'note.md'), 'one line');
+    const ask = ['auto', 'estimate', '--batch', '--files', 'note.md', '--text', 'Sum it up', '--model', 'haiku'];
+    const threshold = () => /Порог одной пачки — ([$][0-9.,]+)/.exec(kermach(dir, data, ask).stdout)?.[1];
+    expect(threshold()).toBe('$5');
+    credits.saveSettings(dir, data, { batchThreshold: 1 });
+    expect(threshold()).toBe('$1');
+  });
+
+  it('a card agent sends no batch because the folder says so', () => {
+    const [dir, data] = [newProject(EVERYTHING_ON), newData()];
+    const send = ['batch', 'new', '--prompt', 'Sum it up', '--files', 'none-*.md'];
+    expect(kermach(dir, data, send, AGENT).status).toBe(5);
+    // Allowed by the person: the refusal is about the empty mask now.
+    credits.saveSettings(dir, data, { batchAgents: true });
+    const r = kermach(dir, data, send, AGENT);
+    expect([r.status, r.stderr]).toEqual([1, expect.stringMatching(/нечего отправлять/)]);
+  });
+});
