@@ -672,8 +672,9 @@ const breathe = () => new Promise((res) => setImmediate(res));
  * 12: Rust names given by `use … as` in the text of a macro and to a module of the same folder, #[key = f], <f32 as Make>::new().
  * 13: a Rust name is looked for scope by scope, an inner module does not see the names of its file; Rust functions by value in brackets, closures and comparisons.
  * 14 adds CSS. 15 adds HTML. 16: signs of templates inside styles and scripts of HTML, names with a text of a template beside them.
- * 17: a Rust name that may come more ways than one is "maybe": by a `*`, under #[cfg], not pub; rows of imports have who sees them. */
-const EXTRACT = 17;
+ * 17: a Rust name that may come more ways than one is "maybe": by a `*`, under #[cfg], not pub; rows of imports have who sees them.
+ * 18: the same for a Rust variable under #[cfg], and for a name that another block of the functions around has too. */
+const EXTRACT = 18;
 
 /**
  * Build the code map of folder root. It writes nothing: writing is writeMap.
