@@ -614,7 +614,7 @@ layer in `src/shared/globals.ts`, installed before any plugin tag (step 7 of 2.3
 | Name | Used by | What the new page gives |
 |---|---|---|
 | `window.kermachPlugin`, `terminalusPlugin`, `kermachPluginCore` | every built-in window part, user plugins in the Worker | the same functions; the tag check of t1671 |
-| `window.I18n`: `t`, `n`, `lang`, `onChange` | 10 window parts (about 618 calls of `t`) | a facade over `shared/i18n`, with today's rule: no entry means the text given in the call |
+| `window.I18n`: `t`, `n`, `lang`, `onChange` | 10 window parts (about 618 calls of `t`) | a facade over `shared/i18n`: no entry means the text given in the call, which is English; under Russian the texts are those of `ru.json`, and `lang()` stays '' (D-093) |
 | `window.Dialogs`: `menu`, `rename`, `change`, `onSettings` | browser, files, frame, history, markdown | the shell's menu and dialogs, with the same promise answers |
 | `window.Icons`: `svg`, `ICONS`, `DEFAULT` | frame, git, prompts | `shared/icons` |
 | `window.Theme`: `onChange` | limits, themes | `shared/look` |

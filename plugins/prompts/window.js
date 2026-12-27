@@ -41,7 +41,7 @@
     /** @type {{ sid: string, pane: HTMLElement } | null} */
     let tab = null;
 
-    const T = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => I18n.t(`prompts.${k}`, ru, v);
+    const T = (/** @type {string} */ k, /** @type {string} */ en, /** @type {any} */ v) => I18n.t(`prompts.${k}`, en, v);
 
     function paint() {
       paintList();
@@ -58,46 +58,46 @@
         const l = items.filter((x) => x.scope === scope);
         return l.length ? `<div class="prh">${esc(head)}</div>${l.map((x) => btn(`agent:${x.key}`, x.name.replace(/\.md$/, ''), x.path)).join('')}` : '';
       };
-      pane.innerHTML = `<div class="prg">${esc(T('chtoPoluchit', 'Что получит агент'))}</div>
+      pane.innerHTML = `<div class="prg">${esc(T('chtoPoluchit', 'What the agent gets'))}</div>
         ${btn('claude', 'Claude')}${btn('codex', 'Codex')}
-        ${agents('user', T('agentyVse', 'Агенты Claude — все проекты'))}${agents('project', T('agentyProekt', 'Агенты Claude — этот проект'))}`;
+        ${agents('user', T('agentyVse', 'Claude agents — all projects'))}${agents('project', T('agentyProekt', 'Claude agents — this project'))}`;
       for (const b of pane.querySelectorAll('[data-k]')) b.addEventListener('click', () => pick(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.k)));
     }
 
-    const typeName = (/** @type {string} */ t) => ({ user: T('tipVse', 'все проекты'), project: T('tipProekt', 'проект'), local: T('tipLokalno', 'только у вас') })[t] || t;
+    const typeName = (/** @type {string} */ t) => ({ user: T('tipVse', 'all projects'), project: T('tipProekt', 'project'), local: T('tipLokalno', 'only yours') })[t] || t;
 
     /** The right part: the selected one's files in order; they are read from disk anew every time. */
     async function right() {
       if (!tab) return;
       const r = /** @type {HTMLElement} */ (tab.pane.querySelector('.prr'));
-      r.innerHTML = `<div class="prctx">${esc(T('chitayu', 'Читаю…'))}</div>`;
+      r.innerHTML = `<div class="prctx">${esc(T('chitayu', 'Reading…'))}</div>`;
       const want = sel;
       const res = await host.call('context', want).catch((/** @type {any} */ e) => ({ ok: false, error: String(e) }));
       if (dead || sel !== want || !tab) return;
       const box = r.querySelector('.prctx');
       if (!box) return;
-      if (!res || !res.ok) { box.textContent = T('neVyshlo', 'Не вышло: {v1}', { v1: why(res) }); return; }
+      if (!res || !res.ok) { box.textContent = T('neVyshlo', 'Failed: {v1}', { v1: why(res) }); return; }
       const files = /** @type {{ path: string, type: string, lines: number, text: string, via?: string, when?: string, replaces?: string }[]} */ (res.files);
       const head = want === 'codex'
-        ? T('codexPoryadok', 'Codex в этой папке прочтёт эти файлы по порядку. Порядок сверен настоящим codex.')
+        ? T('codexPoryadok', 'Codex in this folder reads these files in this order. The order was checked against a real codex run.')
         : want === 'claude'
-          ? T('claudePoryadok', 'Claude в этой папке загрузит эти файлы по порядку — как /context → Memory files. AGENTS.md Claude не читает.')
-          : T('agentPoryadok', 'Агент получит свой файл как системный промпт. Файлы ниже грузит основная сессия Claude; видит ли их агент — нет данных.');
+          ? T('claudePoryadok', 'Claude in this folder loads these files in this order, as /context → Memory files shows. Claude does not read AGENTS.md.')
+          : T('agentPoryadok', 'The agent gets its own file as the system prompt. The files below are loaded by the main Claude session; whether the agent sees them is unknown.');
       const one = (/** @type {{ path: string, type: string, lines: number, text: string, via?: string, when?: string, replaces?: string }} */ f, /** @type {number} */ i) =>
-        `<details><summary>${i + 1}. ${esc(f.path)} <span class="muted">· ${esc(typeName(f.type))} · ${esc(T('strok', '{v1} стр.', { v1: f.lines }))}${f.via ? ` · ${esc(T('importIz', 'импорт из {v1}', { v1: f.via }))}` : ''}${f.when ? ` · ${esc(T('tolkoPri', 'только при работе с {v1}', { v1: f.when }))}` : ''}${f.replaces ? ` · ${esc(T('vmesto', 'вместо {v1}', { v1: f.replaces }))}` : ''}</span></summary><pre>${esc(f.text)}</pre></details>`;
-      box.innerHTML = `<div class="muted" style="margin-bottom:8px">${esc(head)} ${esc(T('tolkoProsmotr', 'Здесь только просмотр: файлы не меняются.'))}</div>
-        ${res.agent ? `<div class="prh">${esc(T('promptAgenta', 'Промпт агента'))}</div>${one({ ...res.agent, type: 'project' }, 0)}<div class="prh">${esc(T('osnovnayaSessiya', 'Основная сессия'))}</div>` : ''}
-        ${files.length ? files.map(one).join('') : `<div class="muted">${esc(T('nichego', 'Файлов инструкций нет.'))}</div>`}`;
+        `<details><summary>${i + 1}. ${esc(f.path)} <span class="muted">· ${esc(typeName(f.type))} · ${esc(T('strok', '{v1} lines', { v1: f.lines }))}${f.via ? ` · ${esc(T('importIz', 'imported from {v1}', { v1: f.via }))}` : ''}${f.when ? ` · ${esc(T('tolkoPri', 'only when working with {v1}', { v1: f.when }))}` : ''}${f.replaces ? ` · ${esc(T('vmesto', 'instead of {v1}', { v1: f.replaces }))}` : ''}</span></summary><pre>${esc(f.text)}</pre></details>`;
+      box.innerHTML = `<div class="muted" style="margin-bottom:8px">${esc(head)} ${esc(T('tolkoProsmotr', 'View only: the files are not changed here.'))}</div>
+        ${res.agent ? `<div class="prh">${esc(T('promptAgenta', 'Agent prompt'))}</div>${one({ ...res.agent, type: 'project' }, 0)}<div class="prh">${esc(T('osnovnayaSessiya', 'Main session'))}</div>` : ''}
+        ${files.length ? files.map(one).join('') : `<div class="muted">${esc(T('nichego', 'No instruction files.'))}</div>`}`;
     }
 
     /** The main part's refusal text: by code in the window language, without a code as it came. @param {any} r */
     const why = (r) => {
-      if (!r) return T('netOtveta', 'нет ответа');
+      if (!r) return T('netOtveta', 'no answer');
       const m = /** @type {Record<string, () => string>} */ ({
-        notAgent: () => T('e.notAgent', 'это не агент Claude'),
-        who: () => T('e.who', 'не знаю, для кого'),
+        notAgent: () => T('e.notAgent', 'this is not a Claude agent'),
+        who: () => T('e.who', 'unknown target'),
       })[r.code];
-      return m ? m() : String(r.error || T('netOtveta', 'нет ответа'));
+      return m ? m() : String(r.error || T('netOtveta', 'no answer'));
     };
 
     async function reload() {
@@ -129,7 +129,7 @@
     function addPage(o) {
       const sid = `prompts:${crypto.randomUUID()}`;
       const t = pages.addTab({
-        sid, kind: 'prompts', title: T('nazvanie', 'Промпты'), icon: 'book', color: COLOR,
+        sid, kind: 'prompts', title: T('nazvanie', 'Prompts'), icon: 'book', color: COLOR,
         pos: Number.isInteger(o.pos) ? o.pos : o.select ? undefined : Infinity,
         focus: () => { const b = /** @type {HTMLElement | null} */ (t.pane.querySelector('.pri.on')); if (b) b.focus(); },
         close: () => { tab = null; tabObj = null; if (!dead) try { localStorage.removeItem(SAVE_KEY); } catch {} return true; },
@@ -166,14 +166,14 @@
       host.side.hidden = false;
     }
     const addButtons = () => {
-      pages.addButton('addPrompts', T('nazvanie', 'Промпты'), open, { icon: 'book', color: COLOR });
+      pages.addButton('addPrompts', T('nazvanie', 'Prompts'), open, { icon: 'book', color: COLOR });
       if (row) {
-        /** @type {HTMLElement} */ (row.querySelector('.lb')).textContent = T('nazvanie', 'Промпты');
-        row.title = T('sideTitle', 'Что получит агент: файлы инструкций Claude, Codex и агентов');
+        /** @type {HTMLElement} */ (row.querySelector('.lb')).textContent = T('nazvanie', 'Prompts');
+        row.title = T('sideTitle', 'What the agent gets: instruction files for Claude, Codex and agents');
       }
     };
     addButtons();
-    const offLang = I18n.onChange ? I18n.onChange(() => { addButtons(); if (tab) pages.setTab(tab.sid, { title: T('nazvanie', 'Промпты') }); paint(); }) : null;
+    const offLang = I18n.onChange ? I18n.onChange(() => { addButtons(); if (tab) pages.setTab(tab.sid, { title: T('nazvanie', 'Prompts') }); paint(); }) : null;
     // If the tab was dragged, the new place is remembered.
     host.onTerminals(() => { if (tabObj && tabObj.pos !== savedPos) save(); });
 

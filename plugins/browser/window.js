@@ -129,12 +129,12 @@
    */
   const notesText = (list) => `${list.map((m, i) => {
     const n = noteClean(m.note);
-    const head = I18n.t('browser.noteHead', 'Пометка {n}', { n: i + 1 });
-    const what = I18n.t('browser.noteWhatLine', 'Что поменять:');
+    const head = I18n.t('browser.noteHead', 'Mark {n}', { n: i + 1 });
+    const what = I18n.t('browser.noteWhatLine', 'What to change:');
     return `${head}\n${String(m.text || '').replace(CONTROL, '').trimEnd()}${n ? `\n${what} ${n}` : ''}`;
   }).join('\n\n')}\n`;
   /** Site tab views (t207): button to caption. Computed at every display, because the language changes on the fly (t287). @param {'desktop' | 'mobile' | 'tablet'} k */
-  const viewTitle = (k) => (k === 'mobile' ? I18n.t('browser.mobilnyy', 'Мобильный') : k === 'tablet' ? I18n.t('browser.planshet', 'Планшет') : I18n.t('browser.kompyuter', 'Компьютер'));
+  const viewTitle = (k) => (k === 'mobile' ? I18n.t('browser.mobilnyy', 'Mobile') : k === 'tablet' ? I18n.t('browser.planshet', 'Tablet') : I18n.t('browser.kompyuter', 'Desktop'));
   /** The "custom size" view (t1146): 'c:' and the size id from Settings. */
   const isCustom = (/** @type {string} */ k) => /^c:/.test(k);
   /** How long the failure line next to the address stays. */
@@ -163,8 +163,8 @@
   /** "Claude, Codex or Grok" in the window language. Computed at every display, because the language changes on the fly (t287). */
   const picNames = () => {
     const n = picTitles || [];
-    if (!n.length) return I18n.t('browser.agentaPonimayuschegoKartinki', 'агента, понимающего картинки');
-    return n.length === 1 ? n[0] : `${n.slice(0, -1).join(', ')} ${I18n.t('browser.ili', 'или')} ${n[n.length - 1]}`;
+    if (!n.length) return I18n.t('browser.agentaPonimayuschegoKartinki', 'agent that understands images');
+    return n.length === 1 ? n[0] : `${n.slice(0, -1).join(', ')} ${I18n.t('browser.ili', 'or')} ${n[n.length - 1]}`;
   };
   const glyph = (/** @type {keyof GLYPH} */ k, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${GLYPH[k]}</svg>`;
 
@@ -289,9 +289,9 @@
     ask.append(askText, askYes, askNo);
     let askUrl = '';
     const askLabel = () => {
-      askText.textContent = I18n.t('browser.askOpenText', 'Агент хочет открыть сайт {url}. Разрешить агенту самому открывать вкладки браузера в этом проекте?', { url: askUrl });
-      askYes.textContent = I18n.t('browser.askOpenAllow', 'Разрешить');
-      askNo.textContent = I18n.t('browser.askOpenLater', 'Не сейчас');
+      askText.textContent = I18n.t('browser.askOpenText', 'The agent wants to open the website {url}. Allow the agent to open browser tabs by itself in this project?', { url: askUrl });
+      askYes.textContent = I18n.t('browser.askOpenAllow', 'Allow');
+      askNo.textContent = I18n.t('browser.askOpenLater', 'Not now');
     };
     const askHide = () => { ask.hidden = true; askUrl = ''; };
     /** A permission arrived (menu, another window, the line): if it is on, the line is hidden. @param {any} r */
@@ -383,53 +383,53 @@
       const on = marked(s.url);
       s.btn.mark.classList.toggle('on', on);
       s.btn.mark.classList.toggle('off', !s.url);
-      s.btn.mark.title = on ? I18n.t('browser.markOff', 'Убрать из закладок проекта') : I18n.t('browser.markOn', 'Добавить в закладки проекта');
+      s.btn.mark.title = on ? I18n.t('browser.markOff', 'Remove from project bookmarks') : I18n.t('browser.markOn', 'Add to project bookmarks');
       // "Open in the Windows browser" (t884): extensions (Bitwarden) work there, and the password does not pass through Kermach. http(s) only.
       s.btn.out.classList.toggle('off', !/^https?:\/\//i.test(s.url));
-      s.btn.out.title = I18n.t('browser.openOut', 'Открыть в обычном браузере (Chrome) — там работают ваши расширения, например Bitwarden');
+      s.btn.out.title = I18n.t('browser.openOut', 'Open in your regular browser (Chrome) — your extensions work there, e.g. Bitwarden');
       // "Screenshot" only when there is a page and an agent to paste the path into.
       const to = host.agentTarget();
       s.btn.shot.classList.toggle('off', !v || !to);
-      s.btn.shot.title = to ? I18n.t('browser.skrinshotStranicyPutK', 'Скриншот страницы — путь к картинке в терминал агента') : I18n.t('browser.skrinshotVOkneNet', 'Скриншот: в окне нет {names}', { names: picNames() });
+      s.btn.shot.title = to ? I18n.t('browser.skrinshotStranicyPutK', 'Page screenshot — image path to the agent’s terminal') : I18n.t('browser.skrinshotVOkneNet', 'Screenshot: no {names} in this window', { names: picNames() });
       // "Pick element" has the same condition; while a pick is in progress the button is highlighted and turns it off.
       // "Mark element" (t1474): the agent is needed only on sending, where it is chosen, so the button needs only a page.
       const noting = s.picking && s.pickKind === 'note';
       s.btn.notes.classList.toggle('off', !s.picking && !v);
       s.btn.notes.classList.toggle('on', noting);
-      s.btn.notes.title = noting ? I18n.t('browser.notePicking', 'Пометка: щёлкните элемент на странице; Esc или эта кнопка — отмена')
-        : I18n.t('browser.noteBtn', 'Пометить элемент — подпись «что поменять», пометки копятся и уходят агенту одним сообщением');
+      s.btn.notes.title = noting ? I18n.t('browser.notePicking', 'Mark: click an element on the page; Esc or this button cancels')
+        : I18n.t('browser.noteBtn', 'Mark an element — add a “what to change” note; marks pile up and go to the agent in one message');
       s.btn.pick.classList.toggle('off', !s.picking && (!v || !to));
       s.btn.pick.classList.toggle('on', s.picking && !noting);
-      s.btn.pick.title = s.picking && !noting ? I18n.t('browser.vyborElementaIdetSchelknite', 'Выбор элемента идёт — щёлкните элемент на странице; Esc или эта кнопка — отмена')
-        : to ? I18n.t('browser.vybratElementOpisanieV', 'Выбрать элемент — описание в терминал агента') : I18n.t('browser.vybratElementVOkne', 'Выбрать элемент: в окне нет {names}', { names: picNames() });
+      s.btn.pick.title = s.picking && !noting ? I18n.t('browser.vyborElementaIdetSchelknite', 'Picking an element — click an element on the page; Esc or this button cancels')
+        : to ? I18n.t('browser.vybratElementOpisanieV', 'Pick an element — description to the agent’s terminal') : I18n.t('browser.vybratElementVOkne', 'Pick an element: no {names} in this window', { names: picNames() });
       for (const k of /** @type {const} */ (['desktop', 'mobile', 'tablet'])) s.btn[k].classList.toggle('on', s.kind === k);
       // "Custom sizes" (t1146): visible when Settings has custom sizes; lit when the tab is in one of them, and the caption is its name.
       const mine = sizeOf(s.kind);
       // t1953: the button is always visible, because its menu also holds the agent permissions for the project.
       s.btn.more.classList.toggle('on', isCustom(s.kind));
-      s.btn.more.title = isCustom(s.kind) && mine ? I18n.t('browser.vid', 'Вид: {v1}', { v1: `${/** @type {any} */ (mine).name} ${mine.width} × ${mine.height}` })
-        : views.custom.length ? I18n.t('browser.svoiRazmeryIPrava', 'Свои размеры и разрешения агенту') : I18n.t('browser.pravaAgentu', 'Разрешения агенту для этого проекта');
+      s.btn.more.title = isCustom(s.kind) && mine ? I18n.t('browser.vid', 'View: {v1}', { v1: `${/** @type {any} */ (mine).name} ${mine.width} × ${mine.height}` })
+        : views.custom.length ? I18n.t('browser.svoiRazmeryIPrava', 'Custom sizes and agent permissions') : I18n.t('browser.pravaAgentu', 'Agent permissions for this project');
       let dev = false;
       try { dev = !!v && v.isDevToolsOpened(); } catch {}
       s.btn.dev.classList.toggle('off', !v);
       s.btn.dev.classList.toggle('on', dev);
-      s.btn.dev.title = dev ? I18n.t('browser.zakrytPanelRazrabotchika', 'Закрыть панель разработчика') : I18n.t('browser.panelRazrabotchikaStranicy', 'Панель разработчика страницы');
+      s.btn.dev.title = dev ? I18n.t('browser.zakrytPanelRazrabotchika', 'Close developer tools') : I18n.t('browser.panelRazrabotchikaStranicy', 'Page developer tools');
       // "For the agent" (t382): the tab is given to the agent and highlighted; the agent can act (kermach browser click, fill...) only in such a tab.
       // "Only for me" (t885): its own store; the agent reads and does nothing in the tab, and "For the agent" is hidden then.
       s.btn.human.classList.toggle('on', s.human);
-      s.btn.human.title = s.human ? I18n.t('browser.humanOn', 'Вкладка только для вас: отдельное хранилище, агент её не видит. Щёлкните, чтобы вернуть в общее (страница откроется заново).')
-        : I18n.t('browser.humanOff', 'Сделать вкладку только для вас: отдельное хранилище, агент её не увидит и ничего в ней не сделает (страница откроется заново).');
+      s.btn.human.title = s.human ? I18n.t('browser.humanOn', 'Tab for you only: separate storage, the agent cannot see it. Click to return it to the shared storage (the page reopens).')
+        : I18n.t('browser.humanOff', 'Make this tab for you only: separate storage, the agent will not see it or do anything in it (the page reopens).');
       s.btn.agent.style.display = s.human ? 'none' : '';
       s.btn.agent.classList.toggle('on', s.agent);
-      s.btn.agent.title = s.agent ? I18n.t('browser.agentuOn', 'Вкладка отдана агенту: Claude может нажимать, заполнять поля и открывать адреса в ней. Щёлкните, чтобы забрать.')
-        : I18n.t('browser.agentuOff', 'Отдать вкладку агенту: Claude сможет нажимать, заполнять поля и открывать адреса в ней. Читать страницу он может и без этого.');
+      s.btn.agent.title = s.agent ? I18n.t('browser.agentuOn', 'Tab given to the agent: Claude can click, fill in fields and open addresses in it. Click to take it back.')
+        : I18n.t('browser.agentuOff', 'Give this tab to the agent: Claude will be able to click, fill in fields and open addresses in it. It can read the page without this.');
       // The agent opened the tab (t1954, kermach browser open): it can also close it, and the person sees this in the button tooltip.
-      if (s.agent && s.byAgent) s.btn.agent.title += ' ' + I18n.t('browser.otkrylAgent', 'Эту вкладку открыл агент: он может закрыть её сам (kermach browser close).');
+      if (s.agent && s.byAgent) s.btn.agent.title += ' ' + I18n.t('browser.otkrylAgent', 'The agent opened this tab: it can close it itself (kermach browser close).');
       // "All sites" (user decision 09.10): visible when "For the agent" is on. When off, the agent acts only on the site that was open when it was turned on.
       s.btn.any.style.display = s.agent ? '' : 'none';
       s.btn.any.classList.toggle('on', s.any);
-      s.btn.any.title = s.any ? I18n.t('browser.vseSaytyOn', 'Агент может уходить на другие сайты. Щёлкните, чтобы оставить только {v1}.', { v1: s.site || '?' })
-        : I18n.t('browser.vseSaytyOff', 'Агент действует только на {v1}. Щёлкните, чтобы разрешить другие сайты.', { v1: s.site || '?' });
+      s.btn.any.title = s.any ? I18n.t('browser.vseSaytyOn', 'The agent may go to other sites. Click to keep it on {v1} only.', { v1: s.site || '?' })
+        : I18n.t('browser.vseSaytyOff', 'The agent acts only on {v1}. Click to allow other sites.', { v1: s.site || '?' });
     }
 
     /**
@@ -471,7 +471,7 @@
       const kind = s.kind;
       const r = await b.view(id, kind);
       if (dead || s.kind !== kind) return;
-      if (!r || r.error) { note(s, I18n.t('browser.vidNePrimenen', 'Вид не применён: {v1}', { v1: r ? r.error : I18n.t('browser.netOtveta', 'нет ответа') })); return; }
+      if (!r || r.error) { note(s, I18n.t('browser.vidNePrimenen', 'View not applied: {v1}', { v1: r ? r.error : I18n.t('browser.netOtveta', 'no response') })); return; }
       if (Number(r.zoom) > 0 && r.zoom !== zoom) { zoom = r.zoom; for (const x of list) layout(x); }
       if (r.changed) s.view.reload();
     }
@@ -501,7 +501,7 @@
       if (views.custom.length) { const sep = document.createElement('div'); sep.className = 'bvsep'; m.appendChild(sep); }
       const cap = document.createElement('div');
       cap.className = 'bvcap';
-      cap.textContent = I18n.t('browser.dlyaProekta', 'Для этого проекта:');
+      cap.textContent = I18n.t('browser.dlyaProekta', 'For this project:');
       m.appendChild(cap);
       // One switch (t2036, Rostislav 17.11): a tab the agent opens itself is at once marked "For the agent" and "All sites".
       // The item "The agent may use all sites" is gone; on his own tab a person still removes "All sites" with the panel button.
@@ -512,8 +512,8 @@
       const box = document.createElement('span');
       box.className = 'bvbox';
       const t = document.createElement('span');
-      t.textContent = I18n.t('browser.agentMozhetOtkryvat', 'Агент может сам открывать вкладки');
-      it.title = I18n.t('browser.agentMozhetOtkryvatHint', 'Команда kermach browser open: агент открывает вкладку без вашего щелчка, сразу с «Агенту» и «Все сайты»');
+      t.textContent = I18n.t('browser.agentMozhetOtkryvat', 'The agent may open tabs by itself');
+      it.title = I18n.t('browser.agentMozhetOtkryvatHint', 'kermach browser open: the agent opens a tab without your click, with “Agent” and “Any site” already on');
       it.append(box, t);
       it.onclick = () => {
         b.setPerms({ open: !perms.open }).then((/** @type {any} */ r) => { if (r && !r.error) takePerms(r); m.hidden = true; })
@@ -528,8 +528,8 @@
       const sbox = document.createElement('span');
       sbox.className = 'bvbox';
       const st = document.createElement('span');
-      st.textContent = I18n.t('browser.obshchiyVhod', 'Общий вход с другими проектами');
-      sh.title = I18n.t('browser.obshchiyVhodHint', 'Вошли на сайт в одном отмеченном проекте — вход есть во всех отмеченных. Вход во вкладке «только для вас» виден только во вкладках «только для вас». При включении входы этого проекта переносятся к отмеченным, если этого сайта у них ещё нет (страницы откроются заново)');
+      st.textContent = I18n.t('browser.obshchiyVhod', 'Shared sign-in with other projects');
+      sh.title = I18n.t('browser.obshchiyVhodHint', 'Sign in to a site in one marked project and you are signed in in all marked projects. A sign-in in a “for you only” tab is visible only in “for you only” tabs. When turned on, this project\'s sign-ins move to the marked projects unless they already have that site (pages reopen)');
       sh.append(sbox, st);
       sh.onclick = () => {
         if (shared.busy) return;
@@ -576,7 +576,7 @@
     function devtools(s) {
       const v = s.view;
       if (!v) return;
-      try { if (v.isDevToolsOpened()) v.closeDevTools(); else v.openDevTools(); } catch (e) { note(s, I18n.t('browser.panelRazrabotchikaNeOtkrylas', 'Панель разработчика не открылась: {e}', { e: e })); }
+      try { if (v.isDevToolsOpened()) v.closeDevTools(); else v.openDevTools(); } catch (e) { note(s, I18n.t('browser.panelRazrabotchikaNeOtkrylas', 'Developer tools did not open: {e}', { e: e })); }
     }
 
     /** A failure line next to the address, for a few seconds. @param {BTab} s @param {string} text */
@@ -593,8 +593,8 @@
     function showAgent(s) {
       const last = s.acts[s.acts.length - 1];
       clearTimeout(Number(s.note.dataset.timer));
-      s.note.textContent = I18n.t('browser.agentDeystvuet', 'Агент: {v1}', { v1: last.text });
-      s.note.title = I18n.t('browser.agentSpisok', 'Щелчок — последние действия агента');
+      s.note.textContent = I18n.t('browser.agentDeystvuet', 'Agent: {v1}', { v1: last.text });
+      s.note.title = I18n.t('browser.agentSpisok', 'Click — the agent\'s latest actions');
       s.note.classList.add('agentline');
       s.note.style.cursor = 'pointer';
       s.note.hidden = false;
@@ -635,7 +635,7 @@
     }
 
     /** Size for the download line: KB or MB. @param {number} n */
-    const size = (n) => (n >= 1048576 ? I18n.t('browser.mb', '{v1} МБ', { v1: (n / 1048576).toFixed(1) }) : I18n.t('browser.kb', '{v1} КБ', { v1: Math.max(1, Math.round(n / 1024)) }));
+    const size = (n) => (n >= 1048576 ? I18n.t('browser.mb', '{v1} MB', { v1: (n / 1048576).toFixed(1) }) : I18n.t('browser.kb', '{v1} KB', { v1: Math.max(1, Math.round(n / 1024)) }));
     /**
      * The line about a file download from a site (t132; the main process puts the file into the Downloads folder, plugins\browser\main.js).
      * @param {BTab} s @param {{ state?: unknown, name?: unknown, received?: unknown, total?: unknown }} m
@@ -658,7 +658,7 @@
       s.note.style.cursor = '';
       s.note.style.maxWidth = '75%';
       const text = document.createElement('span');
-      text.textContent = I18n.t('browser.dlAsk', 'Сайт {from} хочет сохранить файл {name}{size}. Сохранить в «Загрузки»?', { from: from, name: name, size: total ? ` (${size(total)})` : '' });
+      text.textContent = I18n.t('browser.dlAsk', 'Site {from} wants to save the file {name}{size}. Save to Downloads?', { from: from, name: name, size: total ? ` (${size(total)})` : '' });
       /** @param {boolean} yes @param {string} label */
       const btn = (yes, label) => {
         const el = document.createElement('button');
@@ -672,12 +672,12 @@
           s.dlAsk = null;
           s.note.style.maxWidth = '';
           const r = await b.downloadAnswer(id, yes);
-          if (r && r.error) note(s, I18n.t('browser.dlGone', 'Загрузки {name} уже нет: {error}', { name: name, error: r.error }));
-          else if (!yes) note(s, I18n.t('browser.zagruzkaOtmenena', 'Загрузка отменена: {name}', { name: name }));
+          if (r && r.error) note(s, I18n.t('browser.dlGone', 'Download {name} is gone: {error}', { name: name, error: r.error }));
+          else if (!yes) note(s, I18n.t('browser.zagruzkaOtmenena', 'Download canceled: {name}', { name: name }));
         });
         return el;
       };
-      s.note.replaceChildren(text, btn(true, I18n.t('browser.dlSave', 'Сохранить')), btn(false, I18n.t('browser.dlNo', 'Не сохранять')));
+      s.note.replaceChildren(text, btn(true, I18n.t('browser.dlSave', 'Save')), btn(false, I18n.t('browser.dlNo', 'Don\'t save')));
       s.note.hidden = false;
     }
 
@@ -688,12 +688,12 @@
       const name = String(m.name || '').slice(0, 200);
       const got = Number(m.received) || 0;
       const total = Number(m.total) || 0;
-      const text = m.state === 'start' ? I18n.t('browser.zagruzhaetsya', 'Загружается {name}…', { name: name })
-        : m.state === 'progress' ? I18n.t('browser.zagruzhaetsya2', 'Загружается {name}… {v2}{v3}', { name: name, v2: size(got), v3: total ? I18n.t('browser.iz', ' из {v1}', { v1: size(total) }) : '' })
-          : m.state === 'completed' ? I18n.t('browser.zagruzhenoVPapkuZagruzki', 'Загружено в папку «Загрузки»: {name}', { name: name })
-            : m.state === 'cancelled' ? I18n.t('browser.zagruzkaOtmenena', 'Загрузка отменена: {name}', { name: name })
-              : m.state === 'failed' ? I18n.t('browser.faylNeZagruzhenNe', 'Файл не загружен: {name} — не удалось выбрать место в папке «Загрузки».', { name: name })
-                : I18n.t('browser.faylNeZagruzhenZagruzka', 'Файл не загружен: {name} — загрузка прервалась.', { name: name });
+      const text = m.state === 'start' ? I18n.t('browser.zagruzhaetsya', 'Downloading {name}…', { name: name })
+        : m.state === 'progress' ? I18n.t('browser.zagruzhaetsya2', 'Downloading {name}… {v2}{v3}', { name: name, v2: size(got), v3: total ? I18n.t('browser.iz', ' of {v1}', { v1: size(total) }) : '' })
+          : m.state === 'completed' ? I18n.t('browser.zagruzhenoVPapkuZagruzki', 'Downloaded to the “Downloads” folder: {name}', { name: name })
+            : m.state === 'cancelled' ? I18n.t('browser.zagruzkaOtmenena', 'Download canceled: {name}', { name: name })
+              : m.state === 'failed' ? I18n.t('browser.faylNeZagruzhenNe', 'File not downloaded: {name} — could not choose a place in the “Downloads” folder.', { name: name })
+                : I18n.t('browser.faylNeZagruzhenZagruzka', 'File not downloaded: {name} — the download was interrupted.', { name: name });
       note(s, text);
     }
 
@@ -705,17 +705,17 @@
      */
     async function shot(s) {
       const to = host.agentTarget();
-      if (!to) { await loadPics(); note(s, I18n.t('browser.vOkneNetClaude', 'В окне нет {names} — снимок некуда вставить.', { names: picNames() })); return; }
-      if (!s.view || s.view.hidden) { note(s, I18n.t('browser.snachalaOtkroyteStranicu', 'Сначала откройте страницу.')); return; }
+      if (!to) { await loadPics(); note(s, I18n.t('browser.vOkneNetClaude', 'No {names} in this window — nowhere to paste the snapshot.', { names: picNames() })); return; }
+      if (!s.view || s.view.hidden) { note(s, I18n.t('browser.snachalaOtkroyteStranicu', 'Open a page first.')); return; }
       let id = 0;
       try { id = s.view.getWebContentsId(); } catch {}
-      const r = id ? await b.shot(id) : { error: I18n.t('browser.stranicaEscheNeZagruzilas', 'страница ещё не загрузилась') };
+      const r = id ? await b.shot(id) : { error: I18n.t('browser.stranicaEscheNeZagruzilas', 'the page hasn’t loaded yet') };
       // A cancel in the screenshot editor window (t201) is the person's decision, not a failure: no line.
       if (r && r.error === 'отменено') return;
-      if (!r || r.error) { note(s, I18n.t('browser.snimokNeSdelan', 'Снимок не сделан: {v1}', { v1: r ? r.error : I18n.t('browser.netOtveta', 'нет ответа') })); return; }
+      if (!r || r.error) { note(s, I18n.t('browser.snimokNeSdelan', 'Snapshot not taken: {v1}', { v1: r ? r.error : I18n.t('browser.netOtveta', 'no response') })); return; }
       // The recipient is determined again: while the screenshot was edited, the agent may have exited or another tab was selected (t406, review). The main process checks whether an agent exists now.
       const now = host.agentTarget();
-      if (!now || !(await host.pastePath(now, r.path))) { note(s, I18n.t('browser.vkladkaAgentaZakrylasSnimok', 'Вкладка агента закрылась — снимок не вставлен.')); return; }
+      if (!now || !(await host.pastePath(now, r.path))) { note(s, I18n.t('browser.vkladkaAgentaZakrylasSnimok', 'The agent’s tab closed — the snapshot was not pasted.')); return; }
       host.show(now);
     }
 
@@ -729,8 +729,8 @@
       let id = 0;
       try { if (s.view && !s.view.hidden) id = s.view.getWebContentsId(); } catch {}
       if (s.picking) { if (id) await b.pick(id, false); return; }
-      if (!host.agentTarget()) { await loadPics(); note(s, I18n.t('browser.vOkneNetClaude2', 'В окне нет {names} — описание некуда вставить.', { names: picNames() })); return; }
-      if (!id) { note(s, I18n.t('browser.snachalaOtkroyteStranicu', 'Сначала откройте страницу.')); return; }
+      if (!host.agentTarget()) { await loadPics(); note(s, I18n.t('browser.vOkneNetClaude2', 'No {names} in this window — nowhere to paste the description.', { names: picNames() })); return; }
+      if (!id) { note(s, I18n.t('browser.snachalaOtkroyteStranicu', 'Open a page first.')); return; }
       s.picking = true;
       s.pickKind = 'pick';
       buttons(s);
@@ -740,9 +740,9 @@
       let r;
       try { r = await b.pick(id, true); } finally { s.picking = false; buttons(s); }
       if (!r || r.cancelled) return;
-      if (r.error) { note(s, I18n.t('browser.elementNeVybran', 'Элемент не выбран: {error}', { error: r.error })); return; }
+      if (r.error) { note(s, I18n.t('browser.elementNeVybran', 'Element not picked: {error}', { error: r.error })); return; }
       const to = host.agentTarget();
-      if (!to || !(await host.pasteText(to, r.text))) { note(s, I18n.t('browser.vkladkaAgentaZakrylasOpisanie', 'Вкладка агента закрылась — описание не вставлено.')); return; }
+      if (!to || !(await host.pasteText(to, r.text))) { note(s, I18n.t('browser.vkladkaAgentaZakrylasOpisanie', 'The agent’s tab closed — the description was not pasted.')); return; }
       host.show(to);
     }
 
@@ -757,8 +757,8 @@
       try { if (s.view && !s.view.hidden) id = s.view.getWebContentsId(); } catch {}
       if (s.picking) { if (id) await b.pick(id, false); return; }
       if (s.asking) { s.asking(); return; }
-      if (!id) { note(s, I18n.t('browser.snachalaOtkroyteStranicu', 'Сначала откройте страницу.')); return; }
-      if (s.notes.length >= NOTES_MAX) { note(s, I18n.t('browser.notesFull', 'Пометок уже {n} — отправьте или очистите список.', { n: NOTES_MAX })); return; }
+      if (!id) { note(s, I18n.t('browser.snachalaOtkroyteStranicu', 'Open a page first.')); return; }
+      if (s.notes.length >= NOTES_MAX) { note(s, I18n.t('browser.notesFull', 'Already {n} marks — send or clear the list.', { n: NOTES_MAX })); return; }
       s.picking = true;
       s.pickKind = 'note';
       buttons(s);
@@ -767,7 +767,7 @@
       let r;
       try { r = await b.pick(id, true); } finally { s.picking = false; s.pickKind = ''; buttons(s); }
       if (!r || r.cancelled) return;
-      if (r.error || typeof r.text !== 'string') { note(s, I18n.t('browser.elementNeVybran', 'Элемент не выбран: {error}', { error: r.error || '?' })); return; }
+      if (r.error || typeof r.text !== 'string') { note(s, I18n.t('browser.elementNeVybran', 'Element not picked: {error}', { error: r.error || '?' })); return; }
       const text = await askNote(s, r.rect);
       if (text === null) return;
       s.notes.push({ text: r.text, short: String(r.short || ''), selector: String(r.selector || ''), note: noteClean(text) });
@@ -788,9 +788,9 @@
         const input = /** @type {HTMLInputElement} */ (box.querySelector('input'));
         const add = /** @type {HTMLElement} */ (box.querySelector('[data-a="add"]'));
         const cancel = /** @type {HTMLElement} */ (box.querySelector('[data-a="cancel"]'));
-        input.placeholder = I18n.t('browser.noteWhat', 'Что поменять');
-        add.textContent = I18n.t('browser.noteAdd', 'Добавить');
-        cancel.textContent = I18n.t('common.cancel', 'Отмена');
+        input.placeholder = I18n.t('browser.noteWhat', 'What to change');
+        add.textContent = I18n.t('browser.noteAdd', 'Add');
+        cancel.textContent = I18n.t('common.cancel', 'Cancel');
         s.pane.appendChild(box);
         const vr = s.view ? s.view.getBoundingClientRect() : s.box.getBoundingClientRect();
         const r = rect && typeof rect === 'object' ? rect : { x: 0, y: 0, width: 0, height: 0 };
@@ -829,18 +829,18 @@
       head.className = 'bnhead';
       const t = document.createElement('span');
       t.className = 't';
-      t.textContent = s.sending ? I18n.t('browser.notesStarting', 'Запускаю агента — пометки уйдут, когда он будет готов…') : I18n.t('browser.notesCount', 'Пометки: {n}', { n: s.notes.length });
+      t.textContent = s.sending ? I18n.t('browser.notesStarting', 'Starting the agent — marks will go once it is ready…') : I18n.t('browser.notesCount', 'Marks: {n}', { n: s.notes.length });
       const send = document.createElement('button');
       send.className = 'bnbtn main';
       send.dataset.a = 'send';
-      send.textContent = I18n.t('browser.notesSend', 'Отправить агенту');
+      send.textContent = I18n.t('browser.notesSend', 'Send to agent');
       send.insertAdjacentHTML('beforeend', '<i class="bnsub"></i>');
       send.disabled = !!s.sending;
       send.onclick = () => { sendNotes(s, send).catch((e) => host.log(`пометки: ${e}`)); };
       const clear = document.createElement('button');
       clear.className = 'bnbtn';
       clear.dataset.a = 'clear';
-      clear.textContent = I18n.t('browser.notesClear', 'Очистить');
+      clear.textContent = I18n.t('browser.notesClear', 'Clear');
       clear.disabled = !!s.sending;
       clear.onclick = () => { s.notes = []; drawNotes(s); badgesOut(s); };
       head.append(t, send, clear);
@@ -850,8 +850,8 @@
         row.className = 'bnitem';
         const n = document.createElement('span'); n.className = 'n'; n.textContent = String(i + 1);
         const el = document.createElement('span'); el.className = 'el'; el.textContent = m.short; el.title = m.selector;
-        const tx = document.createElement('span'); tx.className = 'tx'; tx.textContent = m.note || I18n.t('browser.noteEmpty', '(без подписи)'); tx.title = m.note;
-        const x = document.createElement('span'); x.className = 'x'; x.dataset.a = 'del'; x.textContent = '×'; x.title = I18n.t('browser.noteDel', 'Убрать пометку');
+        const tx = document.createElement('span'); tx.className = 'tx'; tx.textContent = m.note || I18n.t('browser.noteEmpty', '(no note)'); tx.title = m.note;
+        const x = document.createElement('span'); x.className = 'x'; x.dataset.a = 'del'; x.textContent = '×'; x.title = I18n.t('browser.noteDel', 'Remove mark');
         x.onclick = () => { if (s.sending) return; s.notes.splice(i, 1); drawNotes(s); badgesOut(s); };
         row.append(n, el, tx, x);
         box.appendChild(row);
@@ -872,7 +872,7 @@
       /** @type {any[]} */
       const items = agents.map((/** @type {{ sid: string, title: string }} */ a) => ({ id: `a:${a.sid}`, label: a.title }));
       if (items.length) items.push('-');
-      items.push({ id: 'new:claude', label: I18n.t('browser.notesNewClaude', 'Новый Claude Code') }, { id: 'new:codex', label: I18n.t('browser.notesNewCodex', 'Новый Codex') });
+      items.push({ id: 'new:claude', label: I18n.t('browser.notesNewClaude', 'New Claude Code') }, { id: 'new:codex', label: I18n.t('browser.notesNewCodex', 'New Codex') });
       const choice = await w.Dialogs.menu(r.left, r.bottom + 4, items);
       if (typeof choice !== 'string' || !choice) return;
       const text = notesText(s.notes);
@@ -882,9 +882,9 @@
         s.sending = true;
         drawNotes(s);
         try { sid = await host.newAgent(choice.slice(4)); } catch (e) { host.log(`пометки: агент не запущен: ${e}`); } finally { s.sending = false; drawNotes(s); }
-        if (!sid) { note(s, I18n.t('browser.notesNoAgent', 'Агент не запустился или не дождался ввода — пометки не отправлены, список на месте.')); return; }
+        if (!sid) { note(s, I18n.t('browser.notesNoAgent', 'The agent did not start or never got ready for input — marks not sent, the list is kept.')); return; }
       }
-      if (!sid || !(await host.pasteText(sid, text))) { note(s, I18n.t('browser.notesFailed', 'Вкладка агента закрылась — пометки не отправлены, список на месте.')); return; }
+      if (!sid || !(await host.pasteText(sid, text))) { note(s, I18n.t('browser.notesFailed', 'The agent tab closed — marks not sent, the list is kept.')); return; }
       host.log(`пометки: отправлено ${s.notes.length} одним текстом во вкладку ${sid}`);
       host.show(sid);
     }
@@ -953,7 +953,7 @@
      * @param {string} [into]
      */
     async function newFolder(into) {
-      const name = await w.Dialogs.rename({ value: '', title: I18n.t('browser.folderName', 'Имя папки'), max: 100 });
+      const name = await w.Dialogs.rename({ value: '', title: I18n.t('browser.folderName', 'Folder name'), max: 100 });
       if (dead || !name) return;
       const id = `f${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
       const next = [...folders, { id, name }];
@@ -967,17 +967,17 @@
     async function markMenu(url, x, y) {
       const D = w.Dialogs;
       const was = marks.find((k) => k.url === url);
-      const items = [{ id: 'rename', label: I18n.t('common.rename', 'Переименовать'), icon: 'pen' }];
-      if (was && folderOf(was)) items.push({ id: 'out', label: I18n.t('browser.folderOut', 'Убрать из папки'), icon: 'folder' });
-      items.push({ id: 'folder', label: I18n.t('browser.folderNew', 'Новая папка'), icon: 'folder' });
-      const pick = await D.menu(x, y, [...items, '-', { id: 'delete', label: I18n.t('common.delete', 'Удалить'), icon: 'trash', danger: true }]);
+      const items = [{ id: 'rename', label: I18n.t('common.rename', 'Rename'), icon: 'pen' }];
+      if (was && folderOf(was)) items.push({ id: 'out', label: I18n.t('browser.folderOut', 'Remove from folder'), icon: 'folder' });
+      items.push({ id: 'folder', label: I18n.t('browser.folderNew', 'New folder'), icon: 'folder' });
+      const pick = await D.menu(x, y, [...items, '-', { id: 'delete', label: I18n.t('common.delete', 'Delete'), icon: 'trash', danger: true }]);
       const m = marks.find((k) => k.url === url);
       if (dead || !m) return;
       if (pick === 'delete') saveMarks(marks.filter((k) => k !== m));
       else if (pick === 'out') outOfFolder(url);
       else if (pick === 'folder') await newFolder(url);
       else if (pick === 'rename') {
-        const title = await D.rename({ value: m.title, title: I18n.t('browser.markRename', 'Имя закладки'), max: 300 });
+        const title = await D.rename({ value: m.title, title: I18n.t('browser.markRename', 'Bookmark name'), max: 300 });
         const now = marks.find((k) => k.url === url);
         if (!dead && title && now) saveMarks(marks.map((k) => (k === now ? { ...k, title } : k)));
       }
@@ -990,8 +990,8 @@
     async function folderMenu(fid, x, y) {
       const D = w.Dialogs;
       const empty = !marks.some((k) => k.folder === fid);
-      const items = [{ id: 'rename', label: I18n.t('common.rename', 'Переименовать'), icon: 'pen' }, { id: 'folder', label: I18n.t('browser.folderNew', 'Новая папка'), icon: 'folder' }];
-      const pick = await D.menu(x, y, empty ? [...items, '-', { id: 'delete', label: I18n.t('common.delete', 'Удалить'), icon: 'trash', danger: true }] : items);
+      const items = [{ id: 'rename', label: I18n.t('common.rename', 'Rename'), icon: 'pen' }, { id: 'folder', label: I18n.t('browser.folderNew', 'New folder'), icon: 'folder' }];
+      const pick = await D.menu(x, y, empty ? [...items, '-', { id: 'delete', label: I18n.t('common.delete', 'Delete'), icon: 'trash', danger: true }] : items);
       const f = folders.find((k) => k.id === fid);
       if (dead || !f) return;
       if (pick === 'folder') await newFolder();
@@ -999,7 +999,7 @@
         // While the menu was open, a bookmark could have been dragged into the folder from another window: only a folder that is still empty is deleted.
         if (!marks.some((k) => k.folder === fid)) saveMarks(marks, folders.filter((k) => k.id !== fid));
       } else if (pick === 'rename') {
-        const name = await D.rename({ value: f.name, title: I18n.t('browser.folderName', 'Имя папки'), max: 100 });
+        const name = await D.rename({ value: f.name, title: I18n.t('browser.folderName', 'Folder name'), max: 100 });
         if (!dead && name && folders.some((k) => k.id === fid)) saveMarks(marks, folders.map((k) => (k.id === fid ? { ...k, name } : k)));
       }
     }
@@ -1174,7 +1174,7 @@
       else {
         const empty = document.createElement('div');
         empty.className = 'bfempty';
-        empty.textContent = I18n.t('browser.folderEmpty', 'Папка пуста — перетащите сюда закладку');
+        empty.textContent = I18n.t('browser.folderEmpty', 'The folder is empty — drag a bookmark here');
         box.replaceChildren(empty);
       }
       box.hidden = false;
@@ -1247,9 +1247,9 @@
 
     /** A line in the middle of an empty tab: a prompt to enter an address or "this is not an address"; the project bookmarks are below it (t881). @param {BTab} s */
     function msgText(s) {
-      const text = s.badUrl ? I18n.t('browser.etoNeAdresSayta', 'Это не адрес сайта. Откроются только адреса http и https.')
-        : marks.length ? I18n.t('browser.markEmpty', 'Введите адрес сайта или откройте закладку проекта.')
-          : I18n.t('browser.vvediteAdresSaytaI', 'Введите адрес сайта и нажмите Enter.');
+      const text = s.badUrl ? I18n.t('browser.etoNeAdresSayta', 'This is not a website address. Only http and https addresses open.')
+        : marks.length ? I18n.t('browser.markEmpty', 'Enter a site address or open a project bookmark.')
+          : I18n.t('browser.vvediteAdresSaytaI', 'Enter a website address and press Enter.');
       if (!marks.length) { s.msg.textContent = text; return; }
       const box = document.createElement('div');
       box.className = 'bmlist';
@@ -1268,17 +1268,17 @@
      * @param {BTab} s
      */
     function label(s) {
-      s.btn.back.title = I18n.t('browser.nazad', 'Назад');
-      s.btn.fwd.title = I18n.t('browser.vpered', 'Вперёд');
-      s.btn.reload.title = I18n.t('browser.obnovit', 'Обновить');
-      s.input.placeholder = I18n.t('browser.adresSayta', 'Адрес сайта');
-      for (const k of /** @type {const} */ (['desktop', 'mobile', 'tablet'])) s.btn[k].title = I18n.t('browser.vid', 'Вид: {v1}', { v1: viewTitle(k) });
-      /** @type {HTMLElement} */ (s.btn.agent.querySelector('span')).textContent = I18n.t('browser.agentu', 'Агенту');
-      /** @type {HTMLElement} */ (s.btn.any.querySelector('span')).textContent = I18n.t('browser.vseSayty', 'Все сайты');
+      s.btn.back.title = I18n.t('browser.nazad', 'Back');
+      s.btn.fwd.title = I18n.t('browser.vpered', 'Forward');
+      s.btn.reload.title = I18n.t('browser.obnovit', 'Reload');
+      s.input.placeholder = I18n.t('browser.adresSayta', 'Website address');
+      for (const k of /** @type {const} */ (['desktop', 'mobile', 'tablet'])) s.btn[k].title = I18n.t('browser.vid', 'View: {v1}', { v1: viewTitle(k) });
+      /** @type {HTMLElement} */ (s.btn.agent.querySelector('span')).textContent = I18n.t('browser.agentu', 'Agent');
+      /** @type {HTMLElement} */ (s.btn.any.querySelector('span')).textContent = I18n.t('browser.vseSayty', 'Any site');
       msgText(s);
       drawNotes(s);
       if (s.untitled) {
-        s.title = I18n.t('browser.novayaVkladka', 'Новая вкладка');
+        s.title = I18n.t('browser.novayaVkladka', 'New tab');
         host.setTab(s.sid, { title: s.title });
       }
       buttons(s);
@@ -1308,7 +1308,7 @@
     function open(o) {
       const sid = o.id || `b:${crypto.randomUUID()}`;
       /** @type {BTab} */
-      const s = /** @type {any} */ ({ sid, url: '', title: o.title || I18n.t('browser.novayaVkladka', 'Новая вкладка'), untitled: !o.title, badUrl: false, view: null, picking: false,
+      const s = /** @type {any} */ ({ sid, url: '', title: o.title || I18n.t('browser.novayaVkladka', 'New tab'), untitled: !o.title, badUrl: false, view: null, picking: false,
         kind: o.view && sizeOf(o.view) ? o.view : 'desktop', agent: o.agent === true, site: typeof o.site === 'string' ? o.site : '', any: o.agent === true && o.any === true, byAgent: o.agent === true && o.byAgent === true });
       s.human = o.human === true;
       if (s.human) { s.agent = false; s.any = false; s.site = ''; s.byAgent = false; }
@@ -1391,7 +1391,7 @@
       s.bar.addEventListener('contextmenu', (e) => {
         if (e.target !== s.bar) return;
         e.preventDefault();
-        w.Dialogs.menu(e.clientX, e.clientY, [{ id: 'folder', label: I18n.t('browser.folderNew', 'Новая папка'), icon: 'folder' }])
+        w.Dialogs.menu(e.clientX, e.clientY, [{ id: 'folder', label: I18n.t('browser.folderNew', 'New folder'), icon: 'folder' }])
           .then((/** @type {string | null} */ pick) => (pick === 'folder' ? newFolder() : undefined)).catch((/** @type {any} */ err) => host.log(`новая папка: ${err}`));
       });
       s.bar.addEventListener('scroll', () => { if (s.fold) drawFold(s); });
@@ -1469,7 +1469,7 @@
       if (!r || r.error) { host.log(`вкладки сайта не получены: ${r ? r.error : 'нет ответа'}`); return; }
       partition = String(r.partition);
       for (const x of r.tabs) open({ id: x.id, url: x.url, title: x.title, pos: x.pos, view: x.view, agent: x.agent, human: x.human, site: x.site, any: x.any, byAgent: x.byAgent, select: false });
-      plus = () => host.addButton('addBrowser', I18n.t('browser.brauzer', 'Браузер'), () => open({ select: true }), { icon: 'globe', color: COLOR });
+      plus = () => host.addButton('addBrowser', I18n.t('browser.brauzer', 'Browser'), () => open({ select: true }), { icon: 'globe', color: COLOR });
       plus();
       // An agent opened or closed: "Screenshot" and "Pick element" become available or not.
       // A tab to the left was closed: the page shifted the places of site tabs (t133), and the file is rewritten.
@@ -1530,7 +1530,7 @@
         if (typeof url === 'string' && url.length <= 4096) {
           try { const u = new URL(url); if (u.protocol === 'http:' || u.protocol === 'https:') href = u.href; } catch {}
         }
-        if (!href) return { ok: false, error: I18n.t('browser.nuzhenAdresHttpIli', 'нужен адрес http или https, до 4096 знаков') };
+        if (!href) return { ok: false, error: I18n.t('browser.nuzhenAdresHttpIli', 'an http or https address is required, up to 4096 characters') };
         const s = open({ url: href, select: !o || o.select !== false });
         return { ok: true, sid: s.sid };
       };

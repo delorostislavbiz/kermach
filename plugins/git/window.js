@@ -13,12 +13,12 @@ const GIT_OPEN_MS = 10000;
 const GIT_TICK_MS = 2000;
 /** t2148: the state was not read, so the next attempt comes no sooner than this on its own, since each holds git for up to 10 s. "Refresh" retries at once. */
 const GIT_UNREAD_MS = 60000;
-const GIT_MARK = () => ({ M: I18n.t('git.izmenen', 'изменён'), A: I18n.t('git.dobavlen', 'добавлен'), D: I18n.t('git.udalen', 'удалён'), R: I18n.t('git.pereimenovan', 'переименован'), C: I18n.t('git.skopirovan', 'скопирован'), U: I18n.t('git.konflikt', 'конфликт'), '?': I18n.t('git.novyy', 'новый') });
+const GIT_MARK = () => ({ M: I18n.t('git.izmenen', 'modified'), A: I18n.t('git.dobavlen', 'added'), D: I18n.t('git.udalen', 'deleted'), R: I18n.t('git.pereimenovan', 'renamed'), C: I18n.t('git.skopirovan', 'copied'), U: I18n.t('git.konflikt', 'conflict'), '?': I18n.t('git.novyy', 'new') });
 /** The color of the "Changes" tab and the icon, as for the "Git" section in the mockup. */
 const GIT_COLOR = '#62B0FA';
 
 /** A file label ("modified", "new" and so on) from the two status letters. @param {{ x: string, y: string }} f */
-const gitWord = (f) => (f.x === '?' ? GIT_MARK()['?'] : GIT_MARK()[/** @type {'M'} */ (f.y !== ' ' ? f.y : f.x)] || I18n.t('git.izmenen', 'изменён'));
+const gitWord = (f) => (f.x === '?' ? GIT_MARK()['?'] : GIT_MARK()[/** @type {'M'} */ (f.y !== ' ' ? f.y : f.x)] || I18n.t('git.izmenen', 'modified'));
 
 /**
  * The file icon letter in the tree: M modified, A new or added, D deleted, R renamed, U conflict.
@@ -58,17 +58,17 @@ function gitTree(files) {
 }
 
 /** The size for the "Binary file" row. @param {number} b */
-const gitSize = (b) => (b < 1024 ? `${b} ${I18n.t('git.bayt', 'Б')}` : b < 1024 * 1024 ? `${Math.round(b / 1024)} ${I18n.t('git.kb', 'КБ')}` : `${(b / 1024 / 1024).toFixed(1)} ${I18n.t('git.mb', 'МБ')}`);
+const gitSize = (b) => (b < 1024 ? `${b} ${I18n.t('git.bayt', 'B')}` : b < 1024 * 1024 ? `${Math.round(b / 1024)} ${I18n.t('git.kb', 'KB')}` : `${(b / 1024 / 1024).toFixed(1)} ${I18n.t('git.mb', 'MB')}`);
 
-/** "yesterday", "2 days", "18:42": when the commit was made (the words are Russian in the code). @param {number} ms */
+/** "yesterday", "2 days", "18:42": when the commit was made. @param {number} ms */
 function gitWhen(ms) {
   const d = new Date(ms);
   const now = new Date();
   const day = (/** @type {Date} */ x) => Math.floor((x.getTime() - x.getTimezoneOffset() * 60000) / 86400000);
   const n = day(now) - day(d);
   if (n <= 0) return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  if (n === 1) return I18n.t('git.vchera', 'вчера');
-  if (n < 30) return I18n.t('git.dney', '{n} дн.', { n });
+  if (n === 1) return I18n.t('git.vchera', 'yesterday');
+  if (n < 30) return I18n.t('git.dney', '{n} d ago', { n });
   return d.toLocaleDateString();
 }
 
@@ -251,7 +251,7 @@ function gitMultiSetup(host, icon, esc) {
 
   /** A confirmation: the first button cancels and the second performs. @param {string} title @param {string} text @param {string} yes @param {() => void} act */
   function confirm(title, text, yes, act) {
-    const d = dialog(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="acts"><button class="btn cancel">${esc(I18n.t('common.cancel', 'Отмена'))}</button><button class="btn pri yes">${esc(yes)}</button></div>`);
+    const d = dialog(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="acts"><button class="btn cancel">${esc(I18n.t('common.cancel', 'Cancel'))}</button><button class="btn pri yes">${esc(yes)}</button></div>`);
     /** @type {HTMLElement} */ (d.ov.querySelector('.cancel')).onclick = d.close;
     /** @type {HTMLElement} */ (d.ov.querySelector('.yes')).onclick = () => { d.close(); act(); };
     /** @type {HTMLElement} */ (d.ov.querySelector('.cancel')).focus();
@@ -259,8 +259,8 @@ function gitMultiSetup(host, icon, esc) {
 
   /** The "+" menu items. "Compare solutions" appears only when there is a launch. */
   function buttons() {
-    host.pages.addButton('addGitMulti', I18n.t('git.multiButton', 'Задача нескольким агентам'), ask, { icon: 'layers', color: COLOR });
-    if (runs.length) host.pages.addButton('addGitMultiShow', I18n.t('git.multiCompare', 'Сравнить решения'), () => openPage(runs[0].id), { icon: 'layers', color: COLOR });
+    host.pages.addButton('addGitMulti', I18n.t('git.multiButton', 'Task for several agents'), ask, { icon: 'layers', color: COLOR });
+    if (runs.length) host.pages.addButton('addGitMultiShow', I18n.t('git.multiCompare', 'Compare solutions'), () => openPage(runs[0].id), { icon: 'layers', color: COLOR });
     else host.pages.removeButton('addGitMultiShow');
   }
 
@@ -283,21 +283,21 @@ function gitMultiSetup(host, icon, esc) {
     if (stopped) return;
     if (!info || info.error || !info.git || !info.agents.length) {
       const text = info && info.error ? info.error : info && info.git
-        ? I18n.t('git.multiNoAgents', 'Не найдено ни одного агента. Установите агента или включите его в настройках.')
-        : I18n.t('git.multiNoGit', 'Каждый агент работает в своей копии проекта, а копию можно сделать только у проекта под git. Включите git в этой папке и сделайте хотя бы один коммит.');
-      const d = dialog(`<h2>${esc(I18n.t('git.multiButton', 'Задача нескольким агентам'))}</h2><p class="nogit">${esc(text)}</p><div class="acts"><button class="btn pri cancel">${esc(I18n.t('git.multiClose', 'Закрыть'))}</button></div>`);
+        ? I18n.t('git.multiNoAgents', 'No agents found. Install an agent or turn one on in the settings.')
+        : I18n.t('git.multiNoGit', 'Each agent works in its own copy of the project, and a copy can only be made for a project under git. Turn on git in this folder and make at least one commit.');
+      const d = dialog(`<h2>${esc(I18n.t('git.multiButton', 'Task for several agents'))}</h2><p class="nogit">${esc(text)}</p><div class="acts"><button class="btn pri cancel">${esc(I18n.t('git.multiClose', 'Close'))}</button></div>`);
       /** @type {HTMLElement} */ (d.ov.querySelector('.cancel')).onclick = d.close;
       return;
     }
     /** @type {any[]} */
     const agents = info.agents;
-    const d = dialog(`<h2>${esc(I18n.t('git.multiButton', 'Задача нескольким агентам'))}</h2>`
-      + `<p>${esc(I18n.t('git.multiHint', 'Каждый выбранный агент получит свою копию проекта и эту же задачу. Потом решения можно сравнить рядом и взять одно.'))}</p>`
-      + `<label>${esc(I18n.t('git.multiTaskLabel', 'Задача'))}</label><textarea class="mtext" placeholder="${esc(I18n.t('git.multiTaskPh', 'Что нужно сделать'))}"></textarea>`
-      + `<label>${esc(I18n.t('git.multiAgentsLabel', 'Агенты'))}</label><div class="marows"></div>`
-      + `<button class="btn madd">${esc(I18n.t('git.multiAdd', 'Добавить агента'))}</button>`
+    const d = dialog(`<h2>${esc(I18n.t('git.multiButton', 'Task for several agents'))}</h2>`
+      + `<p>${esc(I18n.t('git.multiHint', 'Each selected agent gets its own copy of the project and this same task. Then you can compare the solutions side by side and take one.'))}</p>`
+      + `<label>${esc(I18n.t('git.multiTaskLabel', 'Task'))}</label><textarea class="mtext" placeholder="${esc(I18n.t('git.multiTaskPh', 'What needs to be done'))}"></textarea>`
+      + `<label>${esc(I18n.t('git.multiAgentsLabel', 'Agents'))}</label><div class="marows"></div>`
+      + `<button class="btn madd">${esc(I18n.t('git.multiAdd', 'Add agent'))}</button>`
       + '<p class="err" hidden></p>'
-      + `<div class="acts"><button class="btn cancel">${esc(I18n.t('common.cancel', 'Отмена'))}</button><button class="btn pri go"></button></div>`);
+      + `<div class="acts"><button class="btn cancel">${esc(I18n.t('common.cancel', 'Cancel'))}</button><button class="btn pri go"></button></div>`);
     const box = /** @type {HTMLElement} */ (d.ov.querySelector('.marows'));
     const go = /** @type {HTMLButtonElement} */ (d.ov.querySelector('.go'));
     const text = /** @type {HTMLTextAreaElement} */ (d.ov.querySelector('.mtext'));
@@ -305,7 +305,7 @@ function gitMultiSetup(host, icon, esc) {
     const say = (/** @type {string} */ m) => { err.textContent = m; err.hidden = !m; };
     const count = () => {
       const n = box.children.length;
-      go.textContent = I18n.t('git.multiGo', 'Запустить, копий: {n}', { n });
+      go.textContent = I18n.t('git.multiGo', 'Start, copies: {n}', { n });
       go.disabled = n < 2 || !text.value.trim();
     };
     let uid = 0;
@@ -316,14 +316,14 @@ function gitMultiSetup(host, icon, esc) {
       const list = `gitmulti-models-${++uid}`;
       row.innerHTML = `<select class="mag">${agents.map((a) => `<option value="${esc(a.id)}"${a.id === id ? ' selected' : ''}>${esc(a.title)}</option>`).join('')}</select>`
         + `<input class="mmodel" list="${list}"><datalist id="${list}"></datalist>`
-        + `<button class="btn mdel" title="${esc(I18n.t('git.multiRemoveRow', 'Убрать'))}">×</button>`;
+        + `<button class="btn mdel" title="${esc(I18n.t('git.multiRemoveRow', 'Remove'))}">×</button>`;
       const sel = /** @type {HTMLSelectElement} */ (row.querySelector('.mag'));
       const model = /** @type {HTMLInputElement} */ (row.querySelector('.mmodel'));
       const look = () => {
         const a = agents.find((x) => x.id === sel.value);
         model.value = '';
         model.disabled = !a.canModel;
-        model.placeholder = a.canModel ? I18n.t('git.multiModelPh', 'модель по умолчанию') : I18n.t('git.multiNoModel', 'модель выбрать нельзя');
+        model.placeholder = a.canModel ? I18n.t('git.multiModelPh', 'default model') : I18n.t('git.multiNoModel', 'the model cannot be chosen');
         /** @type {HTMLElement} */ (row.querySelector('datalist')).innerHTML = a.models.map((/** @type {string} */ m) => `<option value="${esc(m)}">`).join('');
       };
       sel.onchange = look;
@@ -351,20 +351,20 @@ function gitMultiSetup(host, icon, esc) {
       /** @type {any[]} */
       const made = [];
       for (let i = 0; i < rows.length; i++) {
-        go.textContent = I18n.t('git.multiCopying', 'Делаю копию {i} из {n}…', { i: i + 1, n: rows.length });
+        go.textContent = I18n.t('git.multiCopying', 'Making copy {i} of {n}…', { i: i + 1, n: rows.length });
         const c = await host.caps.projects.copy(host.project.id).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
         if (stopped) return;
         if (!c || c.error || !c.project) {
           // The agents are not started yet: the created copies are empty, so we remove them to leave no traces of the failure.
           for (const m of made) await host.caps.projects.removeCopy(m.id, false).catch(() => {});
-          say(I18n.t('git.multiCopyFailed', 'Копия не создалась: {why}. Уже созданные копии убраны.', { why: (c && c.error) || '' }));
+          say(I18n.t('git.multiCopyFailed', 'The copy was not created: {why}. The copies already made have been removed.', { why: (c && c.error) || '' }));
           count();
           return;
         }
         made.push(c.project);
         await host.caps.projects.update(c.project.id, { name: I18n.t('git.multiCopyName', '{name} — {label}', { name: host.project.name, label: labels[i] }) }).catch(() => {});
       }
-      go.textContent = I18n.t('git.multiStarting', 'Запускаю агентов…');
+      go.textContent = I18n.t('git.multiStarting', 'Starting agents…');
       const r = await call('multiStart', { task: text.value, items: rows.map((x, i) => ({ agent: x.agent, model: x.model, label: labels[i], copyId: made[i].id })) });
       if (stopped) return;
       if (!r || r.error) { say(String((r && r.error) || '')); count(); return; }
@@ -381,7 +381,7 @@ function gitMultiSetup(host, icon, esc) {
     if (!run) return;
     if (!page) {
       const tab = host.pages.addTab({
-        sid: SID, kind: 'gitdiff', title: I18n.t('git.multiTab', 'Сравнение решений'), icon: 'layers', color: COLOR,
+        sid: SID, kind: 'gitdiff', title: I18n.t('git.multiTab', 'Compare solutions'), icon: 'layers', color: COLOR,
         focus: () => { if (page) page.pane.focus(); },
         close: () => { if (page) clearInterval(page.timer); page = null; return true; },
       });
@@ -463,15 +463,15 @@ function gitMultiSetup(host, icon, esc) {
 
   /** @param {string} s @param {any} it */
   function stateWord(s, it) {
-    if (s === 'working') return I18n.t('git.multiWorking', 'работает');
-    if (s === 'waiting') return I18n.t('git.multiWaiting', 'ждёт ответа');
-    if (s === 'done') return I18n.t('git.multiDone', 'закончил');
-    if (s === 'exited') return I18n.t('git.multiExited', 'закончил, вкладка закрыта');
-    if (s === 'taken') return I18n.t('git.multiTakenWord', 'решение взято в проект');
-    if (s === 'removed') return I18n.t('git.multiRemoved', 'копия убрана');
-    if (s === 'error') return it.error ? I18n.t('git.multiFailed', 'не запустился: {why}', { why: it.error }) : I18n.t('git.multiErrorWord', 'ошибка');
-    if (s === 'unknown') return I18n.t('git.multiUnknown', 'нет связи с вкладкой');
-    return I18n.t('git.multiStarted', 'запущен');
+    if (s === 'working') return I18n.t('git.multiWorking', 'working');
+    if (s === 'waiting') return I18n.t('git.multiWaiting', 'waiting for an answer');
+    if (s === 'done') return I18n.t('git.multiDone', 'finished');
+    if (s === 'exited') return I18n.t('git.multiExited', 'finished, tab closed');
+    if (s === 'taken') return I18n.t('git.multiTakenWord', 'solution taken into the project');
+    if (s === 'removed') return I18n.t('git.multiRemoved', 'copy removed');
+    if (s === 'error') return it.error ? I18n.t('git.multiFailed', 'did not start: {why}', { why: it.error }) : I18n.t('git.multiErrorWord', 'error');
+    if (s === 'unknown') return I18n.t('git.multiUnknown', 'no connection with the tab');
+    return I18n.t('git.multiStarted', 'started');
   }
 
   /** The whole page except the file changes: they are redrawn separately, so scrolling is not reset without reason. */
@@ -481,12 +481,12 @@ function gitMultiSetup(host, icon, esc) {
     const run = p.run;
     const busy = p.states.filter((s) => s && !finished(s)).length;
     const n = run.items.length;
-    const line = busy ? I18n.t('git.multiSomeWork', 'Ещё работают: {k} из {n}. Сравнивать можно и сейчас: «Обновить» покажет, что уже изменено.', { k: busy, n })
-      : I18n.t('git.multiAllDone', 'Все агенты закончили. Можно сравнивать решения.');
-    let html = `<div class="mh"><div class="mtop"><b>${esc(I18n.t('git.multiTab', 'Сравнение решений'))}</b>`
+    const line = busy ? I18n.t('git.multiSomeWork', 'Still working: {k} of {n}. You can compare now too: “Refresh” shows what has changed so far.', { k: busy, n })
+      : I18n.t('git.multiAllDone', 'All agents have finished. You can compare the solutions.');
+    let html = `<div class="mh"><div class="mtop"><b>${esc(I18n.t('git.multiTab', 'Compare solutions'))}</b>`
       + (runs.length > 1 ? `<select class="mruns">${runs.map((r) => `<option value="${esc(r.id)}"${r.id === run.id ? ' selected' : ''}>${esc(new Date(r.time).toLocaleString())}</option>`).join('')}</select>` : '')
-      + `<span class="sp"></span><button class="btn mrefresh">${esc(I18n.t('git.multiRefresh', 'Обновить'))}</button>`
-      + `<button class="btn mforget">${esc(I18n.t('git.multiForget', 'Убрать запуск из списка'))}</button></div>`
+      + `<span class="sp"></span><button class="btn mrefresh">${esc(I18n.t('git.multiRefresh', 'Refresh'))}</button>`
+      + `<button class="btn mforget">${esc(I18n.t('git.multiForget', 'Remove the run from the list'))}</button></div>`
       + `<p class="mtask">${esc(run.task)}</p><p class="mline">${esc(line)}</p>`
       + (p.say ? `<p class="msay${p.bad ? ' bad' : ''}">${esc(p.say)}</p>` : '') + '</div><div class="mgrid mcols">';
     run.items.forEach((/** @type {any} */ it, /** @type {number} */ i) => {
@@ -494,18 +494,18 @@ function gitMultiSetup(host, icon, esc) {
       const f = p.files[i];
       const gone = s === 'removed';
       html += `<div class="mcol" data-i="${i}"><div class="mname">${esc(it.label)}</div><div class="mst${s === 'error' ? ' err' : ''}">${esc(stateWord(s, it))} · ${esc(it.branch)}</div>`;
-      if (!f) html += `<div class="mst">${esc(I18n.t('git.multiReading', 'Читаю изменения…'))}</div>`;
-      else if (f.error) html += `<div class="mst err">${esc(I18n.t('git.neProchitano', 'Изменения не прочитаны: {why}', { why: f.error }))}</div>`;
+      if (!f) html += `<div class="mst">${esc(I18n.t('git.multiReading', 'Reading changes…'))}</div>`;
+      else if (f.error) html += `<div class="mst err">${esc(I18n.t('git.neProchitano', 'Changes not read: {why}', { why: f.error }))}</div>`;
       else if (!gone) {
-        html += `<div class="msum">${esc(I18n.t('git.multiFilesN', 'Файлов: {n}', { n: f.files.length }))} <span class="p">+${f.add}</span><span class="m">−${f.del}</span></div>`;
+        html += `<div class="msum">${esc(I18n.t('git.multiFilesN', 'Files: {n}', { n: f.files.length }))} <span class="p">+${f.add}</span><span class="m">−${f.del}</span></div>`;
         html += `<div class="mfiles">${f.files.map((/** @type {any} */ x) => `<div class="mf${x.path === p.sel ? ' sel' : ''}" data-path="${esc(x.path)}" title="${esc(x.path)}"><span>${esc(x.path)}</span><span>${x.binary ? '' : `<span class="p">+${x.add}</span><span class="m">−${x.del}</span>`}</span></div>`).join('')}</div>`;
       }
       html += '<div class="macts">';
       if (!gone && s !== 'taken') {
-        html += `<button class="btn pri mtake"${s === 'working' ? ` disabled title="${esc(I18n.t('git.multiStillWorking', 'Агент ещё работает. Дождитесь конца или остановите его.'))}"` : ''}>${esc(I18n.t('git.multiTake', 'Взять это решение'))}</button>`;
+        html += `<button class="btn pri mtake"${s === 'working' ? ` disabled title="${esc(I18n.t('git.multiStillWorking', 'The agent is still working. Wait until it finishes or stop it.'))}"` : ''}>${esc(I18n.t('git.multiTake', 'Take this solution'))}</button>`;
       }
       if (!gone) {
-        html += `<button class="btn mopen">${esc(I18n.t('git.multiOpen', 'Открыть копию'))}</button><button class="btn mrm">${esc(I18n.t('git.multiRemove', 'Убрать копию'))}</button>`;
+        html += `<button class="btn mopen">${esc(I18n.t('git.multiOpen', 'Open copy'))}</button><button class="btn mrm">${esc(I18n.t('git.multiRemove', 'Remove copy'))}</button>`;
       }
       html += '</div></div>';
     });
@@ -517,15 +517,15 @@ function gitMultiSetup(host, icon, esc) {
 
   /** The change rows of one agent. @param {any} d */
   function diffHtml(d) {
-    if (!d) return `<div class="note">${esc(I18n.t('git.multiReading', 'Читаю изменения…'))}</div>`;
-    if (d.error) return `<div class="note">${esc(I18n.t('git.neProchitano', 'Изменения не прочитаны: {why}', { why: d.error }))}</div>`;
-    if (d.taken) return `<div class="note">${esc(I18n.t('git.multiInProject', 'Это решение уже в проекте, его изменения — в истории проекта.'))}</div>`;
-    if (d.none) return `<div class="note">${esc(I18n.t('git.multiNotChanged', 'Этот агент файл не менял'))}</div>`;
-    if (d.binary) return `<div class="note">${esc(I18n.t('git.multiBinary', 'Двоичный файл изменён'))}</div>`;
-    if (!d.hunks.length) return `<div class="note">${esc(I18n.t('git.netIzmeneniy', 'В этом файле изменений нет'))}</div>`;
+    if (!d) return `<div class="note">${esc(I18n.t('git.multiReading', 'Reading changes…'))}</div>`;
+    if (d.error) return `<div class="note">${esc(I18n.t('git.neProchitano', 'Changes not read: {why}', { why: d.error }))}</div>`;
+    if (d.taken) return `<div class="note">${esc(I18n.t('git.multiInProject', 'This solution is already in the project; its changes are in the project history.'))}</div>`;
+    if (d.none) return `<div class="note">${esc(I18n.t('git.multiNotChanged', 'This agent did not change the file'))}</div>`;
+    if (d.binary) return `<div class="note">${esc(I18n.t('git.multiBinary', 'Binary file changed'))}</div>`;
+    if (!d.hunks.length) return `<div class="note">${esc(I18n.t('git.netIzmeneniy', 'No changes in this file'))}</div>`;
     let html = '';
     for (const h of d.hunks) {
-      html += `<div class="hunk">@@ ${esc(I18n.t('git.stroki', 'строки {a}–{b}', { a: h.newStart, b: h.newStart + Math.max(h.newLines, 1) - 1 }))}</div>`;
+      html += `<div class="hunk">@@ ${esc(I18n.t('git.stroki', 'lines {a}–{b}', { a: h.newStart, b: h.newStart + Math.max(h.newLines, 1) - 1 }))}</div>`;
       for (const l of h.lines) {
         html += `<div class="ln ${l.t === '+' ? 'a' : l.t === '-' ? 'd' : ''}"><i>${l.old || ''}</i><i>${l.new || ''}</i><s>${l.t === ' ' ? '' : l.t === '-' ? '−' : '+'}</s>${esc(l.text)}</div>`;
       }
@@ -538,9 +538,9 @@ function gitMultiSetup(host, icon, esc) {
     if (!p) return;
     const box = /** @type {HTMLElement} */ (p.pane.querySelector('.mdiffs'));
     if (!box) return;
-    if (!p.sel) { box.innerHTML = `<div class="mdf"><div class="note">${esc(I18n.t('git.multiPick', 'Здесь появятся изменения файла по каждому агенту рядом. Выберите файл в списке выше.'))}</div></div>`; return; }
+    if (!p.sel) { box.innerHTML = `<div class="mdf"><div class="note">${esc(I18n.t('git.multiPick', 'The file\'s changes for each agent will appear here side by side. Select a file in the list above.'))}</div></div>`; return; }
     // The folder of a removed copy no longer exists: what the agent changed cannot be read, and "did not change the file" would be untrue.
-    box.innerHTML = p.run.items.map((/** @type {any} */ _, /** @type {number} */ i) => `<div class="mdf" data-i="${i}">${p.states[i] === 'removed' ? `<div class="note">${esc(I18n.t('git.multiRemoved', 'копия убрана'))}</div>` : diffHtml(p.diffs[i])}</div>`).join('');
+    box.innerHTML = p.run.items.map((/** @type {any} */ _, /** @type {number} */ i) => `<div class="mdf" data-i="${i}">${p.states[i] === 'removed' ? `<div class="note">${esc(I18n.t('git.multiRemoved', 'copy removed'))}</div>` : diffHtml(p.diffs[i])}</div>`).join('');
   }
 
   /** The page handlers after a redraw. */
@@ -549,7 +549,7 @@ function gitMultiSetup(host, icon, esc) {
     if (!p) return;
     /** @type {HTMLElement} */ (p.pane.querySelector('.mrefresh')).onclick = () => { refresh(); };
     /** @type {HTMLElement} */ (p.pane.querySelector('.mforget')).onclick = () => {
-      confirm(I18n.t('git.multiForget', 'Убрать запуск из списка'), I18n.t('git.multiForgetText', 'Забудется только эта запись. Копии и ветки останутся, их можно убрать в окне «Проекты».'), I18n.t('git.multiRemoveYes', 'Убрать'), async () => {
+      confirm(I18n.t('git.multiForget', 'Remove the run from the list'), I18n.t('git.multiForgetText', 'Only this record is forgotten. The copies and branches stay; you can remove them in the “Projects” window.'), I18n.t('git.multiRemoveYes', 'Remove'), async () => {
         await call('multiForget', p.run.id);
         host.pages.removeTab(SID);
         if (page) clearInterval(page.timer);
@@ -584,17 +584,17 @@ function gitMultiSetup(host, icon, esc) {
     const p = /** @type {NonNullable<typeof page>} */ (page);
     const it = p.run.items[i];
     const n = p.files[i] && p.files[i].files ? p.files[i].files.length : 0;
-    confirm(I18n.t('git.multiTakeTitle', 'Взять решение: {label}?', { label: it.label }),
-      I18n.t('git.multiTakeText', 'Изменения этой копии (файлов: {n}) перейдут в проект слиянием ветки {branch}. Несохранённое в копии сначала сохранится коммитом в её ветке. Другие копии не изменятся.', { n, branch: it.branch }),
-      I18n.t('git.multiTakeYes', 'Взять'), async () => {
+    confirm(I18n.t('git.multiTakeTitle', 'Take solution: {label}?', { label: it.label }),
+      I18n.t('git.multiTakeText', 'The changes of this copy (files: {n}) will move into the project by merging branch {branch}. Anything unsaved in the copy is first saved as a commit in its branch. The other copies will not change.', { n, branch: it.branch }),
+      I18n.t('git.multiTakeYes', 'Take'), async () => {
         const r = await call('multiTake', p.run.id, i);
         if (page !== p) return;
         p.bad = true;
         if (r && r.merged !== undefined) {
           p.bad = false;
-          p.say = I18n.t('git.multiTaken', 'Решение «{label}» теперь в проекте: файлов {n}, коммит {commit}. Другие копии не тронуты, убрать их можно кнопкой «Убрать копию».', { label: it.label, n: r.merged, commit: String(r.commit).slice(0, 8) });
-        } else if (r && r.nothing) p.say = I18n.t('git.multiNothing', 'В этой копии нет изменений, переносить нечего.');
-        else if (r && r.conflict) p.say = I18n.t('git.multiConflict', 'Слить не получилось: одни и те же строки менялись и в проекте, и в копии. Проект не изменён. Файлы: {files}', { files: r.conflict.map((/** @type {any} */ c) => c.file).join(', ') });
+          p.say = I18n.t('git.multiTaken', 'Solution “{label}” is now in the project: files {n}, commit {commit}. The other copies are untouched; you can remove them with “Remove copy”.', { label: it.label, n: r.merged, commit: String(r.commit).slice(0, 8) });
+        } else if (r && r.nothing) p.say = I18n.t('git.multiNothing', 'There are no changes in this copy, nothing to transfer.');
+        else if (r && r.conflict) p.say = I18n.t('git.multiConflict', 'The merge failed: the same lines were changed both in the project and in the copy. The project was not changed. Files: {files}', { files: r.conflict.map((/** @type {any} */ c) => c.file).join(', ') });
         else p.say = String((r && r.error) || '');
         await loadRuns();
         const fresh = runs.find((x) => x.id === p.run.id);
@@ -612,18 +612,18 @@ function gitMultiSetup(host, icon, esc) {
       const r = await host.caps.projects.removeCopy(it.copyId, force).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
       if (page !== p) return;
       if (r && r.dirty && !force) {
-        confirm(I18n.t('git.multiRemoveTitle', 'Убрать копию «{label}»?', { label: it.label }),
-          I18n.t('git.multiRemoveDirty', 'В копии есть несохранённые правки, они пропадут. Файлов: {n}.', { n: r.dirty.length }),
-          I18n.t('git.multiRemoveForce', 'Всё равно убрать'), () => { go(true); });
+        confirm(I18n.t('git.multiRemoveTitle', 'Remove copy “{label}”?', { label: it.label }),
+          I18n.t('git.multiRemoveDirty', 'The copy has unsaved changes, they will be lost. Files: {n}.', { n: r.dirty.length }),
+          I18n.t('git.multiRemoveForce', 'Remove anyway'), () => { go(true); });
         return;
       }
       p.bad = !!(r && r.error);
-      p.say = r && r.error ? String(r.error) : I18n.t('git.multiRemovedSay', 'Копия «{label}» убрана.', { label: it.label });
+      p.say = r && r.error ? String(r.error) : I18n.t('git.multiRemovedSay', 'Copy “{label}” removed.', { label: it.label });
       refresh();
     };
-    confirm(I18n.t('git.multiRemoveTitle', 'Убрать копию «{label}»?', { label: it.label }),
-      I18n.t('git.multiRemoveText', 'Вкладки агента в копии остановятся, папка копии удалится. Ветка {branch} останется, если она ещё не слита с проектом.', { branch: it.branch }),
-      I18n.t('git.multiRemoveYes', 'Убрать'), () => { go(false); });
+    confirm(I18n.t('git.multiRemoveTitle', 'Remove copy “{label}”?', { label: it.label }),
+      I18n.t('git.multiRemoveText', 'The agent\'s tabs in the copy will stop and the copy\'s folder will be deleted. Branch {branch} stays if it has not been merged into the project yet.', { branch: it.branch }),
+      I18n.t('git.multiRemoveYes', 'Remove'), () => { go(false); });
   }
 
   buttons();
@@ -690,14 +690,14 @@ function gitSetup(host) {
   /** The repository was already read in this window: an empty answer after that means "not read", not "no git". */
   let seen = false;
   /** slow and big mean git was stopped by a limit (status.js, t2148). @param {any} e */
-  const why = (e) => { const s = String((e && e.message) || e); return s === 'slow' ? I18n.t('git.dolgo', 'ответ идёт слишком долго') : s === 'big' ? I18n.t('git.mnogo', 'ответ слишком большой') : s; };
+  const why = (e) => { const s = String((e && e.message) || e); return s === 'slow' ? I18n.t('git.dolgo', 'the answer is taking too long') : s === 'big' ? I18n.t('git.mnogo', 'the answer is too large') : s; };
   /** An action refusal goes to the page. @param {any} e */
-  const oops = (e) => { note = I18n.t('git.neVyshlo', 'Не получилось: {why}', { why: why(e) }); draw(); };
+  const oops = (e) => { note = I18n.t('git.neVyshlo', 'It did not work: {why}', { why: why(e) }); draw(); };
   /** A refusal line; again adds a "Refresh" button. @param {string} text @param {boolean} again */
   const errRow = (text, again) => {
     const e = document.createElement('div');
     e.className = 'gerr any'; // any makes it visible in the old themes too (t2148): otherwise a refusal there would look like "empty"
-    e.innerHTML = `<span>${esc(text)}</span>${again ? `<button class="btn">${esc(I18n.t('git.multiRefresh', 'Обновить'))}</button>` : ''}`;
+    e.innerHTML = `<span>${esc(text)}</span>${again ? `<button class="btn">${esc(I18n.t('git.multiRefresh', 'Refresh'))}</button>` : ''}`;
     if (again) /** @type {HTMLElement} */ (e.lastChild).onclick = () => { note = ''; load(true); };
     return e;
   };
@@ -715,39 +715,39 @@ function gitSetup(host) {
     const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     return d.toDateString() === new Date().toDateString() ? t : `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')} ${t}`;
   };
-  /** A badge: "Claude", "Codex · card t214" (the word "card" is Russian in the code), "Kermach". @param {any} p */
+  /** A badge: "Claude", "Codex · card t214" (the word "card" is of the window language), "Kermach". @param {any} p */
   const badge = (p) => {
     const who = p.agent || 'Kermach';
     const cls = /codex/i.test(who) ? ' cx' : /kermach/i.test(who) ? ' me' : '';
-    return `<span class="bd${cls}">${esc(who)}${p.card ? ` · ${esc(I18n.t('git.karta', 'карта {card}', { card: p.card }))}` : ''}</span>`;
+    return `<span class="bd${cls}">${esc(who)}${p.card ? ` · ${esc(I18n.t('git.karta', 'card {card}', { card: p.card }))}` : ''}</span>`;
   };
   /** @param {number} n */
-  const filesWord = (n) => I18n.t('git.faylov', 'файлов: {n}', { n });
+  const filesWord = (n) => I18n.t('git.faylov', 'files: {n}', { n });
   /** The "Restore points" section in the panel. @param {HTMLElement} out */
   const drawPoints = (out) => {
     // No points means history is not enabled (t1171): a line and an "Enable history" button. For a project with its own git, the branch and commits do not change.
-    if (ptsBad) out.appendChild(errRow(I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: ptsBad }), true));
+    if (ptsBad) out.appendChild(errRow(I18n.t('git.neOtvetil', 'Git did not answer: {why}', { why: ptsBad }), true));
     if (!pts.length) {
       if (!ptsRead) {
         if (!ptsBad) {
           const r = document.createElement('div');
           r.className = 'ghint';
-          r.textContent = I18n.t('git.multiReading', 'Читаю изменения…');
+          r.textContent = I18n.t('git.multiReading', 'Reading changes…');
           out.appendChild(r);
         }
         return;
       }
       const sec = document.createElement('div');
       sec.className = 'gsec one';
-      sec.innerHTML = `<span>${esc(I18n.t('git.tochki', 'Точки возврата'))}</span>`;
+      sec.innerHTML = `<span>${esc(I18n.t('git.tochki', 'Restore points'))}</span>`;
       out.appendChild(sec);
       const e = document.createElement('div');
       e.className = 'gnone off';
-      e.textContent = histErr || I18n.t('git.istoriyaNote', 'История не включена. Точки возврата после работы агентов хранятся отдельно: ветка и коммиты не меняются.');
+      e.textContent = histErr || I18n.t('git.istoriyaNote', 'History is off. Restore points after agents’ work are stored separately: the branch and commits don’t change.');
       out.appendChild(e);
       const b = document.createElement('div');
       b.className = 'gback off';
-      b.innerHTML = `<button class="btn">${icon('clock', 13)}${esc(I18n.t('git.vklyuchitIstoriyu', 'Включить историю'))}</button>`;
+      b.innerHTML = `<button class="btn">${icon('clock', 13)}${esc(I18n.t('git.vklyuchitIstoriyu', 'Turn on history'))}</button>`;
       const btn = /** @type {HTMLButtonElement} */ (b.firstChild);
       btn.disabled = histBusy;
       btn.onclick = () => enableHistory();
@@ -756,7 +756,7 @@ function gitSetup(host) {
     }
     const sec = document.createElement('div');
     sec.className = 'gsec';
-    sec.innerHTML = `<span>${esc(I18n.t('git.tochki', 'Точки возврата'))} ${pts.length}</span><span>${esc(I18n.t('git.khranyatsya', 'хранятся 14 дней'))}</span>`;
+    sec.innerHTML = `<span>${esc(I18n.t('git.tochki', 'Restore points'))} ${pts.length}</span><span>${esc(I18n.t('git.khranyatsya', 'kept 14 days'))}</span>`;
     out.appendChild(sec);
     pts.forEach((p, i) => {
       const row = document.createElement('div');
@@ -779,7 +779,7 @@ function gitSetup(host) {
       }
       const back = document.createElement('div');
       back.className = 'gback';
-      back.innerHTML = `<button class="btn">${icon('clock', 13)}${esc(I18n.t('git.vernutKTochke', 'Вернуть к этой точке'))}</button>`;
+      back.innerHTML = `<button class="btn">${icon('clock', 13)}${esc(I18n.t('git.vernutKTochke', 'Restore to this point'))}</button>`;
       /** @type {HTMLElement} */ (back.firstChild).onclick = () => askRollback(p);
       out.appendChild(back);
     });
@@ -796,8 +796,8 @@ function gitSetup(host) {
       histBusy = false;
       if (r && r.ok) { loadMore(); return; }
       const text = r && r.code === 'big'
-        ? (r.error === 'files' ? I18n.t('projects.historyBig', 'Папка слишком большая для истории: больше {n} файлов. Включите историю в подпапке с кодом.', { n: '50 000' })
-          : I18n.t('projects.historyBytes', 'Папка слишком большая для истории: больше 2 ГБ. Включите историю в подпапке с кодом.'))
+        ? (r.error === 'files' ? I18n.t('projects.historyBig', 'The folder is too big for history: more than {n} files. Turn on history in a subfolder with code.', { n: '50 000' })
+          : I18n.t('projects.historyBytes', 'The folder is too big for history: more than 2 GB. Turn on history in a subfolder with code.'))
         : String((r && r.error) || '');
       histErr = text;
       host.log(`git: история не включена: ${(r && r.error) || 'нет ответа'}`);
@@ -821,27 +821,27 @@ function gitSetup(host) {
     note = '';
     const r = await host.call('rollbackPlan', p.n).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
     if (stopped) return;
-    if (!r || r.error) { host.log(`git: откат не подготовлен: ${(r && r.error) || 'нет ответа'}`); oops((r && r.error) || I18n.t('git.neProchitan', 'Состояние git не прочитано')); return; }
+    if (!r || r.error) { host.log(`git: откат не подготовлен: ${(r && r.error) || 'нет ответа'}`); oops((r && r.error) || I18n.t('git.neProchitan', 'Git state could not be read')); return; }
     const when = hm(p.time);
     const who = p.agent || 'Kermach';
-    const item = (/** @type {any} */ f) => (f.how === 'gone' ? I18n.t('git.budetUdalen', '{path} — будет удалён (появился позже)', { path: f.path })
-      : f.how === 'restore' ? I18n.t('git.vernetsyaUdalen', '{path} — вернётся (был удалён позже)', { path: f.path })
-        : I18n.t('git.vernetsyaKVersii', '{path} — вернётся к версии {when}', { path: f.path, when }));
+    const item = (/** @type {any} */ f) => (f.how === 'gone' ? I18n.t('git.budetUdalen', '{path} — will be deleted (appeared later)', { path: f.path })
+      : f.how === 'restore' ? I18n.t('git.vernetsyaUdalen', '{path} — comes back (deleted later)', { path: f.path })
+        : I18n.t('git.vernetsyaKVersii', '{path} — returns to the {when} version', { path: f.path, when }));
     const work = Array.isArray(r.working) ? r.working : [];
     const warn = work.length
-      ? I18n.t('git.agentPishet', 'Агент во вкладке «{tab}» сейчас пишет файлы — остановите его перед откатом.', { tab: work.map((/** @type {any} */ t) => t.title).join('», «') })
-      : I18n.t('git.agentyNeRabotayut', 'Агенты в этом проекте сейчас не работают.');
+      ? I18n.t('git.agentPishet', 'The agent in tab «{tab}» is writing files now — stop it before rolling back.', { tab: work.map((/** @type {any} */ t) => t.title).join('», «') })
+      : I18n.t('git.agentyNeRabotayut', 'No agents are working in this project now.');
     const ov = document.createElement('div');
     ov.className = 'gitdlg';
-    ov.innerHTML = `<div class="dlg" role="dialog"><h2>${esc(I18n.t('git.vernutProekt', 'Вернуть проект к точке {when}?', { when }))}</h2>`
-      + `<p>${esc(r.files.length ? I18n.t('git.izmenyatsya', '«{label}», {who}. Изменятся файлы — то, что сделано после этой точки:', { label: p.label, who })
-        : I18n.t('git.nichegoNeIzmenitsya', '«{label}», {who}. Файлы уже как в этой точке — менять нечего.', { label: p.label, who }))}</p>`
+    ov.innerHTML = `<div class="dlg" role="dialog"><h2>${esc(I18n.t('git.vernutProekt', 'Restore the project to the {when} point?', { when }))}</h2>`
+      + `<p>${esc(r.files.length ? I18n.t('git.izmenyatsya', '«{label}», {who}. These files will change — what was done after this point:', { label: p.label, who })
+        : I18n.t('git.nichegoNeIzmenitsya', '«{label}», {who}. The files already match this point — nothing to change.', { label: p.label, who }))}</p>`
       + (r.files.length ? `<ul>${r.files.map((/** @type {any} */ f) => `<li>${esc(item(f))}</li>`).join('')}</ul>` : '')
-      + `<p>${esc(I18n.t('git.pered', 'Перед откатом Kermach сохранит точку «Перед откатом» — откат можно отменить.'))}</p>`
-      + `<p class="warn">${icon('bell', 14).replace('#8D91A5', 'currentColor')} ${esc(warn)} ${esc(I18n.t('git.vneIstorii', 'Файлы вне истории (.env, node_modules) не трогаются.'))}</p>`
-      + `<div class="acts"><button class="btn cancel">${esc(I18n.t('common.cancel', 'Отмена'))}</button>`
-      + `<button class="btn show">${esc(I18n.t('git.pokazatIzmeneniya', 'Показать изменения'))}</button>`
-      + `<button class="btn pri yes"${r.files.length ? '' : ' disabled'}>${esc(I18n.t('git.vernut', 'Вернуть'))}</button></div></div>`;
+      + `<p>${esc(I18n.t('git.pered', 'Before rolling back, Kermach saves a «Before rollback» point — the rollback can be undone.'))}</p>`
+      + `<p class="warn">${icon('bell', 14).replace('#8D91A5', 'currentColor')} ${esc(warn)} ${esc(I18n.t('git.vneIstorii', 'Files outside the history (.env, node_modules) are not touched.'))}</p>`
+      + `<div class="acts"><button class="btn cancel">${esc(I18n.t('common.cancel', 'Cancel'))}</button>`
+      + `<button class="btn show">${esc(I18n.t('git.pokazatIzmeneniya', 'Show changes'))}</button>`
+      + `<button class="btn pri yes"${r.files.length ? '' : ' disabled'}>${esc(I18n.t('git.vernut', 'Restore'))}</button></div></div>`;
     const close = () => { ov.remove(); document.removeEventListener('keydown', key, true); };
     const key = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     document.addEventListener('keydown', key, true);
@@ -883,8 +883,8 @@ function gitSetup(host) {
     row.title = `${gitWord(f)}: ${f.path}`;
     const bare = f.path.replace(/\/$/, '');
     const name = bare.slice(bare.lastIndexOf('/') + 1) + (bare === f.path ? '' : '/');
-    const was = ns && ns.oldPath ? `<span class="was">${esc(I18n.t('git.bylo', 'было: {path}', { path: ns.oldPath }))}</span>` : '';
-    const n = !ns ? '' : ns.binary ? esc(I18n.t('git.dvoichnyy', 'двоичный')) : `<span class="p">+${ns.add}</span> <span class="m">−${ns.del}</span>`;
+    const was = ns && ns.oldPath ? `<span class="was">${esc(I18n.t('git.bylo', 'was: {path}', { path: ns.oldPath }))}</span>` : '';
+    const n = !ns ? '' : ns.binary ? esc(I18n.t('git.dvoichnyy', 'binary')) : `<span class="p">+${ns.add}</span> <span class="m">−${ns.del}</span>`;
     row.innerHTML = `<span class="st ${L}">${L}</span><span class="nm">${esc(name)}</span>${was}<span class="n">${n}</span>`;
     // t1673 (d430): "folder/" is a nested repository or an empty new folder: it has no per-file comparison, so we do not open a tab.
     if (bare !== f.path) return row;
@@ -929,11 +929,11 @@ function gitSetup(host) {
     if (!open) { panel.replaceChildren(); return; }
     let e;
     if (bad) e = errRow(bad, true);
-    else if (last && seen) e = errRow(I18n.t('git.neProchitan', 'Состояние git не прочитано'), true);
+    else if (last && seen) e = errRow(I18n.t('git.neProchitan', 'Git state could not be read'), true);
     else {
       e = document.createElement('div');
       e.className = 'gempty';
-      e.textContent = last ? I18n.t('git.netGit', 'В этой папке нет git') : I18n.t('git.multiReading', 'Читаю изменения…');
+      e.textContent = last ? I18n.t('git.netGit', 'There is no git in this folder') : I18n.t('git.multiReading', 'Reading changes…');
     }
     const b = document.createElement('div');
     b.className = 'gbody';
@@ -948,12 +948,12 @@ function gitSetup(host) {
     bar.hidden = false;
     const n = last.total;
     // t2148: "not read" is not "no changes"; new folders as one line mean there are at least as many files as rows.
-    const unread = !last.unread ? '' : last.unread === 'git' ? I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: last.why || '' }) : I18n.t('git.neProchMnogo', 'Состояние git не прочитано: слишком много изменений');
+    const unread = !last.unread ? '' : last.unread === 'git' ? I18n.t('git.neOtvetil', 'Git did not answer: {why}', { why: last.why || '' }) : I18n.t('git.neProchMnogo', 'Git state not read: too many changes');
     const plus = last.folded ? '+' : '';
-    bar.textContent = unread ? (last.branch ? `${I18n.t('git.vetkaZag', 'Ветка {branch}', { branch: last.branch })} · ${unread}` : unread) : I18n.t('git.vetka', 'Ветка: {branch}{v2}{v3} · {v4}', { branch: last.branch, v2: last.ahead ? ` ↑${last.ahead}` : '', v3: last.behind ? ` ↓${last.behind}` : '', v4: n && last.folded ? I18n.t('git.neMenshe', 'изменено файлов: не меньше {n}', { n }) : n ? I18n.t('git.izmenenoFaylov', 'изменено файлов: {n}', { n: n }) : I18n.t('git.bezIzmeneniy', 'без изменений') });
+    bar.textContent = unread ? (last.branch ? `${I18n.t('git.vetkaZag', 'Branch {branch}', { branch: last.branch })} · ${unread}` : unread) : I18n.t('git.vetka', 'Branch: {branch}{v2}{v3} · {v4}', { branch: last.branch, v2: last.ahead ? ` ↑${last.ahead}` : '', v3: last.behind ? ` ↓${last.behind}` : '', v4: n && last.folded ? I18n.t('git.neMenshe', 'files changed: at least {n}', { n }) : n ? I18n.t('git.izmenenoFaylov', 'files changed: {n}', { n: n }) : I18n.t('git.bezIzmeneniy', 'no changes') });
     // t1673 (d131): the project folder is inside a foreign repository, and the branch is its own, so that is what we write.
-    if (last.outer) bar.textContent += ` · ${I18n.t('git.vnutriRepo', 'папка внутри репозитория {name}', { name: last.outer })}`;
-    bar.title = unread || (last.upstream ? I18n.t('git.v', 'в {upstream}', { upstream: last.upstream }) : I18n.t('git.bezUdalennoyVetki', 'без удалённой ветки'));
+    if (last.outer) bar.textContent += ` · ${I18n.t('git.vnutriRepo', 'folder inside repository {name}', { name: last.outer })}`;
+    bar.title = unread || (last.upstream ? I18n.t('git.v', 'tracking {upstream}', { upstream: last.upstream }) : I18n.t('git.bezUdalennoyVetki', 'no remote branch'));
     panel.hidden = !open;
     showRight();
     // A closed panel is empty (t1178): otherwise after a language change the hidden DOM keeps labels in the previous language.
@@ -969,12 +969,12 @@ function gitSetup(host) {
     panel.dataset.sec = sect;
     const head = document.createElement('div');
     head.className = 'gh';
-    head.innerHTML = `${icon('layers')}<span>${esc(I18n.t('git.git', 'Гит'))}</span><small>${last.branch ? esc(I18n.t('git.vetkaKratko', 'ветка {branch}', { branch: last.branch })) : ''}</small>`;
+    head.innerHTML = `${icon('layers')}<span>${esc(I18n.t('git.git', 'Git'))}</span><small>${last.branch ? esc(I18n.t('git.vetkaKratko', 'branch {branch}', { branch: last.branch })) : ''}</small>`;
     out.appendChild(head);
     let add = 0;
     let del = 0;
     for (const v of nums.values()) { add += v.add; del += v.del; }
-    const brief = last.branch ? I18n.t('git.vetkaZag', 'Ветка {branch}', { branch: last.branch }) : 'Git';
+    const brief = last.branch ? I18n.t('git.vetkaZag', 'Branch {branch}', { branch: last.branch }) : 'Git';
     const gtop = document.createElement('div');
     gtop.className = 'gtop';
     gtop.innerHTML = `<b title="${esc(brief)}">${esc(brief)}</b><span class="n">${nums.size ? `+${add} −${del}` : ''}</span>`;
@@ -982,7 +982,7 @@ function gitSetup(host) {
     const gtabs = document.createElement('div');
     gtabs.className = 'gtabs';
     const total = String(n).replace(/(?<=[0-9])(?=([0-9]{3})+$)/g, String.fromCharCode(160));
-    for (const [id, label] of [['ch', `${I18n.t('git.izmeneniya', 'Изменения')}${unread ? '' : ` · ${total}${plus}`}`], ['cm', I18n.t('git.kommity', 'Коммиты')], ['pt', I18n.t('git.tochki', 'Точки возврата')]]) {
+    for (const [id, label] of [['ch', `${I18n.t('git.izmeneniya', 'Changes')}${unread ? '' : ` · ${total}${plus}`}`], ['cm', I18n.t('git.kommity', 'Commits')], ['pt', I18n.t('git.tochki', 'Restore points')]]) {
       const t = document.createElement('span');
       t.dataset.sec = id;
       t.textContent = label;
@@ -998,7 +998,7 @@ function gitSetup(host) {
     const ch = part('ch');
     const sec = document.createElement('div');
     sec.className = 'gsec one';
-    sec.innerHTML = `<span>${esc(I18n.t('git.izmeneniya', 'Изменения'))}${unread ? '' : ` ${n}${plus}`}</span><span class="n">${nums.size ? `+${add} −${del}` : ''}</span>`;
+    sec.innerHTML = `<span>${esc(I18n.t('git.izmeneniya', 'Changes'))}${unread ? '' : ` ${n}${plus}`}</span><span class="n">${nums.size ? `+${add} −${del}` : ''}</span>`;
     ch.appendChild(sec);
     if (unread) {
       ch.appendChild(errRow(unread, true));
@@ -1006,38 +1006,38 @@ function gitSetup(host) {
     if (last.folded) {
       const e = document.createElement('div');
       e.className = 'gnone gfold';
-      e.textContent = I18n.t('git.papkiTselikom', 'Новых файлов слишком много: новые папки показаны целиком, без списка файлов.');
+      e.textContent = I18n.t('git.papkiTselikom', 'Too many new files: new folders are shown as a whole, without the file list.');
       ch.appendChild(e);
     }
     if (!n && !unread) {
       const e = document.createElement('div');
       e.className = 'gnone';
-      e.textContent = I18n.t('git.bezIzmeneniy', 'без изменений');
+      e.textContent = I18n.t('git.bezIzmeneniy', 'no changes');
       ch.appendChild(e);
     }
     drawDir(gitTree(last.files), 0, ch);
     if (last.total > last.files.length) {
       const more = document.createElement('div');
       more.className = 'gnone';
-      more.textContent = I18n.t('git.iEsche', '… и ещё {v1}', { v1: last.total - last.files.length });
+      more.textContent = I18n.t('git.iEsche', '… and {v1} more', { v1: last.total - last.files.length });
       ch.appendChild(more);
     }
     if (n) {
       const hint = document.createElement('div');
       hint.className = 'ghint';
-      hint.textContent = I18n.t('git.shchelchok', 'Щелчок по файлу — вкладка «Изменения: имя»');
+      hint.textContent = I18n.t('git.shchelchok', 'Click a file to open the “Changes: name” tab');
       ch.appendChild(hint);
     }
     drawPoints(part('pt'));
     const cm = part('cm');
     const cs = document.createElement('div');
     cs.className = 'gsec';
-    cs.innerHTML = `<span>${esc(I18n.t('git.posledniyeKommity', 'Последние коммиты'))}</span>`;
+    cs.innerHTML = `<span>${esc(I18n.t('git.posledniyeKommity', 'Recent commits'))}</span>`;
     cm.appendChild(cs);
     if (!commits.length && cmRead && !lgBad) {
       const e = document.createElement('div');
       e.className = 'gnone';
-      e.textContent = I18n.t('git.netKommitov', 'коммитов нет');
+      e.textContent = I18n.t('git.netKommitov', 'no commits');
       cm.appendChild(e);
     }
     for (const c of commits) {
@@ -1121,7 +1121,7 @@ function gitSetup(host) {
       if (stopped) return;
       // The bridge delivers the main part's refusal as an { error } answer.
       const no = (ns && ns.error) || (lg && lg.error);
-      badMore = no ? I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: why(no) }) : '';
+      badMore = no ? I18n.t('git.neOtvetil', 'Git did not answer: {why}', { why: why(no) }) : '';
       ptsBad = pp && pp.error ? String(pp.error) : '';
       pts = pp && Array.isArray(pp.list) ? pp.list : [];
       ptsRead = !!(pp && Array.isArray(pp.list));
@@ -1131,7 +1131,7 @@ function gitSetup(host) {
       lgBad = !Array.isArray(lg);
       if (!lgBad) { commits = lg; cmRead = true; }
       draw();
-    }).catch((/** @type {any} */ e) => { fail(e); badMore = I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: why(e) }); if (!stopped) draw(); });
+    }).catch((/** @type {any} */ e) => { fail(e); badMore = I18n.t('git.neOtvetil', 'Git did not answer: {why}', { why: why(e) }); if (!stopped) draw(); });
   };
   /** When the last status was launched and whether it is running now: launches do not overlap. */
   let loadAt = 0;
@@ -1144,7 +1144,7 @@ function gitSetup(host) {
     api.status(force).finally(() => { loading = false; }).then((/** @type {any} */ d) => {
       if (stopped) return;
       last = d && d.error ? null : d;
-      bad = d && d.error ? I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: String(d.error) }) : '';
+      bad = d && d.error ? I18n.t('git.neOtvetil', 'Git did not answer: {why}', { why: String(d.error) }) : '';
       if (last && last.repo) seen = true;
       const s = last && last.repo ? JSON.stringify([last.branch, last.files, last.unread || '']) : '';
       const changed = s !== sig;
@@ -1152,7 +1152,7 @@ function gitSetup(host) {
       if (open) loadMore();
       draw();
       if (changed) for (const v of views.values()) render(v);
-    }).catch((/** @type {any} */ e) => { fail(e); bad = I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: why(e) }); if (!stopped) draw(); });
+    }).catch((/** @type {any} */ e) => { fail(e); bad = I18n.t('git.neOtvetil', 'Git did not answer: {why}', { why: why(e) }); if (!stopped) draw(); });
   };
 
   // —— the "Changes" tab (section (a))
@@ -1168,7 +1168,7 @@ function gitSetup(host) {
     const sid = `gitdiff:${p}`;
     const name = p.slice(p.lastIndexOf('/') + 1);
     const tab = host.pages.addTab({
-      sid, kind: 'gitdiff', title: I18n.t('git.izmeneniyaTab', 'Изменения: {name}', { name }), icon: 'layers', color: tabColor(),
+      sid, kind: 'gitdiff', title: I18n.t('git.izmeneniyaTab', 'Changes: {name}', { name }), icon: 'layers', color: tabColor(),
       focus: () => v.pane.focus(),
       close: () => { views.delete(p); return true; },
     });
@@ -1195,27 +1195,27 @@ function gitSetup(host) {
     const ok = d && d.repo && !d.error;
     const stat = ok && !d.binary ? `<span class="p">+${d.add}</span><span class="m">−${d.del}</span>` : '';
     let html = `<div class="dh">${icon('file')}<b>${esc(name)}</b><span class="path" title="${esc(v.path)}">${esc(dir)}</span>${stat}<span class="sp"></span>`
-      + `<div class="seg"><button data-w="0" class="${v.whole ? '' : 'on'}">${esc(I18n.t('git.tolkoIzmeneniya', 'Только изменения'))}</button>`
-      + `<button data-w="1" class="${v.whole ? 'on' : ''}">${esc(I18n.t('git.vesFayl', 'Весь файл'))}</button></div>`
-      + `<button class="btn open">${icon('file', 13)}${esc(I18n.t('git.otkrytFayl', 'Открыть файл'))}</button></div><div class="body">`;
-    if (!ok) html += `<div class="note">${esc(I18n.t('git.neProchitano', 'Изменения не прочитаны: {why}', { why: d && d.error ? why(d.error) : I18n.t('git.neRepo', 'папка не под git') }))}</div>`;
+      + `<div class="seg"><button data-w="0" class="${v.whole ? '' : 'on'}">${esc(I18n.t('git.tolkoIzmeneniya', 'Changes only'))}</button>`
+      + `<button data-w="1" class="${v.whole ? 'on' : ''}">${esc(I18n.t('git.vesFayl', 'Whole file'))}</button></div>`
+      + `<button class="btn open">${icon('file', 13)}${esc(I18n.t('git.otkrytFayl', 'Open file'))}</button></div><div class="body">`;
+    if (!ok) html += `<div class="note">${esc(I18n.t('git.neProchitano', 'Changes not read: {why}', { why: d && d.error ? why(d.error) : I18n.t('git.neRepo', 'the folder is not under git') }))}</div>`;
     else if (d.binary) {
-      const was = d.oldSize >= 0 ? gitSize(d.oldSize) : I18n.t('git.netFayla', 'не было');
-      const now = d.newSize >= 0 ? gitSize(d.newSize) : I18n.t('git.udalenFayl', 'удалён');
-      html += `<div class="note bin">${icon('image')}<span>${esc(I18n.t('git.dvoichnyyFayl', 'Двоичный файл: было {was}, стало {now}', { was, now }))}</span></div>`;
+      const was = d.oldSize >= 0 ? gitSize(d.oldSize) : I18n.t('git.netFayla', 'none');
+      const now = d.newSize >= 0 ? gitSize(d.newSize) : I18n.t('git.udalenFayl', 'deleted');
+      html += `<div class="note bin">${icon('image')}<span>${esc(I18n.t('git.dvoichnyyFayl', 'Binary file: was {was}, now {now}', { was, now }))}</span></div>`;
     } else {
-      if (d.renamed || d.oldPath) html += `<div class="note">${esc(I18n.t('git.bylo', 'было: {path}', { path: d.renameFrom || d.oldPath }))}</div>`;
+      if (d.renamed || d.oldPath) html += `<div class="note">${esc(I18n.t('git.bylo', 'was: {path}', { path: d.renameFrom || d.oldPath }))}</div>`;
       if (d.big && d.truncated) {
-        html += `<div class="note big"><span>${esc(I18n.t('git.bolshoy', 'Файл большой — показаны первые {n} строк изменений', { n: 2000 }))}</span>`
-          + `<span class="sp"></span><button class="btn all">${esc(I18n.t('git.pokazatVse', 'Показать всё'))}</button></div>`;
+        html += `<div class="note big"><span>${esc(I18n.t('git.bolshoy', 'The file is large — showing the first {n} changed lines', { n: 2000 }))}</span>`
+          + `<span class="sp"></span><button class="btn all">${esc(I18n.t('git.pokazatVse', 'Show all'))}</button></div>`;
       }
-      if (!d.hunks.length) html += `<div class="note">${esc(I18n.t('git.netIzmeneniy', 'В этом файле изменений нет'))}</div>`;
+      if (!d.hunks.length) html += `<div class="note">${esc(I18n.t('git.netIzmeneniy', 'No changes in this file'))}</div>`;
       let prevEnd = 0;
       for (const h of d.hunks) {
         const skip = h.oldStart - 1 - prevEnd;
-        if (prevEnd > 0 && skip > 0 && !v.whole) html += `<div class="gap">${esc(I18n.t('git.bezIzmeneniyStrok', '… строк без изменений: {n} — показать', { n: skip }))}</div>`;
+        if (prevEnd > 0 && skip > 0 && !v.whole) html += `<div class="gap">${esc(I18n.t('git.bezIzmeneniyStrok', '… unchanged lines: {n} — show', { n: skip }))}</div>`;
         const to = h.newStart + Math.max(h.newLines, 1) - 1;
-        html += `<div class="hunk">@@ ${esc(I18n.t('git.stroki', 'строки {a}–{b}', { a: h.newStart, b: to }))}${h.head ? ` · ${esc(h.head)}` : ''}</div>`;
+        html += `<div class="hunk">@@ ${esc(I18n.t('git.stroki', 'lines {a}–{b}', { a: h.newStart, b: to }))}${h.head ? ` · ${esc(h.head)}` : ''}</div>`;
         for (const l of h.lines) {
           const k = l.t === '+' ? 'a' : l.t === '-' ? 'd' : '';
           html += `<div class="ln ${k}"><i>${l.old || ''}</i><i>${l.new || ''}</i><s>${l.t === ' ' ? '' : l.t === '-' ? '−' : '+'}</s>${esc(l.text)}</div>`;
