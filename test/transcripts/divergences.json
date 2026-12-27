@@ -25153,5 +25153,22 @@
         "refused": false
       }
     }
+  },
+  {
+    "id": "D-095",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "close.linkNoLine",
+      "keys": {
+        "answer.badArg": "не зрозумів аргумент {a}. Відповідь пишіть одним текстом у лапках. Довідка — kermach roadmap --help",
+        "answer.badWord": "не зрозумів аргумент {a}. Якщо це і є відповідь, запишіть її у файл: «{cmd} --text-file відповідь.md», або подайте на вхід команди: «{cmd} -». Лапки навколо одного слова не допомагають. Довідка — kermach roadmap --help",
+        "answer.textFilePlace": "roadmap answer: --text-file ставиться одразу після номера картки, без іншого тексту, наприклад kermach roadmap answer t12 --text-file відповідь.md. Довідка — kermach roadmap --help"
+      }
+    }
   }
 ]
