@@ -776,6 +776,17 @@ describe('the form of the card', () => {
     expect(w.text()).toContain('Команда уже другая');
   });
 
+  it('a command corrected before any launch is not taken for one an agent was started with', () => {
+    const project = path.join(temp(), 'shop');
+    const data = path.join(temp(), 'data');
+    const { keeps, remember, rewritten } = require('../../plugins/roadmap/check-allow.js');
+    rewritten(data, project, { id: 't1', check_run: 'node b.js' });
+    expect(keeps(data, project, 't1')).toBe(false);
+    remember(data, project, [{ id: 't1', check_run: '' }]);
+    rewritten(data, project, { id: 't1', check_run: 'node b.js' });
+    expect(keeps(data, project, 't1')).toBe(true);
+  });
+
   it('keeps what the person types while the board is read again', async () => {
     const w = form();
     await w.show(NEW);

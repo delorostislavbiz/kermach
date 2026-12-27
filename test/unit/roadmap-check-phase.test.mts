@@ -303,6 +303,21 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     expect(p.runs(), 'the same files are not checked twice').toBe(1);
   });
 
+  it('no helper of Windows: the phase waits, and the person reads why', async () => {
+    const p = start();
+    const none = { st: 'notStarted', code: -1, out: '', why: 'helper', what: 'powershell', ms: 0 };
+    const run = vi.spyOn(checkRun, 'run').mockResolvedValue(none);
+    try {
+      await p.open();
+      p.put('готово');
+      await until(() => p.head('check_result'));
+      expect(p.head('check_result')).toMatch(/^не проверено: .*не ответил PowerShell/);
+      expect(await p.said()).toMatchObject({ st: 'start', why: 'helper' });
+    } finally {
+      run.mockRestore();
+    }
+  });
+
   it('code 0: the phase is given to acceptance, and the check is made once', async () => {
     const p = start({ t1: {} }, { code: 0 });
     await p.open();

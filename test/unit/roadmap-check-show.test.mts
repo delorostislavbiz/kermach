@@ -409,6 +409,16 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     expect((await p.snapshot()).cards[0].chk).toBe('person');
   });
 
+  it('says it at once when git has brought the "done" of the person back', () => {
+    const p = start({ t1: { status: 'готово' } });
+    const at = '2026-12-01 10:00';
+    rule.patch(p.data, p.project, 't1', () => ({ open: LINE, past: [{ by: 'person', line: LINE, closed: '', at }] }));
+    const { cards } = board.read(p.project);
+    checkShow.marks(p.data, p.project, cards, () => '', {});
+    const open = checkShow.card(p.data, p.project, cards[0], { st: 'ok', line: LINE }, '', () => true);
+    expect([cards[0].chk, open.person]).toEqual(['person', at]);
+  });
+
   it('marks a card without a command only on a board that has commands', async () => {
     const old = start({ t1: { line: '' } });
     await old.open();
