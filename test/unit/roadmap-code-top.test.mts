@@ -692,6 +692,76 @@ describe('kermach code top', { timeout: 120000 }, () => {
     expect(a.files.rows).toEqual(['src/types.rs — из файлов 4, мест 4', 'src/small.rs — из файлов 1, мест 1']);
   });
 
+  it('Rust: a name brought twice in one file does not hide the other `use`', async () => {
+    const user = (second: string) =>
+      `use crate::types::Error;\npub fn go(e: Error) {}\nmod inner {\n    ${second}\n    pub fn f(e: Error) {}\n}\n`;
+    const project = (users: number, second: string): Files => ({
+      'Cargo.toml': '',
+      'src/lib.rs': 'mod types;\nmod other;\nmod a;\nmod b;\n',
+      'src/types.rs': 'pub struct Error;\n',
+      'src/other.rs': 'pub struct Error;\n',
+      ...Object.fromEntries(['a', 'b'].slice(0, users).map((n) => [`src/${n}.rs`, user(second)])),
+    });
+    const rows = async (name: string, files: Files) => {
+      const a = code(await mapped(name, files), 'top');
+      return a.lines.filter((l) => l.startsWith('  ')).map((l) => l.trim());
+    };
+    // The other one is of the language, next to one user of the type and to two.
+    const std = 'use std::io::Error;';
+    expect.soft(await rows('twice-one', project(1, std))).toEqual(['src/types.rs — из файлов 1, мест 1']);
+    expect.soft(await rows('twice-two', project(2, std))).toEqual(['src/types.rs — из файлов 2, мест 2']);
+    // Both are of the project.
+    expect
+      .soft(await rows('twice-own', project(2, 'use crate::other::Error;')))
+      .toEqual(['src/other.rs — из файлов 2, мест 2', 'src/types.rs — из файлов 2, мест 2']);
+  });
+
+  it('Rust: a name handed on by a file that brings it twice leads to the files of both', async () => {
+    const project = (again: string): Files => ({
+      'Cargo.toml': '',
+      'src/lib.rs': 'mod types;\nmod other;\nmod again;\nmod a;\n',
+      'src/types.rs': 'pub struct Kind;\n',
+      'src/other.rs': 'pub struct Kind;\n',
+      'src/again.rs': again,
+      'src/a.rs': 'use crate::again::Kind;\npub fn go(k: Kind) {}\n',
+    });
+    const rows = async (name: string, again: string) => {
+      const a = code(await mapped(name, project(again)), 'top');
+      return a.lines.filter((l) => l.startsWith('  ')).map((l) => l.trim());
+    };
+    const types = 'pub use crate::types::Kind;\n';
+    const std = 'mod inner {\n    use std::io::ErrorKind as Kind;\n}\n';
+    expect.soft(await rows('again-std', types + std)).toEqual(['src/types.rs — из файлов 2, мест 2']);
+    // What an inner module brings is not handed on by the file.
+    const inner = 'mod inner {\n    use crate::other::Kind;\n}\n';
+    expect
+      .soft(await rows('again-inner', types + inner))
+      .toEqual(['src/types.rs — из файлов 2, мест 2', 'src/other.rs — из файлов 1, мест 1']);
+    // Two systems: either file may be meant.
+    const windows = '#[cfg(windows)]\npub use crate::other::Kind;\n';
+    expect
+      .soft(await rows('again-cfg', `#[cfg(unix)]\n${types}${windows}`))
+      .toEqual(['src/other.rs — из файлов 2, мест 2', 'src/types.rs — из файлов 2, мест 2']);
+  });
+
+  it('Rust: a macro of the project is exact when a name of the language is the same in another module', async () => {
+    const rows = async (name: string, use: string) => {
+      const a = top(
+        await mapped(name, {
+          'Cargo.toml': '',
+          'src/lib.rs': '#[macro_use]\nmod log;\nmod a;\n',
+          'src/log.rs': 'macro_rules! warn {\n    () => {};\n}\npub(crate) use warn;\n',
+          'src/a.rs': `${use}pub fn go() {\n    warn!();\n}\nmod inner {\n    use std::hint::black_box as warn;\n}\n`,
+        }),
+      );
+      return a.functions.rows;
+    };
+    const exact = ['src/log.rs:1-3 macro warn — из файлов 1, мест 1'];
+    expect.soft(await rows('macro-twice', 'use crate::log::warn;\n')).toEqual(exact);
+    // #[macro_use] brings it without a line of the file.
+    expect.soft(await rows('macro-before', '')).toEqual(exact);
+  });
+
   it('a class with one name in several files: no file is raised, and in its own file it is that one', async () => {
     const box = 'class Box {\n  static open() {}\n}\n';
     const root = await mapped('boxes', {
@@ -734,12 +804,13 @@ describe('kermach code top', { timeout: 120000 }, () => {
   };
 
   it('a class with one name in many files: the steps are not the calls times the classes', () => {
-    const project = (same: number, dir: string) =>
+    /** Half of the files have the class and are in one folder, the rest in another; all of them call it. */
+    const project = (same: number, classes: string, dir: string) =>
       Array.from({ length: 1000 }, (_, i) => {
         const k = i < same ? 'Box' : `K${i}`;
         const run = i < same ? 'run' : `run${i}`;
         return {
-          file: `${dir}/f${i}.js`,
+          file: `${i < same ? classes : dir}/f${i}.js`,
           lang: 'js',
           imports: [],
           symbols: [
@@ -750,16 +821,22 @@ describe('kermach code top', { timeout: 120000 }, () => {
         };
       });
     // Calls of the program and calls of the tests: the candidates of the latter are not filtered by the folder.
-    for (const dir of ['src', 'test']) {
-      const ix = links.index({ head: {}, files: project(500, dir) });
+    // Classes of the tests called by the program: none is outside the tests, so the search for one looks at all of them.
+    for (const [classes, dir] of [
+      ['src', 'src'],
+      ['test', 'test'],
+      ['test', 'src'],
+    ]) {
+      const ix = links.index({ head: {}, files: project(500, classes, dir) });
+      const name = `${classes} from ${dir}`;
       const read = readsOf(ix, ['Box', 'run']);
       const got = ix.top(() => false);
       // 50000 calls and 500 classes of one name: a few reads for a call, and not 500 of them.
-      expect(read.n, dir).toBeGreaterThan(500);
-      expect(read.n, dir).toBeLessThan(20 * 50000);
-      expect(got.several, dir).toBe(0);
-      expect(ix.top().several, dir).toBe(25000);
-      expect(got.symbols, dir).toEqual([]);
+      expect(read.n, name).toBeGreaterThan(500);
+      expect(read.n, name).toBeLessThan(20 * 50000);
+      expect(got.several, name).toBe(0);
+      expect(ix.top().several, name).toBe(25000);
+      expect(got.symbols, name).toEqual([]);
     }
   });
 
@@ -1052,6 +1129,32 @@ describe('kermach code top', { timeout: 120000 }, () => {
       }),
     );
     expect(aboveLists(a)).toContain(unseen(3));
+  });
+
+  it('the key of anything in "paths" is an alias when it leads to a file of the map', async () => {
+    const use = (...specs: string[]) => specs.map((s) => `import { a } from '${s}';\na();\n`).join('');
+    const config = (compilerOptions: object) => JSON.stringify({ compilerOptions });
+    const code = 'export function a() {}\n';
+    const a = top(
+      await mapped('alias-any', {
+        ...exactPair,
+        // "none" has no file, "react" is a package, and a path from the file itself is not an alias.
+        'one/tsconfig.json': config({ paths: { '*': ['./types/*', './src/*'] } }),
+        'one/src/lib/db.ts': code,
+        'one/src/ui/index.tsx': code,
+        'one/src/u.ts': use('lib/db', 'ui', 'react', 'none', './lib/db'),
+        // The folder is counted from baseUrl when there is one, and there may be a text after the star.
+        'two/tsconfig.json': config({ baseUrl: './code', paths: { '*': ['./kit/*/main'] } }),
+        'two/code/kit/box/main.ts': code,
+        'two/kit/bag/main.ts': code,
+        'two/u.ts': use('box', 'bag'),
+        // One file for every package says nothing of where they lead.
+        'three/tsconfig.json': config({ paths: { '*': ['./any.ts', 5] } }),
+        'three/any.ts': code,
+        'three/u.ts': use('react', 'vue'),
+      }),
+    );
+    expect(aboveLists(a)).toContain(unseen(2 + 1));
   });
 
   it('own paths of a config take the place of the ones it extends', async () => {

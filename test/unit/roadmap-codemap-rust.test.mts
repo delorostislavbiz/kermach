@@ -3288,6 +3288,117 @@ fn go(k: Kit) {
     expect(calledFrom(r, 'second')).toEqual({ 'src/b.rs:1': chosen });
   });
 
+  const ON = 'macro_rules! on { ($($t:tt)*) => { $($t)* } }\n';
+
+  it('a `use` in the text of a macro: what it may bring is "maybe", and so is what the file has itself', async () => {
+    const a =
+      'pub fn open() {}\npub fn deep() {}\npub const LIMIT: u8 = 1;\npub struct Board;\nimpl Board {\n    pub fn new() {}\n}\n';
+    const lib = (text: string) => ({ 'src/lib.rs': `mod a;\nfn open() {}\n${ON}${text}\n`, 'src/a.rs': a });
+    const places = (text: string) => [`src/lib.rs:${4 + text.split('// call')[0].split('\n').length - 1} maybe`];
+    const samples: Record<string, string> = {
+      star: 'on! {\n    fn go() { use a::*; open() } // call\n}',
+      one: 'on! {\n    fn go() { use a::open; open() } // call\n}',
+      list: 'on! {\n    fn go() { use a::{Board, open}; open() } // call\n}',
+      value: 'on! {\n    fn go() { use a::open; by(open) } // call\n}',
+      after: 'on! {\n    fn go() { open(); } // call\n    use a::*;\n}',
+      variable: 'fn go(open: u8) {\n    on! { use a::open; open() } // call\n}',
+      block: 'on! {\n    fn go() { let open = 1; { use a::open; by(open) } } // call\n}',
+      later: 'on! {\n    fn go() { let open = 1; { by(open); use a::*; } } // call\n}',
+      rule: 'macro_rules! out {\n    () => { { use a::open; by(open) } }; // call\n}',
+      attribute: 'on! {\n    use a::open;\n    #[case(open())] // call\n    fn go() {}\n}',
+    };
+    for (const [name, text] of Object.entries(samples)) {
+      const r = await mapped(`macro-use-${name}`, lib(text));
+      expect.soft(calledFrom(r, 'open'), name).toEqual({ 'src/a.rs:1': places(text), 'src/lib.rs:2': places(text) });
+    }
+    const renamed = 'on! {\n    fn go() { use a::{self, deep as open}; open() } // call\n}';
+    const as = await mapped('macro-use-renamed', lib(renamed));
+    expect.soft(calledFrom(as, 'deep')).toEqual({ 'src/a.rs:2': places(renamed) });
+    expect.soft(calledFrom(as, 'open')['src/lib.rs:2']).toEqual(places(renamed));
+    // A constant, a type and a module, each with one of the file.
+    const kinds = `mod a;
+mod b;
+const LIMIT: u8 = 2;
+struct Board;
+impl Board { fn new() {} }
+${ON}on! { fn go() { use a::*; by(LIMIT); Board::new(); } }
+on! { fn far() { use b::a; a::open(); } }
+`;
+    const r = await mapped('macro-use-kinds', {
+      'src/lib.rs': kinds,
+      'src/a.rs': a,
+      'src/b.rs': 'pub mod a;\n',
+      'src/b/a.rs': 'pub fn open() {}\n',
+    });
+    const [go, far] = [['src/lib.rs:7 maybe'], ['src/lib.rs:8 maybe']];
+    expect.soft(calledFrom(r, 'LIMIT')).toEqual({ 'src/a.rs:3': go, 'src/lib.rs:3': go });
+    expect.soft(calledFrom(r, 'Board.new')).toEqual({ 'src/a.rs:6': go, 'src/lib.rs:5': go });
+    expect.soft(calledFrom(r, 'open')).toEqual({ 'src/a.rs:1': far, 'src/b/a.rs:1': far });
+    // The language may have the name too, but nothing of the project comes from there.
+    const std = 'on! {\n    fn go() { use std::mem::*; open() } // call\n}';
+    const s = await mapped('macro-use-std', lib(std));
+    expect.soft(calledFrom(s, 'open')).toEqual({ 'src/a.rs:1': [], 'src/lib.rs:2': places(std) });
+  });
+
+  it('a macro brought by a `use` in the text of a macro is "maybe" too', async () => {
+    const r = await mapped('macro-use-macro', {
+      'src/lib.rs': `mod a;\nmacro_rules! shout { () => {} }\n${ON}on! { fn go() { use a::shout; shout!(); } }\n`,
+      'src/a.rs': 'macro_rules! shout { () => {} }\npub(crate) use shout;\n',
+    });
+    const at = ['src/lib.rs:4 maybe'];
+    expect(calledFrom(r, 'shout')).toEqual({ 'src/a.rs:1': at, 'src/lib.rs:2': at });
+  });
+
+  it('const, static and let in the text of a macro: the same name of the file is "maybe" there', async () => {
+    const consts: Record<string, string> = {
+      const: 'const LIMIT: u8 = 2; by(LIMIT);',
+      after: 'by(LIMIT); const LIMIT: u8 = 2;',
+      static: 'static LIMIT: u8 = 2; by(LIMIT);',
+      mut: 'static mut LIMIT: u8 = 2; by(LIMIT);',
+    };
+    for (const [name, text] of Object.entries(consts)) {
+      const r = await mapped(`macro-${name}`, {
+        'src/lib.rs': `const LIMIT: u8 = 1;\n${ON}on! { fn go() { ${text} } }\n`,
+      });
+      expect.soft(calledFrom(r, 'LIMIT'), name).toEqual({ 'src/lib.rs:1': ['src/lib.rs:3 maybe'] });
+    }
+    const lets: Record<string, string> = {
+      call: 'let open = pick(); open();',
+      before: 'open(); let open = 1;',
+      inner: 'let open = 1; fn inner() { by(open); }',
+      pattern: 'open(); let (open, _) = pair;',
+    };
+    for (const [name, text] of Object.entries(lets)) {
+      const r = await mapped(`macro-let-${name}`, { 'src/lib.rs': `fn open() {}\n${ON}on! { fn go() { ${text} } }\n` });
+      expect.soft(calledFrom(r, 'open'), name).toEqual({ 'src/lib.rs:1': ['src/lib.rs:3 maybe'] });
+    }
+  });
+
+  it('other names after use, const, static and let in the text of a macro: this one stays exact', async () => {
+    const lib = `mod a;
+fn open() {}
+const LIMIT: u8 = 1;
+struct Board;
+impl Board { fn new() {} }
+${ON}on! { fn one() { use a::other; let x: Board = by(LIMIT); open(); } } // names
+on! { fn two(p: *const Board) -> &'static Board { open(); Board::new() } } // types
+on! { const fn three() -> impl Fn() + use<> { println!("use open; {}", LIMIT); open() } } // words
+on! { fn four() { use a::Kind::*; open(); } } // enum
+on! { fn five() { use a::*; let open = 1; by(open); } } // a variable
+on! { fn six() { open(); } } // the next macro
+on! { fn seven() { by(const { open() }); } } // a block
+`;
+    const r = await mapped('macro-sure', {
+      'src/lib.rs': lib,
+      'src/a.rs': 'pub fn other() {}\npub enum Kind { A }\n',
+    });
+    const at = (...marks: string[]) => marks.map((m) => `src/lib.rs:${markIn(lib)(m)}`);
+    const open = at('names', 'types', 'words', 'enum', 'the next macro', 'a block');
+    expect(calledFrom(r, 'open')).toEqual({ 'src/lib.rs:2': open });
+    expect(calledFrom(r, 'LIMIT')).toEqual({ 'src/lib.rs:3': at('names', 'words') });
+    expect(calledFrom(r, 'Board.new')).toEqual({ 'src/lib.rs:5': at('types') });
+  });
+
   it('a name may be asked by the path of its module', async () => {
     const r = await mapped('paths', {
       'src/lib.rs': 'pub mod a;\npub mod b;\npub use a::Board as Desk;\npub use a::deep as low;\n',
@@ -3341,7 +3452,7 @@ fn text(x: Kit) {
     check!(all.map(|step| f(step)), f(step)); // macro: after a closure
     check!({ for step in x { f(step); } f(step) }); // macro: after a loop
     check!(match x { Some(step) => f(step), _ => f(step) }); // macro: another branch
-    check!({ f(step); let step = 1; f(step) }); // macro: before let
+    check!({ f(step); let step = 1; f(step) }); // macro: a name of let
     check!({ let step = kit; step(1) }); // macro: a call of a variable
 }
 `;
@@ -3362,7 +3473,7 @@ fn text(x: Kit) {
         at('macro: after a closure'),
         at('macro: after a loop'),
         at('macro: another branch'),
-        at('macro: before let'),
+        `${at('macro: a name of let')} maybe`,
         `${at('macro: a call of a variable')} maybe`,
       ],
     });
@@ -3444,7 +3555,7 @@ fn own() {
 });
 
 describe('maps made before Rust', { timeout: 120000 }, () => {
-  it.each([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18])(
+  it.each([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19])(
     'the CLI does not answer by a map of the rules %i',
     async (extract) => {
       const r = await mapped(`rules-${extract}`, { 'src/lib.rs': 'fn helper() {}\n' });
