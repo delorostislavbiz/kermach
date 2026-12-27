@@ -1,10 +1,12 @@
-// A page with the parts on the kit over the fake bridge, for test/smoke/kit-menu.cjs, kit-dialog.cjs and kit-select.cjs:
+// A page with the parts on the kit over the fake bridge, for test/smoke/kit-menu.cjs, kit-dialog.cjs, kit-select.cjs and
+// kit-switch.cjs:
 // never part of the app (run-kit.cjs). A field of the model says what is open, as a screen does it. The check opens a part with the event
 // `probe-open`, or by a right click; each answer is in `data-answers`. #term stands for the terminal: it writes down every
-// key and press it gets. #other is another field of the page. A list to choose from is drawn by the event `probe-select`.
+// key and press it gets. #other is another field of the page. A list to choose from is drawn by the event `probe-select`, a
+// switch by `probe-switch`.
 import { Effect, Layer, Schema, Stream } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
-import { Component, Mount, Subscription, UiSchema } from 'effect/ui';
+import { Component, Mount, Subscription, UiSchema, type View } from 'effect/ui';
 import { BrowserHost, Html, HtmlSubscription } from 'effect/ui/html';
 import { makeFake } from './adapter/fake.ts';
 import { pageLayer } from './mount.ts';
@@ -16,6 +18,7 @@ import { KitMenu } from './shared/kit/menu.ts';
 import { KitModal } from './shared/kit/modal.ts';
 import { KitRename } from './shared/kit/rename.ts';
 import { KitSelect, type SelectEntry } from './shared/kit/select.ts';
+import { KitSwitch } from './shared/kit/switch.ts';
 import { lookAtom, lookWriter, type LookValue } from './shared/look.ts';
 import { Menu, type MenuEntry } from './shared/menu.ts';
 import { Modal } from './shared/modal.ts';
@@ -109,6 +112,18 @@ const ListAt = Schema.Struct({
   low: Schema.optionalKey(Schema.Boolean),
 });
 const AskedList = Schema.Struct({ list: Schema.NullOr(ListAt) });
+/** A switch, on the page or in a dialog. `native`: the check box of today. */
+const SwitchAt = Schema.Struct({
+  host: ListAt.fields.host,
+  checked: Schema.Boolean,
+  native: Schema.optionalKey(Schema.Boolean),
+  disabled: Schema.optionalKey(Schema.Boolean),
+  /** The page writes the answer down and does not take the value: main has not said yes, or says no. */
+  deaf: Schema.optionalKey(Schema.Boolean),
+  /** Before its words, among the fields of a row ("Never"), or alone in the row of an agent (shared/settings/agents.ts). */
+  row: Schema.Literals(['chk', 'never', 'agent']),
+});
+const AskedSwitch = Schema.Struct({ toggle: Schema.NullOr(SwitchAt) });
 
 const TakeFocus = Mount.make('TakeFocus', {}, (node: HTMLElement) =>
   Effect.sync(() => {
@@ -136,6 +151,9 @@ const Msg = UiSchema.TaggedEnum({
   /** The list to choose from, or none; what was chosen; what the dialog around it says. */
   ShowedList: AskedList.fields,
   Changed: { value: Schema.String },
+  /** The switch, or none; what it says. */
+  ShowedSwitch: AskedSwitch.fields,
+  Toggled: { checked: Schema.Boolean },
   AnsweredHost: { answer: Schema.String },
   /** The tab with the dialogs has gone from the screen: they go with it, unanswered. */
   Dropped: {},
@@ -158,6 +176,7 @@ const Probe = Html.component({
     dialogs: Schema.Array(Dialogs),
     ask: Schema.NullOr(Ask),
     list: Schema.NullOr(ListAt),
+    toggle: Schema.NullOr(SwitchAt),
     /** The field that an item opens. */
     field: Schema.Boolean,
     answers: Schema.Array(Schema.String),
@@ -176,6 +195,7 @@ const Probe = Html.component({
     dialogs: [],
     ask: null,
     list: null,
+    toggle: null,
     field: false,
     answers: [],
     keys: 0,
@@ -199,7 +219,7 @@ const Probe = Html.component({
         dialogs: $.model.dialogs.filter((d) => d !== part),
         answers: [...$.model.answers, `${part} ${answer}`],
       }),
-      Dropped: () => ({ ...$.model, dialogs: [], list: null }),
+      Dropped: () => ({ ...$.model, dialogs: [], list: null, toggle: null }),
       ShowedList: ({ list }) => ({ ...$.model, list }),
       Changed: ({ value }) => ({
         ...$.model,
@@ -208,9 +228,16 @@ const Probe = Html.component({
         dialogs: Schema.is(Dialogs)(value) ? [...$.model.dialogs, value] : $.model.dialogs,
         answers: [...$.model.answers, `list ${value}`],
       }),
+      ShowedSwitch: ({ toggle }) => ({ ...$.model, toggle }),
+      Toggled: ({ checked }) => ({
+        ...$.model,
+        toggle: $.model.toggle && ($.model.toggle.deaf ? $.model.toggle : { ...$.model.toggle, checked }),
+        answers: [...$.model.answers, `switch ${checked}`],
+      }),
       AnsweredHost: ({ answer }) => ({
         ...$.model,
         list: answer === 'cancelled' ? null : $.model.list,
+        toggle: answer === 'cancelled' ? null : $.model.toggle,
         answers: [...$.model.answers, `host ${answer}`],
       }),
       PluginAsked: ({ ask }) => ({ ...$.model, ask }),
@@ -231,10 +258,13 @@ const Probe = Html.component({
     HtmlSubscription.onCustomEvent('probe-select', ({ detail }) =>
       Schema.is(AskedList)(detail) ? Msg.ShowedList(detail) : Msg.Ignored(),
     ),
+    HtmlSubscription.onCustomEvent('probe-switch', ({ detail }) =>
+      Schema.is(AskedSwitch)(detail) ? Msg.ShowedSwitch(detail) : Msg.Ignored(),
+    ),
     HtmlSubscription.onCustomEvent('probe-drop', () => Msg.Dropped()),
     Subscription.make('asks', asks.pipe(Stream.map((ask) => Msg.PluginAsked({ ask })))),
   ],
-  view: (h, { kit, second, old, confirm, dialogs, ask, list, field, answers, keys, reached }) => {
+  view: (h, { kit, second, old, confirm, dialogs, ask, list, toggle, field, answers, keys, reached }) => {
     const dialog = (part: Dialogs) => {
       const say = (answer: string) => Msg.AnsweredDialog({ part, answer });
       const yes = { Closed: ({ yes: agreed }: { readonly yes: boolean }) => say(String(agreed)) };
@@ -303,6 +333,41 @@ const Probe = Html.component({
           );
       if (host === 'page')
         return row(`position:absolute;width:260px;display:flex;${low ? 'right:0;bottom:0' : 'left:100px;top:60px'}`);
+      return within(host, row('margin:10px 0'));
+    };
+    const toggled = ({ host, checked, native, disabled = false, row }: typeof SwitchAt.Type) => {
+      const kind = host === 'page' || row === 'agent' ? 'k-switch' : 'snd';
+      const attrs = { 'data-testid': 'switch', ...(row === 'agent' ? { title: 'An agent' } : {}) };
+      const box = native
+        ? h.input
+            .class(kind)
+            .attrs({ ...attrs, type: 'checkbox' })
+            .checked(checked)
+            .disabled(disabled)
+            .on('change', (event) => Msg.Toggled({ checked: event.checked }))
+        : KitSwitch(h, {
+            key: 'switch',
+            props: { checked, disabled, kind, attrs },
+            onEmit: { Changed: (event) => Msg.Toggled({ checked: event.checked }) },
+          });
+      const words = h.span.attr('id', 'said').children('Words of a switch');
+      const drawn =
+        row === 'agent'
+          ? h.div.class('agt').children(h.div.class('arow').children(box, h.span.class('txt').children('An agent')))
+          : row === 'never'
+            ? h.div.class('stepper').children(h.input, h.label.class('chk').children(box, words))
+            : h.label.class('chk').children(box, words);
+      // As a dialog does, it keeps the press from #area: a message of its own there would draw the check box of today with its
+      // old value before the browser says the new one.
+      if (host === 'page')
+        return h.div
+          .attr('style', 'position:absolute;left:100px;top:60px')
+          .on('click', () => undefined)
+          .children(drawn);
+      return within(host, drawn);
+    };
+    /** In a dialog of either kind, between a field and a button. */
+    const within = <R>(host: 'old' | 'kit', drawn: View.Children<typeof Msg.Type, R>[number]) => {
       const framed = {
         key: 'host',
         props: { title: 'A frame', width: 400, enter: true },
@@ -313,7 +378,7 @@ const Probe = Html.component({
         slots: {
           body: [
             h.input.class('field').attr('id', 'words'),
-            row('margin:10px 0'),
+            drawn,
             h.button
               .attr('id', 'keep')
               .on('click', Msg.AnsweredHost({ answer: 'kept' }))
@@ -368,6 +433,7 @@ const Probe = Html.component({
             onEmit: { Closed: ({ yes }) => Msg.Answered({ part: 'confirm', answer: String(yes), next: null }) },
           }),
         list && listed(list),
+        toggle && toggled(toggle),
         ...dialogs.map(dialog),
         // As the project window draws what a plugin asks for (project/frame.ts).
         ask?.kind === 'menu' &&
