@@ -4670,7 +4670,14 @@ module.exports = (ctx) => {
       if (hb) { hb.tried = Date.now(); ctx.log(`${id}: проверяющий не запускался — пробный запуск на этой карте`); }
       // A record without base (git answered after "done" or a launch before t1330): the start by the launch time.
       // t1522: the card is made on credits: the edits lie in the task copy (before "Accept"), the checker looks at them there.
-      const where = run.copy && fs.existsSync(String(run.copy)) ? String(run.copy) : project;
+      let where = project;
+      if (run.copy) {
+        const at = await credFind(String(run.credits || ''), String(run.copy));
+        if (stopped || !same()) return;
+        const no = credNotCopy(String(run.credits || ''), String(run.copy), at);
+        if (no) { toHuman(`не проверена: ${oneLine(no, 250)}`, no, 'build'); return; }
+        if (at.is === 'own') where = String(run.copy);
+      }
       const base = run.base || (same() || {}).base || await grader.baseAt(where, run.started);
       let text;
       let effort;
@@ -4785,14 +4792,26 @@ module.exports = (ctx) => {
     /**
      * The owner answer of 09.11 (t1547): card remarks on credits go as a new rework of the task cN (the same conversation and copy, credits redoStart).
      * The ceiling for all reworks together is the task ceiling (the header budget): each next one gets the remainder. If the remainder is less than CRED_REDO_MIN, the card waits for a person.
-     * @param {any} cur0 the launch record (credits: cN) @returns {boolean}
+     * @param {any} cur0 the launch record (credits: cN) @returns {Promise<boolean>}
      */
-    const credRedo = (cur0) => {
+    const credRedo = async (cur0) => {
       const cs = credStore();
       const jid = String(cur0.credits);
       /** @type {any} */
       let j = null;
       try { j = cs ? cs.get(project, jid) : null; } catch (e) { ctx.log(`${id}: задание ${jid} не читается: ${why(e)}`); }
+      await credOrigin().look(credData);
+      const at = j && credOurs(cs, j) ? await credFind(jid, j.head.copy, j.head.branch) : null;
+      if (stopped || !same()) return true;
+      if (at) {
+        // The file could have changed while git was answering.
+        const seen = credOrigin().seenOf(j);
+        try { j = cs.get(project, jid); } catch { j = null; }
+        if (j && credOrigin().seenOf(j) === seen) {
+          const no = credNotCopy(jid, j.head.copy, at);
+          if (no) { credCopies.set(seen, at.is); toHuman(`${line}; ${oneLine(no, 200)}`, `${no} ${rem(150)}${where}.`, 'notab'); return true; }
+        }
+      }
       if (!cs || !j) { toHuman(`${line}; задания ${jid} нет`, `проверяющий нашёл недоделки, а задания ${jid} на кредитах нет — ${rem(200)}${where}.`, 'notab'); return true; }
       if (!credOurs(cs, j)) {
         toHuman(`${line}; доработка на кредитах ждёт человека`, tr('roadmap.creditsNotOurs', 'The checker found unfinished work, but the rework of the credits job {job} has not started: Kermach has no record that this job was sent and finished on this computer, or its file has changed since. Look through the job, then press “Continue” in the card. Remarks: {rem}', { job: jid, rem: `${rem(200)}${where}` }), 'notab');
@@ -5629,16 +5648,27 @@ module.exports = (ctx) => {
   const credOrigin = () => require('../credits/origin');
   /** The job was sent from here and passed here, and its file is the same. @param {any} cs @param {any} j @returns {boolean} */
   const credOurs = (cs, j) => credOrigin().passed(project, credData, j, cs.redoLeft(j).spent);
+  /** What the folder in the job is: asked of git of the project, before anything is done with the folder. @param {string} jid @param {string} copy @param {string} [branch] */
+  const credFind = (jid, copy, branch) => require('../credits/copy').find(project, jid, copy, branch);
+  /** The text for a folder that is not the copy of the project for this job; '' if it is, or is not there. @param {string} jid @param {string} copy @param {{ is: string, why?: string }} at */
+  const credNotCopy = (jid, copy, at) => (at.is === 'other' ? tr('roadmap.creditsCopy', 'The folder {dir} in the credits job {job} is not a copy of this project made for this job. Kermach does nothing with it.', { dir: copy, job: jid })
+    : at.is === 'unknown' ? tr('roadmap.creditsCopyAsk', 'Git did not say whether the folder {dir} from the credits job {job} is a copy of this project: {why}.', { dir: copy, job: jid, why: oneLine(at.why, 150) }) : '');
+  /** What the folders of the jobs are, as git last said (credFind), by seenOf. @type {Map<string, string>} */
+  const credCopies = new Map();
   /**
-   * A job that says "passed" but is not credOurs: the card waits for "Continue"; null for any other. seen is what the person sees: it comes back with the press.
+   * A job that says "passed" but does not go on by itself; null for any other. why: origin: it is not credOurs, "Continue" lets it go on; copy: its folder is
+   * not its copy, the card can only go back to the queue. seen is what the person sees: it comes back with the press.
    * @param {any} c @param {any} j
    */
   const credWait = (c, j) => {
     const cs = credStore();
     if (!cs || !c || !j || j.head.status !== 'прошло' || !['в работе', 'ждёт ответа'].includes(c.status)) return null;
     const run = runsOf()[c.id];
-    if ((run && run.sid) || credOurs(cs, j)) return null;
-    return { seen: credOrigin().seenOf(j), copy: j.head.copy || '', budget: j.head.budget || '', check: j.head.check || '' };
+    if ((run && run.sid) || !credOrigin().looked(credData)) return null;
+    const seen = credOrigin().seenOf(j);
+    const other = credCopies.get(seen) === 'other';
+    if (!other && credOurs(cs, j)) return null;
+    return { why: other ? 'copy' : 'origin', seen: `${other ? 'copy' : 'origin'} ${seen}`, copy: j.head.copy || '', budget: j.head.budget || '', check: j.head.check || '' };
   };
   /** A job for a card, and what is kept of it; without the second there is no job. @param {any} cs @param {string} dir @param {any} f @returns {string} */
   const credAdd = (cs, dir, f) => {
@@ -5844,6 +5874,7 @@ module.exports = (ctx) => {
     credSyncing = true;
     credAgain = false;
     let moved = false;
+    let held = false;
     /** t2001: the task keys of this check; a retry of a task that no longer exists (deleted, the key changed) is thrown away. @type {Set<string> | null} */
     let keysNow = null;
     try {
@@ -5852,6 +5883,9 @@ module.exports = (ctx) => {
       // t1863: a synchronous board.read on a fresh board (2000 files, antivirus) held the main thread 12 s a minute after the start.
       // First the texts into memory by streams (shared with the window warm-up), then a read from memory without lstat.
       await board.prime(project, { fresh: true });
+      if (stopped) return;
+      // The spending journal knows the jobs of which nothing else is kept.
+      await credOrigin().look(credData);
       if (stopped) return;
       // t1872: the task headers are after the warm-up: during the warm-up a task could have written "passed" and the runner exited.
       const jobs = credJobs();
@@ -5881,6 +5915,13 @@ module.exports = (ctx) => {
         // t1547: closed is to the minute; a rework in the same minute would give the same key: the rework number is in the key.
         const k = `${j.id} ${h.closed} ${credStore().redoBlocks(j.body).length}${h.status === 'идёт' ? ` ${h.pid}` : ''}`;
         keysNow.add(k);
+        // A card that waits for an answer after its job: the person sees if the folder of the job is not its copy.
+        if (c && c.status === 'ждёт ответа' && h.status === 'прошло' && h.copy && !credCopies.has(credOrigin().seenOf(j)) && credOurs(credStore(), j)) {
+          const at = await credFind(j.id, h.copy, h.branch);
+          if (stopped) return;
+          if (at.is !== 'unknown') credCopies.set(credOrigin().seenOf(j), at.is);
+          held = held || at.is === 'other';
+        }
         // t2001: the card was moved out of "in work" (a person, "Run again"): a retry of the carry-over is no longer needed.
         if (!c || c.status !== 'в работе' || credSeen.has(k)) { credFail.delete(k); continue; }
         // t2001: the previous write of this result did not pass: until the retry term silently past, whoever called the check.
@@ -5911,12 +5952,32 @@ module.exports = (ctx) => {
         // Nothing of the job is touched before this, not even its copy.
         if (!credOurs(credStore(), j)) {
           credFail.delete(k);
-          if (!credHeld.has(k)) ctx.log(`${cid}: задание ${j.id} «прошло», но записи о нём на этом компьютере нет или файл изменился — карта ждёт «Продолжить»`);
+          if (!credHeld.has(k)) { held = true; ctx.log(`${cid}: задание ${j.id} «прошло», но записи о нём на этом компьютере нет или файл изменился — карта ждёт «Продолжить»`); }
           credHeld.add(k);
           continue;
         }
+        const seen = credOrigin().seenOf(j);
+        const at = await credFind(j.id, h.copy, h.branch);
+        if (stopped) return;
+        // The file or the card could have changed while git was answering.
+        const j2 = credJobs()[cid];
+        let c2 = c;
+        try { c2 = board.oneCard(project, cid) || c; } catch { /* the write below says why */ }
+        if (!j2 || j2.id !== j.id || j2.head.status !== h.status || credOrigin().seenOf(j2) !== seen || c2.status !== 'в работе') { credAgain = true; continue; }
+        if (at.is === 'unknown') { credMiss(k, cid, j.id, `итог ${j.id}`, new Error(credNotCopy(j.id, h.copy, at))); continue; }
+        credCopies.set(seen, at.is);
+        if (at.is === 'other') {
+          credFail.delete(k);
+          if (!credHeld.has(`${k} copy`)) { held = true; ctx.log(`${cid}: ${credNotCopy(j.id, h.copy, at)}`); }
+          credHeld.add(`${k} copy`);
+          continue;
+        }
+        // The spending journal does not know the budget and the commands of the job: from here on they are kept.
+        if (!credOrigin().has(project, credData, j.id)) {
+          try { credOrigin().accept(project, credData, j, credStore().redoLeft(j).spent); } catch (e) { ctx.log(`${cid}: запись о задании ${j.id} не сохранена: ${why(e)}`); }
+        }
         const again = r0 && r0.credits === j.id && r0.grade ? { grade: { st: 'work', round: Number(r0.grade.round) || 1 } } : {};
-        const base = h.copy && fs.existsSync(h.copy) ? await credBase(h.copy) : '';
+        const base = at.is === 'own' ? await credBase(h.copy) : '';
         const started = Date.parse(String(h.created || '').replace(' ', 'T')) || Date.now() - 1000;
         const log = `${credStore().DIR.split(path.sep).join('/')}/${j.id}.log`;
         /** @type {ReturnType<typeof writeStatus>} */
@@ -5952,16 +6013,40 @@ module.exports = (ctx) => {
       if (credAgain && !stopped) { credAgain = false; setImmediate(() => creditsSync().catch((e) => ctx.log(`кредиты: ${why(e)}`))); }
     }
     if (moved) sync();
+    if (held && !stopped) void sendSnapshot();
   };
-  /** "Continue" in a card whose job waits (credWait): it goes on as a job that was sent from here. @param {string} id @param {string} jid @param {string} seen */
+  /** The button in a card whose job waits (credWait): it goes on as a job that was sent from here, or, if its folder is not its copy, the card goes back to the queue. @param {string} id @param {string} jid @param {string} seen */
   const creditsGo = async (id, jid, seen) => {
-    const j = credJobs()[id];
-    const c = board.read(project).cards.find((x) => x.id === id);
-    const w = credWait(c, j);
-    if (!c || !w || j.id !== jid || w.seen !== seen) {
+    /** The job as the person sees it, or null. */
+    const now = () => {
+      const j = credJobs()[id];
+      const c = board.read(project).cards.find((x) => x.id === id);
+      const w = credWait(c, j);
+      return c && w && j.id === jid && w.seen === seen ? { j, c, w } : null;
+    };
+    const stale = () => {
       void sendSnapshot();
       return { error: tr('roadmap.creditsStale', 'The job {job} has changed while the card was open. Look through it once more', { job: jid }) };
+    };
+    const was = now();
+    if (!was) return stale();
+    const at = await credFind(jid, was.j.head.copy, was.j.head.branch);
+    const is = now();
+    if (stopped || !is) return stale();
+    const { j, c, w } = is;
+    if (at.is === 'unknown') return { error: credNotCopy(jid, w.copy, at) };
+    credCopies.set(credOrigin().seenOf(j), at.is);
+    if (w.why === 'copy' && at.is === 'other') {
+      try {
+        if (runsOf()[id] && !patchRuns({ [id]: null })) return { error: REFUSED };
+        writeStatus(id, 'в очереди');
+      } catch (e) { return { error: why(e) }; }
+      ctx.log(`${id}: нажато «Вернуть в очередь» — папка ${w.copy} не копия проекта для задания ${jid}`);
+      sync();
+      return { ok: true };
     }
+    if (at.is === 'other') { void sendSnapshot(); return { error: credNotCopy(jid, w.copy, at) }; }
+    if (w.why === 'copy') return stale();
     try {
       credOrigin().accept(project, credData, j, credStore().redoLeft(j).spent);
       // The former launch record is of what the person did not see.
@@ -5977,7 +6062,7 @@ module.exports = (ctx) => {
   let credJobSig = '';
   // t1842: for "going": whether the runner is alive: its death does not change the task file, and the check is called only on a sign change.
   /** The sign by the read tasks, without fs: :dead is by the runner liveness and time, we count it every time. @param {any} cs @param {any[]} jobs */
-  const credSigOf = (cs, jobs) => jobs.filter((j) => !j.error).map((j) => `${j.id}:${j.head.status}:${j.head.cost}:${j.head.pid}:${j.head.card}${j.head.status === 'идёт' && !cs.alive(j.head.pid) && Date.now() - (Number(j.head.pid_at) || 0) > CRED_DEAD_MS ? ':dead' : ''}`).join('|');
+  const credSigOf = (cs, jobs) => jobs.filter((j) => !j.error).map((j) => `${j.id}:${j.head.status}:${j.head.cost}:${j.head.pid}:${j.head.card}:${j.head.copy}:${j.head.branch}${j.head.status === 'идёт' && !cs.alive(j.head.pid) && Date.now() - (Number(j.head.pid_at) || 0) > CRED_DEAD_MS ? ':dead' : ''}`).join('|');
   const credSigNow = () => { const cs = credStore(); if (!cs) return ''; try { return credSigOf(cs, cs.read(project)); } catch { return ''; } };
   /**
    * t1986: the same sign for askPoll without synchronous fs: tasks are read by credits scan (fs.promises), the file is reread only when it changed.

@@ -1558,7 +1558,7 @@ function roadmapSetup(host) {
     }
     paintHeld(c);
   };
-  /** A job that says "passed" but was not sent from this computer, or is another one now: why the card waits, and "Continue". @param {any} c */
+  /** A job that says "passed" but does not go on by itself (credWait in main.js): why the card waits, and the button. @param {any} c */
   const paintHeld = (c) => {
     const f = /** @type {HTMLElement} */ (cardEl.querySelector('.crheld'));
     const j = c && last && last.creditJobs ? last.creditJobs[c.id] : null;
@@ -1568,15 +1568,18 @@ function roadmapSetup(host) {
     const title = T('cr.heldTitle', 'The credits job {id} waits for you', { id: j.id });
     // The title too: the language may have changed.
     if (f.dataset.seen === w.seen && f.dataset.title === title) return;
-    const other = !!f.dataset.seen && f.dataset.seen !== w.seen && f.dataset.job === j.id;
+    // "why job": with the same job only the reason is another one.
+    const jobOf = (/** @type {string} */ seen) => seen.split(' ').pop();
+    const other = !!f.dataset.seen && jobOf(f.dataset.seen) !== jobOf(w.seen) && f.dataset.job === j.id;
     f.dataset.title = title;
     f.dataset.seen = w.seen;
     f.dataset.job = j.id;
     const row = (/** @type {string} */ name, /** @type {string} */ v) => `<div class="tx">${esc(name)}: ${esc(v || '—')}</div>`;
     f.innerHTML = `<b>${esc(title)}</b>`
-      + `<div class="tx">${esc(T('cr.heldText', 'The job says “passed”, but Kermach has no record that it was sent and finished on this computer, or its file has changed since. A job sent before the update looks the same. Look through the job. If it is yours, press “Continue”: the checker will look at the copy of the project, and its remarks will go to a rework paid by your credits.'))}</div>`
-      + row(T('cr.heldCopy', 'Copy of the project'), w.copy) + row(T('cr.budget', 'Cap, $'), w.budget) + row(T('cr.heldCheck', 'Check command'), w.check)
-      + `<div class="err"${other ? '' : ' hidden'}>${other ? esc(T('creditsStale', 'The job {job} has changed while the card was open. Look through it once more', { job: j.id })) : ''}</div><div class="row"><button type="button" class="btn pri" data-act="crHeldGo">${esc(T('cr.heldGo', 'Continue'))}</button><button type="button" class="btn" data-act="crHeldShow">${esc(T('cr.heldShow', 'Show the job'))}</button></div>`;
+      + `<div class="tx">${esc(w.why === 'copy' ? T('cr.heldOther', 'The folder in the job is not a copy of this project made for this job. Kermach does nothing with it: no check, no rework. Press “Back to the queue”: the card can then be started anew. The job and the folder stay as they are.')
+        : T('cr.heldText', 'The job says “passed”, but Kermach has no record that it was sent and finished on this computer, or its file has changed since. Look through the job. If it is yours, press “Continue”: the checker will look at the copy of the project, and its remarks will go to a rework paid by your credits.'))}</div>`
+      + row(w.why === 'copy' ? T('cr.heldFolder', 'Folder in the job') : T('cr.heldCopy', 'Copy of the project'), w.copy) + row(T('cr.budget', 'Cap, $'), w.budget) + row(T('cr.heldCheck', 'Check command'), w.check)
+      + `<div class="err"${other ? '' : ' hidden'}>${other ? esc(T('creditsStale', 'The job {job} has changed while the card was open. Look through it once more', { job: j.id })) : ''}</div><div class="row"><button type="button" class="btn pri" data-act="crHeldGo">${esc(w.why === 'copy' ? T('cr.heldBack', 'Back to the queue') : T('cr.heldGo', 'Continue'))}</button><button type="button" class="btn" data-act="crHeldShow">${esc(T('cr.heldShow', 'Show the job'))}</button></div>`;
   };
   const heldGo = async () => {
     if (!cur) return;

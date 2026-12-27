@@ -1,0 +1,93 @@
+// @ts-check
+'use strict';
+/**
+ * The folder a credits job works in: a copy of this project that was made for this job (git worktree, branch kermach/credits-cN).
+ * The file of the job only names the folder; git of the project says whether it is one. Nothing is started in the folder before that.
+ */
+const { execFile } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { promisify } = require('util');
+const projectKey = require('../roadmap/project-key.js');
+
+const WIN = process.platform === 'win32';
+/** The long real path, off the main thread. */
+const realpath = promisify(fs.realpath.native);
+
+/**
+ * own: the copy, with its path and branch as git knows them; gone: there is no such folder; other: the folder is something else;
+ * unknown: git gave no answer, and why.
+ * @typedef {{ is: 'own', path: string, branch: string } | { is: 'gone' } | { is: 'other' } | { is: 'unknown', why: string }} Found
+ */
+
+/** The address of a server: one that is off holds the call for 21 seconds. @param {string} p */
+const onServer = (p) => WIN && path.resolve(p).startsWith('\\\\');
+
+/** The folder is there; a server is not asked. For what is shown: it does not say whose the folder is. @param {string | undefined} copy */
+const there = (copy) => !!copy && path.isAbsolute(copy) && !onServer(copy) && fs.existsSync(copy);
+
+/** @param {string} dir @param {string[]} args @returns {Promise<{ out: string, why: string }>} */
+function git(dir, args) {
+  const g = require('../../dist/main/find-program').gitExe();
+  return new Promise((resolve) => {
+    execFile(g.file, [...g.pre, ...args], { cwd: dir, timeout: 60000, windowsHide: true, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' }, (e, out, err) => {
+      resolve({ out: String(out || ''), why: e ? String(err || e.message).trim().split('\n').pop() || 'git' : '' });
+    });
+  });
+}
+
+/** Whether both are one folder; one that is not there is compared as it is written. @param {string} a @param {string} b */
+async function same(a, b) {
+  if (projectKey.asWritten(a) === projectKey.asWritten(b)) return true;
+  if (onServer(a) || onServer(b)) return false;
+  try {
+    const [x, y] = await Promise.all([realpath(a), realpath(b)]);
+    return projectKey.asWritten(x) === projectKey.asWritten(y);
+  } catch { return false; }
+}
+
+/** The file .git of the copy leads to the record of this copy in git of the project (common), and the record leads back. @param {string} copy @param {string} common */
+async function linked(copy, common) {
+  try {
+    const file = path.join(copy, '.git');
+    if (!(await fs.promises.lstat(file)).isFile()) return false;
+    const [, to] = /^gitdir:\s*(.+?)\s*$/m.exec(await fs.promises.readFile(file, 'utf8')) || [];
+    const own = path.resolve(copy, to || '');
+    if (!to || !await same(path.dirname(own), path.join(common, 'worktrees'))) return false;
+    const back = path.resolve(own, (await fs.promises.readFile(path.join(own, 'gitdir'), 'utf8')).trim());
+    return await same(path.dirname(back), copy);
+  } catch { return false; }
+}
+
+/**
+ * What the folder is for this job. branch is the one in the file of the job; without it any branch of the job will do.
+ * @param {string} dir the project @param {string} id cN @param {string | undefined} copy @param {string} [branch] @returns {Promise<Found>}
+ */
+async function find(dir, id, copy, branch) {
+  if (!copy) return { is: 'gone' };
+  if (!path.isAbsolute(copy) || onServer(copy)) return { is: 'other' };
+  const [list, common] = await Promise.all([git(dir, ['worktree', 'list', '--porcelain']), git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir'])]);
+  if (list.why || common.why) return { is: 'unknown', why: list.why || common.why };
+  const name = `kermach/credits-${id}`;
+  // The first one is the main folder of the project.
+  for (const block of list.out.split(/\r?\n\r?\n/).slice(1)) {
+    const at = (/^worktree (.+?)\r?$/m.exec(block) || [])[1];
+    const on = (/^branch refs\/heads\/(.+?)\r?$/m.exec(block) || [])[1] || '';
+    if (!at || (on !== name && !(on.startsWith(`${name}-`) && /^\d+$/.test(on.slice(name.length + 1)))) || (branch && branch !== on)) continue;
+    if (!await same(at, copy) || await same(at, dir)) continue;
+    if (!await exists(copy)) return { is: 'gone' };
+    return await linked(copy, common.out.trim()) ? { is: 'own', path: path.resolve(at), branch: on } : { is: 'other' };
+  }
+  return await exists(copy) ? { is: 'other' } : { is: 'gone' };
+}
+
+/** @param {string} p */
+const exists = (p) => fs.promises.lstat(p).then(() => true, () => false);
+
+/** Why nothing is done with the folder; '' if it is the copy or is not there. @param {string} id @param {string | undefined} copy @param {Found} at */
+function refusal(id, copy, at) {
+  if (at.is === 'other') return `${id}: папка ${copy} — не копия этого проекта для задания ${id}, поэтому Kermach с ней ничего не делает`;
+  return at.is === 'unknown' ? `${id}: git не ответил, копия ли этого проекта папка ${copy}: ${at.why}` : '';
+}
+
+module.exports = { find, there, refusal };

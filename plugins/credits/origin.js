@@ -4,6 +4,7 @@
  * The jobs of Roadmap cards that were sent to credits from this computer: <data>/credits/sent/<project>/cN.json.
  * The file .kermach/credits/cN.md lies in the folder of the project and may come or change with it (git pull). What goes on
  * by itself after a job (the card, the checker, the rework) goes on only for the job that is kept here, as it was sent and as it ended here.
+ * A job of which nothing is kept here is known by the spending journal: credits-tab.js writes the project, the job and the conversation there at every turn.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -43,7 +44,7 @@ const sum = (v) => crypto.createHash('sha256').update(JSON.stringify(v)).digest(
 /** The job without its reworks: they are added at the end of the text. @param {Job} j */
 const markOf = (j) => sum([FIELDS.map((k) => j.head[k] || ''), j.body.replace(/\r\n/g, '\n').split(/^## Доработка \d+ · /m)[0].trim()]);
 /** What the person sees before the press: the job, its copy and its conversation. @param {Job} j */
-const seenOf = (j) => sum([markOf(j), j.head.copy || '', j.head.session || '']);
+const seenOf = (j) => sum([markOf(j), j.head.copy || '', j.head.branch || '', j.head.session || '']);
 
 /** @param {string} dir @param {string} dataDir @param {Job} j @param {Partial<Sent>} [ch] */
 function write(dir, dataDir, j, ch) {
@@ -93,10 +94,70 @@ function changed(dir, dataDir, j) {
   return j.head.copy && (j.head.copy !== r.copy || (j.head.session || '') !== r.session) ? 'copy' : '';
 }
 
-/** The job was sent from here, it passed here, and its file is still the same. @param {string} dir @param {string} dataDir @param {Job} j @param {number} spent on reworks, by the file */
+/** What was read of a spending journal: up to where, the beginning of a line, and the projects of every job and conversation. @typedef {{ size: number, rest: Buffer, turns: Map<string, Set<string>> }} Journal */
+/** @type {Map<string, Journal>} */
+const journals = new Map();
+/** The journal is read by one at a time. */
+let reading = Promise.resolve();
+
+/** @param {string} job @param {string} session */
+const turnOf = (job, session) => `${job} ${session}`;
+
+/** @param {Journal} seen @param {string} line */
+function note(seen, line) {
+  if (!line.includes('"job"')) return;
+  try {
+    const r = JSON.parse(line);
+    if (r.kind !== 'success' || !r.job || !r.session || typeof r.project !== 'string' || !r.project) return;
+    const turn = turnOf(r.job, r.session);
+    seen.turns.set(turn, (seen.turns.get(turn) || new Set()).add(r.project));
+  } catch { /* a damaged line */ }
+}
+
+/** What was added to the spending journal since the last time; the first time all of it. @param {string} dataDir @returns {Promise<void>} */
+function look(dataDir) {
+  const next = async () => {
+    const file = path.join(dataDir, 'credits', 'journal.jsonl');
+    let size = 0;
+    try { ({ size } = await fs.promises.stat(file)); } catch { /* no journal */ }
+    let seen = journals.get(dataDir);
+    if (!seen || size < seen.size) journals.set(dataDir, seen = { size: 0, rest: Buffer.alloc(0), turns: new Map() });
+    if (size === seen.size) return;
+    try {
+      for await (const part of fs.createReadStream(file, { start: seen.size, end: size - 1 })) {
+        const data = Buffer.concat([seen.rest, part]);
+        const end = data.lastIndexOf(10) + 1;
+        for (const line of data.toString('utf8', 0, end).split('\n')) note(seen, line);
+        seen.rest = data.subarray(end);
+        seen.size += part.length;
+      }
+    } catch { /* the rest next time */ }
+  };
+  reading = reading.then(next, next);
+  return reading;
+}
+
+/** Whether the journal was read at all: before that nobody knows. @param {string} dataDir */
+const looked = (dataDir) => journals.has(dataDir);
+
+/** By the spending journal (look): this conversation of the job had a turn of claude here, in this project, and it succeeded. @param {string} dir @param {string} dataDir @param {Job} j */
+function inJournal(dir, dataDir, j) {
+  const seen = journals.get(dataDir);
+  const projects = seen && j.head.session ? seen.turns.get(turnOf(j.id, j.head.session)) : null;
+  return !!projects && [...projects].some((p) => projectKey.same(p, dir));
+}
+
+/** The job is of this computer: it is kept here with this copy and conversation, or the spending journal has it. @param {string} dir @param {string} dataDir @param {Job} j */
+const known = (dir, dataDir, j) => (has(dir, dataDir, j.id) ? !changed(dir, dataDir, j) : inJournal(dir, dataDir, j));
+
+/** Something is kept of the job. @param {string} dir @param {string} dataDir @param {string} id */
+const has = (dir, dataDir, id) => !!kept(dir, dataDir, id);
+
+/** The job passed here, and its file is still the same; if nothing is kept of it, the spending journal answers (look). @param {string} dir @param {string} dataDir @param {Job} j @param {number} spent on reworks, by the file */
 function passed(dir, dataDir, j, spent) {
   const r = kept(dir, dataDir, j.id);
-  return !!r && r.ok && j.head.status === 'прошло' && !changed(dir, dataDir, j) && spent > r.spent - 1e-4;
+  if (!r) return j.head.status === 'прошло' && inJournal(dir, dataDir, j);
+  return r.ok && j.head.status === 'прошло' && !changed(dir, dataDir, j) && spent > r.spent - 1e-4;
 }
 
 /** The refusal to run a job that is not as it was sent; '' for none. @param {string} dir @param {string} dataDir @param {Job} j */
@@ -107,4 +168,4 @@ function refusal(dir, dataDir, j) {
     : `${j.id}: в файле задания другая копия проекта или другой разговор, не те, что были здесь. Отправьте карту на кредиты заново`;
 }
 
-module.exports = { send, accept, renew, ran, changed, refusal, passed, seenOf };
+module.exports = { send, accept, renew, ran, changed, refusal, look, looked, has, known, passed, seenOf };

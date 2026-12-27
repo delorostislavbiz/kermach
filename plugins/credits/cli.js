@@ -250,7 +250,13 @@ async function main(argv) {
       const id = ref(pos);
       if (!o.result || !o.result.trim()) die(`credits done: нужен итог, например kermach credits done ${id} --result "проверка прошла"`, 1);
       const dataDir = require('../../daemon/protocol').DATA_DIR;
-      const lost = origin.ran(dir, dataDir, id, { ok: !o.failed });
+      let lost = '';
+      // It did not run here, so the spending journal does not know it: that it is done is said here, and this is kept.
+      if (o.failed || origin.has(dir, dataDir, id)) lost = origin.ran(dir, dataDir, id, { ok: !o.failed });
+      else {
+        const j = store.get(dir, id);
+        try { origin.accept(dir, dataDir, j, store.redoLeft(j).spent); } catch (e) { lost = `запись о задании не сохранена: ${e instanceof Error ? e.message : e}`; }
+      }
       if (lost) process.stderr.write(`kermach: ${id}: ${lost}\n`);
       /** @type {{ id: string, status: string }} */
       let r;
@@ -285,6 +291,7 @@ async function main(argv) {
       // redo (t1560): the id and the remarks as one quoted string; without remarks, the rework that is waiting (the panel wrote it).
       const id = ref(cmd === 'redo' ? pos.slice(0, 1) : pos);
       if (cmd === 'redo' && pos.length > 2) die(`credits redo: замечания — одной строкой в кавычках, например kermach credits redo ${id} "сделай кнопку синей"`, 1);
+      if (cmd === 'redo') await store.ownCopy(dir, store.get(dir, id));
       if (cmd === 'redo' && pos.length === 2) { const a = store.redoAdd(dir, id, pos[1]); process.stdout.write(`${id}: замечания записаны — доработка ${a.n}\n`); }
       // The Kermach data folder: the API key (apiKeyHelper) and the spending journal credits\journal.jsonl are the same as for a tab on credits.
       const dataDir = require('../../daemon/protocol').DATA_DIR;

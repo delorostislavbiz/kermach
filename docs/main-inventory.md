@@ -763,7 +763,7 @@ There is no general helper for an atomic write: each file writes by itself (auto
 | `credits/journal.jsonl` | plugins/credits/request.js:143; credits/batch.js:623–627; automations/run.js:121–122; spend.js:185–186 (+ daemon/credits-tab.js:133) | JSONL, append | at every paid request |
 | `credits/grants.json` | plugins/credits/main.js:1153–1155 | JSON, atomic | when credits change |
 | `credits/projects/<sha1>.json` | plugins/credits/settings.js | JSON, atomic | when the settings of Credits change |
-| `credits/sent/<sha1>/cN.json` | plugins/credits/origin.js | JSON, atomic | when a card is sent to credits, when its job starts and ends |
+| `credits/sent/<sha1>/cN.json` | plugins/credits/origin.js | JSON, atomic | when a card is sent to credits, when its job starts and ends; when the card of a job that only `credits/journal.jsonl` knows is carried over; at `kermach credits done` |
 | `automations-spend/…` (`limit`, `hold/<id>_<stamp>.json`, `sub.jsonl`, `<kind>-<key>-<limit>.flag`, lock) | plugins/automations/spend.js:83–87, 135–150, 276–303, 338–352 | JSON/JSONL/flags | when the spend of automations is counted |
 | `automations-batch/…` (`<id>_<stamp>.json`, `.told`, `.late`) | plugins/automations/run.js:1065–1352 | JSON/markers | in automation batches |
 | `automations.json` (registry), `automations/…` (shared descriptions) | plugins/automations/store.js:613–618 (`writeAtomic`), 531–537, 813, 883, 900–909 | JSON/MD | when automations are edited |
