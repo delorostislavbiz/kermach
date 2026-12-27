@@ -75,6 +75,17 @@ const alive = (pid: number) => {
     return false;
   }
 };
+/** Removes the folders of the tests; the ones that are still held stay in the list. */
+const sweep = () => {
+  for (const d of dirs.splice(0)) {
+    try {
+      fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+    } catch {
+      dirs.push(d);
+    }
+  }
+  return dirs;
+};
 const gone = (list: number[]) => expect.poll(() => list.filter(alive), { timeout: 5000 }).toEqual([]);
 const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n') : []);
 
@@ -107,12 +118,18 @@ afterEach(async () => {
   try {
     await expect.poll(left, { timeout: 5000 }).toEqual([]);
   } finally {
-    // A test that has failed leaves no folder behind either.
-    started.length = 0;
-    for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+    // A test that has failed leaves no process and no folder behind either.
+    for (const c of started.splice(0)) c.kill();
+    sweep();
   }
 });
-afterAll(() => vi.restoreAllMocks());
+// What such a test has left without a parent ends by itself in a minute, and holds its folder until then.
+afterAll(async () => {
+  vi.restoreAllMocks();
+  for (const end = Date.now() + 70000; sweep().length && Date.now() < end;)
+    await new Promise((ok) => setTimeout(ok, 500));
+  expect(dirs).toEqual([]);
+}, 80000);
 
 const check = (cmd: string, o: Record<string, unknown> = {}): Promise<any> =>
   require(MODULE).run({ cmd, cwd: dir, turn, ...o });
