@@ -45,8 +45,8 @@ const phaseFile = (id: string, status = 'идёт') =>
 const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** Waits for what a process of its own brings about: how long that takes says nothing of the program. */
 const until = async (what: () => unknown, ms = 30000) => {
-  for (const end = Date.now() + ms; Date.now() < end; await rest(25)) if (what()) return true;
-  return !!what();
+  for (const end = Date.now() + ms; Date.now() < end; await rest(25)) if (await what()) return true;
+  return !!(await what());
 };
 
 const open: { stop: () => void; dir: string }[] = [];
@@ -651,7 +651,10 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
   });
 
   it('the button while an agent is at work: the window is told at once whom the check waits for', async () => {
-    const p = start({ ...red, t2: { phase: 'f2', status: 'в очереди' } }, { phases: { f1: 'идёт', f2: 'идёт' } });
+    const p = start(
+      { ...red, t2: { phase: 'f2', status: 'в очереди' }, t3: { ...red.t1, phase: 'f3' } },
+      { phases: { f1: 'идёт', f2: 'идёт', f3: 'идёт' } },
+    );
     await p.open();
     await until(() => p.head('check_result'));
     p.put('в работе', 't2');
@@ -662,6 +665,11 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     await p.handle('phaseCheck', 'f1');
     await until(() => p.sent.length, 5000);
     expect(p.sent.at(-1)?.f1).toEqual({ st: 'busy', line: LINE, ids: ['t2'] });
+    // The button of another phase: the check waits for the same agent.
+    p.sent.length = 0;
+    await p.handle('phaseCheck', 'f3');
+    await until(() => p.sent.length, 5000);
+    expect(p.sent.at(-1)?.f3).toEqual({ st: 'busy', line: LINE, ids: ['t2'] });
     expect(p.runs()).toBe(1);
   });
 
@@ -730,7 +738,8 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     await rest(800);
     p.put('готово');
     await until(() => p.runs() === 2);
-    await until(() => p.notes.filter((x) => x.includes('f1')).length === 2);
+    await until(async () => (await p.said())?.st === 'failed');
+    expect(await p.said(), 'the word was about the end before').not.toHaveProperty('skipped');
     expect((await p.handle('accept', 'f1')).text).toBeUndefined();
     expect(await p.report()).toBeUndefined();
     expect((await p.accept()).code).toBe(4);
