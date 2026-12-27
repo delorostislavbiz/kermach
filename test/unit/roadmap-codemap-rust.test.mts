@@ -963,8 +963,9 @@ pub fn deep() {}
     expect(calledFrom(r, 'here')).toEqual({ 'src/lib.rs:19': at('here'), 'src/slow.rs:2': at('here') });
     expect(calledFrom(r, 'Tree.grow')).toEqual({ 'src/fast.rs:12': at('grow') });
     expect(calledFrom(r, 'deep')).toEqual({ 'src/fast.rs:14': at('deep') });
-    // One variant only, and a module and a function with one name: nothing to doubt.
-    expect(calledFrom(r, 'only')).toEqual({ 'src/fast.rs:5': at('only', '') });
+    // One variant only: on another system the name is not there or comes from elsewhere.
+    expect(calledFrom(r, 'only')).toEqual({ 'src/fast.rs:5': at('only') });
+    // A module and a function with one name: nothing to doubt.
     expect(calledFrom(r, 'kit.kit')).toEqual({ 'src/fast.rs:7': at('kit', '') });
     expect(calledFrom(r, 'kit.tool')).toEqual({ 'src/fast.rs:8': at('tool', '') });
   });
@@ -1222,11 +1223,8 @@ impl Loud for std::fs::File { fn shout() {} }
     expect(calledFrom(r, 'sum')).toEqual({ 'src/lib.rs:9': at('sum') });
     expect(calledFrom(r, 'local')).toEqual({ 'src/lib.rs:33': at('local') });
     expect(calledFrom(r, 'near')).toEqual({ 'src/lib.rs:41': at('near') });
-    // No other one is seen from there, so there is nothing to doubt, though another file has a namesake.
-    expect(calledFrom(r, 'LIMIT')).toEqual({
-      'src/lib.rs:43': [`src/lib.rs:${markIn(lib)('limit')}`],
-      'src/slow.rs:3': [],
-    });
+    // On another system it may be the one behind the `*`, and that one is not pub.
+    expect(calledFrom(r, 'LIMIT')).toEqual({ 'src/lib.rs:43': at('limit'), 'src/slow.rs:3': at('limit') });
     // On another system it is the one behind `use super::*`.
     expect(calledFrom(r, 'sum_up')).toEqual({ 'src/lib.rs:45': at('both'), 'src/lib.rs:52': at('both') });
     expect(calledFrom(r, 'exchange')).toEqual({ 'src/fast.rs:3': at('change') });
@@ -1712,7 +1710,8 @@ pub fn pick() {}
     expect(calledFrom(r, 'dive')).toEqual({ 'src/kit.rs:4': at('dive', 'type') });
     expect(calledFrom(r, 'far')).toEqual({ 'src/kit.rs:6': at('far'), 'src/other.rs:2': [] });
     expect(calledFrom(r, 'by_value')).toEqual({ 'src/kit.rs:7': at('value'), 'src/other.rs:3': [] });
-    expect(calledFrom(r, 'by_star')).toEqual({ 'src/kit.rs:8': at('star in a function'), 'src/other.rs:4': [] });
+    const starred = at('star in a function').map((x) => `${x} maybe`);
+    expect(calledFrom(r, 'by_star')).toEqual({ 'src/kit.rs:8': starred, 'src/other.rs:4': [] });
     expect(calledFrom(r, 'LIMIT')).toEqual({ 'src/kit.rs:9': at('const'), 'src/other.rs:5': [] });
     expect(calledFrom(r, 'twin')).toEqual({ 'src/kit.rs:10': at('twin'), 'src/other.rs:6': [] });
     const pick = at('pick').map((x) => `${x} maybe`);
@@ -1827,9 +1826,9 @@ fn x() {
 }
 fn y() {
     { use b::*; }
-    f(); //= own
-    h(f); //= own
-    { use b::*; f(); } //= b
+    f(); //= own? b?
+    h(f); //= own? b?
+    { use b::*; f(); } //= own? b?
 }
 mod tests {
     use crate::a::f;
@@ -1848,13 +1847,13 @@ mod tests {
     struct K;
     impl K {
         fn m() {
-            { use crate::b::*; f(); } //= b
-            f(); //= own
+            { use crate::b::*; f(); } //= own? b?
+            f(); //= own? b?
         }
     }
     fn t() {
         use crate::b::*;
-        f(); //= b
+        f(); //= own? b?
     }
     fn u() {
         use gone::*;
@@ -1874,7 +1873,7 @@ mod tests {
     fn f() {}
     fn y() {
         use b::*;
-        f(); //= b
+        f(); //= own? b?
     }
     fn z() {
         use gone::*;
@@ -1914,7 +1913,7 @@ mod sys {
       `use a::f;
 fn x() {
     use b::*;
-    f(); //= b
+    f(); //= a? b?
 }
 fn y() { f(); } //= a
 `,
@@ -2151,6 +2150,337 @@ fn x() {
         .sort();
     const sorted = Object.fromEntries(Object.entries(want).map(([who, from]) => [who, from.sort()]));
     expect({ a: of('src/a.rs'), b: of('src/b.rs'), own: of('src/lib.rs') }).toEqual(sorted);
+  });
+
+  // Where a name may come more ways than one, all that may be meant are "maybe", and none of them is one nobody calls.
+  // A line says at its end in what files the declarations lie that it names, and `?` is "maybe".
+  it.each<[string, string, Record<string, string>]>([
+    [
+      'a name that is not pub, behind a star in a function',
+      'helper',
+      {
+        main: `mod win;
+fn helper() {}
+fn main() {
+    use win::*;
+    helper(); //= main? win?
+    open();
+}
+`,
+        win: `fn helper() {}
+pub fn open() { helper(); } //= win
+`,
+      },
+    ],
+    [
+      'a name that is not pub, behind a star of the file',
+      'helper',
+      {
+        main: `mod win;
+use win::*;
+fn main() { helper(); } //= win?
+mod own {
+    use crate::win::*;
+    fn helper() {}
+    fn t() { helper(); } //= main
+}
+`,
+        win: 'fn helper() {}\n',
+      },
+    ],
+    [
+      'a name that is not pub, and behind it a star with one that is',
+      'f',
+      {
+        main: `mod a;
+mod c;
+use a::*;
+fn main() { f(); } //= a? c?
+`,
+        a: `pub use crate::c::*;
+fn f() {}
+fn t() { f(); } //= a
+`,
+        c: 'pub fn f() {}\n',
+      },
+    ],
+    [
+      'pub(super) and pub(crate) behind a star are seen from where they say',
+      'f',
+      {
+        main: `mod a;
+use a::*;
+fn main() { f(); } //= main
+mod own {
+    pub(super) fn f() {}
+    pub mod deep {
+        use super::*;
+        fn t() { f(); } //= main
+    }
+}
+use own::*;
+`,
+        a: 'pub fn other() {}\n',
+      },
+    ],
+    [
+      'a star of a function under #[cfg]',
+      'open',
+      {
+        main: `mod win;
+fn open() {}
+fn main() {
+    #[cfg(windows)]
+    use win::*;
+    open(); //= main? win?
+}
+`,
+        win: 'pub fn open() {}\n',
+      },
+    ],
+    [
+      'a star under #[cfg] of a function in mod tests',
+      'open',
+      {
+        lib: `mod win;
+fn open() {}
+mod tests {
+    use super::*;
+    fn t() {
+        #[cfg(windows)]
+        use crate::win::*;
+        open(); //= lib? win?
+        h(open); //= lib? win?
+        assert_eq!(open(), 1); //= lib? win?
+    }
+}
+`,
+        win: 'pub fn open() {}\n',
+      },
+    ],
+    [
+      'a star of the file under #[cfg]',
+      'open',
+      {
+        main: `mod win;
+#[cfg(windows)]
+use win::*;
+fn main() { open(); } //= win?
+`,
+        win: 'pub fn open() {}\n',
+      },
+    ],
+    [
+      'a function under #[cfg] behind a star',
+      'open',
+      {
+        main: `mod sys;
+fn open() {}
+fn main() {
+    use sys::*;
+    open(); //= main? sys?
+}
+mod tests {
+    use crate::sys::*;
+    fn t() { open(); } //= sys?
+}
+`,
+        sys: '#[cfg(windows)]\npub fn open() {}\n',
+      },
+    ],
+    [
+      'a pub use under #[cfg] behind a star',
+      'open',
+      {
+        main: `mod sys;
+mod win;
+fn open() {}
+fn main() {
+    use sys::*;
+    open(); //= main? win?
+}
+`,
+        sys: '#[cfg(windows)]\npub use crate::win::open;\n',
+        win: 'pub fn open() {}\n',
+      },
+    ],
+    [
+      'a constant of a function under #[cfg]',
+      'LIMIT',
+      {
+        main: `const LIMIT: usize = 10;
+fn main() {
+    #[cfg(windows)]
+    const LIMIT: usize = 5;
+    go(LIMIT); //= main?
+}
+fn both() {
+    #[cfg(windows)]
+    static LIMIT: usize = 5;
+    #[cfg(unix)]
+    static LIMIT: usize = 6;
+    { assert_eq!(LIMIT, 1); } //= main?
+}
+fn always() {
+    const LIMIT: usize = 5;
+    go(LIMIT);
+}
+fn read() { go(LIMIT); } //= main
+`,
+      },
+    ],
+    [
+      'after a block with a star, in a function with one more star',
+      'f',
+      {
+        main: `mod a;
+mod b;
+fn f() {}
+fn go() {
+    use b::*;
+    {
+        use a::*;
+        f(); //= main? a?
+    }
+    f(); //= main? a?
+}
+fn y() { f(); } //= main
+`,
+        a: 'pub fn f() {}\n',
+        b: 'pub fn z() {}\n',
+      },
+    ],
+    [
+      'a constant of the function around an inner one',
+      'LIMIT',
+      {
+        main: `const LIMIT: usize = 10;
+fn main() {
+    const LIMIT: usize = 5;
+    fn inner() { go(LIMIT); } //= main?
+    fn own() {
+        const LIMIT: usize = 6;
+        go(LIMIT);
+    }
+    go(LIMIT);
+}
+`,
+      },
+    ],
+    [
+      'a star in the block of a constant',
+      'f',
+      {
+        main: `mod a;
+fn f() {}
+const X: u8 = {
+    use a::*;
+    f() //= main? a?
+};
+fn go() {
+    const Y: u8 = { use a::*; f() }; //= main? a?
+}
+fn y() { f(); } //= main
+`,
+        a: 'pub fn f() {}\n',
+      },
+    ],
+    [
+      'use super::* of a file of its own sees all names of the module above',
+      'f',
+      {
+        lib: `mod tests;
+fn f() {}
+fn y() { f(); } //= lib
+`,
+        tests: `use super::*;
+fn t() {
+    f(); //= lib
+    assert_eq!(f(), 1); //= lib
+}
+fn again() {
+    use super::*;
+    f(); //= lib?
+}
+`,
+      },
+    ],
+    [
+      'a macro under #[cfg] next to a star that brings one too',
+      'mk',
+      {
+        main: `mod b;
+#[cfg(unix)]
+macro_rules! mk { () => {} }
+use b::*;
+fn main() { mk!(); } //= main? b?
+`,
+        b: 'macro_rules! mk { () => {} }\npub(crate) use mk;\n',
+      },
+    ],
+    [
+      'a type that comes from outside: by a star, by a use line under #[cfg]',
+      'grow',
+      {
+        main: `mod kit;
+#[cfg(unix)]
+use gone::Tree;
+fn main() { Tree::grow(); } //= kit?
+`,
+        lib: `mod kit;
+fn x() {
+    use gone::*;
+    Tree::grow(); //= kit?
+}
+`,
+        kit: 'pub struct Tree;\nimpl Tree { pub fn grow() {} }\n',
+      },
+    ],
+    [
+      'the value of an attribute',
+      'made',
+      {
+        main: `#[inner = made()] //= main?
+fn a() {}
+#[inner = wrap(made())] //= main?
+fn b() {}
+#[inner = made] //= main?
+fn c() {}
+fn made() {}
+fn d() { made(); } //= main
+`,
+      },
+    ],
+    [
+      'a file that is being written, with a #[cfg] and brackets not closed',
+      'other',
+      {
+        main: `use b::other;
+#[cfg(unix)]
+mod sys;
+pub fn fill() {
+    other(); //= b
+    part();
+pub fn part() {
+`,
+        b: 'pub fn other() {}\n',
+      },
+    ],
+  ])('not sure: %s', async (title, name, texts) => {
+    const files = Object.fromEntries(Object.entries(texts).map(([file, text]) => [`src/${file}.rs`, text]));
+    const r = await mapped(`unsure ${title.replace(/\W+/g, ' ').trim()}`, files);
+    const got: Record<string, string[]> = {};
+    for (const [at, from] of Object.entries(calledFrom(r, name)))
+      got[at.replace(/^src\/|\.rs:\d+$/g, '')] = from.sort();
+    const want: Record<string, string[]> = Object.fromEntries(Object.keys(got).map((file) => [file, []]));
+    for (const [file, text] of Object.entries(files)) {
+      text.split('\n').forEach((l, i) => {
+        for (const who of l.split(' //= ')[1]?.split(' ') || [])
+          want[who.replace('?', '')].push(`${file}:${i + 1}${who.endsWith('?') ? ' maybe' : ''}`);
+      });
+    }
+    for (const from of Object.values(want)) from.sort();
+    expect(got).toEqual(want);
   });
 
   it('a name of the language does not turn into one of the project behind use super::*', async () => {
@@ -2473,16 +2803,19 @@ fn own() {
 });
 
 describe('maps made before Rust', { timeout: 120000 }, () => {
-  it.each([7, 8, 9, 10, 11, 12])('the CLI does not answer by a map of the rules %i', async (extract) => {
-    const r = await mapped(`rules-${extract}`, { 'src/lib.rs': 'fn helper() {}\n' });
-    expect(code(r, 'find', 'helper').status).toBe(0);
-    const old = cm.readMap(mapFile(r));
-    cm.writeMap(mapFile(r), { ...old, head: { ...old.head, extract } });
-    expect(cm.readMap(mapFile(r))).toBeNull();
-    const a = code(r, 'find', 'helper');
-    expect(a.status, a.out).toBe(3);
-    expect(a.err).toContain('старой версии');
-  });
+  it.each([7, 8, 9, 10, 11, 12, 13, 14, 15, 16])(
+    'the CLI does not answer by a map of the rules %i',
+    async (extract) => {
+      const r = await mapped(`rules-${extract}`, { 'src/lib.rs': 'fn helper() {}\n' });
+      expect(code(r, 'find', 'helper').status).toBe(0);
+      const old = cm.readMap(mapFile(r));
+      cm.writeMap(mapFile(r), { ...old, head: { ...old.head, extract } });
+      expect(cm.readMap(mapFile(r))).toBeNull();
+      const a = code(r, 'find', 'helper');
+      expect(a.status, a.out).toBe(3);
+      expect(a.err).toContain('старой версии');
+    },
+  );
 
   it('the CLI does not answer by such a map, and the map process builds a new one', async () => {
     const r = await mapped('older', RUST);
