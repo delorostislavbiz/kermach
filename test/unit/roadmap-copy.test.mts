@@ -196,6 +196,23 @@ describe('a card closed from a copy', { timeout: 120000 }, () => {
     }
   });
 
+  it('the merge leaves no temporary folder of the lists behind', async () => {
+    const project = newProject();
+    const copy = await newCopy(project, { fromHead: true });
+    proveFully(copy.path, 1);
+    expect(close(copy.path, tab(project)).err).toBe('');
+    expect(await worktree.saveCopy(copy.path, 't1')).toMatchObject({ saved: true });
+    const spy = vi.spyOn(fs, 'mkdtempSync');
+    try {
+      await merges(project, copy);
+      const made = spy.mock.results.map((r) => String(r.value)).filter((dir) => dir.includes('kermach-lists-'));
+      expect(made.length).toBeGreaterThan(0);
+      expect(made.filter((dir) => fs.existsSync(dir))).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('a list the person has changed after close still stops the merge', async () => {
     const project = newProject();
     const copy = await newCopy(project, { fromHead: true });
@@ -455,6 +472,33 @@ describe('a card closed from a copy', { timeout: 120000 }, () => {
     }
   });
 
+  it('... also when that commit is signed and git shows the signatures', async () => {
+    const project = newProject();
+    put(project, 'spikes/old.txt', 'an edit of the person\n');
+    const before = new Date(Date.now() - 3600000);
+    fs.utimesSync(path.join(project, 'spikes/old.txt'), before, before);
+    const copy = await newCopy(project);
+    // As after a rebase with commit.gpgsign. git has no list of the signers to check it by, and says so before the message.
+    const mark = (word: string) => `-----${word} SSH SIGNATURE-----`;
+    const signed = git(copy.path, 'cat-file', 'commit', 'HEAD').replace(
+      '\n\n',
+      () => `\ngpgsig ${mark('BEGIN')}\n \n AAAA\n ${mark('END')}\n\n`,
+    );
+    const sha = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--stdin'], {
+      cwd: copy.path,
+      input: signed,
+      encoding: 'utf8',
+      windowsHide: true,
+    }).trim();
+    git(copy.path, 'reset', '-q', '--soft', sha);
+    git(project, 'config', 'log.showSignature', 'true');
+    expect(git(copy.path, 'log', '-1', '--format=%H')).not.toBe(`${sha}\n`);
+    prove(copy.path);
+    const r = close(copy.path, tab(project), 'spikes/old.txt');
+    expect([r.code, r.out]).toEqual([4, '']);
+    expect(card(project).status).not.toBe('готово');
+  });
+
   it('a project that is itself a linked working folder: its board, not that of the main folder', async () => {
     const main = newProject();
     const project = path.join(work, `linked${++count}`);
@@ -556,22 +600,70 @@ describe('the paths in the words of a card', () => {
     });
   }
 
-  // Not as Git Bash writes them: without the look at the disk only once this is hours there, and the count above tells it.
-  it('500 of them in one line: the look for them is not felt, also when the copy is gone', { timeout: 600000 }, () => {
+  // The count above does not see this: names already known are looked through without the disk. 100 of them go first: when the names are followed
+  // past the folders that are there, 100 as Git Bash writes them take seconds and 200 all the memory.
+  for (const [how, as] of ways)
+    it(
+      `100 and 500 of them in one line, ${how}: the look for them is not felt, also when the copy is gone`,
+      {
+        timeout: 600000,
+      },
+      () => {
+        const { own, linked } = linkedCopy();
+        const gone = path.join(work, 'gone', 'p-копии', 't1');
+        for (const n of [100, 500])
+          for (const [copy, said] of [
+            [own, linked],
+            [gone, gone],
+          ] as const) {
+            const text = Array.from({ length: n }, (_, i) => as(path.join(said, `a${i}.js`))).join(', ');
+            const from = performance.now();
+            const out = proofs.localWords(text, copy);
+            expect(performance.now() - from, `${n} in ${copy}`).toBeLessThan(1000);
+            expect(out).toBe(Array.from({ length: n }, (_, i) => `a${i}.js`).join(', '));
+          }
+      },
+    );
+
+  it('a link with another name that leads to the copy stays, also with a path of the copy after it in the line', () => {
+    const { own } = linkedCopy();
+    const link = path.join(work, `current${count}`);
+    fs.symlinkSync(own, link, 'junction');
+    const file = path.join(link, 'src', 'a.js');
+    expect(proofs.localWords(`${file}, ${path.join(own, 'b.js')}`, own)).toBe(`${file}, b.js`);
+  });
+
+  it('a path with dots in the place of a name stays and says nothing about the other paths', () => {
     const { own, linked } = linkedCopy();
-    const gone = path.join(work, 'gone', 'p-копии', 't1');
-    for (const [copy, said] of [
-      [own, linked],
-      [gone, gone],
-    ] as const) {
-      const text = Array.from({ length: 500 }, (_, i) => path.join(said, `a${i}.js`)).join(', ');
-      const from = performance.now();
-      const out = proofs.localWords(text, copy);
-      // With a time that grows as the square of the number it takes seconds.
-      expect(performance.now() - from).toBeLessThan(1000);
-      expect(out).toBe(Array.from({ length: 500 }, (_, i) => `a${i}.js`).join(', '));
+    const [link, rest] = [path.dirname(path.dirname(linked)), path.join('p-копии', 't1', 'a.js')];
+    for (const dots of ['.', `..${path.sep}${path.basename(link)}`]) {
+      // No full path begins after a letter, so only the first one could tell of the link.
+      const text = `${link}${path.sep}${dots}${path.sep}${rest} x${linked}${path.sep}b.js`;
+      expect(proofs.localWords(text, own)).toBe(text);
     }
   });
+
+  it.skipIf(process.platform !== 'win32')(
+    'a folder the disk does not open is passed, one that is not there is not',
+    () => {
+      const { own, linked } = linkedCopy();
+      const above = path.dirname(path.dirname(linked));
+      const file = path.join(linked, 'a.js');
+      const native = fs.realpathSync.native;
+      let code = '';
+      const spy = vi.spyOn(fs.realpathSync, 'native').mockImplementation(((p: string) => {
+        if (p === above) throw Object.assign(new Error(code), { code });
+        return native(p);
+      }) as typeof fs.realpathSync.native);
+      try {
+        for (code of ['EPERM', 'EACCES', 'EBUSY']) expect(proofs.localWords(file, own), code).toBe('a.js');
+        code = 'ENOENT';
+        expect(proofs.localWords(file, own)).toBe(file);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
 
   it('a copy that is gone is known through a link too; its neighbours stay', () => {
     const { own, linked } = linkedCopy();

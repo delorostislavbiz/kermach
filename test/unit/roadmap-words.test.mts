@@ -480,7 +480,7 @@ describe('a flag in the place of words', { timeout: 120000 }, () => {
     const before = fs.readdirSync(folder);
     const r = roadmap(project, 'new', 't', 'New', flag, ...next);
     expect([r.status, r.stdout]).toEqual([1, '']);
-    expect(r.stderr).toContain(`после ${flag} нужно значение`);
+    expect(r.stderr).toContain(`${flag} needs a value`);
     expect(fs.readdirSync(folder)).toEqual(before);
   });
 
@@ -490,7 +490,7 @@ describe('a flag in the place of words', { timeout: 120000 }, () => {
     for (const flag of ['--error', '--how', '--agent', '--type', '--stack', '--text']) {
       const r = roadmap(project, 'new', 'd', 'New', flag, '--global');
       expect([r.status, r.stdout], flag).toEqual([1, '']);
-      expect(r.stderr, flag).toContain(`после ${flag} нужно значение`);
+      expect(r.stderr, flag).toContain(`${flag} needs a value`);
     }
     expect(fs.readdirSync(folder)).toEqual(before);
   });
@@ -583,8 +583,19 @@ describe('a flag in the place of words', { timeout: 120000 }, () => {
       expect([r.status, r.stdout], args.join(' ')).toEqual([1, '']);
       return r.stderr;
     };
-    expect(said('start', '--summary', '--force')).toContain(value.replace('{a}', '--summary'));
-    expect(said('human', 'f1.1', '--skip', '--done')).toContain(value.replace('{a}', '--skip'));
+    for (const args of [
+      ['start', '--summary', '--force'],
+      ['human', 'f1.1', '--skip', '--done'],
+      ['new', 'f', 'Phase', '--goal', '--files'],
+      ['note', 'drop', 'd1', '--why', '--all'],
+      ['new', 't', 'New', '--why', '--check'],
+      ['new', 't', 'New', '--files', '-h'],
+      ['new', 't', 'New', '--text-file', ' '],
+      ['new', 't', 'New', '--check-run', ' '],
+      ['new', 't', 'New', '--goal', ' '],
+      ['new', 't', 'New', '--priority', ' '],
+    ])
+      expect(said(...args), args.join(' ')).toContain(value.replace('{a}', args.at(-2)!));
     expect(said('answer', 't1', 'yes', '--text-file', 'answer.md')).toContain(place);
     const words = said('answer', 't1', 'yes', '--force');
     expect(words).toContain(unknown);
