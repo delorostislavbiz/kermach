@@ -1359,7 +1359,7 @@ function roadmapSetup(host) {
       + `<textarea data-k="${f.key}" rows="1" spellcheck="false"${f.mono ? ' class="mono"' : ''}${f.hint ? ` data-hint="${f.key}"` : ''}></textarea>${ext(f.key)}</div></div>`;
     return `<div class="ctop"><div class="cbar"><span class="back" data-act="back"></span><span class="crumb"></span><span class="grow"></span><span class="saved"></span>`
       + `<span class="cbtns"><button type="button" class="btn" data-act="prompt"></button><button type="button" class="btn" data-act="show" hidden></button><button type="button" class="btn" data-act="run"></button><button type="button" class="btn" data-act="credits" hidden></button><button type="button" class="btn" data-act="toCredits" hidden></button><button type="button" class="btn pri" data-act="save"></button></span></div>`
-      + '<div class="crform" hidden></div><div class="crform crheld" hidden></div><div class="notes"></div></div>'
+      + '<div class="crform" hidden></div><div class="crform crheld" hidden></div><div class="crform first" hidden></div><div class="notes"></div></div>'
       + '<div class="box cbox"><div class="chead"><span class="num"></span><span class="ttl"></span></div>'
       + '<div class="pills"><label class="pill st"><span class="si"></span><select data-k="status"></select></label><span class="pill wait" hidden></span>'
       + `<span class="pill dep"></span><span class="pill rdep"></span></div>${ext('status')}`
@@ -1557,6 +1557,35 @@ function roadmapSetup(host) {
       if (tc.hidden) /** @type {HTMLElement} */ (cardEl.querySelector('.crform')).hidden = true;
     }
     paintHeld(c);
+    paintFirst(c);
+  };
+  /** A card that was done before this computer saw the project: why it is not checked, and "Check". @param {any} c */
+  const paintFirst = (c) => {
+    const f = /** @type {HTMLElement} */ (cardEl.querySelector('.first'));
+    const on = !!(c && last && last.firstSight && last.firstSight[c.id]);
+    f.hidden = !on;
+    if (!on) { f.dataset.of = ''; return; }
+    const title = T('first.title', 'This card waits for a check');
+    // The title too: the language may have changed. An error under the button stays until then.
+    if (f.dataset.of === `${c.id} ${title}`) return;
+    f.dataset.of = `${c.id} ${title}`;
+    f.innerHTML = `<b>${esc(title)}</b>`
+      + `<div class="tx">${esc(T('first.text', 'It was already done when this project was first opened on this computer, so Kermach has not started the check by itself. Press “Check” if you want one: the checker is Claude, and it uses your limits.'))}</div>`
+      + `<div class="err" hidden></div><div class="row"><button type="button" class="btn pri" data-act="firstGo">${esc(T('first.go', 'Check'))}</button></div>`;
+  };
+  const firstGo = async () => {
+    if (!cur) return;
+    const id = cur.id;
+    const f = /** @type {HTMLElement} */ (cardEl.querySelector('.first'));
+    const go = /** @type {HTMLButtonElement} */ (f.querySelector('[data-act="firstGo"]'));
+    const err = /** @type {HTMLElement} */ (f.querySelector('.err'));
+    go.disabled = true;
+    const r = await api('firstCheck', id);
+    if (!cur || cur.id !== id) return;
+    go.disabled = false;
+    err.textContent = (r && r.error) || '';
+    err.hidden = !(r && r.error);
+    if (r && !r.error) f.hidden = true;
   };
   /** A job that says "passed" but does not go on by itself (credWait in main.js): why the card waits, and the button. @param {any} c */
   const paintHeld = (c) => {
@@ -3360,6 +3389,7 @@ function roadmapSetup(host) {
     if (act && act.dataset.act === 'toCredits') { crFormOpen(); return; }
     if (act && act.dataset.act === 'crGo') { crFormGo(); return; }
     if (act && act.dataset.act === 'crNo') { /** @type {HTMLElement} */ (cardEl.querySelector('.crform')).hidden = true; return; }
+    if (act && act.dataset.act === 'firstGo') { firstGo(); return; }
     if (act && act.dataset.act === 'crHeldGo') { heldGo(); return; }
     if (act && act.dataset.act === 'crHeldShow') { openCredits(/** @type {HTMLElement} */ (cardEl.querySelector('.crheld')).dataset.job || ''); return; }
     if (act && act.dataset.act === 'show') { showRun(); return; }

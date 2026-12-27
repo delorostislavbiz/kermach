@@ -43,6 +43,7 @@ const codemap = require('./codemap/host');
 const askLog = require('./codemap/asked');
 const grader = require('./grader');
 const acceptMod = require('./accept');
+const firstSight = require('./first-sight');
 /** The program dictionary (t1126): lines into the source tab and the notification are in the program language. Without the core (a probe outside Electron) in Russian. */
 const i18n = (() => { try { return require('../../dist/main/i18n'); } catch { return null; } })();
 /** @param {string} k @param {string} ru @param {Record<string, any>} vars */
@@ -699,7 +700,7 @@ function longPrompt(project, ref, text, subj = { title: `Промпт карты
 const live = new Set();
 
 /** The ctx.settings bags keyed by "project path" (t1196, d210, d218): launches, attempt count, compose and new-card tabs, whether the panel is open, the roadmap check (t1438), the phase check (t1439), the checker cost and card placement (t1990). */
-const BY_PROJECT = ['runs', 'past', 'compose', 'newcard', 'orch', 'openIn', 'review', 'phaseReview', 'solo', 'gradeCost', 'stalls'];
+const BY_PROJECT = ['runs', 'past', 'compose', 'newcard', 'orch', 'openIn', 'review', 'phaseReview', 'solo', 'gradeCost', 'stalls', 'firstSight'];
 
 /** The task of the fresh roadmap checker (t1438): the review-roadmap.md template, an own copy is in the plugin data folder, like compose.md. */
 const REVIEW = 'review-roadmap.md';
@@ -1303,6 +1304,33 @@ module.exports = (ctx) => {
     if (Object.keys(mine).length) all[key] = mine; else delete all[key];
     return put({ ...s, solo: all });
   };
+  /** The first-sight.js mark of this project. This instance goes by its own copy: a mark that could not be written still counts, and it is written again before the next pass. */
+  const sightKept = (() => { const all = ctx.settings.get().firstSight; const m = all && all[key]; return m && typeof m === 'object' ? m : null; })();
+  // By the records at the window open: a card launched before the first look does not make the project a known one.
+  /** @type {import('./first-sight').Sight} */
+  let sight = sightKept || firstSight.begin([runsOf(), pastOf(), soloOf()].some((x) => Object.keys(x).length > 0));
+  let sightSaved = !!sightKept;
+  /** @param {import('./first-sight').Sight} v @returns {boolean} written */
+  const saveSight = (v) => {
+    if (v === sight && sightSaved) return true;
+    sight = v;
+    const s = ctx.settings.get();
+    sightSaved = put({ ...s, firstSight: { ...s.firstSight, [key]: v } });
+    return sightSaved;
+  };
+  /** The mark by the board just read; false: the board cannot be read or the mark is not written, then no card is handed to the checker. @param {any} b */
+  const sightReady = (b) => firstSight.readable(b, board.DIR) && saveSight(sight.cards ? firstSight.next(sight, b) : firstSight.look(b));
+  /** The first look, in any mode of the project: the mode may come later. A folder without a board is not looked through. */
+  const firstLook = async () => {
+    if (sight.cards || !alive.ok(project)) return;
+    try {
+      await fs.promises.access(board.root(project));
+      await board.prime(project, { fresh: true });
+      if (!stopped && !sight.cards) sightReady(board.read(project, { primed: true }));
+    } catch { /* no board, or it cannot be read now: the next pass looks again */ }
+  };
+  /** The cards soloPass did not hand to the checker because of the mark: they wait for "Check". @type {Set<string>} */
+  let sightWait = new Set();
   /** To the window: companion tab numbers and their topics: the ◇ icon on a tab. */
   // named: the window already gave the tab the topic name as a manual one (companionNamed): otherwise Claude would change it to the conversation topic. The window does not set the name a second time, and a manual rename by the person stays.
   const compList = () => Object.values(compsOf()).map((c) => ({ sid: c.sid, topic: c.topic, kind: c.kind, named: !!c.named, held: Array.isArray(c.held) ? c.held.length : 0 }));
@@ -1604,6 +1632,8 @@ module.exports = (ctx) => {
     const ch = {};
     /** @type {string[]} */
     const reput = [];
+    /** @type {Set<string>} */
+    const wait = new Set();
     /** t1996: the line to whoever launched and the journal after the result is appended, when patchSolo was written. @type {(() => void)[]} */
     const after = [];
     for (const id of Object.keys(recs)) { const c = b.cards.find((/** @type {any} */ x) => x.id === id); if (!c || b.inbox.includes(id) || (!on.has(c.phase) && !offKeep(c, recs[id]))) ch[id] = null; }
@@ -1637,6 +1667,7 @@ module.exports = (ctx) => {
         // t2175: the card was closed before the project mode was switched on (or without closed:): not its work, we do not create a record.
         // A checked: line without a record: the checker already looked at the card (the record vanished with the bag): we do not start a second time, like offKeep.
         if (proj.has(c.phase) && (!(Number.isFinite(closed) && closed >= since) || String((c.extra && c.extra.checked) || '').trim())) continue;
+        if (firstSight.held(sight, id)) { if (!grader.skipOf(c, board.cardStart(project).check)) wait.add(id); continue; }
         rec = { sid, from: sid, started: (Number.isFinite(closed) ? closed : Date.now()) - GRADE_SOLO_BACK_MS, solo: true };
         ctx.log(`${id}: фаза «сама» — карта закрыта без замеченного «в работе», изменения смотрю с ${hhmm(rec.started)}`);
       }
@@ -1674,6 +1705,11 @@ module.exports = (ctx) => {
       if (gradeFlag && !grader.running(gradeKey(id, rec, at))) { gradeLoadHold(id); continue; }
       soloGo.push([id, rec, round, at]);
     }
+    if (wait.size !== sightWait.size || [...wait].some((id) => !sightWait.has(id))) {
+      if (wait.size > sightWait.size) ctx.log(`карты были «готово» до первого открытия проекта на этом компьютере — сами не проверяются, ждут «Проверить»: ${wait.size}`);
+      sightWait = wait;
+      if (panelOn) void sendSnapshot();
+    }
     // Checks go after the write: gradeOne compares its record with the bag (same). t1989: if not written, we do not queue checks, the next check will collect them again.
     const go = soloGo.splice(0);
     if (Object.keys(ch).length && !patchSolo(ch)) { if (tells.length) tellFlush(); return; }
@@ -1684,6 +1720,20 @@ module.exports = (ctx) => {
     if (reput.length) gradeWake(Date.now());
     for (const [id, rec, round, at] of go) gradeLater(id, rec, round, at);
   };
+  /** "Check" in a card that was done before the first sight: it goes to the checker like a card closed here. @param {string} id @returns {{ ok: true } | { error: string }} */
+  const firstCheck = (id) => {
+    const c = board.read(project).cards.find((x) => x.id === id);
+    if (!c || c.status !== 'готово' || !sightWait.has(id)) return { error: tr('roadmap.firstGone', 'Card {id} no longer waits for a check: it has changed or its check has already started', { id }) };
+    const orch = taskOf('orch');
+    const sid = orch ? orch.sid : '';
+    if (!patchSolo({ [id]: { sid, from: sid, started: (closedMs(c.closed) || Date.now()) - GRADE_SOLO_BACK_MS, solo: true } })) return { error: REFUSED };
+    saveSight(firstSight.without(sight, id));
+    sightWait.delete(id);
+    ctx.log(`${id}: нажато «Проверить» — карта идёт проверяющему`);
+    sync();
+    void sendSnapshot();
+    return { ok: true };
+  };
   /** The queue of soloPass checks before patchSolo. @type {[string, any, number, number][]} */
   const soloGo = [];
   /**
@@ -1692,6 +1742,8 @@ module.exports = (ctx) => {
    * If there is no connection with the daemon, we change nothing: a vanished tab cannot be told from a disconnect.
    */
   const syncOnce = async () => {
+    await firstLook();
+    if (stopped) return;
     // t1713: there is nothing to lead, and a hidden tab of a done card could have been left without a record: so the tab list is needed here too.
     if (!Object.keys(runsOf()).length && !Object.keys(pastOf()).length && !composeOf() && !taskOf('newcard') && !taskOf('orch') && !Object.keys(compsOf()).length && !Object.keys(soloOf()).length && !(await soloOnDisk())) {
       const r0 = await ctx.terminals();
@@ -1743,7 +1795,7 @@ module.exports = (ctx) => {
     // The warm-up is asynchronous, fresh was started after this place: a read by it will not give text before the edit.
     await board.prime(project, { fresh: true });
     if (stopped) return;
-    { const b0 = board.read(project, { primed: true }); if ((anySolo(b0) || Object.keys(soloOf()).length) && !b0.errors.some((e) => e.file === board.DIR)) soloPass(b0); }
+    { const b0 = board.read(project, { primed: true }); if ((anySolo(b0) || Object.keys(soloOf()).length) && sightReady(b0)) soloPass(b0); else sightWait.clear(); }
     if (!Object.keys(runsOf()).length && !Object.keys(pastOf()).length) return;
     // t1513: a batch tab finished its turn: whether the last answer ends with a question. The daemon reply.ask (pick in terminals.js, t1717) sees only a "?" at the end of the answer,
     // so if it is not there, by the screen text, before the waits below. If the screen could not be read, we count it a question: an extra "waits for an answer" is better than a missed question.
@@ -3958,6 +4010,8 @@ module.exports = (ctx) => {
    */
   const stallPoll = async () => {
     if (stopped || polling) return;
+    await firstLook();
+    if (stopped || polling) return;
     // t1500: a phase was switched into "solo" by a command with the panel closed: the board watch is needed so "done" reaches the checker.
     if (!watcher && await soloOnDisk()) { startWatch(); sync(); }
     if (!Object.keys(runsOf()).length && !Object.keys(stallsOf()).length && !active().length) { screens.clear(); return; }
@@ -4935,6 +4989,7 @@ module.exports = (ctx) => {
   live.add(sync);
   // A bridge without onState (a core before t276): the status goes only by sync calls from the window.
   repin(runsOf());
+  saveSight(sight);
   if (typeof ctx.onState === 'function') ctx.onState((/** @type {any} */ m) => { if (m && m.state === 'working' && m.sid) workedAt.set(String(m.sid), Date.now()); sync(); });
 
   /**
@@ -6218,6 +6273,7 @@ module.exports = (ctx) => {
     /** @type {any} */ (b).creditJobs = cj;
     /** @type {any} */ (b).creditsBar = credBar();
     credJobSig = credSigNow();
+    /** @type {any} */ (b).firstSight = Object.fromEntries(b.cards.filter((c) => c.status === 'готово' && sightWait.has(c.id)).map((c) => [c.id, true]));
     return b;
   };
   // The "by meaning" counter (t947): the agent writes asked.jsonl, not board files: board.watch does not see it, and the line would wait for a board edit.
@@ -6645,6 +6701,7 @@ module.exports = (ctx) => {
       // t1522: "To credits" at a card and "Phase to credits…" at a phase.
       if (cmd === 'creditsSend') { const o = args[1] && typeof args[1] === 'object' ? args[1] : {}; const r = creditsSend(String(args[0] || ''), { model: o.model, effort: o.effort, budget: o.budget }); if (!('error' in r)) { credPollOn(); sendIfChanged(); } return r; }
       if (cmd === 'creditsGo') return creditsGo(String(args[0] || ''), String(args[1] || ''), String(args[2] || ''));
+      if (cmd === 'firstCheck') return firstCheck(String(args[0] || ''));
       if (cmd === 'creditsPlan') return creditsPlan(String(args[0] || ''));
       if (cmd === 'creditsPhase') { const r = creditsPhase(String(args[0] || ''), args[1]); if (r.sent.length) { credPollOn(); sendIfChanged(); } return r; }
       if (cmd === 'run') return run(String(args[0] || ''), { bg: !!(args[1] && args[1].bg === true), from: fromOf(args[1]), ...(args[1] && args[1].credits === true ? { credits: true } : {}) });

@@ -727,7 +727,7 @@ There is no general helper for an atomic write: each file writes by itself (auto
 | `projects-view.json` | projects-window.js:66 | JSON v1, atomic | on every change of the "Projects" window view |
 | `settings.json` | settings.js:336 | JSON v1, atomic | on every change of settings |
 | `settings.json.bad-…` | settings.js:282 (renameSync) | move | on a read error |
-| `plugins-data/<id>/run-state.json` | settings.js:77–78 (`saveVol`); now only `roadmap` (keys `runs, past, solo, review, phaseReview, gradeCost, stalls`) | JSON v1, atomic | when the "volatile" keys change |
+| `plugins-data/<id>/run-state.json` | settings.js:77–78 (`saveVol`); now only `roadmap` (keys `runs, past, solo, review, phaseReview, gradeCost, stalls, firstSight`) | JSON v1, atomic | when the "volatile" keys change |
 | `windows.json` | window-state.js:74 | JSON v1, atomic | when each window closes |
 | `tabs/<projectId>.json` | tabs.js:97–99 | JSON v1, atomic | when a tab opens/closes/changes, and from the event `updated` (terminals.js:2044) |
 | `tabs/<projectId>.json.broken-<time>` | tabs.js:73 | move | on read |

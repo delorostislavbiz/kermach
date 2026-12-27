@@ -97,7 +97,7 @@ const BAG_MAX = 64 * 1024;
  * plugins-data\<plugin>\run-state.json { v: 1, <key>: … }. The plugin sees them in its bag as before (get/set), and they do not go to the windows.
  */
 const VOLATILE: Record<string, string[]> = {
-  roadmap: ['runs', 'past', 'solo', 'review', 'phaseReview', 'gradeCost', 'stalls'],
+  roadmap: ['runs', 'past', 'solo', 'review', 'phaseReview', 'gradeCost', 'stalls', 'firstSight'],
 };
 const VOL_FILE = 'run-state.json';
 /**
