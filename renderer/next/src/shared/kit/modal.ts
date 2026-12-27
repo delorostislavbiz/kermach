@@ -22,10 +22,26 @@ import { GiveBack } from './give-back.ts';
 
 const KitModalMessage = UiSchema.TaggedEnum({ Left: {}, Agreed: {} });
 
-/** The kit moves the focus by itself in the first frame, to `autofocus` or else to the first button: it is told of the one `Surface` has chosen. */
-const FirstFocus = Mount.make('FirstFocus', {}, (node: HTMLElement) =>
-  Effect.sync(() => {
+/**
+ * Where the kit would move the focus by itself, and the dialogs of the program do not (an element takes one mount alone):
+ * - In the first frame it goes to `autofocus`, or else to the first button: it is told of the one `Surface` has chosen.
+ * - Tab with Ctrl, Alt or Meta is a key of the window or of the system, but the kit takes it for a plain Tab at its first and
+ *   last element, and when nothing has the focus: Ctrl+Shift+Tab on "Cancel" would put the next Enter on the button that
+ *   removes. The kit leaves alone a key that is already prevented. The document hears it, before the kit: when nothing has
+ *   the focus, the key does not come to an element of the dialog.
+ */
+const KeepFocus = Mount.make('KeepFocus', {}, (node: HTMLElement) =>
+  Effect.gen(function* () {
     (node.querySelector('[data-focus]') ?? node).setAttribute('autofocus', '');
+    const doc = node.ownerDocument;
+    const signal = yield* Effect.abortSignal;
+    const key = (ev: KeyboardEvent): void => {
+      if (ev.key !== 'Tab' || !(ev.ctrlKey || ev.altKey || ev.metaKey)) return;
+      const at = doc.activeElement;
+      // A terminal that has taken the focus from the dialog keeps its keys.
+      if (!at || at === doc.body || node.contains(at)) ev.preventDefault();
+    };
+    doc.addEventListener('keydown', key, { capture: true, signal });
     return Component.noop;
   }),
 );
@@ -100,7 +116,7 @@ export const KitModal = Html.component({
                   'aria-labelledby': h.id('title'),
                   'aria-describedby': asks,
                 })
-                .onMount(FirstFocus()),
+                .onMount(KeepFocus()),
             )
               .forward((node) => (asks ? node.attr('role', 'alertdialog') : node))
               .children(
