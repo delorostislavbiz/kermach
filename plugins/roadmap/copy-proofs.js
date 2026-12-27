@@ -184,28 +184,74 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const START = process.platform === 'win32' ? /(?<![\p{L}\p{N}])[a-z]:(?=[\\/])|(?<![\\/])\/[a-z](?=[\\/])/giu : /(?<![\p{L}\p{N}_.~/-])\//gu;
 
 /**
+ * A folder a text names, as the text spells it. key: keyOf of its real path, as realOf gives it. gone: neither it nor what is in it is on the disk.
+ * @typedef {{ dir: string, real: string, key: string, gone: boolean, inside: Map<string, Folder> }} Folder
+ */
+
+/** The disk may refuse to open a folder and still open one inside of it; every other error says that there is nothing there. */
+const CLOSED = process.platform === 'win32' ? new Set(['EPERM', 'EACCES', 'EBUSY']) : new Set();
+
+/** @param {string} dir @param {string} name its last name @param {Folder | null} up @returns {Folder} */
+function folderAt(dir, name, up) {
+  let real = up ? path.join(up.real, name) : dir;
+  let gone = !!up && up.gone;
+  if (!gone) {
+    try {
+      real = fs.realpathSync.native(dir);
+    } catch (e) {
+      gone = !CLOSED.has(/** @type {NodeJS.ErrnoException} */ (e).code || '');
+    }
+  }
+  return { dir, real, key: keyOf(real), gone, inside: new Map() };
+}
+
+/** @param {Map<string, Folder>} known @param {string} name @param {() => Folder} make @returns {Folder} */
+function once(known, name, make) {
+  const key = keyOf(name);
+  const folder = known.get(key) || make();
+  known.set(key, folder);
+  return folder;
+}
+
+/** One name of a path with the slash before it; there is a slash after it too. */
+const NAME = process.platform === 'win32' ? /[\\/]+([^\\/]+)(?=[\\/])/y : /\/+([^/]+)(?=\/)/y;
+
+/**
  * The paths by which the text names the folder of the copy. A project may be opened through a link: its copy is then written in the text through
  * the link, while git and the merge know the real path, or the other way round. The last name is one in all of them. The longest comes first.
+ * A path may have spaces and commas in it, so nothing in the text tells where it ends: from every place where one may begin the names are followed
+ * while there are such folders. Every folder is asked of the disk once, so a long list of paths costs as much as its lines and folders.
  * @param {string} text @param {string} copy @returns {string[]}
  */
 function spellings(text, copy) {
   const own = path.resolve(copy);
   const real = keyOf(realOf(own));
+  const last = keyOf(path.basename(own));
   /** @type {Map<string, string>} */
   const found = new Map([[keyOf(own), own]]);
-  /** @type {Set<string>} */
-  const seen = new Set(found.keys());
+  /** @type {Map<string, Folder>} */
+  const roots = new Map();
   const name = new RegExp(`[\\\\/]${esc(path.basename(own))}(?=[\\\\/])`, process.platform === 'win32' ? 'giu' : 'gu');
   for (const line of text.split(/\r?\n/)) {
-    const starts = [...line.matchAll(START)].map((m) => m.index);
-    if (starts.length) for (const m of line.matchAll(name)) for (const at of starts) {
-      if (at >= m.index) break;
-      const said = line.slice(at, m.index + m[0].length);
-      const dir = path.resolve(process.platform === 'win32' ? said.replace(/^\/([a-z])(?=[\\/])/i, '$1:') : said);
-      // From the start of one path to the end of another: such a name cannot be, the disk is not asked.
-      if (seen.has(keyOf(dir)) || (process.platform === 'win32' && /[:*?"<>|]/.test(dir.slice(2)))) continue;
-      seen.add(keyOf(dir));
-      if (keyOf(realOf(dir)) === real) found.set(keyOf(dir), dir);
+    let end = -1;
+    for (const m of line.matchAll(name)) end = m.index;
+    if (end < 0) continue;
+    for (const m of line.matchAll(START)) {
+      if (m.index >= end) break;
+      const root = process.platform === 'win32' ? `${m[0].replace(/[/:]/, '')}:\\` : '/';
+      let at = once(roots, root, () => folderAt(root, '', null));
+      NAME.lastIndex = process.platform === 'win32' ? m.index + m[0].length : m.index;
+      for (let n = NAME.exec(line); n; n = NAME.exec(line)) {
+        const said = n[1];
+        // From the start of one path to the end of another: such a name cannot be, the disk is not asked. A path with dots in the place of a
+        // name is not followed: withoutFolder would not find it in the text.
+        if (/^\.\.?$/.test(said) || (process.platform === 'win32' && /[:*?"<>|]/.test(said))) break;
+        const up = at;
+        at = once(up.inside, said, () => folderAt(path.join(up.dir, said), said, up));
+        if (at.key === real && keyOf(said) === last) found.set(keyOf(at.dir), at.dir);
+        // Past the folders that are there only the rest of the real path of a copy that is gone may follow.
+        if (NAME.lastIndex > end || (at.gone && !real.startsWith(at.key + path.sep))) break;
+      }
     }
   }
   return [...found.values()].sort((a, b) => b.length - a.length);

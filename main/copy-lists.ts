@@ -2,10 +2,17 @@
 // paths from the project (plugins/roadmap/copy-proofs.js), while the branch has the one with the full paths into the copy, when the agent wrote
 // such. These are one list and not two edits of one file, so the merge takes the one of the project. The paths may be written through a link the
 // project is opened by, while the merge knows the real path of the copy from git: localWords knows both.
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import * as worktree from './worktree.ts';
+
+/** What this module needs of the disk; the live one is adapters/node/temp-folders.ts. */
+export type TempFolders = {
+  /** A new empty folder among the temporary files of the system: its path. An error of the system when it cannot be made. */
+  make: (prefix: string) => string;
+  /** Removes it with all in it; what the system does not give up stays, without an error. */
+  drop: (dir: string) => void;
+};
+const temp = (): TempFolders =>
+  (require('./adapters/node/temp-folders') as typeof import('./adapters/node/temp-folders.ts')).tempFolders;
 
 const LIST = /^\.kermach\/proofs\/[a-z]+\d+\/checklist\.md$/i;
 
@@ -37,9 +44,9 @@ async function closedLists(main: string, theirs: string, wtree: string, copy: st
 
 /** A commit on top of this one with these files in it; no branch gets it. */
 async function commitWith(main: string, commit: string, entries: Entry[]): Promise<string | { error: string }> {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-lists-'));
+  const tmp = temp().make('kermach-lists-');
   try {
-    const env = { GIT_INDEX_FILE: path.join(tmp, 'index') };
+    const env = { GIT_INDEX_FILE: `${tmp}/index` };
     const who = {
       GIT_AUTHOR_NAME: 'Kermach',
       GIT_AUTHOR_EMAIL: 'copy@kermach.local',
@@ -60,11 +67,7 @@ async function commitWith(main: string, commit: string, entries: Entry[]): Promi
     const c = await worktree.git(['-c', 'commit.gpgsign=false', ...args], main, who);
     return c.code === 0 ? c.out.trim() : { error: `git commit-tree: ${worktree.failText(c)}` };
   } finally {
-    try {
-      fs.rmSync(tmp, { recursive: true, force: true });
-    } catch {
-      /* the temporary folder */
-    }
+    temp().drop(tmp);
   }
 }
 

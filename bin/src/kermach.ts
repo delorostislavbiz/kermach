@@ -509,6 +509,12 @@ const CLOSE_KEYS = {
     'close.copyProof',
   'в доказательствах карты {n} файлов или больше 1 ГБ — столько из копии в проект не переносится. Что сделать: оставьте в {dir} только доказательства, до {max} файлов, и закройте карту снова':
     'close.copyMany',
+  // The refusals of a key of answer are in the language of the board too.
+  'не понял аргумент {a}. Ответ пишите одним текстом в кавычках. Справка — kermach roadmap --help': 'answer.badArg',
+  'не понял аргумент {a}. Если это и есть ответ, запишите его в файл: «{cmd} --text-file ответ.md», или подайте на вход команды: «{cmd} -». Кавычки вокруг одного слова не помогают. Справка — kermach roadmap --help':
+    'answer.badWord',
+  'roadmap answer: --text-file ставится сразу после номера карты, без другого текста, например kermach roadmap answer t12 --text-file ответ.md. Справка — kermach roadmap --help':
+    'answer.textFilePlace',
 } as Record<string, string>;
 /** t1682: lines about the load flag — the answers of wave and status, and a close refusal. The dictionary keys are flag.* */
 const FLAG_SAY = {
@@ -950,7 +956,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     let summary = '';
     if (rest.length === 3 && rest[1] === '--summary') {
       summary = rest[2];
-      if (isFlag(summary)) die('после --summary нужно значение', 1);
+      if (isFlag(summary)) die(closeSay('после {a} нужно значение', { a: '--summary' }), 1);
       if (summary === '-') {
         const r = stdinText();
         if (r.warn) process.stderr.write(`${r.warn}\n`);
@@ -1110,11 +1116,26 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       const key = rest.slice(2).find(isFlag);
       if (key === '--text-file')
         die(
-          'roadmap answer: --text-file ставится сразу после номера карты, без другого текста, например kermach roadmap answer t12 --text-file ответ.md. Справка — kermach roadmap --help',
+          closeSay(
+            'roadmap answer: --text-file ставится сразу после номера карты, без другого текста, например kermach roadmap answer t12 --text-file ответ.md. Справка — kermach roadmap --help',
+          ),
           1,
         );
+      // The shell takes the quotes off one word, so it does not become an answer by them.
+      const alone = rest.slice(2).filter((x) => x !== '--').length === 1;
       if (key)
-        die(`не понял аргумент ${key}. Ответ пишите одним текстом в кавычках. Справка — kermach roadmap --help`, 1);
+        die(
+          alone
+            ? closeSay(
+                'не понял аргумент {a}. Если это и есть ответ, запишите его в файл: «{cmd} --text-file ответ.md», или подайте на вход команды: «{cmd} -». Кавычки вокруг одного слова не помогают. Справка — kermach roadmap --help',
+                { a: key, cmd: `kermach roadmap answer ${ref}${from ? ` --from ${from}` : ''}` },
+              )
+            : closeSay(
+                'не понял аргумент {a}. Ответ пишите одним текстом в кавычках. Справка — kermach roadmap --help',
+                { a: key },
+              ),
+          1,
+        );
     }
     if (!text.trim() || text.trim() === '--')
       die('roadmap answer: текст ответа пустой. Справка — kermach roadmap --help', 1);
@@ -1133,7 +1154,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     if (/^f\d{1,6}\.\d{1,4}$/.test(rest[1] || '')) {
       if (rest.length === 3 && rest[2] === '--done') return { human: true, ref: rest[1], mark: 'done' };
       if (rest.length === 4 && rest[2] === '--skip' && rest[3].trim()) {
-        if (isFlag(rest[3])) die('после --skip нужно значение', 1);
+        if (isFlag(rest[3])) die(closeSay('после {a} нужно значение', { a: '--skip' }), 1);
         return { human: true, ref: rest[1], mark: 'skip', why: rest[3] };
       }
     }
@@ -1575,7 +1596,7 @@ function noteLines(board: any, b: any, all: boolean, whole: boolean = false): st
 function question(c: any) {
   const line = String(c.body || '')
     .split('\n')
-    .find((l) => /^Вопрос/.test(l));
+    .find((l) => l.startsWith('Вопрос'));
   return cut((line || c.fields.done || c.title).replace(/^Вопрос[^:]*:\s*/, ''), 110);
 }
 
@@ -1733,13 +1754,18 @@ function copyStale(copy: string, main: string): (file: string) => boolean {
     let base = fork;
     const first = (run(copy, ['rev-list', '--first-parent', '--reverse', `${fork}..HEAD`]).split('\n')[0] || '').trim();
     if (first) {
-      const [par = '', mail = '', subj = ''] = run(copy, ['log', '-1', '--format=%P%n%ae%n%s', first]).split('\n');
-      if (
-        par.trim() === fork &&
-        mail.trim() === 'copy@kermach.local' &&
-        subj.startsWith('Kermach: несохранённые правки проекта перед копией')
-      )
-        base = first;
+      // git gives the message in the encoding of its settings or converts it by them, so it is asked for UTF-8 and for the message as it was written
+      // (snapshotsOf in main/worktree.ts).
+      for (const encoding of ['UTF-8', 'none']) {
+        const ask = ['log', '-1', '--no-show-signature', `--encoding=${encoding}`, '--format=%P%n%ae%n%s', first];
+        const [par = '', mail = '', subj = ''] = run(copy, ask).split('\n');
+        if (
+          par.trim() === fork &&
+          mail.trim() === 'copy@kermach.local' &&
+          subj.startsWith('Kermach: несохранённые правки проекта перед копией')
+        )
+          base = first;
+      }
     }
     const z = (out: string) => out.split('\0').filter(Boolean);
     const changed = new Set(z(run(copy, ['diff', '--name-only', '-z', base])));
@@ -1882,7 +1908,7 @@ function notesAllow(project: string, ref: string, off: boolean) {
   const m = /^---(\r?\n)([\s\S]*?)\r?\n---/.exec(text);
   if (!m) return die(`roadmap note allow: у карты ${ref} нет шапки между строками ---`, 4);
   const eol = m[1];
-  const head = m[2].split(/\r?\n/).filter((l) => !/^notes:/.test(l));
+  const head = m[2].split(/\r?\n/).filter((l) => !l.startsWith('notes:'));
   if (!off) head.push('notes: да');
   const next = `---${eol}${head.join(eol)}${eol}---${text.slice(m[0].length)}`;
   const f = notesAllowFile();
@@ -2039,7 +2065,7 @@ function statsRow(
   const tries = Number.isInteger(n) && n >= 1 ? n : 0;
   const ch = String((c.extra && c.extra.checked) || '');
   const round = Number((/круг (\d+)/.exec(ch) || [])[1] || 0);
-  const back = round > 1 || /^нужна доработка/.test(ch.trim());
+  const back = round > 1 || ch.trim().startsWith('нужна доработка');
   return { kind: String(c.kind || '').trim() || 'сделать', agent, pick, tries, back, first: tries === 1 && !back };
 }
 
@@ -2749,7 +2775,7 @@ function print(o: any, r: any) {
             : `${t.active ? '*' : ' '} ${t.n}  ${t.title || '(без заголовка)'} — ${t.url || '(пустая вкладка, адрес не открыт)'}${tags(t)}`,
         );
     }
-  } else if (o.cmd === 'marks' || /^marks-/.test(o.cmd)) {
+  } else if (o.cmd === 'marks' || o.cmd.startsWith('marks-')) {
     // If the project window is closed there is no project name (cli.js knows it only from the window), but the bookmarks are there.
     // add | edit | move (t1960) print what was done, then the whole list, as marks does.
     if (r.say) out.push(`готово: ${r.say}`);
