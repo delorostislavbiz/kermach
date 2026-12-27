@@ -1138,6 +1138,25 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     expect([p.text(), p.runs(), cardsOf(git)]).toEqual([was, 0, '']);
   });
 
+  it('it stays when git writes other ends of lines than it keeps', async () => {
+    const { p, git } = begin();
+    git('config', 'core.autocrlf', 'true');
+    // The word of the config counts here, not the one of the command line.
+    const own = (...a: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: p.project, stdio: 'ignore' });
+    await p.open();
+    await byPerson(p);
+    own('add', '-A');
+    own('commit', '-qm', 'two');
+    own('checkout', '-q', 'old');
+    expect(p.text()).toContain('status: в работе\r\n');
+    await seen(p);
+    own('checkout', '-q', '-');
+    await seen(p);
+    await rest(800);
+    expect([/^status: (.*?)\r?$/m.exec(p.text())![1], p.runs()]).toEqual(['готово', 0]);
+  });
+
   it('it stays when an agent closes the card on the other branch meanwhile', async () => {
     const { p, git } = begin();
     await p.open();
@@ -1190,21 +1209,40 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     expect([p.runs(), cardsOf(git)]).toEqual([runs, '']);
   });
 
-  it.each([
-    ['by a hand', (t: string) => t.replace(/^closed: .*\n/m, '').replace(/^status: .*$/m, 'status: в работе')],
-    ['only the status, as the program does it', (t: string) => t.replace(/^status: .*$/m, 'status: в работе')],
-  ])('taken back into work %s: the next "done" is checked, with the same "closed" too', async (_how, back) => {
-    const { p, git } = begin();
-    await p.open();
-    await byPerson(p, { closed: '2026-12-01 10:00' });
-    const was = p.text();
-    commit(git, 'two');
-    // The report of the agent: git does not know this text.
-    fs.writeFileSync(p.file('t1'), back(was).replace('Что сделано: —', 'Что сделано: half of it'));
-    await seen(p);
-    fs.writeFileSync(p.file('t1'), was);
-    await until(() => p.runs() > 0 && p.status() !== 'готово');
-    expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 1]);
+  const RETURNS: [string, boolean, (t: string) => string][] = [
+    ['by a hand', false, (t) => t.replace(/^closed: .*\n/m, '').replace(/^status: .*$/m, 'status: в работе')],
+    ['only the status, as the program does it', false, (t) => t.replace(/^status: .*$/m, 'status: в работе')],
+    ['only the status, and it is committed', true, (t) => t.replace(/^status: .*$/m, 'status: в работе')],
+  ];
+  it.each(RETURNS)(
+    'taken back into work %s: the next "done" is checked, with the same "closed" too',
+    async (_how, commits, back) => {
+      const { p, git } = begin();
+      await p.open();
+      await byPerson(p, { closed: '2026-12-01 10:00' });
+      const was = p.text();
+      commit(git, 'two');
+      // The report of the agent: git does not know this text until it is committed.
+      fs.writeFileSync(p.file('t1'), back(was).replace('Что сделано: —', 'Что сделано: half of it'));
+      if (commits) commit(git, 'three');
+      await seen(p);
+      fs.writeFileSync(p.file('t1'), was);
+      await until(() => p.runs() > 0 && p.status() !== 'готово');
+      expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 1]);
+    },
+  );
+
+  it('a decision that git has not confirmed yet does not count', () => {
+    const p = start({ t1: { status: 'готово', head: 'closed: 2026-12-01 10:00\n' } });
+    const ok = { by: 'person', line: LINE, closed: '2026-12-01 10:00', at: '2026-12-01 10:00' };
+    const c = board.oneCard(p.project, 't1');
+    for (const [blobs, held] of [
+      [{ blobs: ['0'.repeat(40)] }, true],
+      [{}, false],
+    ] as const) {
+      rule.patch(p.data, p.project, 't1', () => ({ open: LINE, past: [{ ...ok, ...blobs }] }));
+      expect([rule.held(p.data, p.project, c), rule.byPerson(p.data, p.project, c)]).toEqual([held, !held]);
+    }
   });
 
   it('the "done" lists do not grow without an end', async () => {
