@@ -17,6 +17,7 @@ const guard = require('../guard.cjs');
 const board = require('../../plugins/roadmap/board.js');
 const allow = require('../../plugins/roadmap/check-allow.js');
 const checkRun = require('../../plugins/roadmap/check-run.js');
+const phaseWatch = require('../../plugins/roadmap/check-phase-watch.js');
 
 const LINE = 'node check.cjs';
 /** A queue of its own: other files of tests and the program of this computer run checks at the same time. */
@@ -137,6 +138,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
   let silent = false;
   const log: string[] = [];
   const notes: string[] = [];
+  const sent: Record<string, any>[] = [];
   const make = (at: string) =>
     require('../../plugins/roadmap/main.js')({
       id: 'roadmap',
@@ -144,7 +146,10 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
       dataDir: data,
       log: (m: string) => log.push(m),
       settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
-      send: () => true,
+      send: (what: string, v: any) => {
+        if (what === 'board') sent.push(structuredClone(v.phaseChecks ?? {}));
+        return true;
+      },
       readTab: async () => ({ text: '' }),
       writeTab: async () => ({ ok: true }),
       terminals: async () =>
@@ -168,6 +173,8 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
     data,
     log,
     notes,
+    /** The checks of the phases in every board the window was sent: it does not ask for the board by itself. */
+    sent,
     tabs,
     passport,
     text: (id: string) => fs.readFileSync(file(id), 'utf8'),
@@ -401,6 +408,43 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     expect([p.runs(), p.head('check_result').slice(0, 6)]).toEqual([1, 'прошла']);
   });
 
+  it('the window is told of every change that is not on the board, also when the check only asks again', async () => {
+    const p = start(
+      { t1: { status: 'готово', closed: '2020-01-02 10:00' }, t2: { phase: '', status: 'готово' } },
+      { checker: true },
+    );
+    const recs: Record<string, any> = {};
+    const shown: any[] = [];
+    let w: any = null;
+    w = phaseWatch.watch({
+      dataDir: p.data,
+      project: p.project,
+      retryMs: 200,
+      tellMs: 200,
+      log: () => {},
+      stopped: () => false,
+      changed: () => shown.push(w.view(board.read(p.project)).f1),
+      read: async () => board.read(p.project),
+      held: () => false,
+      recs: () => recs,
+      terminals: async () => ({ error: 'the daemon did not answer' }),
+      tell: () => {},
+    });
+    try {
+      const before = JSON.stringify(w.sig());
+      w.pass(board.read(p.project));
+      await until(() => shown.length, 5000);
+      expect(shown.at(-1)).toEqual({ st: 'blind', line: LINE });
+      expect(JSON.stringify(w.sig()), 'the window shows something else now').not.toBe(before);
+      // The checker agent of a card has started: no file of the board says so.
+      recs.t2 = { grade: { st: 'wait' } };
+      await until(() => shown.at(-1).st === 'busy', 5000);
+      expect(shown.at(-1)).toEqual({ st: 'busy', line: LINE, ids: ['t2'] });
+    } finally {
+      w.stop();
+    }
+  });
+
   it('files have changed during the check, and it is not known who is at work: the answer does not count', async () => {
     const p = start({ t1: {} }, { git: true });
     await p.open();
@@ -606,6 +650,21 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     expect([p.runs(), p.head('check_result').slice(0, 6)]).toEqual([2, 'прошла']);
   });
 
+  it('the button while an agent is at work: the window is told at once whom the check waits for', async () => {
+    const p = start({ ...red, t2: { phase: 'f2', status: 'в очереди' } }, { phases: { f1: 'идёт', f2: 'идёт' } });
+    await p.open();
+    await until(() => p.head('check_result'));
+    p.put('в работе', 't2');
+    // The window has got the board with this card.
+    await rest(3000);
+    expect(p.sent.at(-1)!.f1).toMatchObject({ st: 'failed', code: 1 });
+    p.sent.length = 0;
+    await p.handle('phaseCheck', 'f1');
+    await until(() => p.sent.length, 5000);
+    expect(p.sent.at(-1)?.f1).toEqual({ st: 'busy', line: LINE, ids: ['t2'] });
+    expect(p.runs()).toBe(1);
+  });
+
   it('kermach roadmap solo says that the check has not passed, and offers the acceptance after it', async () => {
     const p = start(red);
     expect((await p.accept()).code).toBe(4);
@@ -698,8 +757,12 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     p.hold(true);
     p.put('готово', 't2');
     await until(() => p.runs() === 2);
+    // The window has got the board with the check that goes.
+    await rest(3000);
+    p.sent.length = 0;
     await p.handle('phaseCheck', 'f1');
-    await rest(300);
+    await until(() => p.sent.length, 5000);
+    expect(p.sent.at(-1)?.f1, 'the window').toEqual({ st: 'run', line: LINE });
     p.hold(false);
     await until(() => p.runs() === 3);
     expect(p.runs()).toBe(3);
