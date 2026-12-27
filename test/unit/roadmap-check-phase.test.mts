@@ -393,9 +393,11 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     expect(await p.said()).toEqual({ st: 'blind', line: LINE });
     expect(await p.report()).toBeUndefined();
     p.tabs[0].state = 'done';
+    // It asks more than once, and it is not the board that makes it ask: nothing happens there, and nobody looks at it.
+    await rest(4000);
+    expect(p.runs()).toBe(0);
     p.silent(false);
-    // Nothing happens on the board: the window asks again by itself.
-    await until(() => p.head('check_result'));
+    await until(() => p.head('check_result'), 8000);
     expect([p.runs(), p.head('check_result').slice(0, 6)]).toEqual([1, 'прошла']);
   });
 
@@ -586,6 +588,22 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     await until(() => p.head('check_result').startsWith('прошла'));
     expect([p.runs(), p.head('check_result').slice(0, 6)]).toEqual([2, 'прошла']);
     expect(await p.report()).toBeTruthy();
+  });
+
+  it('the button works while the daemon does not answer: the check goes when it does', async () => {
+    const p = start(red);
+    await p.open();
+    await until(() => p.head('check_result'));
+    // The window has read the board after its own mark in the phase.
+    await rest(3000);
+    p.code(0);
+    p.silent(true);
+    await p.handle('phaseCheck', 'f1');
+    await rest(1000);
+    expect(p.runs()).toBe(1);
+    p.silent(false);
+    await until(() => p.head('check_result').startsWith('прошла'), 8000);
+    expect([p.runs(), p.head('check_result').slice(0, 6)]).toEqual([2, 'прошла']);
   });
 
   it('kermach roadmap solo says that the check has not passed, and offers the acceptance after it', async () => {
@@ -919,6 +937,25 @@ describe('the project is a copy (a work tree)', { timeout: 60000 }, () => {
     expect((await p.handle('checkAllow', 'passport', { line: LINE, pattern: LINE })).st).toBe('ok');
     await until(() => c.head());
     expect([p.runs(), c.head().slice(0, 6)]).toEqual([1, 'прошла']);
+  });
+
+  it.each([
+    ['of a copy that is elsewhere', 'copy', LINE],
+    ['of a copy that is not there', 'none', LINE],
+    ['and names no command', 'copy', ''],
+  ])('a folder from elsewhere that says it is a copy (%s) has no consent of the project', async (_what, name, line) => {
+    const p = start(done, { code: 0, git: true });
+    const c = p.copy();
+    const at = path.join(c.at, '..', 'foreign');
+    c.passport(line);
+    fs.cpSync(c.at, at, { recursive: true });
+    // The file git makes is a hidden one: it is not written over on Windows.
+    fs.rmSync(path.join(at, '.git'));
+    fs.writeFileSync(path.join(at, '.git'), `gitdir: ${p.project}/.git/worktrees/${name}\n`);
+    await p.open(at);
+    await until(async () => (await p.said())?.st === 'ask', 10000);
+    const r = await p.cli(['accept', 'f1'], { cwd: at });
+    expect([(await p.said()).st, r.code, p.runs()], r.out).toEqual(['ask', 4, 0]);
   });
 
   it('the load flag of the project holds the check of its window', async () => {

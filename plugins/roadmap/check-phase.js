@@ -12,6 +12,7 @@ const board = require('./board.js');
 const checkAllow = require('./check-allow.js');
 const rule = require('./check-close.js');
 const checkRun = require('./check-run.js');
+const projectKey = require('./project-key.js');
 
 /** The name of the command for check-allow.js, and of the form in the window. */
 const ID = 'passport';
@@ -24,7 +25,7 @@ const DONE = ['passed', 'failed', 'timeout'];
  * @typedef {{ st: 'passed' | 'failed' | 'timeout', line: string, code: number, out: string, at: string }
  *   | { st: 'start', line: string, why: string, at: string } | { st: 'ask', v: import('./check-allow.js').Verdict } | { st: 'due', line: string }} View
  * How the check of a phase stands. start: the command did not start; ask: the person has not approved it; due: it is still to be made.
- * @typedef {{ st: 'none' } | { st: 'ask', v: import('./check-allow.js').Verdict, ids: string[] } | { st: 'busy', ids: string[] } | { st: 'stopped' }
+ * @typedef {{ st: 'none' } | { st: 'ask', v: import('./check-allow.js').Verdict, ids: string[] } | { st: 'busy', ids: string[] } | { st: 'blind' } | { st: 'stopped' }
  *   | { st: 'passed' | 'failed' | 'timeout' | 'start', ids: string[], view: View, same: boolean }} Outcome
  */
 
@@ -56,6 +57,12 @@ const TEXT = {
   approve: [
     'Попросите человека открыть паспорт проекта в окне «Роадмап», прочитать команду общей проверки и утвердить её.', 'Попросіть людину відкрити паспорт проєкту у вікні «Роадмап», прочитати команду загальної перевірки й затвердити її.',
     'Ask the person to open the project passport in the "Roadmap" window, read the command of the check and approve it.', 'Bitten Sie den Menschen, den Projektsteckbrief im Fenster „Roadmap“ zu öffnen, den Prüfbefehl zu lesen und freizugeben.'],
+  // There is nothing to approve in a command the program never runs.
+  rewrite: [
+    'Такую команду утвердить нельзя: перепишите ключ check_all в паспорте проекта. Нужна одна команда: без знаков, которые соединяют команды или подставляют значения, без слов в фигурных скобках, с парными кавычками. Несколько проверок соберите в один скрипт, например в package.json. Новую команду утвердит человек, в окне паспорта.',
+    'Таку команду затвердити не можна: перепишіть ключ check_all у паспорті проєкту. Потрібна одна команда: без знаків, які з’єднують команди або підставляють значення, без слів у фігурних дужках, з парними лапками. Кілька перевірок зберіть в один скрипт, наприклад у package.json. Нову команду затвердить людина, у вікні паспорта.',
+    'Such a command cannot be approved: write the key check_all of the project passport anew. It must be one command: no signs that join commands or put values in, no words in braces, quotes in pairs. Put several checks into one script, for example in package.json. The person approves the new command, in the passport window.',
+    'Einen solchen Befehl kann niemand freigeben: Schreiben Sie den Schlüssel check_all im Projektsteckbrief neu. Es muss ein einzelner Befehl sein: ohne Zeichen, die Befehle verbinden oder Werte einsetzen, ohne Wörter in geschweiften Klammern, mit paarigen Anführungszeichen. Fassen Sie mehrere Prüfungen in einem Skript zusammen, zum Beispiel in package.json. Den neuen Befehl gibt der Mensch frei, im Fenster des Steckbriefs.'],
   wait: [
     'Дождитесь их и выполните kermach roadmap accept {id} ещё раз.', 'Дочекайтеся їх і виконайте kermach roadmap accept {id} ще раз.',
     'Wait for them and run kermach roadmap accept {id} again.', 'Warten Sie auf sie und führen Sie kermach roadmap accept {id} erneut aus.'],
@@ -98,6 +105,9 @@ const TEXT = {
   humanAsk: [
     '{ids}: все карты готовы, но {why}. Откройте паспорт проекта в окне «Роадмап», прочитайте команду и утвердите её', '{ids}: усі картки готові, але {why}. Відкрийте паспорт проєкту у вікні «Роадмап», прочитайте команду й затвердьте її',
     '{ids}: all cards are done, but {why}. Open the project passport in the "Roadmap" window, read the command and approve it', '{ids}: alle Karten sind fertig, aber {why}. Öffnen Sie den Projektsteckbrief im Fenster „Roadmap“, lesen Sie den Befehl und geben Sie ihn frei'],
+  humanBad: [
+    '{ids}: все карты готовы, но {why}. Перепишите ключ check_all в паспорте проекта, утвердить такую команду нельзя', '{ids}: усі картки готові, але {why}. Перепишіть ключ check_all у паспорті проєкту, затвердити таку команду не можна',
+    '{ids}: all cards are done, but {why}. Write the key check_all of the project passport anew, such a command cannot be approved', '{ids}: alle Karten sind fertig, aber {why}. Schreiben Sie den Schlüssel check_all im Projektsteckbrief neu, ein solcher Befehl kann nicht freigegeben werden'],
   humanGood: ['{ids}: все карты готовы, общая проверка проекта прошла', '{ids}: усі картки готові, загальна перевірка проєкту пройшла', '{ids}: all cards are done, the check of the whole project has passed', '{ids}: alle Karten sind fertig, die Prüfung des ganzen Projekts ist bestanden'],
 };
 /** @param {keyof typeof TEXT} key @param {string} lang @param {Record<string, string | number>} [vars] */
@@ -167,17 +177,33 @@ function over(b, f, held) {
 /** What a result is about: the command and which "done" of which cards. @param {any} b @param {any} f @param {string} line */
 const keyOf = (b, f, line) => `${line}|${cardsOf(b, f).map((/** @type {any} */ c) => `${c.id}:${c.closed || '-'}`).join(',')}`;
 /**
- * main: the main folder, if a command was called in a copy of the project (a work tree). The board and the files are those of the copy, as in a window that
- * is open on it; the consent given in the main folder holds there too, and so does its command, if the passport of the copy names none.
- * @param {string} dataDir @param {string} project @param {string} [main] @returns {import('./check-allow.js').Verdict}
+ * main: the main folder, if the project is a copy of it (a work tree). The board and the files are those of the copy;
+ * the consent given in the main folder holds there too, and so does its command, if the passport of the copy names none.
+ * card: the command; home: the folder under whose name the person is asked about it.
+ * @param {string} dataDir @param {string} project @param {string} [main] @returns {{ v: import('./check-allow.js').Verdict, card: { id: string, check_run: string }, home: string }}
  */
-function verdictOf(dataDir, project, main = '') {
+function standOf(dataDir, project, main = '') {
   const own = cardOf(project);
   const card = main && !own.check_run ? cardOf(main) : own;
   const v = checkAllow.verdict(dataDir, project, card);
-  if (!main || (v.st !== 'new' && v.st !== 'none')) return v;
+  if (!main || (v.st !== 'new' && v.st !== 'none')) return { v, card, home: project };
   const there = checkAllow.verdict(dataDir, main, card, project);
-  return v.st === 'none' || there.st === 'ok' ? there : v;
+  return v.st === 'none' || (there.st === 'ok' && projectKey.linked(project)) ? { v: there, card, home: main } : { v, card, home: project };
+}
+/** @param {string} dataDir @param {string} project @param {string} [main] */
+const verdictOf = (dataDir, project, main) => standOf(dataDir, project, main).v;
+
+/** The person approves the command he sees in the passport. It has no launch of its own to be kept from, so it is kept from now on. @param {string} dataDir @param {string} project @param {string} main @param {{ line: string, pattern: string, at: string }} o */
+function approve(dataDir, project, main, o) {
+  const { card, home } = standOf(dataDir, project, main);
+  checkAllow.approve(dataDir, home, card, o, project);
+  checkAllow.remember(dataDir, home, [card]);
+}
+/** The person takes the consent back, the one of the main folder too: it would hold in the copy. @param {string} dataDir @param {string} project @param {string} main */
+function forget(dataDir, project, main) {
+  const { card } = standOf(dataDir, project, main);
+  checkAllow.forget(dataDir, project, card);
+  if (main && checkAllow.verdict(dataDir, main, card, project).st === 'ok') checkAllow.forget(dataDir, main, card, project);
 }
 
 /**
@@ -243,8 +269,8 @@ const skip = (dataDir, project, b, f) => change(dataDir, project, (phases) => ({
  * Makes the check if a phase waits for it. One run answers for all phases that are over by then: the command is about the whole project.
  * So a phase that has passed earlier and is not accepted yet gets the new answer too.
  * again: the phase whose red check is to be made once more; the same files give the same answer without a run, unless the person wants one (force).
- * met: an agent has been seen at work since the start of the command. main: the main folder of a copy, for its consent and its load flag.
- * @param {{ dataDir: string, project: string, main?: string, read: () => any, held: (c: any) => boolean, busy: (b: any) => string[] | Promise<string[]>, again?: string, force?: boolean, met?: () => boolean, signal?: AbortSignal,
+ * busy: who is at work; null: nobody knows, so the check waits as if somebody were. met: an agent has been seen at work since the start of the command. main: the main folder of a copy, for its consent and its load flag.
+ * @param {{ dataDir: string, project: string, main?: string, read: () => any, held: (c: any) => boolean, busy: (b: any) => string[] | null | Promise<string[] | null>, again?: string, force?: boolean, met?: () => boolean, signal?: AbortSignal,
  *   onRun?: (line: string) => void, onWait?: (what: 'turn' | 'load') => void, log?: (m: string) => void }} o
  * @returns {Promise<Outcome>} none: no phase waits for it; stopped: it was called off, or the board has changed meanwhile; ids: the phases for which the answer is news
  */
@@ -252,7 +278,7 @@ async function settle(o) {
   const { dataDir, project } = o;
   const recOf = (/** @type {string} */ id) => (rule.read(dataDir, project, true).phases || {})[id];
   const was = o.again ? JSON.stringify(recOf(o.again)) : '';
-  /** What is to be done at this moment. @returns {Promise<Extract<Outcome, { st: 'none' | 'ask' | 'busy' }> | { st: 'go', line: string, due: { id: string, key: string }[] }>} */
+  /** What is to be done at this moment. @returns {Promise<Extract<Outcome, { st: 'none' | 'ask' | 'busy' | 'blind' }> | { st: 'go', line: string, due: { id: string, key: string }[] }>} */
   const look = async () => {
     const b = await o.read();
     if (!b || b.errors.some((/** @type {any} */ e) => e.file === board.DIR)) return { st: 'none' };
@@ -266,6 +292,7 @@ async function settle(o) {
     if (!due.length) return { st: 'none' };
     if (v.st !== 'ok') return { st: 'ask', v, ids: due.map((/** @type {any} */ x) => x.id) };
     const ids = await o.busy(b);
+    if (!ids) return { st: 'blind' };
     return ids.length ? { st: 'busy', ids } : { st: 'go', line: v.line, due };
   };
   let at = await look();
@@ -273,8 +300,8 @@ async function settle(o) {
   const { line } = at;
   /** A command taken out of the passport later is seen by this, also if no agent was ever launched. */
   const keep = () => {
-    if (line !== cardOf(project).check_run) return;
-    try { checkAllow.remember(dataDir, project, [{ id: ID, check_run: line }]); } catch (e) { if (o.log) o.log(`команда общей проверки не запомнена: ${/** @type {any} */ (e).message}`); }
+    const home = [project, o.main || ''].find((d) => d && cardOf(d).check_run === line);
+    if (home) try { checkAllow.remember(dataDir, home, [{ id: ID, check_run: line }]); } catch (e) { if (o.log) o.log(`команда общей проверки не запомнена: ${/** @type {any} */ (e).message}`); }
   };
   let print = await rule.printOf(project);
   /** The last answer, if it was about the same files. */
@@ -289,6 +316,7 @@ async function settle(o) {
         const still = !!print && print === await rule.printOf(project);
         if (!still) {
           const ids = await o.busy(await o.read());
+          if (!ids) return { st: 'blind' };
           if (ids.length || (o.met && o.met())) return ids.length ? { st: 'busy', ids } : { st: 'stopped' };
         }
         r = { st: got.st, code: got.code, out: got.st === 'passed' ? '' : rule.tail(got.out, OUT_KEEP), at: board.stamp() };
@@ -351,6 +379,9 @@ function note(project, id, head, log) {
 /** @param {string} why @param {string} line @param {string} lang */
 const startWhy = (why, line, lang) => rule.say(rule.startWhy(why), lang, { line: short(line) });
 
+/** The command is one the program never runs: it is not for the consent. @param {View} w */
+const isBad = (w) => w.st === 'ask' && w.v.st === 'bad';
+
 /** Why a phase is not given to acceptance. @param {View} w @param {string} lang @param {string[]} [busy] who is at work */
 function whyOf(w, lang, busy = []) {
   if (w.st === 'failed' || w.st === 'timeout') return say('red', lang, { what: w.st === 'timeout' ? rule.say('late', lang, { n: checkRun.LIMIT_MS / 60000 }) : rule.say('code', lang, { code: w.code }), line: short(w.line) });
@@ -371,7 +402,7 @@ const outOf = (w, lang, max) => ((w.st === 'failed' || w.st === 'timeout') && w.
  * @param {{ busy: string[], judged: string[], same: boolean, blind: boolean, agent: boolean }} o same: the command was not run again; blind: it is not known who is at work; agent: an agent asks, the way without the check is not for it
  */
 function refusal(w, id, lang, { busy, judged, same, blind, agent }) {
-  const todo = blind ? [say('blind', lang, { id })] : w.st === 'ask' ? [say('approve', lang)] : w.st !== 'due' ? [say('mend', lang, { id })]
+  const todo = blind ? [say('blind', lang, { id })] : w.st === 'ask' ? [say(isBad(w) ? 'rewrite' : 'approve', lang)] : w.st !== 'due' ? [say('mend', lang, { id })]
     : [(busy.length || !judged.length) && say('wait', lang, { id }), judged.length && say('judge', lang, { id, ids: judged.join(', ') })];
   return [say('early', lang, { id, why: whyOf(w, lang, busy) }), outOf(w, lang, OUT_KEEP), same && say('same', lang), ...todo, !agent && say('without', lang, { id })].filter(Boolean).join('\n');
 }
@@ -385,8 +416,8 @@ function message(w, ids, lang) {
   if (w.st === 'passed') return { text: say('tellGood', lang, { ids: all }), human: say('humanGood', lang, { ids: all }) };
   const why = whyOf(w, lang);
   const out = outOf(w, lang, 600);
-  const todo = [w.st === 'ask' ? say('approve', lang) : say('mend', lang, { id }), out].filter(Boolean).join(' ');
-  return { text: say('tell', lang, { ids: all, why, todo }).replace(/\s+/g, ' ').trim(), human: say(w.st === 'ask' ? 'humanAsk' : 'human', lang, { ids: all, why }) };
+  const todo = [w.st === 'ask' ? say(isBad(w) ? 'rewrite' : 'approve', lang) : say('mend', lang, { id }), out].filter(Boolean).join(' ');
+  return { text: say('tell', lang, { ids: all, why, todo }).replace(/\s+/g, ' ').trim(), human: say(isBad(w) ? 'humanBad' : w.st === 'ask' ? 'humanAsk' : 'human', lang, { ids: all, why }) };
 }
 
 /** What the file of a phase says that was accepted without the check. @param {string} lang */
@@ -424,16 +455,16 @@ async function forAccept(o) {
         const tabs = await o.tabs();
         who = whoOf(b, project, require('./accept.js').recsOf(project, dataDir), tabs || []);
         const ids = [...who.work, ...who.judged];
-        blind = !tabs && !ids.length;
-        return blind ? ['?'] : ids;
+        return tabs || ids.length ? ids : null;
       },
       onRun: (line) => o.print(say('running', lang, { n: checkRun.LIMIT_MS / 60000, line: short(line) })),
       onWait: (what) => o.print(rule.say(what, lang, { flag: checkRun.LOAD_FLAG })),
     });
-    if (r.st !== 'busy') { who = { work: [], judged: [] }; blind = false; }
+    if (r.st !== 'busy') who = { work: [], judged: [] };
+    blind = r.st === 'blind';
     same = 'same' in r && r.same;
   }
   return { view: now(), busy: who.work, judged: who.judged, same, blind };
 }
 
-module.exports = { ID, cardOf, verdictOf, busyOf, viewOf, standing, mark, skip, isSkipped, skippedHead, settle, note, say, whyOf, refusal, factOf, message, forAccept, change };
+module.exports = { ID, cardOf, standOf, verdictOf, approve, forget, isBad, busyOf, viewOf, standing, mark, skip, isSkipped, skippedHead, settle, note, say, whyOf, refusal, factOf, message, forAccept, change };

@@ -361,6 +361,21 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     expect(await p.state()).toMatchObject({ folder: p.project, st: 'new', later: true, absent: 'test/new.cjs' });
   });
 
+  it('a check that goes in the project after one in a copy: the folder is the project', async () => {
+    const p = start({ t1: {} }, { code: 0 });
+    const c = copyOf(p, 1);
+    await p.close('t1', c.copy);
+    await p.open();
+    expect([p.status(), (await p.state()).folder]).toEqual(['в работе', c.copy]);
+    p.hold(true);
+    p.edit();
+    await until(async () => (await p.state()).going === 'run' && p.runs() === 1);
+    expect((await p.state()).folder).toBe(p.project);
+    p.hold(false);
+    await until(async () => (await p.state()).result?.st === 'passed');
+    expect((await p.state()).folder).toBe(p.project);
+  });
+
   it('a check asked for in a copy is approved for the files of that copy, and the consent can be taken back', async () => {
     const line = 'node check.cjs test/new.cjs';
     const p = start({ t1: { line } });

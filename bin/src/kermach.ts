@@ -1716,19 +1716,10 @@ function copyStale(copy: string, main: string): (file: string) => boolean {
 }
 
 /**
- * The main project folder, when the command is called from a copy (t1638): the copy's .git is a file with the line "gitdir: <project>/.git/worktrees/<name>".
- * The launch record and the reviewer's grades lie under the main project, a copy has none. Not a copy: ''.
+ * The main project folder, when the command is called from a copy (t1638); not a copy: ''.
+ * The launch record and the reviewer's grades lie under the main project, a copy has none.
  */
-function copyMain(project: string) {
-  try {
-    const m = /^gitdir:\s*(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$/m.exec(
-      fs.readFileSync(path.join(project, '.git'), 'utf8'),
-    );
-    return m ? path.resolve(project, m[1]) : '';
-  } catch {
-    return ''; /* .git is a folder, or there is none: not a copy */
-  }
-}
+const copyMain = (project: string): string => projectKey().mainOf(project);
 
 /**
  * The permission for a card to work with notes (t1694): the key notes: yes (the Russian word) in the card header and a fingerprint in notes-allow.json in the plugin's data folder.

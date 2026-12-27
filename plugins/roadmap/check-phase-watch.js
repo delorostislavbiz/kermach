@@ -7,11 +7,12 @@
 const board = require('./board.js');
 const rule = require('./check-phase.js');
 const checkClose = require('./check-close.js');
+const { mainOf } = require('./project-key.js');
 
 /**
  * @param {{
  *   dataDir: string, project: string, retryMs: number, tellMs: number,
- *   log: (m: string) => void, stopped: () => boolean, sync: () => void, changed: () => void, read: () => Promise<any>, held: (c: any) => boolean,
+ *   log: (m: string) => void, stopped: () => boolean, changed: () => void, read: () => Promise<any>, held: (c: any) => boolean,
  *   recs: () => Record<string, any>, terminals: () => Promise<any>, tell: (ids: string[], m: { text: string, human: string }) => void,
  * }} d
  */
@@ -23,6 +24,8 @@ function watch(d) {
   let again = '';
   /** Who holds the check, as it was seen last. @type {string[]} */
   let busy = [];
+  /** The daemon has not told which tabs are open: agents may be at work, so the check waits. */
+  let blind = false;
   /** After a failure of the program itself: not before this time. */
   let later = 0;
   /** @type {NodeJS.Timeout | null} */
@@ -30,14 +33,28 @@ function watch(d) {
   /** The board was read again while a check went on: it is to be looked at after it. */
   let more = false;
   const lang = () => board.boardLang(project);
-  const verdict = () => rule.verdictOf(dataDir, project);
+  /** The window may be open on a copy of the project. */
+  const verdict = () => rule.verdictOf(dataDir, project, mainOf(project));
   /** Asked for every phase of a board: the approvals are read once for it. @type {WeakMap<any, import('./check-allow.js').Verdict>} */
   const seen = new WeakMap();
   const verdictFor = (/** @type {any} */ b) => { let v = seen.get(b); if (!v) { v = verdict(); seen.set(b, v); } return v; };
   const wake = (/** @type {number} */ ms) => {
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => { timer = null; if (!d.stopped()) d.sync(); }, ms);
+    timer = setTimeout(() => { timer = null; look(); }, ms);
     if (timer.unref) timer.unref();
+  };
+  /** Reads the board and looks at it. Not by the sync of the window: that one ends early while the daemon does not answer. */
+  const look = () => {
+    if (d.stopped()) return;
+    d.read().then((b) => self.pass(b)).catch((e) => { wake(d.retryMs); d.log(`общая проверка проекта: ${e.message}`); });
+  };
+
+  /** Who is at work; null if it is not known. @param {any} b @returns {Promise<string[] | null>} */
+  const atWork = async (b) => {
+    const tl = await d.terminals();
+    const tabs = tl && Array.isArray(tl.tabs) ? tl.tabs : null;
+    const ids = rule.busyOf(b, project, d.recs(), tabs || []);
+    return tabs || ids.length ? ids : null;
   };
 
   const go = async () => {
@@ -46,14 +63,16 @@ function watch(d) {
     going = g;
     try {
       const r = await rule.settle({
-        dataDir, project, read: d.read, held: d.held, again: mine, force: !!mine, signal: g.ctl.signal, met: () => g.met, log: d.log,
-        busy: async (b) => { const tl = await d.terminals(); return rule.busyOf(b, project, d.recs(), (tl && tl.tabs) || []); },
+        dataDir, project, main: mainOf(project), read: d.read, held: d.held, again: mine, force: !!mine, signal: g.ctl.signal, met: () => g.met, log: d.log,
+        busy: atWork,
         onRun: (line) => { g.st = 'run'; g.met = false; d.log(`общая проверка проекта: запускаю ${line}`); d.changed(); },
         onWait: (what) => { g.st = what; d.log(`общая проверка проекта: ${checkClose.say(what, 'ru', { flag: '' }).trim()}`); d.changed(); },
       });
       if (d.stopped()) return;
-      const was = busy.join();
+      const was = busy.join(), wasBlind = blind;
       busy = r.st === 'busy' ? r.ids : [];
+      blind = r.st === 'blind';
+      if (blind) { if (!wasBlind) d.log('общая проверка проекта ждёт: демон не сказал, какие вкладки открыты'); wake(d.retryMs); return; }
       if (r.st === 'busy') { if (busy.join() !== was) d.log(`общая проверка проекта ждёт, пока работают: ${busy.join(', ')}`); wake(d.retryMs); return; }
       if (r.st === 'stopped') { wake(d.tellMs); return; }
       if (again === mine) again = '';
@@ -71,11 +90,11 @@ function watch(d) {
       d.log(`общая проверка проекта: ${/** @type {any} */ (e).message}`);
     } finally {
       going = null;
-      if (!d.stopped()) { d.changed(); if (more) { more = false; d.sync(); } }
+      if (!d.stopped()) { d.changed(); if (more) { more = false; look(); } }
     }
   };
 
-  return {
+  const self = {
     /** The project has a command to check it: the board is watched for it. */
     any: () => verdict().st !== 'none',
     /** Looks at the board that was just read. @param {any} b */
@@ -96,9 +115,9 @@ function watch(d) {
         return;
       }
       const due = b.phases.some((/** @type {any} */ f) => { const w = rule.viewOf(dataDir, project, b, f, d.held, v); return w && (w.st === 'due' || w.st === 'ask' || f.id === again); });
-      if (!due) { busy = []; again = ''; return; }
+      if (!due) { busy = []; blind = false; again = ''; return; }
       // The cards say it already: no need to ask for the tabs.
-      if (near.length && v.st === 'ok') { busy = near; return; }
+      if (near.length && v.st === 'ok') { busy = near; blind = false; return; }
       if (later <= Date.now()) void go();
     },
     /** The phase is over, but its check has not passed: it is not given to acceptance. The word of the person is above the check. @param {any} b @param {any} f */
@@ -115,16 +134,16 @@ function watch(d) {
       for (const f of b.phases) {
         const w = rule.viewOf(dataDir, project, b, f, d.held, v);
         if (!w) continue;
-        const ask = w.st === 'ask' ? { st: 'ask', line: v.line, was: v.was || '' } : null;
+        const ask = w.st === 'ask' ? { st: 'ask', line: v.line, was: v.was || '', ...(rule.isBad(w) ? { bad: true } : {}) } : null;
         const waits = w.st === 'due' || f.id === again;
-        out[f.id] = ask || (waits && going && going.st !== 'look' ? { st: going.st, line: v.line } : waits && busy.length ? { st: 'busy', line: v.line, ids: busy } : w);
+        out[f.id] = ask || (waits && going && going.st !== 'look' ? { st: going.st, line: v.line } : waits && busy.length ? { st: 'busy', line: v.line, ids: busy } : waits && blind ? { st: 'blind', line: v.line } : w);
         // The person accepts the phase without it.
         if (w.st !== 'passed' && rule.isSkipped(dataDir, project, b, f)) out[f.id] = { ...out[f.id], skipped: true };
       }
       return out;
     },
     /** What of it changes without the board. */
-    sig: () => [going && going.st, busy.join(), again],
+    sig: () => [going && going.st, busy.join(), blind, again],
     /** The person accepts the phase without the check. @param {any} b @param {string} id */
     without(b, id) {
       const f = b.phases.find((/** @type {any} */ x) => x.id === id);
@@ -137,9 +156,10 @@ function watch(d) {
       return w ? rule.factOf(w, lang(), busy) : '';
     },
     /** The person wants the check once more; while another one goes, after it. @param {string} id */
-    check(id) { again = id; later = 0; if (going) more = true; d.sync(); },
+    check(id) { again = id; later = 0; if (going) more = true; else look(); },
     stop() { if (timer) clearTimeout(timer); timer = null; if (going) going.ctl.abort(); },
   };
+  return self;
 }
 
 module.exports = { watch };

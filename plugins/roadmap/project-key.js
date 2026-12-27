@@ -46,6 +46,29 @@ function keyOf(project) {
 /** Whether both paths are the same folder; an empty one is none. @param {unknown} a @param {unknown} b */
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && !!a && !!b && (asWritten(a) === asWritten(b) || keyOf(a) === keyOf(b));
 
+/**
+ * The main folder of the project, if this one is a copy of it (a work tree): there .git is a file with the line "gitdir: <project>/.git/worktrees/<name>". '' for no copy.
+ * @param {string} project @returns {string}
+ */
+function mainOf(project) {
+  try {
+    const m = /^gitdir:\s*(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$/m.exec(fs.readFileSync(path.join(project, '.git'), 'utf8'));
+    return m ? path.resolve(project, m[1]) : '';
+  } catch { return ''; /* .git is a folder, or there is none */ }
+}
+
+/**
+ * Git knows this folder as the copy its file .git says it is. A folder from elsewhere may name any project there, so the consent given for that project needs this too.
+ * @param {string} project
+ */
+function linked(project) {
+  try {
+    const [, to] = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(path.join(project, '.git'), 'utf8')) || [];
+    const own = path.resolve(project, to || '');
+    return !!to && same(path.dirname(path.resolve(own, fs.readFileSync(path.join(own, 'gitdir'), 'utf8').trim())), project);
+  } catch { return false; }
+}
+
 // ── Records by project in one object: { <name>: ... } ──
 
 /** The names in this object under which something of the project is kept, the present name last. @param {unknown} all @param {string} project @returns {string[]} */
@@ -142,4 +165,4 @@ function drop(files) {
   for (const f of files) fs.rmSync(f, { force: true, recursive: true, maxRetries: 5, retryDelay: 20 });
 }
 
-module.exports = { keyOf, asWritten, same, namesIn, recsIn, moved, namesBeside, nameOf, formerFiles, drop };
+module.exports = { keyOf, asWritten, same, mainOf, linked, namesIn, recsIn, moved, namesBeside, nameOf, formerFiles, drop };

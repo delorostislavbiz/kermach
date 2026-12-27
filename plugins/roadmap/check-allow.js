@@ -344,17 +344,17 @@ function keeps(dataDir, project, id) {
 
 /**
  * The person approves a pattern for the command he sees; it also becomes the command of the card. A CheckError says why not.
- * @param {string} dataDir @param {string} project @param {Card} card @param {{ line: string, pattern: string, at: string }} o
+ * @param {string} dataDir @param {string} project @param {Card} card @param {{ line: string, pattern: string, at: string }} o @param {string} [root] as in verdict()
  */
-function approve(dataDir, project, card, o) {
+function approve(dataDir, project, card, o, root = project) {
   const s = read(dataDir, project);
   const { line } = seen(s, card, project);
   if (o.line !== line) throw new CheckError('moved');
   if (line) {
     const ws = commandWords(line);
     const p = patternWords(o.pattern);
-    if (!fits(project, card.id, ws, p)) {
-      const file = absentFile(project, card.id, ws, p);
+    if (!fits(root, card.id, ws, p)) {
+      const file = absentFile(root, card.id, ws, p);
       throw file ? new CheckError('absent', file) : new CheckError('other');
     }
     const pattern = p.join(' ');
@@ -376,11 +376,11 @@ function rewritten(dataDir, project, card) {
   write(dataDir, project, s);
 }
 
-/** The person takes back every pattern the command of the card goes by. @param {string} dataDir @param {string} project @param {Card} card */
-function forget(dataDir, project, card) {
+/** The person takes back every pattern the command of the card goes by. @param {string} dataDir @param {string} project @param {Card} card @param {string} [root] as in verdict() */
+function forget(dataDir, project, card, root = project) {
   const s = read(dataDir, project);
   const ws = commandWords(lineOf(card));
-  s.allow = s.allow.filter((a) => { try { return !fits(project, card.id, ws, patternWords(a.pattern)); } catch { return true; } });
+  s.allow = s.allow.filter((a) => { try { return !fits(root, card.id, ws, patternWords(a.pattern)); } catch { return true; } });
   write(dataDir, project, s);
 }
 

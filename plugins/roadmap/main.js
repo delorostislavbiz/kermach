@@ -1615,7 +1615,7 @@ module.exports = (ctx) => {
   /** All cards of a phase are done and no agent is at work: the check of the whole project goes, and only then the phase is given to acceptance (check-phase-watch.js). */
   const allChecks = checkPhaseWatch.watch({
     dataDir: ctx.dataDir, project, retryMs: WRITE_RETRY_MS, tellMs: TELL_RETRY_MS, held: cmdChecks.held,
-    log: (m) => ctx.log(m), stopped: () => stopped, sync: () => { void sync(); }, changed: () => { if (panelOn) void sendSnapshot(); },
+    log: (m) => ctx.log(m), stopped: () => stopped, changed: () => { if (panelOn) void sendSnapshot(); },
     read: async () => { await board.prime(project, { fresh: true }); return board.read(project, { primed: true }); },
     recs: () => ({ ...soloOf(), ...runsOf() }), terminals: () => ctx.terminals(),
     tell: (ids, m) => { tells.push({ id: ids.join(','), kind: 'stuck', sid: '', from: '', q: prompt.defuseAt(m.text), at: Date.now(), human: m.human }); tellFlush(); },
@@ -1634,19 +1634,24 @@ module.exports = (ctx) => {
       return { error: tr('roadmap.chk.noStart', '{ids}: not started — the approvals of the check commands cannot be read or written: {why}', { ids, why: /** @type {any} */ (e).what || why(e) }) };
     }
   };
-  /** What the person does with the check command of a card in the window: only there, a terminal has no way to it. @param {string} id @param {(c: any) => void} [act] */
+  /** What the person does with the check command of a card in the window: only there, a terminal has no way to it. @param {string} id @param {(c: any, root: string) => void} [act] root: the folder the command runs in */
   const checkOf = (id, act) => {
     try {
-      const card = id === checkPhase.ID ? checkPhase.cardOf(project) : cardNowOf(id);
+      if (id === checkPhase.ID) {
+        if (act) act(null, project);
+        return { ...checkPhase.verdictOf(ctx.dataDir, project, projectKey.mainOf(project)), folder: project };
+      }
+      const card = cardNowOf(id);
       if (!card) return { error: 'gone' };
       // A card on credits without check_run: the program runs the command of its job, so the person sees and approves that one.
       const job = card.check_run ? null : credJobs()[id];
       const c = checkAllow.ofJob(card, job ? job.head.check : '');
-      if (act) act(c);
-      const v = checkAllow.verdict(ctx.dataDir, project, c);
+      const root = cmdChecks.rootOf(id) || checkShow.rootOf(ctx.dataDir, project, card, c.check_run);
+      if (act) act(c, root);
+      const v = checkAllow.verdict(ctx.dataDir, project, c, root);
       // How the command of a card went last; the command of the passport has its own view in the phase.
       const uses = () => board.read(project, { primed: true }).cards.some((/** @type {any} */ x) => !!x.check_run);
-      return { ...v, folder: project, ...(id === checkPhase.ID ? {} : checkShow.card(ctx.dataDir, project, card, v, cmdChecks.going(id), uses)) };
+      return { ...v, folder: root, ...checkShow.card(ctx.dataDir, project, card, v, cmdChecks.going(id), uses) };
     } catch (e) {
       if (e instanceof checkAllow.CheckError) return { error: e.code, what: e.what };
       return { error: 'fail', what: why(e) };
@@ -6968,17 +6973,16 @@ module.exports = (ctx) => {
       }
       if (cmd === 'checkAllow') {
         const id = String(args[0] || ''), o = args[1] && typeof args[1] === 'object' ? args[1] : {};
-        return checkOf(id, (c) => {
-          checkAllow.approve(ctx.dataDir, project, c, { line: String(o.line ?? ''), pattern: String(o.pattern ?? ''), at: board.stamp() });
-          // The command of the passport has no launch of its own to be kept from.
-          if (id === checkPhase.ID) checkAllow.remember(ctx.dataDir, project, [c]);
+        return checkOf(id, (c, root) => {
+          const says = { line: String(o.line ?? ''), pattern: String(o.pattern ?? ''), at: board.stamp() };
+          if (c) checkAllow.approve(ctx.dataDir, project, c, says, root); else checkPhase.approve(ctx.dataDir, project, projectKey.mainOf(project), says);
           ctx.log(`${id}: команда проверки утверждена человеком: ${String(o.pattern ?? '').slice(0, 500)}`);
           cmdChecks.consented();
         });
       }
       if (cmd === 'checkForget') {
         const id = String(args[0] || '');
-        return checkOf(id, (c) => { checkAllow.forget(ctx.dataDir, project, c); ctx.log(`${id}: утверждение команды проверки отозвано человеком`); });
+        return checkOf(id, (c, root) => { if (c) checkAllow.forget(ctx.dataDir, project, c, root); else checkPhase.forget(ctx.dataDir, project, projectKey.mainOf(project)); ctx.log(`${id}: утверждение команды проверки отозвано человеком`); });
       }
       // Only a decision with such a title: the window could have shown the button by an old board. The previous agent goes into the journal, the rollback is by it.
       if (cmd === 'pact') return (async () => {

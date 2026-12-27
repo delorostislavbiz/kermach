@@ -32,7 +32,7 @@ const STOP_MS = 5000;
  */
 function watch(d) {
   const { dataDir, project } = d;
-  /** The checks that go now, with the "done" each is about; st: what the window says of it. @type {Map<string, { ctl: AbortController, key: string, st: 'run' | 'turn' | 'load' }>} */
+  /** The checks that go now, with the "done" each is about; st: what the window says of it; root: the folder it goes in. @type {Map<string, { ctl: AbortController, key: string, st: 'run' | 'turn' | 'load', root: string }>} */
   const going = new Map();
   /** The copy of the project a repeated check goes in, until it is judged: a board read before the repeat takes it out of the record (look). @type {Map<string, string>} */
   const repeats = new Map();
@@ -109,7 +109,7 @@ function watch(d) {
 
   /** @param {any} c */
   const one = async (c) => {
-    const g = { ctl: new AbortController(), key: keyOf(c), st: /** @type {'run' | 'turn' | 'load'} */ ('run') };
+    const g = { ctl: new AbortController(), key: keyOf(c), st: /** @type {'run' | 'turn' | 'load'} */ ('run'), root: '' };
     going.set(c.id, g);
     const now = (/** @type {'run' | 'turn' | 'load'} */ st) => { if (g.st !== st) { g.st = st; d.changed(); } };
     let pause = false;
@@ -118,6 +118,7 @@ function watch(d) {
       // The work of a job on credits is in its copy until the person takes it. The path came through a file of the project: only a copy of this project will do.
       const from = String(repeats.get(c.id) || (rule.read(dataDir, project).cards[c.id] || {}).root || (rec && rec.copy) || '');
       const copy = from && fs.existsSync(from) && await rule.isCopy(project, from) ? from : '';
+      g.root = copy || project;
       const shown = rule.shownOf(dataDir, project, c.id);
       const { job = '', root: jobAt = '' } = shown || {};
       if (job && same(from, jobAt) && !copy) {
@@ -172,6 +173,8 @@ function watch(d) {
     any: () => rule.any(dataDir, project),
     /** What the window says of a check that goes now; '' if none does. */
     going: (/** @type {string} */ id) => { const g = going.get(id); return g ? g.st : ''; },
+    /** The folder that check goes in; '' if none goes, or it is not known yet. */
+    rootOf: (/** @type {string} */ id) => { const g = going.get(id); return g ? g.root : ''; },
     /**
      * The person asks for the command once more, of a card that waits for them because of its answer: the card is "done" again
      * and is judged anew, whatever was answered on the same files. False if it cannot be done now.

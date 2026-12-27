@@ -76,7 +76,9 @@ function roadmapCheckForm(kit) {
     }
     // An approved pattern only waits for a file here. The word may be no file at all, but a part of a name for a test runner, so the command may be approved as it is.
     const later = !!s.later && !changed;
-    const says = later ? T('chk.st.absent', 'Программа не запустит команду: файла {what} ещё нет. Когда он появится, подойдёт образец, который вы уже утвердили. Если это не файл, утвердите команду как есть.', { what: s.absent }) : s.st === 'ok' ? T('chk.st.ok', 'Команда утверждена на этом компьютере.')
+    // The check goes, so there is nothing to ask: the pattern was enough for it.
+    const goes = later && !!s.going;
+    const says = goes ? '' : later ? T('chk.st.absent', 'Программа не запустит команду: файла {what} ещё нет. Когда он появится, подойдёт образец, который вы уже утвердили. Если это не файл, утвердите команду как есть.', { what: s.absent }) : s.st === 'ok' ? T('chk.st.ok', 'Команда утверждена на этом компьютере.')
       : s.st === 'broken' ? T('chk.st.broken', 'Программа не запустит команду: файл утверждений не читается. Удалите его и утвердите команды заново: {what}', { what: s.what })
       : changed && !s.line && whole ? T('chk.all.erased', 'Команду убрали из паспорта. Без неё программа не проверит проект в конце фазы.')
       : changed && !s.line ? T('chk.st.erased', 'Команду убрали после запуска агента. Без неё программа не проверит карту сама.')
@@ -84,7 +86,7 @@ function roadmapCheckForm(kit) {
       : changed ? T('chk.st.changed', 'Команда изменилась после запуска агента. Программа не запустит её без вашего согласия.')
       : s.st === 'bad' ? T('chk.st.bad', 'Программа никогда не запустит такую команду.')
       : T('chk.st.new', 'Программа не запустит команду, пока вы её не утвердите.');
-    const ask = !s.why && (changed || s.st === 'new');
+    const ask = !goes && !s.why && (changed || s.st === 'new');
     let out = `${cap}${person}${outcome(s)}${says ? `<div class="says${s.st === 'ok' ? ' good' : ''}">${esc(says)}${s.why ? ` ${esc(whyText(s.why, s.what))}` : ''}</div>` : ''}`;
     out += `<div class="rows">${changed ? row(T('chk.was', 'Было'), s.was) : ''}${row(changed ? T('chk.now', 'Стало') : T('chk.line', 'Команда'), s.line)}${row(T('chk.folder', 'Папка'), s.folder)}`;
     if (s.st === 'ok') out += row(T('chk.pattern', 'Образец'), shown(s.pattern));
@@ -169,11 +171,13 @@ function roadmapPhaseCheck(kit) {
     if (s.st === 'turn') return T('chk.all.turn', 'Общая проверка проекта ждёт: на этом компьютере идёт другая.');
     if (s.st === 'load') return T('chk.all.load', 'Общая проверка проекта ждёт: стоит флаг нагрузки.');
     if (s.st === 'busy') return T('chk.all.busy', 'Общая проверка проекта начнётся, когда остановятся агенты: {ids}.', { ids: s.ids.join(', ') });
+    if (s.st === 'blind') return T('chk.all.blind', 'Общая проверка проекта ждёт: программа не узнала, работают ли сейчас агенты. Она спросит ещё раз сама.');
     if (s.st === 'failed') return T('chk.all.failed', 'Общая проверка проекта не прошла, код {code}.', { code: s.code });
     if (s.st === 'timeout') return T('chk.all.timeout', 'Общая проверка проекта шла слишком долго, программа её остановила.');
     if (s.st === 'start' && s.why === 'program') return T('chk.all.program', 'Общая проверка проекта не запустилась: на компьютере нет программы, которую называет команда.');
     if (s.st === 'start' && s.why === 'helper') return T('chk.all.helper', 'Общую проверку проекта не запускали: не ответил PowerShell, а без него программа не закрыла бы всё, что команда запустит.');
     if (s.st === 'start') return T('chk.all.start', 'Общая проверка проекта не запустилась или оборвалась.');
+    if (s.st === 'ask' && s.bad) return T('chk.all.bad', 'Общей проверки проекта ещё не было: такую команду программа никогда не запустит. Перепишите её в паспорте, причина названа там.');
     if (s.st === 'ask') return T('chk.all.ask', 'Общая проверка проекта ждёт вас: прочитайте её команду в паспорте и утвердите.');
     if (s.st === 'passed') return T('chk.all.passed', 'Общая проверка проекта прошла.');
     return T('chk.all.due', 'Общей проверки проекта ещё не было.');

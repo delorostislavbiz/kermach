@@ -4,12 +4,25 @@
  * What the window shows of the check command of a card: in the open card how it went last, and in a row of a list one short
  * mark. It reads what check-close.js keeps and changes nothing there.
  */
+const fs = require('fs');
 const rule = require('./check-close.js');
 const checkJob = require('./check-job.js');
 const checkRun = require('./check-run.js');
 
 /** A card without a command is marked where the board asks who checks it, or checks others by commands: an old board has neither. @param {any} c @param {boolean} uses */
 const unchecked = (c, uses) => !c.check_run && (!!c.check_by || uses);
+
+/**
+ * The folder the check of a card was made in, or waits for the consent for: a copy of the project, while it is there. Its files are
+ * the ones the command names, and the reason of a red answer lies among them.
+ * @param {string} dataDir @param {string} project @param {any} c @param {string} line its command
+ */
+function rootOf(dataDir, project, c, line) {
+  const r = rule.read(dataDir, project, true).cards[c.id] || {};
+  const shown = rule.shownOf(dataDir, project, c.id);
+  const root = (r.consent && r.root) || (shown && shown.line === line && shown.root) || '';
+  return root && fs.existsSync(root) ? root : project;
+}
 
 /**
  * The part of the open card that is added to the verdict on its command (check-allow.js).
@@ -62,4 +75,4 @@ function marks(dataDir, project, cards, going, jobs) {
   }
 }
 
-module.exports = { card, marks, markOf };
+module.exports = { card, rootOf, marks, markOf };
