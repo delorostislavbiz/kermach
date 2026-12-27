@@ -47,7 +47,7 @@
   const MARK_CSS = `.bmarks { height: 28px; flex-shrink: 0; display: flex; align-items: center; gap: 2px; padding: 0 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
       border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); }
     .bmarks[hidden] { display: none; }
-    .bmark { height: 22px; max-width: 180px; flex-shrink: 0; display: flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: 4px; color: var(--text); font-size: 12px; cursor: default; }
+    .bmark { height: 22px; max-width: 180px; flex-shrink: 0; display: flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: var(--corner, 4px); color: var(--text); font-size: 12px; cursor: default; }
     .bmark span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .bmark svg { flex-shrink: 0; color: var(--muted); }
     .bmark:hover, .bmrow:hover { background: var(--hover); }
@@ -56,10 +56,10 @@
     .bmrow.dropb { box-shadow: inset 0 2px 0 var(--accent); } .bmrow.dropa { box-shadow: inset 0 -2px 0 var(--accent); }
     .bbar .bb[data-b="mark"].on svg { fill: currentColor; }
     .bmark.bfold.open { background: var(--accent-bg, var(--hover)); } .bmark.bfold.dropin, .bmrow.bmfold.dropin, .bmarks.dropin { box-shadow: inset 0 0 0 1px var(--accent); }
-    .bfoldbox { position: absolute; z-index: 6; min-width: 220px; max-width: 360px; max-height: 60%; overflow-y: auto; padding: 4px; border-radius: 6px; background: var(--panel, var(--bg));
+    .bfoldbox { position: absolute; z-index: 6; min-width: 220px; max-width: 360px; max-height: 60%; overflow-y: auto; padding: 4px; border-radius: var(--corner, 6px); background: var(--panel, var(--bg));
       border: 1px solid var(--line, rgba(141,145,165,.14)); box-shadow: 0 6px 20px rgba(0,0,0,.25); }
     .bfoldbox[hidden] { display: none; }
-    .bfoldbox .bfrow { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; border-radius: 4px; color: var(--text); font-size: 12px; cursor: default; }
+    .bfoldbox .bfrow { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; border-radius: var(--corner, 4px); color: var(--text); font-size: 12px; cursor: default; }
     .bfoldbox .bfrow span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .bfoldbox .bfrow svg { flex-shrink: 0; color: var(--muted); }
     .bfoldbox .bfrow:hover { background: var(--hover); } .bfoldbox .bfrow.drag { opacity: .45; }
@@ -70,27 +70,27 @@
     .bmrow.bmin { padding-left: 34px; }
     .bview .bmsg .bmlist { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: min(420px, 90%); max-height: 100%; overflow-y: auto; }
     .bview .bmsg .bmhead { margin-bottom: 10px; text-align: center; }
-    .bmrow { display: flex; gap: 12px; padding: 6px 10px; border-radius: 4px; color: var(--text); text-align: left; cursor: default; }
+    .bmrow { display: flex; gap: 12px; padding: 6px 10px; border-radius: var(--corner, 4px); color: var(--text); text-align: left; cursor: default; }
     .bmrow span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .bmrow span:last-child { margin-left: auto; max-width: 50%; color: var(--muted); }
     .bbar { position: relative; }
-    .bvmenu { position: absolute; top: 32px; z-index: 5; min-width: 200px; max-width: 320px; padding: 4px; border-radius: 6px; background: var(--panel, var(--bg));
+    .bvmenu { position: absolute; top: 32px; z-index: 5; min-width: 200px; max-width: 320px; padding: 4px; border-radius: var(--corner, 6px); background: var(--panel, var(--bg));
       border: 1px solid var(--line, rgba(141,145,165,.14)); box-shadow: 0 6px 20px rgba(0,0,0,.25); }
     .bvmenu[hidden] { display: none; }
-    .bvitem { display: flex; gap: 12px; padding: 5px 10px; border-radius: 4px; color: var(--text); font-size: 12px; cursor: default; white-space: nowrap; }
+    .bvitem { display: flex; gap: 12px; padding: 5px 10px; border-radius: var(--corner, 4px); color: var(--text); font-size: 12px; cursor: default; white-space: nowrap; }
     .bvitem span:first-child { overflow: hidden; text-overflow: ellipsis; }
     .bvitem span:last-child { margin-left: auto; color: var(--muted); }
     .bvitem:hover { background: var(--hover); }
     .bvitem.on { color: var(--accent); background: var(--accent-bg); }
     .bvsep { height: 1px; margin: 4px 6px; background: var(--line, rgba(141,145,165,.14)); }
     .bvcap { padding: 4px 10px 2px; color: var(--muted); font-size: 11px; }
-    .bvperm, .bvshare { display: flex; gap: 8px; align-items: flex-start; padding: 5px 10px; border-radius: 4px; color: var(--text); font-size: 12px; cursor: default; white-space: normal; }
+    .bvperm, .bvshare { display: flex; gap: 8px; align-items: flex-start; padding: 5px 10px; border-radius: var(--corner, 4px); color: var(--text); font-size: 12px; cursor: default; white-space: normal; }
     .bvperm:hover, .bvshare:hover { background: var(--hover); }
-    .bvperm .bvbox, .bvshare .bvbox { flex: none; width: 12px; height: 12px; margin-top: 1px; border: 1px solid var(--muted); border-radius: 3px; box-sizing: border-box; }
+    .bvperm .bvbox, .bvshare .bvbox { flex: none; width: 12px; height: 12px; margin-top: 1px; border: 1px solid var(--muted); border-radius: var(--corner, 3px); box-sizing: border-box; }
     .bvperm.on .bvbox, .bvshare.on .bvbox { background: var(--accent); border-color: var(--accent); }
     .bvperm.off, .bvshare.off { opacity: .45; }
     .bpermask { position: fixed; z-index: 40; top: 46px; left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 32px)); box-sizing: border-box;
-      display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--panel, var(--bg)); color: var(--text); font-size: 13px;
+      display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--corner, 8px); background: var(--panel, var(--bg)); color: var(--text); font-size: 13px;
       border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
     .bpermask[hidden] { display: none; }
     .bpermask .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -100,21 +100,21 @@
     .bnotes[hidden] { display: none; }
     .bnhead { display: flex; align-items: center; gap: 6px; }
     .bnhead .t { color: var(--muted); margin-right: auto; }
-    .bnbtn { height: 22px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--line, rgba(141,145,165,.3)); background: transparent; color: var(--text); font: inherit; cursor: default; }
+    .bnbtn { height: 22px; padding: 0 8px; border-radius: var(--corner, 4px); border: 1px solid var(--line, rgba(141,145,165,.3)); background: transparent; color: var(--text); font: inherit; cursor: default; }
     .bnbtn:hover { background: var(--hover); }
     .bnbtn.main { border-color: var(--accent); color: var(--accent); }
     .bnbtn[disabled] { opacity: .5; }
     .bnsub { display: inline-block; width: 9px; height: 9px; margin-left: 5px; vertical-align: middle; background: currentColor; mask: var(--sign-d) center / contain no-repeat; }
-    .bnitem { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 4px; }
+    .bnitem { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: var(--corner, 4px); }
     .bnitem:hover { background: var(--hover); }
     .bnitem .n { flex-shrink: 0; min-width: 18px; height: 18px; border-radius: 9px; background: #21B568; color: #fff; text-align: center; font-weight: bold; font-size: 11px; line-height: 18px; }
     .bnitem .el { flex-shrink: 0; max-width: 40%; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .bnitem .tx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .bnitem .x { flex-shrink: 0; padding: 0 5px; color: var(--muted); cursor: default; }
     .bnitem .x:hover { color: var(--text); }
-    .bnask { position: fixed; z-index: 20; display: flex; gap: 4px; padding: 6px; border-radius: 6px; background: var(--panel, var(--bg)); color: var(--text);
+    .bnask { position: fixed; z-index: 20; display: flex; gap: 4px; padding: 6px; border-radius: var(--corner, 6px); background: var(--panel, var(--bg)); color: var(--text);
       border: 1px solid var(--line, rgba(141,145,165,.3)); box-shadow: 0 6px 20px rgba(0,0,0,.3); font-size: 12px; }
-    .bnask input { width: 240px; height: 22px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line, rgba(141,145,165,.3)); background: var(--bg); color: var(--text); font: inherit; }`;
+    .bnask input { width: 240px; height: 22px; padding: 0 6px; border-radius: var(--corner, 4px); border: 1px solid var(--line, rgba(141,145,165,.3)); background: var(--bg); color: var(--text); font: inherit; }`;
   /** At most this many marks per site tab (t1474): the text goes to the agent as one message. */
   const NOTES_MAX = 50;
   /** Control characters except tab and line feed, as CONTROL in grab.js. */

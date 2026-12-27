@@ -19,13 +19,13 @@ function streamSetup(host) {
     #right > :not([hidden]) ~ #plugin-stream-panel:not([hidden]) { border-top: 1px solid var(--line, rgba(141,145,165,.14)); }
     #plugin-stream-panel .sh { height: 36px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); }
     #plugin-stream-panel .sh b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-    #plugin-stream-panel .sx { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--muted); cursor: default; }
+    #plugin-stream-panel .sx { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: var(--corner, 4px); color: var(--muted); cursor: default; }
     #plugin-stream-panel .sx:hover { background: var(--hover); color: var(--text); }
     #plugin-stream-panel .sb { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 12px; }
     #plugin-stream-panel .sl { color: var(--muted); font-size: 11.5px; margin-bottom: 4px; overflow-wrap: anywhere; }
     #plugin-stream-panel .sr { display: flex; align-items: center; gap: 8px; }
     #plugin-stream-panel .su { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; font-family: var(--mono, Consolas, monospace); font-size: 12px; }
-    #plugin-stream-panel button { flex-shrink: 0; height: 26px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--line, rgba(141,145,165,.3)); background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+    #plugin-stream-panel button { flex-shrink: 0; height: 26px; padding: 0 10px; border-radius: var(--corner, 5px); border: 1px solid var(--line, rgba(141,145,165,.3)); background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
     #plugin-stream-panel button:hover { background: var(--hover); }
     #plugin-stream-panel .sn { color: var(--muted); overflow-wrap: anywhere; }
     #plugin-stream-panel .sn.bad { color: var(--danger, #e5534b); }

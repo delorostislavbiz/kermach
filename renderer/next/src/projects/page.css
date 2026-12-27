@@ -26,7 +26,7 @@ body {
 }
 ::-webkit-scrollbar-thumb {
   background: rgba(var(--muted-rgb), 0.25);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
 }
 svg {
   display: block;
@@ -96,7 +96,7 @@ svg {
   padding: 0 10px;
   background: var(--hover);
   border: 1px solid rgba(var(--muted-rgb), 0.18);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
 }
 #search:focus-within {
   border-color: rgba(var(--muted-rgb), 0.4);
@@ -120,7 +120,7 @@ svg {
   gap: 8px;
   padding: 0 14px;
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   color: var(--accent);
   background: none;
   font: inherit;
@@ -179,7 +179,7 @@ svg {
   font-size: 11px;
   color: var(--muted);
   border: 1px solid rgba(var(--muted-rgb), 0.25);
-  border-radius: 3px;
+  border-radius: var(--corner, 3px);
   padding: 0 6px;
   line-height: 16px;
 }
@@ -218,7 +218,7 @@ svg {
   gap: 6px;
   padding: 0 8px;
   border: 1px solid rgba(var(--muted-rgb), 0.18);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   color: var(--text);
   background: none;
   font: inherit;
@@ -237,7 +237,7 @@ svg {
 #views {
   display: flex;
   border: 1px solid rgba(var(--muted-rgb), 0.18);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   overflow: hidden;
 }
 #views button {
@@ -269,7 +269,7 @@ svg {
   height: 30px;
   margin-top: 6px;
   padding: 0 14px 0 6px;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   font-size: 11px;
   color: var(--muted);
   letter-spacing: 0.04em;
@@ -324,7 +324,7 @@ svg {
   gap: 12px;
   height: 40px;
   padding: 0 14px 0 10px;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   cursor: default;
 }
 .row:hover {
@@ -342,7 +342,7 @@ svg {
 .strip {
   width: 3px;
   height: 24px;
-  border-radius: 2px;
+  border-radius: var(--corner, 2px);
   flex-shrink: 0;
 }
 .row .pic {
@@ -403,7 +403,7 @@ svg {
 .agents .ag img {
   width: 15px;
   height: 15px;
-  border-radius: 3px;
+  border-radius: var(--corner, 3px);
 }
 .agents .term .ag svg {
   width: 13px;
@@ -464,7 +464,7 @@ svg {
   position: relative;
   height: 84px;
   padding: 12px 12px 10px;
-  border-radius: 6px;
+  border-radius: var(--corner, 6px);
   background: var(--hover);
   overflow: hidden;
   display: flex;
@@ -585,7 +585,7 @@ body.drag-on * {
   pointer-events: none;
   max-width: 260px;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--corner, 6px);
   background: var(--raised);
   border: 1px solid rgba(var(--accent-rgb), 0.6);
   color: var(--text);

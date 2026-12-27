@@ -4,7 +4,7 @@
 // the window "Settings" on such a page. Then pages-list.cjs twice: the projects window, and its sections, groups and drags;
 // and pages-menu.cjs: the menu of a project and "+ Project". Then term-next.cjs: the terminals of the project page, with a
 // live daemon (S6), project-next.cjs: its frame (S7), and the other checks of the project window, each on a data dir of its own.
-// The phases settings, list, side, menu, project and own are held to the records of the legacy pages of 1.3.0. At the end
+// The phases settings, list, side, menu, project and own are held to records of what the pages of 1.3.0 said. At the end
 // upgrade-1.2.cjs: the preferences of a profile of 1.2.0 (S10). Then cleanup by PID, as test/smoke/run.cjs does.
 // Usage: node test/smoke/run-pages.cjs     (SMOKE_ONLY=list,menu: the phases of pages-phases.cjs whose name begins so, for a leg of
 // CI, test/smoke/legs.cjs, or by hand; SMOKE_SHOTS)
@@ -67,18 +67,22 @@ const PHASES = [
   'marks',
   'parts',
   'upgrade',
+  'windows',
+  'plugin-pages',
 ];
 const runs = PHASES.map((name) => {
   // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
   // temporary folder, and the program removes old pictures there: each of their phases has one of its own, with the data
   // folder in it (test/guard.cjs asks for that).
-  const temp = /^(views|agent|restart|step|empty|hide|rename|ends|more|error|order|parts)/.test(name)
+  const temp = /^(views|agent|restart|step|empty|hide|rename|ends|more|error|order|parts|windows|plugin-pages)/.test(
+    name,
+  )
     ? path.join(base, `temp-${name}`)
     : '';
   if (temp) fs.mkdirSync(temp);
   // plugin-parts.cjs asks for all that the panel of Git shows, and other phases leave files in the common folder: each of
   // its phases has a project of its own, of the same name.
-  const own = name.startsWith('parts') ? path.join(base, name, 'project') : '';
+  const own = /^(parts|windows|plugin-pages)/.test(name) ? path.join(base, name, 'project') : '';
   if (own) fs.mkdirSync(own, { recursive: true });
   const data = path.join(temp || base, `data-${name}`);
   fs.mkdirSync(data);
@@ -227,6 +231,8 @@ const SCRIPT = {
   marks: 'browser-marks.cjs',
   seed: 'upgrade-1.2.cjs',
   upgrade: 'upgrade-1.2.cjs',
+  windows: 'windows-open.cjs',
+  'plugin-pages': 'plugin-pages.cjs',
 };
 /**
  * What is wrong in the error output of a phase: Chromium's report of an event handler that walked its observers again
@@ -253,7 +259,7 @@ const start = (run, phase, title, n = 1) => {
   const busy = held(run);
   // The steps of `side` are made one after another, and each waits for the answer of the page; those of `agent` start a
   // process for each command, and `marks` starts agents.
-  const limit = /^(side|agent|marks|parts)/.test(phase) ? 300000 : 120000;
+  const limit = /^(side|agent|marks|parts|windows|plugin-pages)/.test(phase) ? 300000 : 120000;
   // The error output of the program is kept for the phases of browser-views.cjs only, to be searched after them (#363).
   const errors = phase.startsWith('views') ? path.join(base, `stderr-${phase}-${n}.txt`) : '';
   const fd = errors ? fs.openSync(errors, 'w') : 0;
@@ -322,7 +328,7 @@ const built =
 if (built && built.status === 0) {
   for (const [phase, title] of [
     ['dialogs', 'the menu and the dialogs'],
-    ['settings', 'the window "Settings" against the record of 1.3.0'],
+    ['settings', 'the window "Settings" against its record'],
   ]) {
     const data = path.join(base, `data-${phase}`);
     fs.mkdirSync(data);
@@ -333,7 +339,7 @@ if (built && built.status === 0) {
   console.log(`the pages of the dialogs were not built (exit ${built.status})\n${built.stdout}${built.stderr}`);
   failed = true;
 }
-start(runs[2], 'list', 'the projects window against the record of 1.3.0');
+start(runs[2], 'list', 'the projects window against its record');
 start(runs[3], 'side', 'its sections, groups and drags against the record');
 start(runs[4], 'menu', 'the menu of a project and "+ Project" against the record');
 start(runs[5], 'term', 'the terminals of the new project page');
@@ -359,6 +365,8 @@ start(runs[24], 'parts', 'the stream scene and the built-in parts of the project
 start(runs[25], 'seed', 'the data folder that 1.2.0 leaves');
 holdStore(runs[25]);
 start(runs[25], 'upgrade', 'the first start of this version on it');
+start(runs[26], 'windows', 'the windows and screens that no other check opens, and a menu at an edge of the page');
+start(runs[27], 'plugin-pages', 'the pages and windows of the plugins and what they ask main for');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {

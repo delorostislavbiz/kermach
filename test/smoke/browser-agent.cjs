@@ -11,6 +11,7 @@ const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const common = require('./browser-common.cjs');
+const { prompted } = require('./shell-answer.cjs');
 const { app, webContents, DATA, PROJECT, check, info, sleep, until, settled, opened, openWindow, run } = common;
 const guard = require('../guard.cjs');
 
@@ -835,10 +836,7 @@ const steps = async (p, d) => {
     await press('#addShell');
     const terminal = (await settled(strip, (o) => o.length === were.length + 1)).find((sid) => !were.includes(sid));
     await d.own(terminal, from);
-    await until(
-      async () => /PS .*>\s*$/.test(String((await d.c.request('read', { sid: terminal })).text).trimEnd()),
-      300,
-    );
+    await until(async () => prompted(String((await d.c.request('read', { sid: terminal })).text)), 300);
     // The channel first: with another one in the environment nothing is run.
     const line1 = `if ($env:KERMACH_BROWSER_PIPE -eq '${pipe}') { kermach browser tabs --json | Out-File -Encoding utf8 '${out}'; "code $LASTEXITCODE" | Out-File -Append -Encoding utf8 '${out}' } else { 'another channel' | Out-File -Encoding utf8 '${out}' }`;
     await d.c.request('write', { sid: terminal, data: `${line1}\r` });

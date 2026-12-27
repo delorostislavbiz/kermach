@@ -61,7 +61,7 @@ export const openImageCard = (
     const th: ITerminalOptions['theme'] = term.options.theme || THEME;
     const el = document.createElement('div');
     el.className = 'img-card';
-    el.style.cssText = `position:absolute;z-index:20;pointer-events:none;padding:4px;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.45);background:${th?.background};border:1px solid ${th?.brightBlack};color:${th?.foreground};font:12px system-ui,sans-serif;white-space:nowrap`;
+    el.style.cssText = `position:absolute;z-index:20;pointer-events:none;padding:4px;border-radius:var(--corner, 6px);box-shadow:0 4px 16px rgba(0,0,0,.45);background:${th?.background};border:1px solid ${th?.brightBlack};color:${th?.foreground};font:12px system-ui,sans-serif;white-space:nowrap`;
     const me = { el, key, by };
     card = me;
     /** Place the card under the number row or above it, inside the pane. The card size is known only after it is in the page. */
@@ -97,7 +97,7 @@ export const openImageCard = (
       const pic = new Image();
       // At most a third of the pane in width and half in height, and no more than 360x240: this is a hint, not a viewer.
       const pb = pane.getBoundingClientRect();
-      pic.style.cssText = `display:block;max-width:${Math.max(80, Math.min(360, pb.width / 3))}px;max-height:${Math.max(60, Math.min(240, pb.height / 2))}px;border-radius:3px`;
+      pic.style.cssText = `display:block;max-width:${Math.max(80, Math.min(360, pb.width / 3))}px;max-height:${Math.max(60, Math.min(240, pb.height / 2))}px;border-radius:var(--corner, 3px)`;
       pic.onload = () => {
         if (card !== me) return;
         el.replaceChildren(pic);

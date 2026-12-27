@@ -44,7 +44,7 @@ function creditsSetup(host) {
     #plugin-credits-panel { flex: 1 1 0; min-height: 0; overflow: auto; box-sizing: border-box; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;
       color: var(--text, #C9D0DC); font-size: 13px; outline: 0; }
     #plugin-credits-panel[hidden], #plugin-credits-panel [hidden] { display: none !important; }
-    #plugin-credits-panel button { font: inherit; cursor: pointer; border-radius: 6px; padding: 5px 11px; min-height: 30px; background: transparent; color: var(--text, #C9D0DC);
+    #plugin-credits-panel button { font: inherit; cursor: pointer; border-radius: var(--corner, 6px); padding: 5px 11px; min-height: 30px; background: transparent; color: var(--text, #C9D0DC);
       border: 1px solid var(--line, rgba(141,145,165,.25)); }
     #plugin-credits-panel button:hover { background: var(--hover, rgba(141,145,165,.12)); }
     #plugin-credits-panel button:disabled { opacity: .5; cursor: default; }
@@ -54,17 +54,17 @@ function creditsSetup(host) {
     #plugin-credits-panel .cr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-bottom: 1px solid var(--line, rgba(141,145,165,.18)); padding-bottom: 12px; }
     #plugin-credits-panel .cr-head b { font-size: 16px; font-weight: 600; flex: 1; min-width: 0; }
     #plugin-credits-panel .cr-cards { display: flex; flex-wrap: wrap; gap: 10px; }
-    #plugin-credits-panel .cr-card { flex: 1 1 180px; border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    #plugin-credits-panel .cr-card { flex: 1 1 180px; border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 8px); padding: 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
     #plugin-credits-panel .cr-card .l, #plugin-credits-panel .muted { color: var(--muted, #8D91A5); font-size: 12px; }
     #plugin-credits-panel .cr-card .v { font-size: 20px; font-weight: 600; }
     #plugin-credits-panel .cr-card.soon { border-color: rgba(242,199,119,.5); }
     #plugin-credits-panel .cr-card label { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
-    #plugin-credits-panel .cr-form { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: 8px; padding: 12px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    #plugin-credits-panel .cr-form { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 8px); padding: 12px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
     #plugin-credits-panel .cr-form .wide { grid-column: 1 / -1; }
     #plugin-credits-panel .cr-form input, #plugin-credits-panel .cr-form textarea, #plugin-credits-panel .cr-form select { font: inherit; color: var(--text, #C9D0DC);
-      background: var(--input, rgba(0,0,0,.15)); border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: 6px; padding: 5px 8px; min-width: 0; }
+      background: var(--input, rgba(0,0,0,.15)); border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: var(--corner, 6px); padding: 5px 8px; min-width: 0; }
     #plugin-credits-panel .cr-form textarea { min-height: 60px; resize: vertical; }
-    #plugin-credits-panel .cr-tbl { overflow-x: auto; border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: 8px; }
+    #plugin-credits-panel .cr-tbl { overflow-x: auto; border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 8px); }
     #plugin-credits-panel .cr-row { display: grid; grid-template-columns: 40px minmax(160px, 1fr) 70px 140px 70px minmax(150px, 230px) minmax(200px, 270px); gap: 10px;
       padding: 9px 12px; align-items: center; border-bottom: 1px solid var(--line, rgba(141,145,165,.12)); min-width: 900px; }
     #plugin-credits-panel .cr-row:last-child { border-bottom: 0; }
@@ -78,7 +78,7 @@ function creditsSetup(host) {
     #plugin-credits-panel .res.bad { color: var(--danger, #F0A3A8); }
     #plugin-credits-panel .res.warn { color: var(--warn, #F2C777); }
     #plugin-credits-panel .res.run { color: var(--accent, #9CC3FF); }
-    #plugin-credits-panel .cr-log { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    #plugin-credits-panel .cr-log { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 8px); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
     #plugin-credits-panel .cr-log pre { margin: 0; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere;
       max-height: 360px; overflow: auto; color: var(--muted, #AEB4C6); }
     #plugin-credits-panel .cr-msg { color: var(--danger, #F0A3A8); overflow-wrap: anywhere; }
@@ -97,11 +97,11 @@ function creditsSetup(host) {
     #plugin-credits-panel .pk-steps button.cur { border-color: var(--accent, #9CC3FF); color: var(--accent, #9CC3FF); font-weight: 600; }
     #plugin-credits-panel .pk-sec { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; min-width: 0; }
     #plugin-credits-panel .pk-cards { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; margin-top: 6px;
-      border: 1px solid var(--line, rgba(141,145,165,.18)); border-radius: 6px; padding: 6px 8px; }
+      border: 1px solid var(--line, rgba(141,145,165,.18)); border-radius: var(--corner, 6px); padding: 6px 8px; }
     #plugin-credits-panel .pk-cards label.chk span:nth-child(3) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     #plugin-credits-panel .pk-instr { min-height: 120px; }
     #plugin-credits-panel .pk-nav { display: flex; flex-wrap: wrap; gap: 8px; }
-    #plugin-credits-panel .pk-review { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    #plugin-credits-panel .pk-review { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 8px); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
     #plugin-credits-panel .pk-names, #plugin-credits-panel .pk-secret { display: flex; flex-wrap: wrap; gap: 4px 12px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12px; overflow-wrap: anywhere; }
     #plugin-credits-panel .pk-send-to b { color: var(--warn, #F2C777); display: block; margin-bottom: 4px; }
     #plugin-credits-panel .pk-secret b { font-family: inherit; width: 100%; color: var(--danger, #F0A3A8); }

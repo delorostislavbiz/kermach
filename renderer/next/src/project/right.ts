@@ -59,7 +59,7 @@ export type Right = {
   /** A drag going on: where the pointer was, and the width then. */
   readonly drag: { readonly x0: number; readonly w0: number } | null;
   readonly ui: string;
-  /** The width of #main and the width the left panel takes (with its margins). */
+  /** The width of #main without the gaps of the middle and the right panel, and the width the left panel takes (with its margins). */
   readonly mainW: number;
   readonly sideW: number;
   /** The width the plugin asked the panel to fit its content (Git, `RightResize.fit`); null none. */
@@ -151,7 +151,7 @@ export const PANEL_ROWS = ['plugin-roadmap', 'plugin-files', 'plugin-history', '
 /** What the mount tells the page. */
 export const RightTold = Schema.Union([
   Schema.Struct({ what: Schema.Literal('rows'), rows: Rows }),
-  /** The room of the window: #main and the left panel with its margins, and the look. */
+  /** The room of the window: #main without the gaps of the middle and the right panel, the left panel with its margins, and the look. */
   Schema.Struct({ what: Schema.Literal('sized'), mainW: Schema.Finite, sideW: Schema.Finite, ui: Schema.String }),
   /** The strip measured not squeezed: the room, the widths of the tabs, the rest of the width, and the key of the place and the markup. */
   Schema.Struct({
