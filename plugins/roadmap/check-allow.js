@@ -89,17 +89,17 @@ const ofJob = (card, check) => (lineOf(card) || !check ? card : { id: card.id, c
 /**
  * The line kept under this number is of another card: the board was made anew, so all its cards are later than the line. The
  * date of this card alone says nothing, its agent writes into the file too; nor does a board of one card: then the person is
- * asked once more. Only of a card that nobody has started yet. @param {Store} s @param {Card} card
+ * asked once more. Only of a card that nobody has started yet. @param {Store} s @param {Card} card @param {string} project
  */
-function anew(s, card) {
+function anew(s, card, project) {
   const at = s.kept[card.id];
   if (card.status !== 'в очереди' || !at || !(String(card.created || '') > at)) return false;
-  const others = board.read(s.project).cards.filter((/** @type {Card} */ c) => c.id !== card.id);
+  const others = board.read(project).cards.filter((/** @type {Card} */ c) => c.id !== card.id);
   return others.length > 0 && others.every((/** @type {Card} */ c) => String(c.created || '') > at);
 }
-/** The command and what it was when the agent started. Words do not take the place of a command that has been taken out of the card. @param {Store} s @param {Card} card */
-function seen(s, card) {
-  const was = Object.hasOwn(s.lines, card.id) && !anew(s, card) ? s.lines[card.id] : undefined;
+/** The command and what it was when the agent started. Words do not take the place of a command that has been taken out of the card. @param {Store} s @param {Card} card @param {string} project */
+function seen(s, card, project) {
+  const was = Object.hasOwn(s.lines, card.id) && !anew(s, card, project) ? s.lines[card.id] : undefined;
   const line = card.words && was ? '' : lineOf(card);
   return { line, was: was === undefined || (card.words && !was) ? line : was };
 }
@@ -321,7 +321,7 @@ function verdict(dataDir, project, card, root = project) {
     const line = lineOf(card);
     return line ? { st: 'broken', line, what: /** @type {CheckError} */ (e).what, pattern: '' } : { st: 'none', line, pattern: '' };
   }
-  const { line, was } = seen(s, card);
+  const { line, was } = seen(s, card, project);
   const changed = was === line ? null : { st: /** @type {const} */ ('changed'), was };
   if (!line) return { st: 'none', line, pattern: '', ...changed };
   /** @type {string[]} */
@@ -348,7 +348,7 @@ function keeps(dataDir, project, id) {
  */
 function approve(dataDir, project, card, o) {
   const s = read(dataDir, project);
-  const { line } = seen(s, card);
+  const { line } = seen(s, card, project);
   if (o.line !== line) throw new CheckError('moved');
   if (line) {
     const ws = commandWords(line);
@@ -364,7 +364,7 @@ function approve(dataDir, project, card, o) {
     }
   }
   // The line kept is the one of the key: the words of a card are not in it.
-  if (Object.hasOwn(s.lines, card.id) && !anew(s, card)) s.lines[card.id] = card.words ? '' : line;
+  if (Object.hasOwn(s.lines, card.id) && !anew(s, card, project)) s.lines[card.id] = card.words ? '' : line;
   write(dataDir, project, s);
 }
 
@@ -390,7 +390,7 @@ function remember(dataDir, project, cards) {
     const s = read(dataDir, project);
     for (const c of cards) {
       const had = Object.hasOwn(s.lines, c.id);
-      if (had && !anew(s, c)) continue;
+      if (had && !anew(s, c, project)) continue;
       mine.set(c.id, had ? { line: s.lines[c.id] || '', at: s.kept[c.id] || '' } : null);
       keep(s, c.id, lineOf(c), board.stamp());
     }
