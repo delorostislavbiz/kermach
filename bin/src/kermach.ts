@@ -1485,7 +1485,7 @@ function noteLines(board: any, b: any, all: boolean, whole: boolean = false): st
 function question(c: any) {
   const line = String(c.body || '')
     .split('\n')
-    .find((l) => l.startsWith('Вопрос'));
+    .find((l) => /^Вопрос/.test(l));
   return cut((line || c.fields.done || c.title).replace(/^Вопрос[^:]*:\s*/, ''), 110);
 }
 
@@ -1712,7 +1712,7 @@ function notesAllow(project: string, ref: string, off: boolean) {
   const m = /^---(\r?\n)([\s\S]*?)\r?\n---/.exec(text);
   if (!m) return die(`roadmap note allow: у карты ${ref} нет шапки между строками ---`, 4);
   const eol = m[1];
-  const head = m[2].split(/\r?\n/).filter((l) => !l.startsWith('notes:'));
+  const head = m[2].split(/\r?\n/).filter((l) => !/^notes:/.test(l));
   if (!off) head.push('notes: да');
   const next = `---${eol}${head.join(eol)}${eol}---${text.slice(m[0].length)}`;
   const f = notesAllowFile();
@@ -1857,7 +1857,7 @@ function statsRow(
   const tries = Number.isInteger(n) && n >= 1 ? n : 0;
   const ch = String((c.extra && c.extra.checked) || '');
   const round = Number((/круг (\d+)/.exec(ch) || [])[1] || 0);
-  const back = round > 1 || ch.trim().startsWith('нужна доработка');
+  const back = round > 1 || /^нужна доработка/.test(ch.trim());
   return { kind: String(c.kind || '').trim() || 'сделать', agent, pick, tries, back, first: tries === 1 && !back };
 }
 
@@ -2511,7 +2511,7 @@ function print(o: any, r: any) {
             : `${t.active ? '*' : ' '} ${t.n}  ${t.title || '(без заголовка)'} — ${t.url || '(пустая вкладка, адрес не открыт)'}${tags(t)}`,
         );
     }
-  } else if (o.cmd === 'marks' || o.cmd.startsWith('marks-')) {
+  } else if (o.cmd === 'marks' || /^marks-/.test(o.cmd)) {
     // If the project window is closed there is no project name (cli.js knows it only from the window), but the bookmarks are there.
     // add | edit | move (t1960) print what was done, then the whole list, as marks does.
     if (r.say) out.push(`готово: ${r.say}`);
