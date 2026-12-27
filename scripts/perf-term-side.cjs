@@ -1,22 +1,14 @@
-// The two sides of the terminal measure (docs/migration-05-measure-desktop.md §10; Migration 05 S6, request 16b), one build:
-// `legacy` is both windows on the old pages, `next` is the project window on the new page and the projects window as it was.
-// The pure parts are here so that a test can reach them: perf-term.cjs starts the app with the switch of a side, and
-// perf-term-main.cjs finds the window of the page and sets the size of the terminal from outside. No product code is changed.
+// The pure parts of the terminal measure (docs/migration-05-measure-desktop.md §10), here so that a test can reach them:
+// perf-term-main.cjs finds the window of the project page and sets the size of the terminal from outside. No product code is
+// changed.
 'use strict';
 
-/** The size of the terminal both sides are measured at. */
+/** The size of the terminal every build is measured at. */
 const WANT = { cols: 120, rows: 30 };
 /** The smallest window the program allows for a project (main/project-window.ts: minWidth, minHeight). */
 const MIN = { w: 640, h: 400 };
 
-/** The switch `--pages` of a side (main/pages.ts). */
-function pagesSwitch(ui) {
-  if (ui === 'legacy') return '--pages=legacy';
-  if (ui === 'next') return '--pages=projects:legacy,project:next';
-  throw new Error(`--ui ${ui}: legacy or next`);
-}
-
-/** The project window of either side by its address: renderer/index.html (old) or dist/project.html (new); not the projects window. */
+/** The project window by its address: dist/project.html, or renderer/index.html of a build before S10; not the projects window. */
 const isProjectPage = (url) => /(?:^|[\\/])(?:index|project)\.html(?:[?#]|$)/.test(String(url));
 
 /** The cell of the terminal from the size of its screen in px and its columns and rows; null when there is nothing to divide. */
@@ -38,4 +30,4 @@ function sizeStep(have, cell, win) {
   };
 }
 
-module.exports = { WANT, MIN, pagesSwitch, isProjectPage, cellOf, sizeStep };
+module.exports = { WANT, MIN, isProjectPage, cellOf, sizeStep };

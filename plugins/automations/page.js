@@ -316,7 +316,7 @@
   }
 
   // ---- Screen 5, card 2 (t2162): the filter column on the left and a table, only in the Kermach and Termius Dark appearances ----
-  // The Studio, Deck and Glass appearances draw the old list (listScreen, row): this card does not change their look.
+  // No theme draws the old list (listScreen, row) any more.
   const newUi = () => { const de = document.documentElement; const u = (de && de.dataset && de.dataset.ui) || 'termius'; return u === 'kermach' || u === 'termius'; };
   /** Search by name and task (question 6; the field is in the column while the window has no shared header). */
   let query = '';
@@ -629,7 +629,7 @@
   }
   /**
    * Screen 5, card 5 (t2169): the "yes" screens, "New" and the templates are to the right of the same filter column (N16, N31, a53). Only Kermach and Termius Dark;
-   * the Studio, Deck and Glass appearances draw the old screens. The body scrolls, and the bottom with "Cancel" and the main button on the right stays pinned. The limit dialog is here too:
+   * no theme draws these screens without the column any more. The body scrolls, and the bottom with "Cancel" and the main button on the right stays pinned. The limit dialog is here too:
    * "Change limit" in the column opens it on any screen that has the column.
    * @param {string} cls @param {string} top "←" and the title @param {string} body @param {string} [foot] @param {string} [mark] the column item (navNew)
    */
@@ -1357,7 +1357,7 @@
   }
 
   // ---- Screen 5, card 3 (t2165): the card and the run, only in the Kermach and Termius Dark appearances ----
-  // The Studio, Deck and Glass appearances draw the old autoScreen and runScreen. The screen stands to the right of the filter column (N31, N32).
+  // No theme draws the old autoScreen and runScreen any more. The screen stands to the right of the filter column (N31, N32).
   // The ids and classes the probes rely on are the same: .card, #agentCard, #scriptCard, #permsCard, #evCard, #scriptState, .runrow, #answer.
   /**
    * The result sign as a shape (N23) follows the meaning of the result, while the colour is the old state class: done is ○ (both "done, with refusals" and "quiet"), error and interrupted are ✕,

@@ -89,7 +89,6 @@ opens('dashboard', (h, w) => h.next.click(w, 'projects.dashboard'));
 const runs = [project, projects];
 module.exports = {
   ...session,
-  pages: 'projects:next,project:next',
   launches: session.launches.map((launch, i) => ({
     ...launch,
     steps: launch.steps.map((step) => ({ ...step, run: runs[i][step.name] || step.run })),

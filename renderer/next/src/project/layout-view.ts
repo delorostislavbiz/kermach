@@ -496,6 +496,15 @@ export const paneStyle = (lay: Layout | null, sid: string, pad = 'var(--pane-pad
   return r ? placeIn(r, pad) : {};
 };
 
+/** Whether the part stands in a lower corner of the area, 1 or 0: what frames the part is round there, as the panel is. */
+export const paneCorners = (lay: Layout | null, part: number): Record<string, string> => {
+  const r = lay && rects(lay.kind, lay.fr)[part];
+  if (!r) return {};
+  // The sums of the fractions of the dividers are not exact.
+  const low = r.y + r.h > 1 - 1e-6;
+  return { '--pane-left': low && r.x < 1e-6 ? '1' : '0', '--pane-right': low && r.x + r.w > 1 - 1e-6 ? '1' : '0' };
+};
+
 /** The dividers of a layout, each with the work that drags it; the horizontal one of "1 + 2" starts at the vertical one. */
 export const grips = <M>(h: Html.H<M>, lay: Layout, onDrag: (d: Dragged) => M) =>
   lines(lay.kind, lay.fr).map((l) =>

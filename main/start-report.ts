@@ -94,24 +94,15 @@ export async function report(
   ]);
   const seen = 'v' in state ? (state.v as { blank: boolean; readyState: string; dataReady: boolean }) : null;
   const silent = 'no' in state ? state.no : '';
-  const mark =
-    s.page === 'legacy'
-      ? 'у старой страницы её нет'
-      : !seen
-        ? silent
-        : seen.blank
-          ? 'нет, документа ещё нет'
-          : yes(seen.dataReady);
+  const mark = !seen ? silent : seen.blank ? 'нет, документа ещё нет' : yes(seen.dataReady);
   return [
-    `${s.name}: ready-to-show нет уже ${passed} мс (запись ${o.n} из 2, страница ${s.page})`,
+    `${s.name}: ready-to-show нет уже ${passed} мс (запись ${o.n} из 2)`,
     `последний шаг: ${last ? `${last.what}, на ${last.at - s.from} мс` : 'загрузка не начата'}`,
     `страница загрузилась: ${yes(s.loaded)} (документ принят: ${yes(s.committed)}, загрузка идёт: ${typeof loading === 'string' ? loading : yes(loading)}, readyState: ${seen ? (seen.blank ? 'пустая страница' : seen.readyState) : silent})`,
     `отметка data-ready: ${mark}`,
     `кадров за 1 с: ${'v' in frames ? String(frames.v) : frames.no}`,
     `процесс страницы: ${s.gone ? `завершился (${s.gone})` : crashed === true ? 'упал' : `${pid}, ${seen ? 'отвечает' : silent}`}`,
-    s.disk
-      ? 'файлы страницы: с диска, мимо схемы'
-      : `файлы схемы: запрошено ${mine.length}, без ответа ${open.length}${open.length ? ` (${open.slice(0, 5).join(', ')})` : ''}`,
+    `файлы схемы: запрошено ${mine.length}, без ответа ${open.length}${open.length ? ` (${open.slice(0, 5).join(', ')})` : ''}`,
     `сеть Chromium: ${'v' in network ? 'отвечает' : network.no}`,
     `другие процессы: ${others || 'нет'}`,
     `свободно памяти ${Math.round(os.freemem() / 1048576)} МБ`,

@@ -1,6 +1,6 @@
 // "Check for updates" in Settings (t1623). It works only on a press: at program launch it asks and downloads nothing.
 // The window sends no addresses and no paths: main remembers the release, the file and the page itself, and the window only asks for the next step.
-// The answers are codes, and the window makes the labels in the needed language (renderer\dialogs.js).
+// The answers are codes, and the window makes the labels in the needed language (renderer/next/src/shared/settings/).
 // Download and install are possible only from an installed program on Windows (installLocations + canInstall): app.isPackaged does not
 // tell these apart, since a working copy from sources looks the same. Others get a number and a link to the release page.
 // Probes set the API address by calling setProbeApi from their own code: it cannot be turned on from outside the process, and this file reads no environment variables (t1634).

@@ -8,7 +8,6 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { Exit } from 'effect';
 import { byTag, decode } from '../transcripts/schemas.mts';
 
@@ -45,7 +44,6 @@ const electron = {
 require.cache[require.resolve('electron')] = { exports: electron } as unknown as NodeJS.Module;
 // The build, as the app loads it: main's sources require TypeScript siblings that only the build resolves (S8).
 const adapter = require('../../dist/main/ipc/adapter.js') as typeof import('../../main/ipc/adapter.ts');
-const paths = require('../../dist/main/paths.js') as typeof import('../../main/paths.ts');
 const projectsWindow = require('../../dist/main/projects-window.js') as typeof import('../../main/projects-window.ts');
 
 type ProjectsData = NonNullable<Parameters<typeof projectsWindow.openFolder>[0]['data']>;
@@ -53,9 +51,7 @@ type ProjectsData = NonNullable<Parameters<typeof projectsWindow.openFolder>[0][
 export type Handler = (e: unknown, ...args: unknown[]) => unknown;
 
 /** An event from the Projects window: its main frame, a page of the program (main/sender.ts allowed). */
-export const fromProjectsWindow = () => from(pathToFileURL(path.join(paths.TARGETS.renderer, 'projects.html')).href);
-/** The same from its new page (Migration 05): the channels of access `next` answer it and refuse the legacy page. */
-export const fromNewProjectsPage = () => from('kermach-app://app/renderer/dist/projects.html');
+export const fromProjectsWindow = () => from('kermach-app://app/renderer/dist/projects.html');
 const from = (url: string) => {
   const frame = { url };
   return {

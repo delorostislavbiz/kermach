@@ -23,7 +23,7 @@
   /** The project icon: its picture if there is one (Icons.projectArt checks it with isImage), otherwise an icon in the project color (t1678, d681). @param {any} p */
   const pArt = (p, s = 16) => (p.image ? Icons.projectArt({ icon: p.icon || 'folder', image: p.image }, hex(p.color) || PAL.gray, s) : art(p.icon, p.color, s));
   const list = (/** @type {string} */ v) => String(v || '').replace(/^\[|\]$/g, '').split(',').map((x) => x.trim()).filter(Boolean);
-  /** The new design (t2161): the Kermach and Termius Dark themes. In the old ones (Studia, Deck) the window is as before. */
+  /** The new design (t2161): the Kermach and Termius Dark themes, all there are. */
   const nu = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '');
   const DD = ' <span class="dd">▾</span>';
 

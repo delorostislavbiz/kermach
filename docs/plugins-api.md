@@ -88,7 +88,7 @@ may go only with `apiVersion` 2. New plugins call `kermachPlugin`.
 | `onTerminals(cb)` | `cb()` runs when the terminal list changes. There is no unsubscribe; it ends when the plugin is turned off. |
 | `call(cmd, ...args)` | Calls the plugin's own main part and resolves with the answer of its `handle`, or with `{ error }`. |
 | `on(event, cb)` | `cb(payload)` runs on each event the main part sends with `ctx.send(event, payload)`. Returns the unsubscribe. |
-| `show(place, key, text, onClick?)` | A line of text in a window place: `bottom` (the bottom bar), `side` (the bottom of the left panel) or `right` (the right panel). The same `key` replaces the line; empty `text` removes it. With `onClick` the line is a button. Text only, no HTML, up to 500 characters; at most 20 lines per plugin. |
+| `show(place, key, text, onClick?)` | A line of text in a window place: `bottom` (the bottom bar), `side` (an item of the menu "…" of the right panel, there while the panel is open) or `right` (the right panel). The same `key` replaces the line; empty `text` removes it. With `onClick` the line is a button. Text only, no HTML, up to 500 characters; at most 20 lines per plugin. |
 
 ### The Worker messages
 

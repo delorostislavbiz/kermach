@@ -1,5 +1,5 @@
 // The states of the projects window as `Case`s (docs/renderer-design.md §8.3), over the fake bridge with made-up projects.
-// The looks Kermach and Termius Dark have the table and the tiles with a path; `old…` is the list of the other themes.
+// The looks Kermach and Termius Dark have the table and the tiles with a path; `old…` is the list of the themes that went (D-090).
 import { Effect, Layer } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
 import { Case } from 'effect/ui/testing';
@@ -54,7 +54,7 @@ export const FULL: List = {
   collapsed: ['g2'],
 };
 /** A theme of the older list: only the name of the look matters to the page. */
-export const OLD: LookValue = { id: 'glass', kind: 'light', ui: 'glass', window: {}, terminal: {}, vars: {} };
+export const OLD: LookValue = { id: 'old', kind: 'light', ui: 'old', window: {}, terminal: {}, vars: {} };
 
 /** The projects page over the fake bridge, as main answers it. */
 export const pageOf = (list: List, look: LookValue = null, handlers: Record<string, FakeHandler> = {}) => {

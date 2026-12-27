@@ -12,7 +12,7 @@ const guard = require('../guard.cjs');
 /**
  * One start of a probe. Whether every check of it passed.
  * @param {string} probe the name of the file of the probe, without .cjs
- * @param {string} look kermach, termius, studio or deck; light or dark; off
+ * @param {string} look kermach, termius, or the name of an older theme; light or dark; off
  * @param {'project' | 'projects'} [window] the window of the probe, SMOKE_WINDOW; `projects` has one project in its list
  */
 function start(probe, look, window = 'project') {
@@ -23,7 +23,7 @@ function start(probe, look, window = 'project') {
   fs.mkdirSync(project);
   const pipe = guard.mintPipe('smoke');
   guard.assertIsolated({ pipe, data }, probe);
-  // kermach, termius, studio or deck, in light or dark.
+  // The theme, light or dark, and whether the panel is hidden.
   const [ui, appearance, off] = look.split('-');
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ ui, appearance }));
   if (off) {

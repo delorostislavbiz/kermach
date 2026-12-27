@@ -123,17 +123,16 @@ export function removeIcon(id: unknown): { list: OwnIcon[] } {
 }
 
 /**
- * Window channels: tabIcons:list (synchronous), tabIcons:add, tabIcons:remove; after a change, tabIcons:changed goes to all windows.
+ * Window channels: tabIcons:add, tabIcons:remove; after a change, tabIcons:changed goes to all windows. The list itself is a part of settings:first.
  * Electron is used only in their adapter (main/ipc/tab-icons.ts): probes under Node load this module too.
  */
 export function initIcons(o: { dataDir: string; log: (m: string) => void }): void {
-  // Once per process (t2124): main.js and the register of the Projects and project windows call it. A window with preload.cjs and no handler for
-  // tabIcons:list hangs on sendSync after the page reloads, so the window sets the handler itself instead of relying on main.js.
+  // Once per process (t2124): main.js and the register of the Projects and project windows call it, so a window has its handlers without relying on main.js.
   if (iconsFile) return;
   // Loads Electron, the IPC adapter and the sender check, before the file is read, as before.
   const serve = iconsIpc().serveIcons;
   iconsFile = path.join(o.dataDir, 'tab-icons.json');
   iconsLog = o.log;
   readIcons();
-  serve({ readIcons, addIcon, removeIcon, log: (m) => iconsLog(m) });
+  serve({ addIcon, removeIcon, log: (m) => iconsLog(m) });
 }

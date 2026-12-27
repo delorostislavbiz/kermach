@@ -1,4 +1,4 @@
-// Marks and bookmarks of the browser in the project window, live on both pages (Migration 05 S8, request 5): B6, B7, the
+// Marks and bookmarks of the browser in the project window, live (Migration 05 S8, request 5): B6, B7, the
 // rest of K15 and the menus of the bookmarks (N14). The pages of the site come from a server of this computer. No real
 // Claude Code or Codex can start: the programs of those names are of this run, and the run ends if they are not.
 'use strict';

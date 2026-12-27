@@ -11,7 +11,7 @@ const STREAM_COPIED_MS = 1500;
 /** @param {any} host */
 function streamSetup(host) {
   const w = /** @type {any} */ (window);
-  const T = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ o) => I18n.t(`stream.${k}`, ru, o);
+  const T = (/** @type {string} */ k, /** @type {string} */ en, /** @type {any} */ o) => I18n.t(`stream.${k}`, en, o);
 
   const style = document.createElement('style');
   style.textContent = `
@@ -19,13 +19,13 @@ function streamSetup(host) {
     #right > :not([hidden]) ~ #plugin-stream-panel:not([hidden]) { border-top: 1px solid var(--line, rgba(141,145,165,.14)); }
     #plugin-stream-panel .sh { height: 36px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); }
     #plugin-stream-panel .sh b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-    #plugin-stream-panel .sx { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--muted); cursor: default; }
+    #plugin-stream-panel .sx { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: var(--corner, 4px); color: var(--muted); cursor: default; }
     #plugin-stream-panel .sx:hover { background: var(--hover); color: var(--text); }
     #plugin-stream-panel .sb { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 12px; }
     #plugin-stream-panel .sl { color: var(--muted); font-size: 11.5px; margin-bottom: 4px; overflow-wrap: anywhere; }
     #plugin-stream-panel .sr { display: flex; align-items: center; gap: 8px; }
     #plugin-stream-panel .su { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; font-family: var(--mono, Consolas, monospace); font-size: 12px; }
-    #plugin-stream-panel button { flex-shrink: 0; height: 26px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--line, rgba(141,145,165,.3)); background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+    #plugin-stream-panel button { flex-shrink: 0; height: 26px; padding: 0 10px; border-radius: var(--corner, 5px); border: 1px solid var(--line, rgba(141,145,165,.3)); background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
     #plugin-stream-panel button:hover { background: var(--hover); }
     #plugin-stream-panel .sn { color: var(--muted); overflow-wrap: anywhere; }
     #plugin-stream-panel .sn.bad { color: var(--danger, #e5534b); }
@@ -75,7 +75,7 @@ function streamSetup(host) {
     u.textContent = url;
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = copied === url ? T('copied', 'Скопировано') : T('copy', 'Копировать');
+    b.textContent = copied === url ? T('copied', 'Copied') : T('copy', 'Copy');
     b.onclick = () => {
       host.caps.clipboard.write(url);
       copied = url;
@@ -95,26 +95,26 @@ function streamSetup(host) {
     return n;
   };
   const draw = () => {
-    rowText.textContent = T('name', 'Сцена стрима');
-    row.title = T('rowTitle', 'Адреса сцены для браузера или OBS');
-    head.textContent = T('name', 'Сцена стрима');
-    closeBtn.title = T('close', 'Закрыть панель');
+    rowText.textContent = T('name', 'Stream scene');
+    row.title = T('rowTitle', 'Scene addresses for a browser or OBS');
+    head.textContent = T('name', 'Stream scene');
+    closeBtn.title = T('close', 'Close panel');
     body.textContent = '';
     if (state.error) {
-      body.append(noteEl(T('failed', 'Сервер сцены не запущен: {why}', { why: state.error }), true));
+      body.append(noteEl(T('failed', 'The scene server did not start: {why}', { why: state.error }), true));
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.act = 'retry';
       b.style.alignSelf = 'flex-start';
-      b.textContent = T('retry', 'Повторить');
+      b.textContent = T('retry', 'Retry');
       b.onclick = start;
       body.append(b);
     } else if (!state.url) {
-      body.append(noteEl(T('starting', 'Запускаю сервер сцены…')));
+      body.append(noteEl(T('starting', 'Starting the scene server…')));
     } else {
-      body.append(addrRow('pick', T('pick', 'Выбор проекта'), state.url));
-      if (state.board) body.append(addrRow('project', T('project', 'Этот проект: {name}', { name: host.project.name }), `${state.url}?project=${encodeURIComponent(host.project.id)}`));
-      else body.append(noteEl(T('noBoard', 'У этого проекта пока нет доски, поэтому своего адреса у него нет.')));
+      body.append(addrRow('pick', T('pick', 'Project choice'), state.url));
+      if (state.board) body.append(addrRow('project', T('project', 'This project: {name}', { name: host.project.name }), `${state.url}?project=${encodeURIComponent(host.project.id)}`));
+      else body.append(noteEl(T('noBoard', 'This project has no board yet, so it has no address of its own.')));
     }
   };
   /** Request the address. The server is shared, a repeated start does not restart it, and it also shows whether the project has gained a board. */
@@ -135,7 +135,7 @@ function streamSetup(host) {
       if (stopped || n !== asked) return;
       state.url = String((r && r.url) || '');
       state.board = !!(r && r.board);
-      state.error = state.url ? '' : T('noUrl', 'нет адреса в ответе');
+      state.error = state.url ? '' : T('noUrl', 'no address in the reply');
       draw();
     }).catch((/** @type {any} */ e) => fail(String((e && e.message) || e)));
   };

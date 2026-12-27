@@ -1,4 +1,4 @@
-// The twin of sessions/start.cjs on the new projects page (docs/renderer-design.md §7.2): an empty data folder; the
+// The twin of sessions/start.cjs on the new pages (docs/renderer-design.md §7.2): an empty data folder; the
 // Projects window opens with its start-up calls; quit by the window's own close button.
 'use strict';
 const session = require('../sessions/start.cjs');

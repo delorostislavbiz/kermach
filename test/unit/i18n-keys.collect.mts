@@ -7,7 +7,7 @@
 //     `o.t` / `o.n` (main/tray.js gets i18n.t and i18n.n as o.t and o.n);
 //   - a wrapper a file defines over one of those: `const t = (k, ru, v) => I18n.t(\`auto.${k}\`, ru, v)` (the key is
 //     the prefix plus the literal), `const tr = (k, ru, v) => … i18n').t(k, ru, v)`, `const t = i18n.t`; the position of
-//     the key is the wrapper's parameter that goes into the call (renderer/dialogs.js `tx(el, key, ru)`);
+//     the key is the wrapper's parameter that goes into the call (`tx(el, key, ru)`);
 //   - the run's sayer of the automations (plugins/automations/lang.js `sayer`, store.js `sayOf`): the same dictionaries;
 //   - in renderer/next/ the three names of shared/i18n.ts and nothing else: `t(`, `n(` and `msg(`, also as a member
 //     (`tr.t(`), with the key as a literal first argument. `nextProblems` below finds what would slip past it: a key
@@ -253,7 +253,7 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
     for (const w of ws) {
       const lead = before(w.at);
       const lit = w.prefix ? PART : KEY;
-      // Not a method `x.t(`, but a spread `...t(` is a call of the wrapper (renderer/projects-page.js `...hd(`).
+      // Not a method `x.t(`, but a spread `...t(` is a call of the wrapper.
       const re = new RegExp(
         String.raw`(?<![\w$]|(?<!\.\.)\.)${esc(w.name)}\(\s*${lead}(?:(['"])(${lit})\1\s*[,)]|([^\s'")][^,)]*))`,
         'g',
@@ -263,7 +263,7 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
         else if (m[3] !== undefined && !/^(?:\/\*\*|\(|[A-Za-z_$][\w$]*\s*=>)/.test(m[3])) dyn(m[3], m.index);
       }
     }
-    // The tables whose keys a call takes through a variable (renderer/dialogs.js SECTIONS, main/notify.js): a key literal
+    // The tables whose keys a call takes through a variable (main/notify.ts): a key literal
     // in an array or object, followed by its Russian text. Only in a file without a prefixed wrapper: there a table key
     // may be a suffix. A last word that is a file extension is a file name ('automation.json', 'задание.md').
     // Not in renderer/next/: a table there is made of msg(…).

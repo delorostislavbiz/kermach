@@ -11,16 +11,14 @@
 // The tabs are made once, in the daemon the app started (as scripts/perf-baseline.cjs does for its tabs), and every
 // start attaches them again. A round is one start of each kind, in this order: echo, pour1, pour3.
 //
-//   node scripts/perf-term.cjs --app <out/stage/app> [--ui legacy] [--rounds 5] [--keys 40] [--pours 3] [--mb 4]
+//   node scripts/perf-term.cjs --app <out/stage/app> [--rounds 5] [--keys 40] [--pours 3] [--mb 4]
 //                              [--kinds echo,pour1,pour3] [--label b1] [--out rows.jsonl]
 //   node scripts/perf-term-sum.cjs rows.jsonl [more.jsonl ...]      the summary, pooled over files
-//   node scripts/perf-term.cjs --ab pages --dir <folder> --sitting <0|1|2> --app <app>     the A/B of the pages, scripts/perf-term-ab.cjs
-//   node scripts/perf-term-sum.cjs --ab pages --dir <folder>                               its verdict (+50 %), docs/migration-05-measure-desktop.md §10
 //
-// --ui: the side of the A/B, one build: `legacy` starts the app with `--pages=legacy`, `next` with
-// `--pages=projects:legacy,project:next` (scripts/perf-term-side.cjs). perf-term-main.cjs finds the project window of either page,
-// takes the global `Terminal` (the new page puts the class of its bundle on `window` at dom-ready, S6 request 8), and sets the
-// window so that the terminal is 120 x 30 on both sides; if it cannot, that is an error row and the verdict says no.
+// The build is started as it is, on the page it opens by default. perf-term-main.cjs finds the project window (the legacy page
+// of a build before S10 too, so an older release can be measured beside this one), takes the global `Terminal` (the new page
+// puts the class of its bundle on `window` at dom-ready, S6 request 8), and sets the window so that the terminal is 120 x 30;
+// if it cannot, that is an error row. The A/B of the two pages of one build (`--ab pages`, `--ui`) went with the legacy pages.
 //
 // KERMACH_PERF_STOP=<file>: when that file exists the run stops before the next start (a load flag).
 'use strict';
@@ -35,7 +33,10 @@ const opt = (name, fallback) => {
   const i = argv.indexOf(`--${name}`);
   return i < 0 ? fallback : argv[i + 1];
 };
-if (argv.includes('--ab')) require('./perf-term-ab.cjs').runAb(argv, __filename);
+if (argv.includes('--ab') || argv.includes('--ui')) {
+  console.error('perf-term: --ab and --ui went with the legacy pages (S10): a build has one project page');
+  process.exit(2);
+}
 const APP = path.resolve(opt('app', ''));
 const rounds = Number(opt('rounds', '5'));
 const KEYS = Number(opt('keys', '40'));
@@ -44,12 +45,6 @@ const MB = Number(opt('mb', '4'));
 const OUT = opt('out', '');
 const KINDS = String(opt('kinds', 'echo,pour1,pour3')).split(',');
 const LABEL = opt('label', new Date().toISOString());
-const UI = opt('ui', 'legacy');
-const side = require('./perf-term-side.cjs');
-if (UI !== 'legacy' && UI !== 'next') {
-  console.error(`perf-term: --ui ${UI}: legacy or next`);
-  process.exit(2);
-}
 const entryOf = (dir) => {
   try {
     return path.join(dir, JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).main || 'main/main.js');
@@ -157,13 +152,12 @@ async function start(kind, round, tabs) {
     PT_POURS: String(POURS),
     PT_TAG: `${LABEL}/${kind}:${round}`,
     PT_KIND: kind,
-    PT_UI: UI,
     PT_LABEL: LABEL,
     PT_THROTTLE: process.env.PT_THROTTLE || 'off',
     PT_RENDER: process.env.PT_RENDER || 'osr',
     PT_FPS: process.env.PT_FPS || '60',
   };
-  const args = [path.join(__dirname, 'perf-term-main.cjs'), side.pagesSwitch(UI)];
+  const args = [path.join(__dirname, 'perf-term-main.cjs')];
   if (PROJ[kind]) args.push('--project', PROJ[kind]);
   const p = spawn(ELECTRON, args, { env: env(extra), stdio: 'ignore', windowsHide: true, cwd: os.homedir() });
   let code = null;
@@ -192,7 +186,6 @@ void (async () => {
     app_version: `${pkg.productName} ${pkg.version}`,
     rounds,
     kinds: KINDS,
-    ui: UI,
   };
   fs.appendFileSync(RESULT, `${JSON.stringify({ ...run, keys: KEYS, pours: POURS, mb: MB, render: RENDER })}\n`);
   let stopped = false;

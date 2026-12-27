@@ -1,7 +1,8 @@
 // A mouse selection in a terminal of the new project page goes to the clipboard (docs/renderer-inventory.md X6), and the
-// right button. The same events go to the legacy terminal (renderer/terminal.js, run whole) and to the new one.
+// right button, held to what the legacy terminal did with the same events (test/fixtures/legacy-pages/terminal-selection.json).
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import { both, type Scene, type Side } from './terminal-input.mts';
+import { recordedCases } from './legacy-record.mts';
+import { journalOf, type Scene, type Side } from './terminal-input.mts';
 
 afterEach(() => void vi.unstubAllGlobals());
 
@@ -15,6 +16,14 @@ const gesture =
     fire('mousemove', { clientX: 10 + by, clientY: 10, buttons: 1 });
     fire('mouseup', { clientX: 10 + by, clientY: 10, ...up }, on);
   };
+
+// The journals of the legacy terminal.
+const record = recordedCases('terminal-selection');
+const same = async (scene: Scene, steps: (side: Side) => void) => {
+  const now = await journalOf(scene, steps);
+  record.now(record.key(), now);
+  return now;
+};
 
 describe('a mouse selection goes to the clipboard (X6)', () => {
   const ab: Scene = { selected: 'ab' };
@@ -37,26 +46,23 @@ describe('a mouse selection goes to the clipboard (X6)', () => {
   ];
   it('X6: on the release of the left button, once, and only after a gesture that selects', async () => {
     for (const [name, scene, steps, copied] of table) {
-      const { old, now } = await both(scene, steps);
-      expect(now, name).toEqual(old);
+      const now = await same(scene, steps);
       expect(copies(now), name).toEqual(Array.from({ length: copied }, () => AB));
     }
   });
 
   it('X6: the copy comes after the release, when xterm has ended the selection, and the selection stays', async () => {
-    const { old, now } = await both(ab, gesture({}, 40));
-    expect(now).toEqual(old);
+    const now = await same(ab, gesture({}, 40));
     expect(now).toEqual(['mousedown', 'mousemove', 'mouseup', AB]);
   });
 
   it('X6: one release is heard for one press, also after a press that was not for it', async () => {
-    const { old, now } = await both(ab, (side) => {
+    const now = await same(ab, (side) => {
       gesture({}, 40)(side);
       side.fire('mouseup', { clientX: 90, clientY: 90 });
       gesture({ button: 1 }, 40)(side);
       gesture({}, 40)(side);
     });
-    expect(now).toEqual(old);
     expect(copies(now)).toEqual([AB, AB]);
   });
 
@@ -70,8 +76,7 @@ describe('a mouse selection goes to the clipboard (X6)', () => {
       [ab, { buttons: 1 }, 'mousemove'],
       [{}, {}, 'mousemove'],
     ] as const) {
-      const { old, now } = await both(scene, move(props));
-      expect(now).toEqual(old);
+      const now = await same(scene, move(props));
       expect(now).toEqual([line]);
     }
   });

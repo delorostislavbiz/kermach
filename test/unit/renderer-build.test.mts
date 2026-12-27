@@ -40,16 +40,52 @@ describe('renderer build (Migration 05 S4)', () => {
     copyAppCode(ROOT, app);
     for (const page of RENDERER_PAGES) expect(fs.existsSync(path.join(app, page)), page).toBe(true);
     expect(fs.existsSync(path.join(app, 'renderer', 'next'))).toBe(false);
-    // The legacy pages stay until S10.
-    for (const page of ['index.html', 'projects.html', 'plugin-worker.js'])
-      expect(fs.existsSync(path.join(app, 'renderer', page)), page).toBe(true);
+    // Beside the pages: what they and the plugins' own windows load as files. The legacy pages are gone (S10).
+    expect(fs.readdirSync(path.join(app, 'renderer')).sort()).toEqual([
+      'dist',
+      'i18n.js',
+      'icons.js',
+      'plugin-worker.js',
+      'theme.css',
+      'theme.js',
+      'ui-kermach-project.css',
+      'ui-kermach-projects.css',
+      'ui-kermach.css',
+      'ui.css',
+    ]);
+    // No scheme and no font of a theme that is gone (D-090): the font of the terminal is the only one.
+    expect(fs.readdirSync(path.join(app, 'fonts'))).toEqual(['JetBrainsMonoNLNerdFontPropo-ExtraLight.ttf']);
+    expect(fs.readdirSync(path.join(app, 'plugins')).sort()).toEqual([
+      'automations',
+      'browser',
+      'credits',
+      'dashboard',
+      'files',
+      'frame',
+      'git',
+      'history',
+      'limits',
+      'markdown',
+      'prompts',
+      'roadmap',
+      'stream',
+      'tasks',
+      'translate',
+    ]);
+    // Nor a rule of them in the sheets, the pages and the plugins, which have styles in their code too.
+    for (const dir of ['renderer', 'plugins'])
+      for (const file of listFiles(path.join(app, dir)).filter((f) => /\.(css|html|js)$/.test(f)))
+        expect(fs.readFileSync(path.join(app, dir, file), 'utf8'), `${dir}/${file}`).not.toMatch(
+          /data-ui[~|^$*]?=\W{0,2}(studio|deck|glass)/,
+        );
+    expect(fs.readFileSync(path.join(ROOT, 'THIRD-PARTY-NOTICES.txt'), 'utf8')).not.toContain('plugins/themes');
   });
 
   it('the staged renderer/ passes the Build check: CSP, no sources, no devtools (build/renderer-check.cjs)', () => {
     expect(rendererProblems(path.join(tmp, 'app', 'renderer'))).toEqual([]);
   });
 
-  it('the staged pages link the legacy CSS of renderer/, unbundled (docs/renderer-design.md §8.2)', () => {
+  it('the staged pages link the CSS of renderer/, unbundled (docs/renderer-design.md §8.2)', () => {
     const dist = path.join(tmp, 'app', 'renderer', 'dist');
     for (const page of Object.keys(CSP)) {
       expect(fs.readFileSync(path.join(dist, page), 'utf8'), page).toMatch(

@@ -23,8 +23,6 @@ export const Plugin = Schema.Struct({
   langs: Schema.Record(Schema.String, Schema.String),
 });
 export type Plugin = typeof Plugin.Type;
-export const Scheme = Schema.Struct({ id: Schema.String, name: Schema.String });
-export type Scheme = typeof Scheme.Type;
 
 /** What the window gives each section. The settings themselves a section reads by itself (`Settings`). */
 export const SectionProps = Schema.Struct({
@@ -32,8 +30,6 @@ export const SectionProps = Schema.Struct({
   shown: Schema.Boolean,
   /** null until main answers. */
   plugins: Schema.NullOr(Schema.Array(Plugin)),
-  /** The colour schemes of the "Themes" plugin. */
-  schemes: Schema.Array(Scheme),
   /** How many times Enter was pressed in the window: it takes the font of the terminal as it is typed. */
   enters: Schema.Finite,
   /** How many of the two lists, the plugins and the agents, main has answered: "General" asks for the sleep at each. */
@@ -79,7 +75,7 @@ export const onLeave =
 
 /** The look of a list to choose from: the style sheets have none for it. */
 export const SELECT =
-  'flex:1;min-width:0;height:26px;padding:0 6px;border-radius:6px;border:1px solid var(--line, rgba(141,145,165,.14));background:var(--hover);color:var(--text);font:inherit;outline:0';
+  'flex:1;min-width:0;height:26px;padding:0 6px;border-radius:var(--corner, 6px);border:1px solid var(--line, rgba(141,145,165,.14));background:var(--hover);color:var(--text);font:inherit;outline:0';
 
 /**
  * What a failed call says: the text of main's `{ error }` or of its refusal; null when the call never reached main (the

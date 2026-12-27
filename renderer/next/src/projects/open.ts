@@ -1,7 +1,8 @@
 // A click on a project (docs/renderer-inventory.md W9, t2168): it opens the project's window, but the second click of a double
 // click opens nothing. The row may have moved by the time of the second click (the list is drawn again), and the click would
-// land on another project and open that one. The browser counts the clicks of a series (`detail`); the payload of a click in
-// effect/ui has no count, so the window's own listener, captured before the row's, keeps the count of the click in flight.
+// land on another project and open that one. The browser counts the clicks of a series (`detail`), and the window's own
+// listener, captured before the row's, keeps the count of the click in flight. Effect 4.2.2 gives the same number in the
+// payload of a click (`clickCount`); it is not used yet.
 import { Cause, Effect, Queue, Stream } from 'effect';
 
 let detail = 1;

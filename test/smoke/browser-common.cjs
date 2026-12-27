@@ -1,7 +1,6 @@
 // The part that the live checks of the browser share (Migration 05 S8): one start of the app on its own data dir and pipe,
-// with the project window of the page that SMOKE_PHASE names (`...-old`: renderer/index.html, `...-new`: the new one), so
-// the same checks show first how the legacy page behaves and then ask it of the new one. No window is ever shown, the
-// browser of Windows is replaced before the app starts, and no name but 127.0.0.1 resolves.
+// with its project window. What the checks ask for is what the legacy page of 1.3.0 did: they ran on both pages up to S10.
+// No window is ever shown, the browser of Windows is replaced before the app starts, and no name but 127.0.0.1 resolves.
 // The window, its page and the daemon are those of live-next.cjs.
 'use strict';
 const electron = require('electron');
@@ -11,8 +10,6 @@ const path = require('path');
 const OUT = String(process.env.SMOKE_OUT);
 const DATA = String(process.env.SMOKE_DATA);
 const PROJECT = String(process.env.SMOKE_PROJECT);
-const PHASE = String(process.env.SMOKE_PHASE);
-const OLD = PHASE.endsWith('-old');
 const lines = [];
 let ok = true;
 const check = (name, cond, extra = '') => {
@@ -48,9 +45,8 @@ process.env.KERMACH_CODEX_LIMITS = '0';
 process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
-// The look with a strip of tabs on the screen (Kermach and Termius hide it). Russian is set before the start: the checks
-// read the words of the page, and a system of CI is an English one.
-fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ ui: 'studio', lang: 'ru' }));
+// Russian is set before the start: the checks read the words of the page, and a system of CI is an English one.
+fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ lang: 'ru' }));
 
 const { app, BrowserWindow, ipcMain, shell, webContents } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
@@ -72,7 +68,7 @@ const errors = [];
 electron.dialog.showErrorBox = (_t, m) => {
   errors.push(String(m));
 };
-const PAGE = `kermach-app://app/renderer/${OLD ? 'index.html' : 'dist/project.html'}`;
+const PAGE = 'kermach-app://app/renderer/dist/project.html';
 /** The errors and warnings in the console of the page. */
 const said = [];
 /**
@@ -158,7 +154,7 @@ const openWindow = async (not) => {
     return (
       x &&
       (await x.webContents.executeJavaScript(
-        `(${OLD} || document.documentElement.hasAttribute('data-ready')) && !!document.getElementById('addBrowser') && !!document.getElementById('addPrompts')`,
+        `document.documentElement.hasAttribute('data-ready') && !!document.getElementById('addBrowser') && !!document.getElementById('addPrompts')`,
       )) &&
       x
     );
@@ -180,10 +176,17 @@ const openWindow = async (not) => {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) return null;
       const b = el.getBoundingClientRect();
-      return b.width && b.height ? { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width } : null;
+      return b.width && b.height ? { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height } : null;
     })()`);
     const zoom = wc.getZoomFactor();
-    return r && { x: Math.round(r.x * zoom), y: Math.round(r.y * zoom), w: Math.round(r.w * zoom) };
+    return (
+      r && {
+        x: Math.round(r.x * zoom),
+        y: Math.round(r.y * zoom),
+        w: Math.round(r.w * zoom),
+        h: Math.round(r.h * zoom),
+      }
+    );
   };
   const mouse = (type, { x, y }) =>
     wc.sendInputEvent({
@@ -280,7 +283,7 @@ const run = (steps) => {
     lines.push(`info the checks took ${Math.round((Date.now() - from) / 1000)} s`);
     await done();
   });
-  process.argv.push(`--pages=${OLD ? 'projects:next,project:legacy' : 'next'}`, '--project', PROJECT);
+  process.argv.push('--project', PROJECT);
   // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
   require(require('../app-entry.cjs').appEntry(ROOT).entry);
 };
@@ -290,7 +293,6 @@ module.exports = {
   webContents,
   DATA,
   PROJECT,
-  OLD,
   check,
   info: (line) => lines.push(`info ${line}`),
   sleep,

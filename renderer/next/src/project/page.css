@@ -1,7 +1,6 @@
 /* The rules of the <style> of the legacy project page (renderer/index.html) that the frame and the terminals of the new page
-   need, in the same order (docs/renderer-design.md §8.2); each request of S7 brings the rules of its part.
-   test/unit/renderer-project-css.test.mts compares them. One thing is different: the address of the font. This sheet is a
-   part of renderer/dist/project.html, a folder deeper than renderer/index.html. */
+   need, in the same order (docs/renderer-design.md §8.2). That page was removed in S10, so change them here. The address of
+   the font is from renderer/dist/project.html, where the build puts this sheet. */
 @font-face {
   font-family: 'Kermach Mono';
   src: url('../../fonts/JetBrainsMonoNLNerdFontPropo-ExtraLight.ttf');
@@ -59,7 +58,7 @@ svg {
 #pColor {
   width: 10px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: var(--corner, 2px);
   flex-shrink: 0;
 }
 #title .btns {
@@ -124,7 +123,7 @@ svg {
   height: 44px;
   flex-shrink: 0;
   padding: 0 10px 0 6px;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   cursor: default;
 }
 .term:hover,
@@ -134,7 +133,7 @@ svg {
 .term .strip {
   width: 3px;
   height: 28px;
-  border-radius: 2px;
+  border-radius: var(--corner, 2px);
   flex-shrink: 0;
 }
 .term .text {
@@ -170,14 +169,10 @@ svg {
   line-height: 13px;
   min-height: 13px;
 }
-/* "Needs a reply": an orange background and a line on the left. */
+/* "Needs a reply": a line on the left. */
 .term.need,
 .term.need:hover {
-  background: rgba(var(--need-rgb), 0.08);
   box-shadow: inset 2px 0 0 var(--need);
-}
-.term.need.on {
-  background: rgba(var(--need-rgb), 0.14);
 }
 /* The menu "+" at the end of the strip (t199). */
 #plus {
@@ -189,7 +184,7 @@ svg {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   color: var(--muted);
   cursor: default;
 }
@@ -208,7 +203,7 @@ svg {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   color: var(--muted);
   cursor: default;
 }
@@ -226,7 +221,7 @@ svg {
   padding: 6px;
   background: var(--menu);
   border: 1px solid rgba(var(--muted-rgb), 0.22);
-  border-radius: 8px;
+  border-radius: var(--corner, 8px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 #adds.open {
@@ -238,7 +233,7 @@ svg {
   align-items: center;
   gap: 10px;
   padding: 0 10px;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   font-size: 13px;
   color: var(--text);
   cursor: default;
@@ -271,7 +266,7 @@ svg {
   padding: 6px;
   background: var(--menu);
   border: 1px solid rgba(var(--muted-rgb), 0.22);
-  border-radius: 8px;
+  border-radius: var(--corner, 8px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 #adds [hidden] {
@@ -373,7 +368,7 @@ body.dragging iframe {
   width: 16px;
   height: 16px;
   margin: 0 -6px 0 2px;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   opacity: 0;
   color: inherit;
 }
@@ -472,12 +467,13 @@ body.dragging iframe {
 .lgrip.drag {
   background: rgba(var(--muted-rgb), 0.25);
 }
+/* `safe`: more tabs than the part has room for begin at its top; in the plain middle the first ones are over it, where no scrolling goes. */
 .lslot {
   position: absolute;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 10px;
   padding: 16px;
   overflow: auto;
@@ -495,7 +491,7 @@ body.dragging iframe {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 200px;
+  min-width: min(200px, 100%);
   max-width: 100%;
 }
 .lslot button {
@@ -505,7 +501,7 @@ body.dragging iframe {
   gap: 8px;
   padding: 0 12px;
   border: 1px solid rgba(var(--muted-rgb), 0.22);
-  border-radius: 6px;
+  border-radius: var(--corner, 6px);
   background: var(--menu);
   color: var(--text);
   font: inherit;
@@ -548,7 +544,7 @@ body.dragging iframe {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   color: var(--text);
 }
 .bbar .bb:hover {
@@ -565,7 +561,7 @@ body.dragging iframe {
   margin-left: 6px;
   padding: 0 10px;
   border: 1px solid rgba(var(--muted-rgb), 0.22);
-  border-radius: 4px;
+  border-radius: var(--corner, 4px);
   background: var(--input);
   color: var(--text);
   font:
@@ -650,7 +646,7 @@ body.dragging iframe {
   gap: 10px;
   padding: 0 18px;
   border: 1px solid rgba(var(--muted-rgb), 0.22);
-  border-radius: 8px;
+  border-radius: var(--corner, 8px);
   background: var(--menu);
   color: var(--text);
   font: inherit;

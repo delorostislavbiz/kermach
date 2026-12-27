@@ -14,8 +14,9 @@ import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { ProjectFrameCases } from '../../renderer/next/src/project/frame.cases.ts';
 import { mainOf, PLUGINS, SETTINGS } from '../../renderer/next/src/shared/settings/fixtures.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
-import { legacyLines, russianTexts } from './journal-lines.mts';
+import { russianTexts } from './journal-lines.mts';
 import { ROOT } from './legacy-page.mts';
+import { recorded } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
 
 /** A tab as main gives it: the fields the page reads, and one it does not. */
@@ -834,66 +835,40 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
-  /** The ids of the markup of the legacy page, in the order of the document (renderer/index.html, before its scripts). */
-  const LEGACY_IDS = (() => {
-    const html = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
-    const from = html.indexOf('<body>');
-    const body = html.slice(from, html.indexOf('<script', from));
-    const ids = [...body.replace(/<!--[\s\S]*?-->/g, '').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
-    // And the items of the menu "+" that renderer/project-page.js makes as it starts, each where it puts it: after an
-    // item, or at the end of #adds.
-    const legacy = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8');
-    const made = [
-      ...legacy.matchAll(/el\.id = '(add\w+)';[^]*?(?:\$\('(\w+)'\)\.after\(el\)|menu\.appendChild\(el\))/g),
-    ];
-    if (made.map((m) => m[1]).join() !== 'addClaudeBypass,addCredits,addCompanion,addHistory')
-      throw new Error('the items that renderer/project-page.js makes are not the four the test knows');
-    for (const [, id, after] of made) ids.splice(ids.indexOf(after ?? 'addAgentsDlg') + 1, 0, id);
-    // And the sections of the header that its `navItem` appends to #hdrNav (P8), in their order.
-    const nav = [...legacy.matchAll(/navItem\('(hdr\w+)'/g)].map((m) => m[1] as string);
-    if (nav.join() !== 'hdrProjects,hdrDash,hdrTasks,hdrAuto,hdrSet')
-      throw new Error('the sections that renderer/project-page.js makes are not the five the test knows');
-    ids.splice(ids.indexOf('hdrNav') + 1, 0, ...nav);
-    // And "in background: N" after "Layout", its list at the end of the body (P23, `paintBg`).
-    if (!legacy.includes("$('layoutBtn').after(bgBtn);") || !legacy.includes('document.body.append(bgList);'))
-      throw new Error('renderer/project-page.js does not put #bgBtn and #bgList where the test knows');
-    ids.splice(ids.indexOf('layoutBtn') + 1, 0, 'bgBtn');
-    ids.push('bgList');
-    // And the section "Projects" before "Settings" of the panel (P7, `box.id = 'sideProj'`), with the ids of its markup.
-    const rail =
-      /box\.id = 'sideProj';\n\s*box\.innerHTML = ([^;]+);\n\s*\$\('side'\)\.insertBefore\(box, \$\('sideSet'\)\);/.exec(
-        legacy.replaceAll('\r\n', '\n'),
-      );
-    if (!rail) throw new Error('renderer/project-page.js does not put #sideProj where the test knows');
-    ids.splice(ids.indexOf('sideSet'), 0, 'sideProj', ...[...rail[1]!.matchAll(/id="(\w+)"/g)].map((m) => m[1]!));
-    return ids;
-  })();
   const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
+  /** The ids of the page, in the order of the document, as the legacy page had them; test/smoke/ reads them too. */
+  const idsRecord = recorded('project-ids');
 
-  it('P25, P1, P2, P5, P11: the case "three tabs" draws every id of renderer/index.html, in its order', async () => {
-    expect(LEGACY_IDS).toContain('sideFoot');
-    expect(LEGACY_IDS.length).toBeGreaterThan(40);
+  it('P25, P1, P2, P5, P7, P8, P11, P23, P28: the cases "three tabs" and "empty" draw every recorded id, in its order', async () => {
+    for (const drawn of [ProjectFrameCases.threeTabs, ProjectFrameCases.empty])
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const page = yield* HtmlPlay.fromCase(drawn);
+          yield* sleep(30);
+          yield* TestHost.settle;
+          idsRecord.sameAll({ ids: page.root.all(Locator.attr('id')).map((el) => el.attrs['id']) });
+        }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
+      );
+  });
+
+  it('P25: the case "three tabs" has the terminals of its three tabs in #panes', async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
         const page = yield* HtmlPlay.fromCase(ProjectFrameCases.threeTabs);
         yield* sleep(30);
         yield* TestHost.settle;
-        const ids = page.root.all(Locator.attr('id')).map((el) => el.attrs['id']);
-        expect(ids).toEqual(LEGACY_IDS);
-        // The terminals of the three tabs are in #panes.
         const panes = page.root.all(Locator.inside(Locator.attr('id', 'panes'), Locator.testId('project.pane')));
         expect(panes.map((p) => p.attrs['data-sid'])).toEqual(['s1', 's2', 's3']);
       }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
     );
   });
 
-  it('P25: the case "empty" draws the same frame, with no terminal', async () => {
+  it('P25: the case "empty" has no terminal', async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
         const page = yield* HtmlPlay.fromCase(ProjectFrameCases.empty);
         yield* sleep(30);
         yield* TestHost.settle;
-        expect(page.root.all(Locator.attr('id')).map((el) => el.attrs['id'])).toEqual(LEGACY_IDS);
         expect(page.root.all(Locator.testId('project.pane'))).toHaveLength(0);
       }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
     );
@@ -1086,12 +1061,13 @@ describe('renderer/next: the minimal project page', () => {
 });
 
 // The journal lines of the project window (docs/renderer-inventory.md P40).
-// Every `t.log(...)` of renderer/project-page.js against every Russian text of the code of the new page
-// (test/unit/journal-lines.mts). A text of the new page is the legacy text word for word, or it stands in one of the tables
+// Every line the legacy page could write (test/fixtures/legacy-pages/journal-lines.json) against every Russian text of the
+// code of the page (test/unit/journal-lines.mts). A text of the page is the legacy text word for word, or it stands in one of the tables
 // below with its reason; anything else is red. A legacy line that the new page has not got names the request that brings
 // it. The tables are checked both ways: an entry that no longer matches the code is red too.
-describe('renderer/next: the journal lines of the project window against the legacy texts (P40)', () => {
-  const legacy = legacyLines(ROOT);
+const journal = recorded('journal-lines');
+describe('renderer/next: the journal lines of the project window (P40)', () => {
+  const legacy = journal.get<(string | null)[]>('lines');
   const texts = russianTexts(
     ROOT,
     'renderer/next/src',
@@ -1100,7 +1076,7 @@ describe('renderer/next: the journal lines of the project window against the leg
     (f) =>
       f.endsWith('.cases.ts') || f.endsWith('/settings/fixtures.ts') || f.startsWith('renderer/next/src/terminal/'),
   );
-  const said = new Set(legacy.map((l) => l.text).filter((t): t is string => t !== null));
+  const said = new Set(legacy.filter((t): t is string => t !== null));
   /** A text of the new page with words of the legacy line in a substitution -> the legacy lines it writes. */
   const BY_WORDS: Record<string, string[]> = {
     '{} вызван не из кода плагина при загрузке — пропущен': [
@@ -1161,9 +1137,9 @@ describe('renderer/next: the journal lines of the project window against the leg
 
   it("reads every call of the legacy page: one passes the terminal's own lines, the rest have their text", () => {
     expect(legacy.length).toBe(51);
-    expect(legacy.filter((l) => l.text === null).map((l) => l.line)).toEqual([441]);
+    expect(legacy.filter((t) => t === null)).toHaveLength(1);
   });
-  it('every journal line of the new page is a legacy text, or has its record', () => {
+  it('P40: every journal line of the new page is a legacy text, or has its record', () => {
     const odd = texts
       .filter(({ text }) => !said.has(text) && !(text in BY_WORDS) && !(text in FOR_NOW) && !(text in NOT_A_LINE))
       .filter(({ text }) => !(text in OWN && recorded(OWN[text]!)))

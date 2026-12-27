@@ -1,7 +1,7 @@
 /* eslint-disable no-control-regex */
 // The keys, the mouse, the paste and the drop of a terminal (docs/renderer-inventory.md X4–X7) on a made-up pane and a
-// made-up xterm: with the new modules (renderer/next/src/terminal/input.ts) or with the legacy renderer/terminal.js, run
-// whole. Both write what they do into one journal, in order, so the same events can be compared word for word. What an
+// made-up xterm, with the modules of the page (renderer/next/src/terminal/input.ts). What they do is written into one journal,
+// in order: the same events gave the journals of the legacy terminal in test/fixtures/legacy-pages/terminal-*.json. What an
 // event would have done further on is in the journal too: whether it was stopped on the pane, and whether the browser's
 // own action was cancelled. The clipboard is made up; the real one is never read or written.
 // With `screen` in the scene there is a screen of @xterm/headless under the mouse, for the links (X9, X10): a cell is 10 x 20
@@ -9,13 +9,12 @@
 // answers of main and the choice in a menu are made up too.
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
 import { vi } from 'vite-plus/test';
 import { translator } from '../../renderer/next/src/shared/i18n.ts';
 import { openImageCard } from '../../renderer/next/src/terminal/image-card.ts';
 import { openInput } from '../../renderer/next/src/terminal/input.ts';
 import { linkHint, linkMenu, openLinks } from '../../renderer/next/src/terminal/open-link.ts';
-import { legacyPage, ROOT } from './legacy-page.mts';
+import { ROOT } from './legacy-page.mts';
 
 type Clip = { text?: string; imagePath?: string; error?: string };
 /** What the person and the program have set up before the events. */
@@ -96,7 +95,7 @@ class Seen extends Event {
     super.stopPropagation();
   }
 }
-/** The texts of the pages in Russian, as the legacy code has them. */
+/** The texts of the page in Russian, as the records have them. */
 const RU = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', 'translate', 'ru.json'), 'utf8'));
 const { t } = translator({ lang: 'ru', dict: RU });
 const answerOf = (given: object | undefined): Promise<any> =>
@@ -152,7 +151,7 @@ const fakeDom = (scene: Scene, say: (line: string) => void) => {
   return { document: { createElement: element }, Image: Picture };
 };
 
-/** A scene with its journal: the parts both sides share. */
+/** A scene with its journal. */
 const stage = (scene: Scene) => {
   const journal: string[] = [];
   const say = (line: string): void => void journal.push(line);
@@ -310,7 +309,7 @@ const stage = (scene: Scene) => {
 /** What the bridge says of a file: its path. */
 const filePath = (file: any): string => file.name;
 
-/** The terminal of the new page, as the island sets it up. `close` is its end. */
+/** The terminal of the page, as the island sets it up. `close` is its end. */
 export const newSide = (scene: Scene = {}): Side & { readonly close: () => void } => {
   const { say, term, pane, window, io, ask, side, links, openers, main, menu, dom } = stage(scene);
   vi.stubGlobal('window', window);
@@ -364,70 +363,9 @@ export const newSide = (scene: Scene = {}): Side & { readonly close: () => void 
   };
 };
 
-/** A note in the terminal, as both pages write it on the screen. */
-const NOTE = /^\r\n\x1b\[38;2;141;145;165m\[([^]*)\]\x1b\[0m\r\n$/;
-
-/** The legacy terminal: createTerminal of renderer/terminal.js with paste-safe.js and keys.js, on the same pane. */
-export const oldSide = (scene: Scene = {}): Side => {
-  const { say, term, pane, window, io, ask, side, links, openers, main, menu, dom } = stage(scene);
-  const { platform = 'Win32', screen } = scene;
-  const none = () => {};
-  /** What createTerminal asks of xterm besides: the size, WebGL, the links. None of it is X4–X7, X9 or X10. */
-  const rest = ['loadAddon', 'onResize', 'onRender', 'onScroll', 'open', 'refresh'];
-  class Terminal {
-    constructor(options: object) {
-      Object.assign(this, Object.fromEntries(rest.map((name) => [name, none])), term, {
-        cols: screen?.cols ?? 80,
-        rows: screen?.rows ?? 24,
-        options: Object.assign(links.options, options),
-        unicode: {},
-        onData: (heard: (data: string) => void) => void (links.onData = heard),
-        registerLinkProvider: (provider: any) => void links.providers.push(provider),
-        // The empty write keeps the cursor at a resize (X2).
-        write: (text: string) => {
-          if (text) say(`note ${NOTE.exec(text)?.[1] ?? `?? ${text}`}`);
-        },
-      });
-    }
-  }
-  const on = { addEventListener: none };
-  const context: Record<string, any> = vm.createContext({
-    Terminal,
-    Unicode11Addon: { Unicode11Addon: class {} },
-    // No WebGL: the module does with the DOM renderer.
-    WebglAddon: {},
-    MutationObserver: class {
-      observe() {}
-    },
-    document: { ...on, ...dom.document, visibilityState: 'visible' },
-    Image: dom.Image,
-    navigator: { platform },
-    performance,
-    queueMicrotask,
-    setTimeout: (cb: () => void, ms: number) => setTimeout(cb, ms),
-    clearTimeout: (id: any) => clearTimeout(id),
-    matchMedia: () => on,
-    addEventListener: window.addEventListener.bind(window),
-    // The question says the number of the lines.
-    I18n: { t: (key: string, text: string, vars?: any) => (vars?.n === undefined ? t(key, text, vars) : vars.n) },
-    Dialogs: { confirm: ({ text }: { text: number }) => ask(text), menu },
-    Keys: legacyPage(platform).Keys,
-    kermach: { filePath, ...main, term: { image: main.image } },
-  });
-  context.window = context;
-  for (const name of ['BrowserOpen', 'MarkdownOpen', 'MarkdownOff', 'MarkdownHas'])
-    Object.defineProperty(context, `Kermach${name}`, { get: () => openers[`Kermach${name}`] });
-  for (const f of ['paste-safe.js', 'terminal.js'])
-    vm.runInContext(fs.readFileSync(path.join(ROOT, 'renderer', f), 'utf8'), context, { filename: f });
-  vm.runInContext('createTerminal', context)(pane, { ...io, log: none, reattach: () => say('redraw') });
-  return side;
-};
-
-/** The same steps on the legacy terminal and on the new one: what each has done. */
-export const both = async (scene: Scene, steps: (side: Side) => unknown) => {
-  const run = async (side: Side) => {
-    await steps(side);
-    return side.told();
-  };
-  return { old: await run(oldSide(scene)), now: await run(newSide(scene)) };
+/** What the terminal has done after the steps. */
+export const journalOf = async (scene: Scene, steps: (side: Side) => unknown): Promise<readonly string[]> => {
+  const side = newSide(scene);
+  await steps(side);
+  return side.told();
 };

@@ -49,9 +49,10 @@ function branched(): boolean {
   // code, so the check comes before them. The check is build/stale-build.cjs, plain JavaScript, because its other
   // loaders require it before any build. The installed app has neither main/ nor build/: there this is one existsSync.
   const { APP_ROOT, appPath } = require('./paths') as typeof import('./paths.ts');
-  const staleMain = fs.existsSync(appPath('main'))
-    ? (require(appPath('build', 'stale-build.cjs')) as typeof import('../build/stale-build.cjs')).staleBuild(APP_ROOT)
-    : '';
+  const tree = fs.existsSync(appPath('main'))
+    ? (require(appPath('build', 'stale-build.cjs')) as typeof import('../build/stale-build.cjs'))
+    : null;
+  const staleMain = tree ? tree.staleBuild(APP_ROOT) : '';
   if (staleMain) {
     try {
       fs.mkdirSync(path.join(DATA_DIR, 'logs'), { recursive: true });
@@ -81,6 +82,13 @@ function branched(): boolean {
   if (process.argv.includes('--tray')) {
     (require('./tray') as typeof import('./tray.ts')).holder(DATA_DIR);
     return true;
+  }
+  // The windows of a tree without the built pages would open empty (docs/answers-05-s10.md §3.3). The branches above have
+  // no windows; the installed app has no such check.
+  const noPage = tree ? tree.missingPages(APP_ROOT) : '';
+  if (noPage) {
+    process.stderr.write(`Kermach: ${noPage}\n`);
+    process.exit(1);
   }
   return false;
 }

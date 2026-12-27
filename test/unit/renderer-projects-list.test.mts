@@ -10,7 +10,7 @@ import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { EMPTY, FULL, OLD, ProjectsFrameCases } from '../../renderer/next/src/projects/frame.cases.ts';
 import { QUIET_MS, resorts } from '../../renderer/next/src/projects/order.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
-import { fakeRoot, langOf, LOOKS } from './legacy-page.mts';
+import { fakeRoot, langOf, OLD_LOOK } from './legacy-page.mts';
 
 const PICTURE = `data:image/png;base64,${'A'.repeat(40)}=`;
 const project = (id: string, more: Record<string, unknown> = {}) => ({
@@ -178,6 +178,8 @@ describe('renderer/next: the list of the projects window', () => {
   it('W3: the table: the states in their columns, who runs, what is hidden (t2164)', async () => {
     await open({ 'projects:list': () => FULL }, (page) =>
       Effect.sync(() => {
+        // The column of the folders is there only when there is room, so its word is in no record of the smoke checks.
+        expect(['nc', 'p'].map((c) => page.text(Locator.className(c))[0])).toEqual(['Project', 'Folder']);
         expect(page.text(Locator.className('hw'))).toEqual(['Waiting', 'Working', 'Done', 'Background', 'Agents']);
         expect(classes(page.all(Locator.testId('projects.row')))).toEqual([
           'row trow need',
@@ -217,6 +219,7 @@ describe('renderer/next: the list of the projects window', () => {
           'D:/work/',
           'shop',
         ]);
+        expect(page.all(Locator.className('p')).map((p) => p.attrs['title'])[1]).toBe('D:/work/shop');
         expect(page.one('projects.list').attrs['class']).toBe('tbl');
       }),
     );
@@ -258,6 +261,8 @@ describe('renderer/next: the list of the projects window', () => {
         expect(args(page, 'projects:mode')).toEqual([['tiles']]);
         expect(args(page, 'projects:list')).toHaveLength(1);
         expect(classes(page.all(Locator.testId('projects.row')))[0]).toBe('tile ktile need');
+        const hidden = page.all(Locator.className('bg'))[0]!;
+        expect([Locator.textOf(hidden), hidden.attrs['title']]).toEqual([' · 2 in background', '2 in background']);
         expect([page.one('projects.list').attrs['class'], page.one('projects.view-tiles').attrs['class']]).toEqual([
           'tl',
           'on',
@@ -406,7 +411,7 @@ describe('renderer/next: the list of the projects window', () => {
         const own = () => page.all(Locator.attr('data-own', icon.id)).length;
         expect([page.text(Locator.testId('projects.total')), own()]).toEqual([['2 projects'], 0]);
         expect(page.all(Locator.className('trow'))).toHaveLength(2);
-        now = { look: LOOKS.find(([name]) => name.startsWith('studio'))?.[1], dict: langOf('uk'), tabIcons: [] };
+        now = { look: OLD_LOOK, dict: langOf('uk'), tabIcons: [] };
         page.fake.fire('settings:changed', { uiZoom: 100, plugins: {}, agents: {} });
         yield* page.wait();
         expect(page.text(Locator.testId('projects.total'))).toEqual(['2 проєкти']);

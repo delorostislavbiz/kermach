@@ -1,5 +1,5 @@
 {
   "_": "Literal i18n keys of the code that plugins/translate/<lang>.json does not have yet (docs/answers-04-s3.md §3). A ratchet: test/unit/i18n-keys.test.mts fails on a new missing key and on a key listed here that is no longer missing.",
-  "en": ["roadmap.pl.de", "roadmap.pl.en"],
-  "uk": ["roadmap.pl.de", "roadmap.pl.en"]
+  "en": [],
+  "uk": []
 }

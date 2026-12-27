@@ -10,7 +10,7 @@ import { listOf, openPage, project, stubPage, type Page } from './projects-page.
 
 type Handlers = Parameters<typeof openPage>[0];
 /** A look of the older list. */
-const LOOK = { id: 'glass', kind: 'light', ui: 'glass', window: {}, terminal: {}, vars: {} };
+const LOOK = { id: 'old', kind: 'light', ui: 'old', window: {}, terminal: {}, vars: {} };
 /** What main answers to a menu that nothing is special about: no git, not a copy, history is on. */
 const PLAIN: Handlers = {
   'projects:canCopy': () => false,
@@ -29,6 +29,8 @@ const rightClick = (page: Page, id: string, at = { x: 30, y: 40 }) =>
     return page.wait();
   });
 const items = (page: Page) => page.all(Locator.testId('menu.item'));
+/** The shapes of the icon 'check'. */
+const TICK = 'M5 12l5 5 9-10|';
 const choose = (page: Page, id: string) =>
   Effect.suspend(() => {
     Locator.fire(items(page).find((i) => i.attrs['data-id'] === id) as TestHost.TestElement, 'click', {});
@@ -499,6 +501,33 @@ describe('the menu of a project (m05 S5, W11)', () => {
         expect(page.text(Locator.testId('projects.error'))).toEqual(['there is such a group']);
       }),
     );
+  });
+
+  it('"Move to group": the tick is at the group of the project, and at "No group" when it is in none', async () => {
+    const groups = [
+      { id: 'g1', name: 'Clients' },
+      { id: 'g2', name: 'Ideas' },
+    ];
+    /** The drawing of an item: what its shapes are, without their size and colour. */
+    const shapes = (e: TestHost.TestElement): string =>
+      (e.children as readonly TestHost.TestElement[])
+        .filter((c) => 'attrs' in c)
+        .map((c) => `${c.attrs.d ?? c.attrs.points ?? ''}${shapes(c)}`)
+        .join('|');
+    for (const [group, at] of [
+      ['g1', 'g:g1'],
+      ['g2', 'g:g2'],
+      [undefined, 'g:'],
+    ] as const)
+      await open({ 'projects:list': () => listOf([project('a', group ? { group } : {})], { groups }) }, (page) =>
+        Effect.gen(function* () {
+          yield* rightClick(page, 'a');
+          yield* choose(page, 'move');
+          const places = items(page).filter((i) => i.attrs['data-id']?.startsWith('g:'));
+          const ticks = places.filter((i) => shapes(i) === TICK).map((i) => i.attrs['data-id']);
+          expect([places.length, ticks], at).toEqual([3, [at]]);
+        }),
+      );
   });
 
   it('the block the project was moved to is opened; not for a pinned project, which stays in its own (t774)', async () => {

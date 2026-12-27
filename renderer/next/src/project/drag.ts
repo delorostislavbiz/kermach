@@ -14,6 +14,7 @@ import { Cause, Effect, Queue, Schema, Stream } from 'effect';
 import { UiSchema } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { partAt, placeOf, rects, type Layout } from './layout.ts';
+import { paneCorners } from './layout-view.ts';
 
 export const DRAG_MIN = 6;
 /** How long after the end of a drag the click the browser makes of the release is held back. */
@@ -121,7 +122,15 @@ export const markClasses = (m: Marks | undefined, sid: string) => [
 /** The lit part where the tab will land (`markPart`). */
 export const ldrop = <M>(h: Html.H<M>, lay: Layout | null, d: Drag | null) => {
   const r = lay && d && d.part >= 0 ? rects(lay.kind, lay.fr)[d.part] : undefined;
-  return r ? [h.div.key('ldrop').class('ldrop').attr('data-part', String(d?.part)).style(placeOf(r, 0))] : [];
+  return r
+    ? [
+        h.div
+          .key('ldrop')
+          .class('ldrop')
+          .attr('data-part', String(d?.part))
+          .style({ ...placeOf(r, 0), ...paneCorners(lay, d?.part ?? -1) }),
+      ]
+    : [];
 };
 
 /** The press that may become a drag. The page has one mouse, so this is one for the page. */

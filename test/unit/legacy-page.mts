@@ -1,6 +1,7 @@
-// The legacy scripts of both windows run on a page of nothing: the document's root element, storage and the bridge's
-// look and dictionary (Migration 05 S5). The tests of the shared layer (renderer/next/src/shared/) run the old file and
-// the new module on the same input and compare the answers.
+// The classic scripts that the plugins' own windows still load, theme.js, i18n.js and icons.js, run on a page of nothing:
+// the document's root element, storage and the bridge's look and dictionary. The tests of the shared layer
+// (renderer/next/src/shared/) run the script and the new module on the same input and compare the answers. The scripts of
+// the legacy pages alone went with them (S10); what they answered is in test/fixtures/legacy-pages/ (legacy-record.mts).
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -41,7 +42,7 @@ export const fakeRoot = () => {
   };
 };
 
-/** The page with theme.js, i18n.js, states.js, icons.js and keys.js, and what a window's settings give it. */
+/** The page with theme.js, i18n.js and icons.js, and what a window's settings give it. */
 export const legacyPage = (platform = 'Win32') => {
   const root = fakeRoot();
   const given = { look: null as unknown, dict: null as unknown };
@@ -59,7 +60,10 @@ export const legacyPage = (platform = 'Win32') => {
     },
   });
   context.window = context;
-  for (const f of ['theme.js', 'i18n.js', 'states.js', 'icons.js', 'keys.js'])
+  // theme.js asks the page for the base colour of "needs an answer". A plugin's own window has none; the legacy pages gave it
+  // in states.js, and the record of <html> and the new look have it.
+  context.States = { STATES: { waiting: { base: '#ECA855' } } };
+  for (const f of ['theme.js', 'i18n.js', 'icons.js'])
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'renderer', f), 'utf8'), context, { filename: f });
   return {
     root,
@@ -70,9 +74,7 @@ export const legacyPage = (platform = 'Win32') => {
     },
     Theme: context.Theme,
     I18n: context.I18n,
-    States: context.States,
     Icons: context.Icons,
-    Keys: context.Keys,
     /** The globals of the page: a test may put what the scripts look for at the time of a call (a canvas). */
     globals: context,
   };
@@ -81,17 +83,14 @@ export const legacyPage = (platform = 'Win32') => {
 /** A value that came out of the other realm, with this one's prototypes. */
 export const plain = <A,>(v: A): A => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
-/** Every look main can answer: each interface theme in both modes, Termius Dark without a scheme and with each one. */
+/** Every look main can answer: Termius Dark, Light and Dark. */
 export const LOOKS: readonly (readonly [name: string, look: any])[] = [
   ['Termius Dark', null],
-  ...uiThemes.UIS.filter((ui) => ui !== 'termius').flatMap((ui) =>
-    ['light', 'dark'].map(
-      (appearance) => [`${ui} ${appearance}`, uiThemes.look({ ui, appearance, systemDark: false })] as const,
-    ),
-  ),
-  ...(json('plugins/themes/themes.json').themes as any[]).map(
-    (scheme) => [`scheme ${scheme.id}`, uiThemes.termius(scheme)] as const,
+  ...['light', 'dark'].map(
+    (appearance) => [`kermach ${appearance}`, uiThemes.look({ ui: 'kermach', appearance, systemDark: false })] as const,
   ),
 ];
+/** A look with a name the program does not know: the pages draw the rows and the tiles they had before the new layout. */
+export const OLD_LOOK: any = { ...LOOKS[1]![1], id: 'old', ui: 'old' };
 /** The dictionary of a language, as settings:first gives it. */
 export const langOf = (lang: string) => ({ lang, dict: json(`plugins/translate/${lang}.json`) as Record<string, any> });

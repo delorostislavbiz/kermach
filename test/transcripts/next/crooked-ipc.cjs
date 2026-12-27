@@ -7,5 +7,4 @@ const session = require('../sessions/crooked-ipc.cjs');
 
 module.exports = {
   ...session,
-  pages: 'projects:next,project:next',
 };

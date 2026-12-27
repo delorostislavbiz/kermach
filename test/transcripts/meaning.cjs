@@ -195,7 +195,7 @@ const ASK_AGAIN = new Set([
 ]);
 /**
  * The same of a window on its new page only (docs/renderer-design.md §7.3): there `settings:get` and `prefs:get` are
- * queries asked again by an event. On the legacy pages their count is compared, as before.
+ * queries asked again by an event. In a window that is not a new page their count is compared.
  */
 const ASK_AGAIN_NEXT = new Set(['settings:get', 'prefs:get']);
 /**

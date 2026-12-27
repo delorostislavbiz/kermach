@@ -3,16 +3,14 @@
 // channel next is run under the Electron binary of node_modules with its own data folder, pipe and APPDATA, and nothing on
 // the screen (scripts/perf-memory-main.cjs). No product code is changed.
 //
-//   node scripts/perf-memory.cjs --app <staged app folder> --ui legacy|next --out <result.md> [--minutes 60]
-//                                [--base 10] [--settle 30] [--leak] [--who]
+//   node scripts/perf-memory.cjs --app <staged app folder> --out <result.md> [--minutes 60] [--base 10]
+//                                [--settle 30] [--leak] [--who]
 //
 // It passes when all three hold: the working set at the end is within +10 % of the one at minute --base; the listeners and
 // the timers at the end are no more than at the start (the timers in total and of each delay, or with --who of each delay
 // and line that set it). The start, the minute --base and the end are taken alike: the tabs
 // of the load are closed, the window rests --settle seconds, the garbage is collected, and of 15 reads of
 // the timers a second apart the one with the fewest is taken.
-// Passed or failed is decided by --ui next (docs/plan-migration-05.md, the Memory line): the run on legacy is for comparison
-// only, its exit code is the same kind and it may say FAILED.
 // The run stops with an error if the history of a settled sample is not empty: then the page read someone's journals.
 // --who: the result names the line that set each pending timer.
 // --leak puts a leak into the page on purpose (a listener, a timer and megabytes per tab): the run must then fail.
@@ -24,7 +22,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const guard = require('../test/guard.cjs');
-const side = require('./perf-term-side.cjs');
 const { count, verdict } = require('./perf-memory-verdict.cjs');
 
 const argv = process.argv.slice(2);
@@ -33,7 +30,6 @@ const opt = (name, fallback) => {
   return i < 0 ? fallback : argv[i + 1];
 };
 const APP = path.resolve(opt('app', ''));
-const UI = opt('ui', 'next');
 const OUT = opt('out', '');
 const MINUTES = Number(opt('minutes', '60'));
 // A short run has no minute 10: its base is a third of the way.
@@ -45,12 +41,11 @@ if (
   !OUT ||
   !opt('app', '') ||
   !fs.existsSync(path.join(APP, 'package.json')) ||
-  (UI !== 'legacy' && UI !== 'next') ||
   !(MINUTES >= 1) ||
   !(BASE_MINUTE >= 1 && BASE_MINUTE <= MINUTES)
 ) {
   console.error(
-    'usage: node scripts/perf-memory.cjs --app <staged app folder> --ui legacy|next --out <result.md> [--minutes 60] [--base 10] [--settle 30] [--leak] [--who]',
+    'usage: node scripts/perf-memory.cjs --app <staged app folder> --out <result.md> [--minutes 60] [--base 10] [--settle 30] [--leak] [--who]',
   );
   process.exit(2);
 }
@@ -97,7 +92,6 @@ const env = {
   PM_BASE: String(BASE_MINUTE),
   PM_SETTLE_MS: String(SETTLE * 1000),
   PM_LEAK: LEAK ? '1' : '0',
-  PM_UI: UI,
   PM_WHO: WHO ? '1' : '0',
   PM_PROJECT: PROJECT,
 };
@@ -128,7 +122,7 @@ function report(rows) {
   const v = verdict(rows);
   const load = rows.find((r) => r.kind === 'load');
   const out = [
-    `# Memory of the project window: ${UI}${LEAK ? ', with the leak made on purpose' : ''}`,
+    `# Memory of the project window${LEAK ? ', with the leak made on purpose' : ''}`,
     '',
     `${pkg.productName} ${pkg.version}; ${MINUTES} min of load, base at minute ${BASE_MINUTE}, rest ${SETTLE} s.`,
     MINUTES < 60 ? 'A SHORT RUN: it checks the script and says nothing about the page.' : '',
@@ -163,8 +157,8 @@ function report(rows) {
 }
 
 void (async () => {
-  console.log(`perf-memory: ${UI}, ${MINUTES} min${LEAK ? ', with a leak' : ''}; data ${DATA}`);
-  const args = [path.join(__dirname, 'perf-memory-main.cjs'), side.pagesSwitch(UI), '--project', PROJECT];
+  console.log(`perf-memory: ${MINUTES} min${LEAK ? ', with a leak' : ''}; data ${DATA}`);
+  const args = [path.join(__dirname, 'perf-memory-main.cjs'), '--project', PROJECT];
   const p = spawn(ELECTRON, args, { env, stdio: 'ignore', windowsHide: true, cwd: HOME });
   let code = null;
   const exited = new Promise((r) => p.on('exit', (c) => r((code = c))));

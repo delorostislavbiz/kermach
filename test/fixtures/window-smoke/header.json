@@ -1,0 +1,33 @@
+{
+"lines": [
+"#navProjects",
+"chosen",
+"\"Projects\"",
+"#dash",
+"{Pinned projects on one map: phase, agents, what is being done now}",
+"\"Dashboard\"",
+"#navTasks",
+"{Tasks of all projects: the number is due today and overdue}",
+"\"Tasks\"",
+"\"· 4\"",
+"#autos",
+"{Scheduled tasks for the agent}",
+"\"Automations\"",
+"\"3\"",
+"#settings",
+"{Appearance, general, plugins, browser, agents}",
+"\"Settings\"",
+"#navMore",
+"opens a menu {Other sections}"
+],
+"states": {
+"navProjects": ["0-2"],
+"dash": ["3-5"],
+"navTasks": ["6-9"],
+"autos": ["10-13"],
+"settings": ["14-16"],
+"navMore": ["17-18"],
+"the order": ["",{"order":["brand","navProjects","autos","settings","navTasks","dash"]}],
+"the menu": ["",{"dash":"Dashboard","navTasks":"Tasks · 4","autos":"Automations · 3","settings":"Settings"}]
+}
+}

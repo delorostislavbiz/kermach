@@ -22,13 +22,13 @@
   };
 
   /**
-   * The scheme of the Themes plugin (t264): plugins\browser\main.js puts settings.look() into the open() answer as the look field, applied as variables on <html>, like renderer\theme.js.
-   * With no look (Termius Dark without a scheme) there are no variables and the window uses the colours of theme.css and ui-kermach.css, like the project window (t695).
-   * The window takes the scheme once, on opening: it is modal and lives while one screenshot is edited. The mark colours do not change, because they go into the PNG.
+   * The look of the theme (t264): plugins\browser\main.js puts settings.look() into the open() answer as the look field, applied as variables on <html>, like renderer\theme.js.
+   * With no look (Termius Dark) there are no variables and the window uses the colours of theme.css and ui-kermach.css, like the project window (t695).
+   * The window takes the look once, on opening: it is modal and lives while one screenshot is edited. The mark colours do not change, because they go into the PNG.
    * @param {any} look { id, kind, window }
    */
   function paintLook(look) {
-    // The interface theme (main\ui-themes.js, t506): ui.css by data-ui. With no look it is Termius Dark without a scheme, like renderer\theme.js (t695).
+    // The interface theme (main\ui-themes.js, t506): ui.css by data-ui. With no look it is Termius Dark, like renderer\theme.js (t695).
     document.documentElement.dataset.ui = (look && look.ui) || 'termius';
     if (!look || !look.window) return;
     const st = document.documentElement.style;
@@ -36,7 +36,7 @@
     // The new theme's own variables: fonts, radii.
     if (look.vars) for (const [k, v] of Object.entries(look.vars)) st.setProperty(k, String(v));
     for (const [k, v] of Object.entries(LOOK_VARS)) {
-      // The scheme has no colour for the margin around the picture, so it uses the input field colour, as renderer\theme.js does.
+      // A theme may have no colour for the margin around the picture, so it uses the input field colour, as renderer\theme.js does.
       const val = look.window[k] || (k === 'viewBack' ? look.window.input : '');
       if (val) st.setProperty(v, val);
     }

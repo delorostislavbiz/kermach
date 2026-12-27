@@ -22,9 +22,8 @@ process.on('uncaughtException', (e) => {
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-// The row of a project, the tab, the menu item and "+ Codex": ids and classes on the legacy pages, the testids on the new ones
-// (--pages, ported.cjs).
-const { rowOf, tabOf, menuItemOf, plusCodexOf } = require(path.join(__dirname, '..', '_lib', 'projects-row.js'));
+// The row of a project, the tab, the menu item and "+ Codex", by their testids.
+const { rowOf, tabOf, menuItemOf, PLUS_CODEX } = require(path.join(__dirname, '..', '_lib', 'projects-row.js'));
 const os = require('os');
 const { execFileSync } = require('child_process');
 
@@ -127,7 +126,7 @@ async function openProject(pw, p) {
     const msg = e && e.message !== undefined ? e.message : message;
     if (lvl === 'warning' || lvl === 'error' || lvl === 2 || lvl === 3) pageMsgs.push(`${lvl}: ${msg}`);
   });
-  await waitFor(() => js(w, `!!document.querySelector('${plusCodexOf()}')`), 20000);
+  await waitFor(() => js(w, `!!document.querySelector('${PLUS_CODEX}')`), 20000);
   await sleep(1500);
   return w;
 }

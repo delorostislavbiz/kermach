@@ -3,8 +3,9 @@
 // (Limits, Git: `host.bottom`), and the counter of the terminals last ("N terminals · N waiting for you").
 // - #bottom is a place of the plugins (plugins/places.ts): the view gives it no children and controls none of its
 //   attributes. So the two own items are put in by this mount, by hand, as the legacy page puts them: #cacheLeft first,
-//   #tabCount last (the style sheets know them by their ids, ui-kermach-project.css:202), and at the first list, not
-//   before (project-page.js:192, :921): by then the plugins have put in theirs, and these stand between the two.
+//   #tabCount last (the style sheets know them by their ids, `#bottom > #tabCount` in ui-kermach-project.css), and at the
+//   first list, not before (project-page.js:192, :921): by then the plugins have put in theirs, and these stand between
+//   the two.
 // - The line is hidden when it has no visible child, the rule of the loader too (loader.ts `visible`).
 // - The body has the class `waiting` while a tab waits (d234: the Frame plugin makes the frame blink by it).
 // - The countdown is drawn again every 15 s and with each change of the page; the texts come from the view, so a new
