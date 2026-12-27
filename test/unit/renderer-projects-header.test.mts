@@ -12,7 +12,7 @@ import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/a
 import { REFUSED } from '../../renderer/next/src/adapter/lift.ts';
 import { countersAgain, waiting, WAITS_MS, type Again, type Waiting } from '../../renderer/next/src/projects/asks.ts';
 import { foldOf, measure, type Step } from '../../renderer/next/src/projects/fit.ts';
-import { langOf, LOOKS } from './legacy-page.mts';
+import { langOf, OLD_LOOK } from './legacy-page.mts';
 import { listOf, openPage, project, stubPage, type Page } from './projects-page.mts';
 
 const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
@@ -230,9 +230,7 @@ describe('the header of the projects window (m05 S5, W16–W18)', () => {
 
   it('W16: the number of waiting conversations stands at its project, in the rows and the tiles of both lists', async () => {
     const waits = { 'history:waits': { counts: { a: 120, b: 1 } } };
-    const studio = LOOKS.find(([name]) => name === 'studio light')?.[1];
-    expect(studio).toBeTruthy();
-    for (const look of [null, studio])
+    for (const look of [null, OLD_LOOK])
       for (const mode of ['list', 'tiles'])
         await open(
           waits,

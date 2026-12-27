@@ -1,6 +1,6 @@
 // Main, as far as the window "Settings" needs it, for the page of test/smoke/settings-next.cjs (settings.probe.ts): the
 // answers of main that the legacy window had when its record was made. Never part of the app
-// (vite.probe.config.ts). The looks, the dictionaries, the plugins and the schemes are those of the program: the check
+// (vite.probe.config.ts). The looks, the dictionaries and the plugins are those of the program: the check
 // reads them with main's own modules and serves them as /data.js. The settings are made up and live in the page.
 import { makeFake } from './adapter/fake.ts';
 import type { SettingsValue } from './shared/settings.ts';
@@ -17,11 +17,10 @@ import {
 } from './shared/settings/fixtures.ts';
 
 type Data = {
-  /** By `ui:mode`, and a scheme by `scheme:<id>`. */
+  /** Those of Light and Dark by `ui:mode`. */
   readonly looks: Record<string, unknown>;
   readonly dicts: Record<string, unknown>;
   readonly plugins: readonly { readonly id: string; readonly langs?: Record<string, string> }[];
-  readonly schemes: readonly { readonly id: string }[];
 };
 type Patch = Partial<SettingsValue>;
 /** What the check reaches from outside. */
@@ -72,7 +71,7 @@ hooks.holdDownload = () => void (live.update.download = new Promise((resolve) =>
 hooks.endDownload = (answer) => endDownload(answer);
 KEY_SET;
 TG_SET;
-const { looks, dicts, schemes } = hooks.data;
+const { looks, dicts } = hooks.data;
 /** The plugins of the program, then the two own ones of the fixtures. */
 const plugins = [...hooks.data.plugins, ...PLUGINS.filter((p) => p.own)];
 
@@ -83,8 +82,7 @@ let now: SettingsValue = {
 };
 const on = (id: string): boolean => now.plugins[id] !== false;
 const look = (): unknown => {
-  if (now.ui === 'termius')
-    return looks[on('themes') && now.theme ? `scheme:${now.theme}` : 'termius'] ?? looks.termius;
+  if (now.ui !== 'kermach') return null;
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   return looks[`${now.ui}:${now.appearance === 'system' ? (dark ? 'dark' : 'light') : now.appearance}`];
 };
@@ -153,7 +151,7 @@ export const fake = makeFake({
   ...own,
   'settings:get': () => now,
   'settings:first': ({ parts }: { parts?: readonly string[] } = {}) => {
-    const all: Record<string, unknown> = { look: look(), dict: dict(true), schemes, version: '1.3.0', tabIcons: [] };
+    const all: Record<string, unknown> = { look: look(), dict: dict(true), version: '1.3.0', tabIcons: [] };
     return Object.fromEntries(Object.entries(all).filter(([k]) => !parts || parts.includes(k)));
   },
   // "Telegram" of the legacy window asks for its state by the same channel; it changes no setting here.

@@ -17,7 +17,7 @@ const none = { mac: false, sideOff: [] };
 
 describe('main/first-look: the look before the first read', () => {
   it('is the look the page writes itself, on every look', () => {
-    expect(LOOKS.length).toBeGreaterThan(10);
+    expect(LOOKS).toHaveLength(3);
     for (const [name, look] of [...LOOKS, ['no look', null]] as const) {
       const own = fakeRoot();
       lookWriter(own.el as unknown as HTMLElement)(look as never);

@@ -21,6 +21,11 @@ import path from 'node:path';
 import { TARGETS } from './paths.ts';
 import * as appScheme from './app-scheme.ts';
 import { langs } from './i18n.ts';
+/**
+ * The folder of the plugin "Themes", which went with its schemes (D-090). A person may have one of their own, with schemes: it stays on
+ * the disk and is not read. Nor is it a plugin: the switch that turned the schemes on would run its code.
+ */
+const GONE = 'themes';
 /** The plugin folder name, which is the switch key in settings.js and ID_RE in plugin-bridge.js. */
 const PLUGIN_ID = /^[\w.-]{1,64}$/;
 
@@ -87,7 +92,7 @@ export function full(dirs: string[], log: (m: string) => void): PluginFull[] {
       continue;
     }
     for (const it of items) {
-      if (!it.isDirectory()) continue;
+      if (!it.isDirectory() || it.name === GONE) continue;
       const dir = path.join(root, it.name);
       // The name is reserved for the program by the folder, not by plugin.json: the page attaches the Browser (plugins\browser) itself and it has no plugin.json,
       // while the plugins.browser switch is shared, so a user's own browser would be turned on by the bundled one's switch.

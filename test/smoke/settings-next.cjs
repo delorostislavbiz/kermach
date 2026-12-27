@@ -57,23 +57,18 @@ const TELEGRAM = 'settings:set [{"telegramOp"';
 /** How the page gets the settings, the look and the language (docs/renderer-design.md §2.4): not in the record. */
 const READS = /^settings:(get|first)/;
 
-/** The looks, the dictionaries, the plugins and the schemes as main has them. */
+/** The looks, the dictionaries and the plugins as main has them. */
 const data = () => {
   const main = require('../app-entry.cjs').appEntry(ROOT).mainDir;
   const themes = require(path.join(main, 'ui-themes.js'));
   const json = (...f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', ...f), 'utf8'));
-  const all = json('themes', 'themes.json').themes;
-  const looks = { termius: themes.termius(null) };
-  for (const ui of ['kermach', 'studio', 'deck', 'glass'])
-    for (const appearance of ['light', 'dark'])
-      looks[`${ui}:${appearance}`] = themes.look({ ui, appearance, systemDark: false });
-  for (const s of all) looks[`scheme:${s.id}`] = themes.termius(s);
+  const looks = { termius: themes.look({ ui: 'termius', appearance: 'dark', systemDark: false }) };
+  for (const appearance of ['light', 'dark'])
+    looks[`kermach:${appearance}`] = themes.look({ ui: 'kermach', appearance, systemDark: false });
   return {
     looks,
     dicts: Object.fromEntries(['ru', 'uk', 'en', 'de'].map((l) => [l, json('translate', `${l}.json`)])),
     plugins: require(path.join(main, 'plugins.js')).list([path.join(ROOT, 'plugins')], () => {}),
-    // As main/settings.ts schemes().
-    schemes: all.filter((s) => s.id !== 'termius-dark').map(({ id, name, kind }) => ({ id, name, kind })),
   };
 };
 /** The files of renderer/, the built pages in dist/, and the two that are made here. */
@@ -271,11 +266,6 @@ const STEPS = [
   ['a change of another window', (s) => s.js(`probe.put({ uiZoom: 90, termFont: 15 })`)],
   ['the frame of a project', (s) => s.press('.frm .seg button:last-child')],
   ['the theme Dark', (s) => s.choose('.tms', 'kermach:dark')],
-  ['the theme Studio Light', (s) => s.choose('.tms', 'studio:light')],
-  [
-    'a scheme',
-    (s) => s.js(`document.querySelector('.tms optgroup:nth-child(2) option').value`).then((v) => s.choose('.tms', v)),
-  ],
   ['the theme Match system', (s) => s.choose('.tms', 'kermach:system')],
   ['"General"', (s) => s.press(nav('gen'))],
   ['the sound', (s) => s.press('.snd')],
@@ -460,6 +450,8 @@ const STEPS = [
   ['Esc', (s) => s.key('Escape')],
 ];
 const PANES = ['look', 'gen', 'plg', 'api', 'tg'];
+/** The list "Theme", whole: the three themes, and Light or Dark as the system is. */
+const THEMES = ['kermach:system', 'kermach:light', 'kermach:dark', 'termius'];
 
 const walk = async (s) => {
   const out = [];
@@ -519,21 +511,10 @@ const left = async (s) => {
 };
 /** Every look, a low window, and two states of the settings the steps do not have. */
 const views = (looks) => [
-  ...Object.keys(looks)
-    .filter((k) => !k.startsWith('scheme:'))
-    .map((k) => {
-      const [ui, appearance = 'system'] = k.split(':');
-      return { name: k.replace(':', '-'), settings: { ui, appearance } };
-    }),
-  {
-    name: 'scheme',
-    settings: {
-      ui: 'termius',
-      theme: Object.keys(looks)
-        .filter((k) => k.startsWith('scheme:'))[1]
-        .slice(7),
-    },
-  },
+  ...Object.keys(looks).map((k) => {
+    const [ui, appearance = 'system'] = k.split(':');
+    return { name: k.replace(':', '-'), settings: { ui, appearance } };
+  }),
   { name: 'low', settings: {}, height: 480 },
   // What main says of the key, the grants and Telegram: a key and a token are set; no plugin credits; an error of the key.
   { name: 'set', settings: {}, serve: { key: KEY_SET, tg: TG_SET } },
@@ -582,10 +563,22 @@ const run = async () => {
     const page = sideOf(w);
     const steps = await walk(page);
     const looks = await look(page, views(real.looks));
+    await page.open({});
+    const offered = await page.js(`[...document.querySelectorAll('.tms option')].map((o) => o.value)`);
+    await page.choose('.tms', 'termius');
+    await page.settle();
+    const chosen = await page.calls();
     const font = await stale(page);
     const fields = await left(page);
 
-    check('the window is there', steps[0].painted.length > 60, `${steps[0].painted.length} elements`);
+    check('the list "Theme" has the three themes and "Match system"', offered.join() === THEMES.join(), offered.join());
+    check(
+      'Termius Dark is chosen by its name alone',
+      chosen.filter((c) => c.startsWith('settings:set') && !c.startsWith(TELEGRAM)).join() ===
+        'settings:set [{"ui":"termius"}]',
+      chosen.join(' | '),
+    );
+    check('the window is there', steps[0].painted.length > 50, `${steps[0].painted.length} elements`);
     /** What was asked of main in a step. */
     const callsOf = (i) => steps[i].calls.slice(i ? steps[i - 1].calls.length : 0);
     steps.forEach((step, i) => {

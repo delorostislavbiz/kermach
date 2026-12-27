@@ -1,0 +1,1091 @@
+## plugins/automations/window.html
+:root { --line: rgba(var(--muted-rgb),0.14) }
+html,body { background: var(--bg); color: var(--text) }
+::-webkit-scrollbar-thumb { background: rgba(var(--muted-rgb),0.25) }
+#title .btns div:hover { background: rgba(var(--muted-rgb),0.14) }
+#title .btns #close:hover { background: var(--danger); color: #fff }
+.muted { color: var(--muted) }
+.faint { color: var(--faint) }
+.bbtn { border: var(--accent); color: var(--accent); background: none }
+.bbtn:hover { background: var(--hover); border-color: var(--accent-hover); color: var(--accent-hover) }
+.bbtn.plain { border-color: rgba(var(--muted-rgb),0.3); color: var(--text) }
+.bbtn.plain:hover { border-color: rgba(var(--muted-rgb),0.5) }
+.bbtn.danger { border-color: rgba(var(--danger-rgb),0.55); color: var(--danger) }
+.bbtn.fill { background: var(--accent); color: var(--on-accent) }
+.bbtn.fill:hover { background: var(--accent-hover); color: var(--on-accent) }
+.bbtn:disabled { opacity: 0.45; background: none }
+.count { color: var(--muted) }
+.group { color: var(--muted) }
+.group .gc { color: var(--faint) }
+.group .sum { color: var(--warn) }
+.row:hover { background: var(--hover) }
+.strip { background: var(--muted) }
+.text .p { color: var(--muted) }
+.ok { color: var(--accent) }
+.err { color: var(--danger) }
+.lim { color: var(--warn) }
+.run { color: var(--info) }
+.off { color: var(--faint) }
+.dot { background: currentColor }
+.new { color: var(--accent) }
+.col .w { color: var(--muted) }
+.col2 { color: var(--muted) }
+.col3 { color: var(--muted) }
+.tag { color: var(--muted); border: rgba(var(--muted-rgb),0.25) }
+.row.foreign { background: rgba(236,168,85,0.08); box-shadow: var(--warn) }
+.row.foreign .p { color: var(--warn) }
+.row.disabled .n { color: var(--muted) }
+.row.broken .p { color: var(--danger) }
+.sw { background: rgba(var(--muted-rgb),0.3); border: 0 }
+.sw::after { background: var(--knob,var(--text)) }
+.sw.on { background: var(--accent) }
+.sw.on::after { background: var(--on-accent) }
+.back { color: var(--muted) }
+.back:hover { color: var(--text) }
+.chip { border: rgba(var(--muted-rgb),0.2); color: var(--muted); background: none }
+.chip:hover { color: var(--text) }
+.chip.on { background: var(--raised); color: var(--text); border-color: rgba(var(--muted-rgb),0.4) }
+.fld > label:not(.cb),.lab { color: var(--muted) }
+input[type=text],input[type=number],input[type=date],input[type=time],select,textarea { background: var(--input); border: rgba(var(--muted-rgb),0.22); color: var(--text); outline: 0; color-scheme: var(--scheme,dark) }
+input:focus,select:focus,textarea:focus { border-color: var(--focus) }
+input:not([type=checkbox]):disabled,select:disabled,textarea:disabled { opacity: 0.45; color: var(--muted) }
+.hint { color: var(--faint) }
+.hint.warn { color: var(--warn) }
+.sec { color: var(--muted); border-top: var(--line) }
+.cb input { accent-color: var(--accent) }
+.cb.dis { color: var(--muted) }
+.foot { border-top: var(--line) }
+.msg { color: var(--danger) }
+.msg.warn { color: var(--warn) }
+.card { background: var(--hover); color: var(--muted) }
+.card b { color: var(--text) }
+.bbtn.fill.danger { background: var(--danger); border-color: var(--danger); color: #fff }
+.bbtn.fill.danger:hover { background: rgba(var(--danger-rgb),0.85); color: #fff }
+.dl .dm { color: var(--faint) }
+.dl.add { background: rgba(46,160,67,0.16) }
+.dl.add .dm { color: var(--accent) }
+.dl.del { background: rgba(var(--danger-rgb),0.14) }
+.dl.del .dm { color: var(--danger) }
+.extLine { color: var(--danger) !important }
+.ext { border-left: var(--danger) }
+.ext .extHead { color: var(--danger) }
+.runrow:hover { background: var(--hover) }
+.panel { background: var(--input); border: var(--line) }
+.empty { color: var(--muted) }
+.tplwhere { color: var(--muted) }
+.msg.ok { color: var(--ok,#4caf7d) }
+.tpl { background: var(--hover) }
+.tpl .td { color: var(--muted) }
+.tpl .tt span { border: rgba(var(--muted-rgb),0.3); color: var(--muted) }
+.tpl .tt span.red { color: var(--danger); border-color: var(--danger) }
+#appIcon { color: var(--muted) }
+#title .btns #close:hover { background: #e81123 }
+.head .hs { color: var(--muted) }
+.spend { color: var(--muted) }
+.spend b { color: var(--text) }
+.spend.warn b.k,.spend.warn .sw2 { color: var(--warn) }
+.spend.over b.k,.spend.over .sw2 { color: var(--danger) }
+.segs { background: var(--hover) }
+.segs .chip { border: 0; color: var(--text) }
+.segs .chip:hover:not(.on) { background: var(--hover) }
+.segs .chip.on { background: var(--accent); color: var(--on-accent); border: 0 }
+.chip.right { border-color: var(--line) }
+.chip.right.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent) }
+.tbl { background: var(--card,var(--hover)); border: var(--line) }
+#screen .row:hover { background: var(--hover) }
+#screen .tile { --tc: var(--muted); color: var(--tc); background: color-mix(in srgb,var(--tc) 18%,transparent) }
+.row .dot.new { background: var(--accent); color: var(--on-accent) }
+.row .col3 { color: var(--text) }
+.row.disabled .who { opacity: 0.55 }
+.sw { background: rgba(var(--muted-rgb),0.3) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .anav { border-right: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ah { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ai { border: 0; background: none; color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ai:hover { background: var(--hover) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ai.on { background: var(--raised,var(--hover)) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ai .ac { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ai.wait,html:is([data-ui="kermach"],[data-ui="termius"]) .ai.wait .ac { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ai .wsq,html:is([data-ui="kermach"],[data-ui="termius"]) .where .wsq { background: var(--faint) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .afoot { border-top: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aspend { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aspend .sh { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aspend.warn .k { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aspend.over .k,html:is([data-ui="kermach"],[data-ui="termius"]) .aspend .sw2 { color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .afoot .tplbtn { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .afoot .tplbtn:hover { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .agentDeleted { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .agentDeleted .thow { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .fbar { background: var(--hover); box-shadow: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .fbar .ft { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .fbar .ft b { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .fbar .bbtn.on { border-color: var(--accent); color: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .thead { background: var(--bg); color: var(--muted); border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row:hover { background: var(--hover) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row.att.wait { box-shadow: var(--warn); background: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row.att.bad { box-shadow: var(--danger); background: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row.att.wait .text > .p:nth-child(2) { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row.att.bad .text > .p:nth-child(2) { color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row.att:hover { background: var(--hover) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row.disabled .who { opacity: 1 }
+html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row.disabled .nm { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row .dot.new { background: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .alist .fmark { border: var(--warn); color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .alist .where { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row.foreign { background: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) .alist .empty .et { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amodal { background: var(--overlay,rgba(0,0,0,0.5)) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox { background: var(--menu,var(--raised)); border: var(--line); box-shadow: rgba(0,0,0,0.35) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amain .bbtn.fill:disabled { color: var(--accent); border-color: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2 { background: none; border: var(--line); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2.risk { border: var(--warn); box-shadow: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2.risk.bad { border-color: var(--danger); box-shadow: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox2 .rmark { border: var(--warn); color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox2.bad .rmark { border-color: var(--danger); color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox2 .rt { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox2.risk .rt { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox2.risk.bad .rt { color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox2 .rd { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox2 .permrow { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox2 .permrow > span:first-child { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.sum { background: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.card.sum,.sum2) .rk { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.card.sum,.sum2) b.rv { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .acard .count { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .acard .runrow { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .enav .ai .ac.wait { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .enav .ai .ac.bad { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .enav .afoot { border-top: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aedit:has(#form.script-only) .enav :is([data-sec="agent"],[data-sec="skills"]) { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .enote { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .fld.er { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .er .en { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .er .hint { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .er .hint.warn { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .er .hint.ev { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .er:has(.ec :disabled) .en { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .eg { color: var(--muted); border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .enone { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .cb input[type=checkbox] { background: rgba(var(--muted-rgb),0.3) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .cb input[type=checkbox]::before { background: var(--knob,var(--text)) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .cb input[type=checkbox]:checked { background: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .cb input[type=checkbox]:checked::before { background: var(--on-accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .cb input[type=checkbox]:disabled { opacity: 0.45 }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .cb input[type=checkbox]:focus-visible { outline: var(--focus) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .foot .dirty { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #scriptOutside { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amain.ayes .card.abox2.risk.bad { color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amain.ayes .card.abox2.plainbox .rt { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ayes .lab { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .areview :is(#revSum,#revScript) { background: none; border: var(--line); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revScript { color: var(--warn) !important; border-color: var(--warn); box-shadow: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revMore { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revMore[open] summary { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ayes .card:has(> #batchFiles,> #batchChars),html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #batchCost { background: none; border: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #batchCost { border-color: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ayes :is(#batchCost,.card:has(> #batchChars)) > div { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #batchNoLimit { background: none; border: var(--danger); box-shadow: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .acompose #fMsg:not(:empty) { border: currentColor; box-shadow: currentColor }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tplbar { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl { background: none; border: var(--line) }
+@media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) .arail { border-right: var(--line) }
+@media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.navOpen .arail #navTgl { background: var(--raised,var(--hover)) }
+@media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.navOpen .anav:not(.enav) { background: var(--bg); box-shadow: rgba(0,0,0,0.35) }
+
+## plugins/browser/editor.html
+html,body { background: var(--bg,#141729); color: var(--text,#c9d0dc) }
+#bar { background: var(--title,#1a1d2f); border-bottom: var(--line,#0f1222) }
+button { border: transparent; background: none; color: var(--text,#c9d0dc) }
+button:hover { background: var(--hover,#21253a) }
+button.on { background: var(--accent-bg,#22304a); border-color: var(--accent,#2091f6); color: var(--text,#fff) }
+button:disabled { color: var(--disabled,#4a4e62); background: none }
+button svg { fill: none; stroke: currentColor }
+#send { background: var(--button,#2091f6); color: var(--button-fg,#fff) }
+#send:hover { background: var(--accent-hover,#3aa0ff) }
+#send:disabled { background: var(--raised,#22304a); color: var(--muted,#8d91a5) }
+.sep { background: var(--disabled,#4a4e62) }
+#hint { color: var(--muted,#8d91a5) }
+#hint.err { color: var(--danger,#f24e50) }
+#stage { background: var(--view-back,#0e1020) }
+
+## plugins/dashboard/window.html
+:root { --line: rgba(var(--muted-rgb),0.16); --c-wait: var(--warn,var(--need)); --c-work: var(--ok,var(--accent)); --c-done: var(--info,var(--accent)); --c-err: var(--danger); --c-quiet: var(--faint,var(--muted)) }
+html,body { background: var(--bg); color: var(--text) }
+#title { border-bottom: var(--line) }
+#title .name { color: var(--muted) }
+#title .btns div:hover { background: rgba(var(--muted-rgb),0.14) }
+#title .btns #close:hover { background: var(--danger); color: #fff }
+.chip { background: var(--raised,var(--side)); border: var(--line) }
+.chip:hover { border-color: var(--muted) }
+.dot { background: var(--c,var(--muted)) }
+.wait { --c: var(--c-wait) }
+.work { --c: var(--c-work) }
+.done { --c: var(--c-done) }
+.quiet { --c: var(--c-quiet) }
+.err { --c: var(--c-err) }
+section > h2 { color: var(--muted) }
+section > h2 .n { color: var(--faint,var(--muted)) }
+section > h2 .tw { color: var(--faint,var(--muted)) }
+.card { background: var(--side); border: var(--line) }
+.card::before { background: var(--p) }
+.card:hover { background: var(--hover) }
+.card:focus-visible,.ag:focus-visible,h2:focus-visible { outline: var(--focus,var(--accent)) }
+.nm { color: var(--p) }
+.state { color: var(--c) }
+.state .t,.k { color: var(--muted) }
+.ask { background: rgba(var(--need-rgb,236,168,85),0.1); border: rgba(var(--need-rgb,236,168,85),0.32) }
+.ask .k { color: var(--c-wait) }
+.reply { color: var(--muted); border-left: var(--line) }
+.src { color: var(--faint,var(--muted)) }
+.prog { color: var(--muted) }
+.prog .track { background: rgba(var(--muted-rgb),0.2) }
+.prog .track i { background: var(--p) }
+.prog b { color: var(--text) }
+.ag { background: var(--bg); border: var(--line) }
+.ag[data-sid]:hover { border-color: var(--c) }
+.ag .s { color: var(--c) }
+.foot { color: var(--faint,var(--muted)) }
+#empty { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes { border-right: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .ln { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .ln:hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .ln.on { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .ln.zero { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .ln .cn { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .ln:focus-visible { outline: var(--focus,var(--accent)) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .sep { background: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .hint { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .chip { border: 0; background: none; color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .chip + .chip::before { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #upd { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(#link,#notice):not([hidden]) { border: var(--line-strong,var(--line)) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #notice:not([hidden]) { border-color: var(--c-err); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #notice::before { color: var(--c-err) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #link { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) section > h2 { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) section > h2 .n { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) section > h2 .tw { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .card { background: transparent; border: var(--line-strong,var(--line)) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .card:hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .card[data-att="wait"] { border-left: var(--c-wait) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .card[data-att="err"] { border-left: var(--c-err) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .card .pic { background: var(--p) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .state { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .state .t { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.work,.done,.quiet) > .dot { background: transparent; box-shadow: var(--c) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .work > .dot { background: var(--c) transparent }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ask { background: none; border: 0; color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ask .k { color: var(--c-wait) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ask.perm { border: var(--line-strong,var(--line)) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ask.perm::before { color: var(--c-wait) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .row.nodir { color: var(--c-err) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .reply { border-left: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) .agents,html:is([data-ui="kermach"],[data-ui="termius"]) .agents.none { border-top: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .agents.none { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ag { background: none; border: 0; color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ag[data-sid]:hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ag .s { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ag.bg .s { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .foot { color: var(--muted) }
+
+## plugins/stream/scene.html
+:root { --bg: #05040d; --cy: #5ef2ff; --mg: #ff4fd8; --yl: #ffd23f; --rd: #ff3b5c; --gr: #7dffa1; --tx: #d8e6ff; --dim: #7a89b6 }
+html,body { background: var(--bg); color: var(--tx) }
+.vig { background: transparent rgba(0,0,0,0.4) }
+.hud { text-shadow: #000 }
+.brand { color: var(--cy) }
+.dim { color: var(--dim) }
+.ph { color: var(--yl) }
+.cells i { border: #2c3c6c }
+.cells i.done { background: var(--c); border-color: var(--c) }
+.cells i.work { border-color: #fff }
+.cells i.wait { border-color: var(--yl); background: rgba(255,210,63,0.35) }
+.cells i.test { border-color: var(--mg); background: rgba(255,79,216,0.35) }
+.cells i.queue { border-color: #3a5a9a }
+@keyframes bl | 50% { opacity: 0.35 }
+.rec { color: var(--rd) }
+.ebar i { background: #1a2340 }
+.ebar i.on { background: var(--cy) }
+.term { background: rgba(5,6,20,0.9); border: #2a4a7e }
+.term .hd { color: var(--dim); border-bottom: #1c2c52 }
+@keyframes nl | 0% { background: rgba(94,242,255,0.35) }
+@keyframes nl | 100% { background: transparent }
+.term .t { color: #56679a }
+.term b { color: #fff }
+.term .bad { color: var(--rd) }
+.term .ok { color: var(--gr) }
+.term .ask { color: var(--yl) }
+.term .qa { color: var(--mg) }
+.term .big { color: var(--cy) }
+.term .cm { color: #8090c0 }
+.ctl button { color: var(--tx); background: rgba(10,14,36,0.9); border: #2b4a80 }
+.ctl button:hover { border-color: var(--cy) }
+.ctl button.on { border-color: var(--yl); color: var(--yl) }
+.note { color: var(--dim) }
+#pick { background: var(--bg) }
+#pick .pt { color: var(--cy) }
+#plist button,#pback { color: var(--tx); background: none; border: #2c3c6c; text-decoration: none }
+#plist button:hover,#pback:hover { border-color: var(--cy); color: var(--cy) }
+#sw { background: rgba(5,6,20,0.92); border: #2a4a7e }
+#sw .st { color: var(--dim) }
+#sw button { color: var(--tx); background: none; border: #2c3c6c }
+#sw button:hover { border-color: var(--cy); color: var(--cy) }
+#sw button.on { border-color: var(--yl); color: var(--yl) }
+#banner { opacity: 0 }
+#banner.ok { color: var(--gr); text-shadow: #000 var(--gr) }
+#banner.bad { color: var(--rd); text-shadow: #000 var(--rd) }
+#banner.ask { color: var(--yl); text-shadow: #000 var(--yl) }
+#banner.big { color: #fff; text-shadow: #000 var(--cy) var(--mg) }
+@keyframes ban | 0% { opacity: 0 }
+@keyframes ban | 8% { opacity: 1 }
+@keyframes ban | 11% { opacity: 0.2 }
+@keyframes ban | 14% { opacity: 1 }
+@keyframes ban | 86% { opacity: 1 }
+@keyframes ban | 100% { opacity: 0 }
+
+## plugins/tasks/window.html
+:root { --line: rgba(var(--muted-rgb),0.16) }
+html,body { background: var(--bg); color: var(--text) }
+::-webkit-scrollbar-thumb { background: rgba(var(--muted-rgb),0.25) }
+#title .name { color: var(--muted) }
+#title .btns div:hover { background: rgba(var(--muted-rgb),0.14) }
+#title .btns #close:hover { background: var(--danger); color: #fff }
+aside { background: var(--side); border-right: var(--line) }
+.tadd { color: var(--accent) }
+.tadd:hover,.nav:hover { background: var(--hover) }
+.nav { color: var(--text) }
+.nav.on { background: var(--selected) }
+.nav > svg { color: var(--muted) }
+.nav.on > svg.svc { color: var(--accent) }
+.nav .n { color: var(--faint) }
+aside h4 { color: var(--muted) }
+.nav.off { opacity: 0.45 }
+.nav.off small { color: var(--warn) }
+.tsub { color: var(--muted) }
+.qa { border: var(--line); background: var(--input) }
+.qa:focus-within { border-color: var(--focus) }
+.qa .in svg { color: var(--accent) }
+.qa input { border: 0; outline: 0; background: none; color: var(--text) }
+.qa input::placeholder { color: var(--faint) }
+.tchip { background: var(--hover); color: var(--text) }
+.tchip.d { color: var(--accent) }
+.tchip.p1 { color: var(--danger) }
+.tchip.p2 { color: var(--warn) }
+.tchip.p3 { color: var(--info) }
+.tmsg { color: var(--muted) }
+.tmsg.err { color: var(--danger) }
+h3 { border-bottom: var(--line) }
+h3 em { color: var(--faint) }
+.br.st::before { background: var(--st) }
+.task:hover { background: var(--hover) }
+.task.hl { background: color-mix(in srgb,var(--hl) var(--hlk),transparent) }
+.tw { color: var(--faint) }
+.tw.has:hover { color: var(--text) }
+.c { border: var(--faint) }
+.c:hover { border-color: var(--accent) }
+.p1 > .c { border-color: var(--danger); background: rgba(var(--danger-rgb),0.12) }
+.p2 > .c { border-color: var(--warn); background: color-mix(in srgb,var(--warn) 12%,transparent) }
+.p3 > .c { border-color: var(--info); background: color-mix(in srgb,var(--info) 12%,transparent) }
+.done > .c { background: var(--accent); border-color: var(--accent) }
+.done > .t { color: var(--muted) }
+.meta { color: var(--muted) }
+.cnt { background: var(--raised); color: var(--muted) }
+.today { color: var(--accent) !important }
+.late { color: var(--danger) !important }
+.tcard { border: rgba(var(--accent-rgb),0.5); color: var(--accent) }
+.btn2 { background: var(--button); color: var(--button-fg) }
+.btn2:hover { filter: brightness(1.1) }
+.bad .t { color: var(--danger) }
+.missed { border: rgba(var(--danger-rgb),0.35); background: rgba(var(--danger-rgb),0.07) }
+.missed .mh { color: var(--danger) }
+.missed .mx { color: var(--muted) }
+.missed .mx:hover { color: var(--text); background: rgba(var(--danger-rgb),0.12) }
+.tempty { color: var(--muted) }
+.tempty.err { color: var(--danger) }
+.fbtn { color: var(--accent) }
+.fbtn:hover { background: rgba(var(--muted-rgb),0.14) }
+.fsave input { border: var(--line); background: var(--input); color: var(--text); outline: none }
+.fsave input:focus { border-color: var(--accent) }
+.fsave .fbtn { background: var(--button); color: var(--button-fg) }
+.frow { border-bottom: var(--line) }
+.frow:hover { background: rgba(var(--muted-rgb),0.08) }
+.frow svg { color: var(--muted) }
+.frow .fq { color: var(--faint) }
+.frow .n { color: var(--faint) }
+.frow .fdel { color: var(--faint) }
+.frow .fdel:hover { color: var(--danger) }
+.t[data-act="openTask"]:hover { text-decoration-color: rgba(var(--muted-rgb),0.5) }
+.br.drag { opacity: 0.45 }
+#dropline { background: var(--focus) }
+#dropline::before { border: var(--focus); background: var(--bg) }
+#veil { background: var(--overlay) }
+#dlg { background: var(--bg); border: var(--line); box-shadow: rgba(0,0,0,0.4) }
+.task .more { color: var(--muted) }
+.task .more:hover { background: rgba(var(--muted-rgb),0.18); color: var(--text) }
+.task.sel { background: var(--selected); outline: rgba(var(--accent-rgb),0.55) }
+.hbtn { color: var(--muted) }
+.hbtn:hover { background: var(--hover); color: var(--text) }
+.hbtn.on { color: var(--accent) }
+.nav .star { color: var(--faint) }
+.nav .star.on { color: var(--accent) }
+.nav .star:hover { color: var(--text) }
+aside .cfg { color: var(--muted) }
+#menu { background: var(--menu); border: var(--line); box-shadow: rgba(0,0,0,0.45) }
+#menu .mi:hover { background: var(--hover) }
+#menu .mi svg { color: var(--muted) }
+#menu .mi.danger,#menu .mi.danger svg { color: var(--danger) }
+#menu .mi.on { color: var(--accent) }
+#menu .mi.on svg { color: var(--accent) }
+#menu .mi em { color: var(--accent) }
+#menu .mh { color: var(--muted) }
+#menu hr { border: 0; border-top: var(--line) }
+#bulk { background: var(--menu); border: var(--line); box-shadow: rgba(0,0,0,0.45) }
+#bulk .bb { color: var(--text) }
+#bulk .bb:hover { background: var(--hover) }
+#bulk .bb.danger { color: var(--danger) }
+#menu .mi.off,#bulk .bb.off { opacity: 0.5 }
+#menu .mi.off:hover,#bulk .bb.off:hover { background: none }
+.tagent { border: rgba(20,163,154,0.55); color: #14a39a }
+.tagent:hover { background: rgba(20,163,154,0.12) }
+#cmdk { background: var(--menu); border: var(--line); box-shadow: rgba(0,0,0,0.5) }
+#cmdk .q { border: var(--line); background: var(--input) }
+#cmdk .q:focus-within { border-color: var(--focus) }
+#cmdk .q svg { color: var(--muted) }
+#cmdk .q input { border: 0; outline: 0; background: none; color: var(--text) }
+#cklist .ci2 small { color: var(--faint) }
+#cklist .ci2:hover,#cklist .ci2.on { background: var(--selected) }
+#cklist .ck-none { color: var(--muted) }
+a.tlink { color: var(--accent); text-decoration-color: rgba(var(--accent-rgb),0.5) }
+.tmsg .undo { color: var(--accent) }
+.drow { border-bottom: var(--line) }
+.drow svg { color: var(--accent) }
+.drow .t { color: var(--muted) }
+.drow .tm { color: var(--faint) }
+.months .fbtn.on { background: var(--hover); color: var(--text) }
+.hist { color: var(--muted) }
+.hist b { color: var(--faint) }
+.btn2.danger { background: none; color: var(--danger); border: var(--line) }
+#help { background: var(--bg); border: var(--line); box-shadow: rgba(0,0,0,0.4) }
+#help .k { border-bottom: var(--line) }
+#help kbd { color: var(--accent) }
+#dlg .x { color: var(--muted) }
+#dlg .x:hover { background: var(--hover); color: var(--text) }
+.dr { background: var(--side); border-left: var(--line) }
+.crumb { color: var(--muted) }
+.crumb a { color: var(--muted) }
+.crumb a:hover { color: var(--text) }
+.dh.p1 .c { border-color: var(--danger); background: rgba(var(--danger-rgb),0.12) }
+.dh.p2 .c { border-color: var(--warn) }
+.dh.p3 .c { border-color: var(--info) }
+.dh.done .c { background: var(--accent); border-color: var(--accent) }
+.dtitle { color: var(--text); background: none; border: transparent; outline: 0 }
+.dh.done .dtitle { color: var(--muted) }
+.dtitle:hover { border-color: var(--line) }
+.dtitle:focus { border-color: var(--focus); background: var(--input) }
+.ddesc { color: var(--muted); background: none; border: transparent; outline: 0 }
+.ddesc:hover { border-color: var(--line) }
+.ddesc:focus { border-color: var(--focus); background: var(--input); color: var(--text) }
+.dview { border: transparent; color: var(--text) }
+.dview:hover { border-color: var(--line) }
+.dview blockquote { border-left: var(--line); color: var(--muted) }
+.dview code { background: var(--hover) }
+.dview a.flink { color: var(--accent) }
+.files .fl { background: var(--hover) }
+.files .fn { color: var(--accent) }
+.files .rm { color: var(--muted) }
+.files .rm:hover { color: var(--danger) }
+.due.dl { color: var(--muted) }
+.due.dl.late { color: var(--danger) }
+.tchip .x { opacity: 0.7 }
+.tchip .x:hover { opacity: 1 }
+.ddesc::placeholder,.addsub::placeholder,.addcm::placeholder { color: var(--faint) }
+.dl h3 svg { color: var(--muted) }
+.addline { color: var(--muted) }
+.addline svg { color: var(--accent) }
+.addline input { border: 0; outline: 0; background: none; color: var(--text) }
+.cm { border-top: var(--line) }
+.cm .ci { color: var(--muted) }
+.cm .ci b { color: var(--faint) }
+.prop { color: var(--muted) }
+.val { background: var(--hover) }
+.val input { border: 0; outline: 0; background: none; color: inherit }
+.val:focus-within { outline: var(--focus) }
+.val.today,.val.today input { color: var(--accent) }
+.val.late,.val.late input { color: var(--danger) }
+.val .pp { color: var(--muted) }
+.val .pp:hover { background: var(--selected) }
+.val .pp.on { background: var(--selected); color: var(--text) }
+.val .pp.q1 { color: var(--danger) }
+.val .pp.q2 { color: var(--warn) }
+.val .pp.q3 { color: var(--info) }
+.val .add { color: var(--accent) }
+.val .add:hover { background: var(--selected) }
+.val .one:hover { background: var(--selected) }
+.val .dim { color: var(--faint) }
+.sws i.on,.pal i.on { outline: var(--text) }
+.sws i.none { border: var(--faint) }
+i.own { background: #e5484d #d99a1e #2fa86a #2b9fd9 #7a6ff0 #db4b9c #e5484d }
+i.own input { opacity: 0; border: 0 }
+.tog { background: var(--raised) }
+.tog::after { background: var(--muted) }
+.tog.on { background: var(--accent) }
+.tog.on::after { background: var(--button-fg) }
+.tog.off { opacity: 0.4 }
+#pick { background: var(--menu); border: var(--line); box-shadow: rgba(0,0,0,0.45) }
+#pick .q { border: var(--line); background: var(--input); color: var(--text) }
+#pick .q:focus-within { border-color: var(--focus) }
+#pick .q svg { color: var(--muted) }
+#pick .q input { border: 0; outline: 0; background: none; color: var(--text) }
+#pick .q input::placeholder { color: var(--faint) }
+#pick .q small { color: var(--muted) }
+#pick .lab { color: var(--muted) }
+#pick .grid div { color: var(--text) }
+#pick .grid div:hover { background: var(--hover) }
+#pick .grid div.on { background: var(--selected); outline: var(--focus) }
+#pick .grid .none { color: var(--muted) }
+.chosen { border-top: var(--line); color: var(--muted) }
+.chosen b { background: var(--hover); color: var(--text) }
+.chosen b.on { outline: var(--focus) }
+.chosen b .rm { color: var(--faint) }
+.chosen b:hover .rm { color: var(--danger) }
+@media (max-width: 700px) | .dr { border-left: 0; border-top: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tadd { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tadd svg { color: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tadd:hover { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .hbtn { border: var(--line); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .hbtn.on { color: var(--accent); border-color: rgba(var(--accent-rgb),0.55) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .hbtn .dd { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .qa { background: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tchip { background: var(--raised) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .qhint { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) h3 { color: var(--accent); border-bottom: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) h3 em { color: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .task { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .task.sel { outline: 0; background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .meta > span { background: var(--raised); color: var(--muted); border: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) .meta > span.today { color: var(--accent) !important }
+html:is([data-ui="kermach"],[data-ui="termius"]) .meta > span.late { color: var(--danger) !important; background: rgba(var(--danger-rgb),0.12) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .meta > .tcard { color: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .meta > .tagent { color: #14a39a }
+html:is([data-ui="kermach"],[data-ui="termius"]) .meta > .tprio.q1 { color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .meta > .tprio.q2 { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .meta > .tprio.q3 { color: var(--info) }
+html:is([data-ui="kermach"],[data-ui="termius"]) main > #bulk { border: 0; box-shadow: none; background: var(--button); color: var(--button-fg) }
+html:is([data-ui="kermach"],[data-ui="termius"]) main > #bulk > .bb { color: var(--button-fg) }
+html:is([data-ui="kermach"],[data-ui="termius"]) main > #bulk > .bb:hover { background: rgba(0,0,0,0.14) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bulk .bpop { background: var(--menu); color: var(--text); border: var(--line); box-shadow: rgba(0,0,0,0.45) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bulk .bpop .bb { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bulk .bpop .bb svg { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #dlg:not([hidden]) { box-shadow: rgba(0,0,0,0.45) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #dlg > .dhd { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #dlg .crumb a:first-child { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dl h3 { color: var(--muted); border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dl h3 em { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .val { background: none; border: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .val:focus-within { outline: 0; border-color: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dr .btn2 { background: none; color: var(--text); border: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dr .btn2[data-act="dcard"] { background: var(--button); color: var(--button-fg); border-color: transparent }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dr .btn2:hover { filter: none; background: var(--hover) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dr .btn2[data-act="dcard"]:hover { background: var(--button); filter: brightness(1.1) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dr .btn2.danger { color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #dropline { background: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #dropline::before { border-color: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #pick .phd { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(#pick .px,#help .hx) { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(#pick .px,#help .hx):hover { background: var(--hover); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #help { box-shadow: rgba(0,0,0,0.45) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #help h2 { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tempty.err { border: var(--danger); background: rgba(var(--danger-rgb),0.07) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .missed { border-color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.missed .mx,h3 .fbtn[data-act="resched"],.months .fbtn) { border: var(--line); color: var(--text); background: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) .months .fbtn.on { background: var(--selected); border-color: rgba(var(--accent-rgb),0.55) }
+@media (max-width: 640px) | html:is([data-ui="kermach"],[data-ui="termius"]) .sidetg { border: var(--line); color: var(--text) }
+@media (max-width: 640px) | html:is([data-ui="kermach"],[data-ui="termius"]) .sidetg:hover { background: var(--hover) }
+@media (max-width: 640px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.sideopen .sidetg { color: var(--accent); border-color: rgba(var(--accent-rgb),0.55) }
+@media (max-width: 640px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.sideopen aside { background: var(--side); border-right: var(--line); box-shadow: rgba(0,0,0,0.45) }
+
+## renderer/next/project.html
+
+## renderer/next/projects.html
+
+## renderer/next/src/project/page.css
+html,body { background: var(--bg); color: var(--text) }
+#title .name .muted { color: var(--muted) }
+#title .btns div { color: var(--text) }
+#title .btns div:hover { background: rgba(var(--muted-rgb),0.14) }
+#title .btns #close:hover { background: var(--danger); color: #fff }
+#side { border-right: var(--line,rgba(141,145,165,0.14)) }
+#side .cap { color: var(--muted) }
+.term:hover,.term.on { background: var(--selected) }
+.term .st.url { color: var(--muted) }
+.term.need,.term.need:hover { background: rgba(var(--need-rgb),0.08); box-shadow: var(--need) }
+.term.need.on { background: rgba(var(--need-rgb),0.14) }
+#plus { color: var(--muted) }
+#plus:hover,#plus.open { background: var(--hover); color: var(--text) }
+#layoutBtn { color: var(--muted) }
+#layoutBtn:hover,#layoutBtn.open { background: var(--hover); color: var(--text) }
+#adds { background: var(--menu); border: rgba(var(--muted-rgb),0.22); box-shadow: rgba(0,0,0,0.5) }
+#adds .item { color: var(--text) }
+#adds .item:hover { background: var(--hover) }
+#adds .sep { background: rgba(var(--muted-rgb),0.14) }
+#addAgents::after { color: var(--muted) }
+#addAgents.open { background: var(--hover) }
+#addsAgents { background: var(--menu); border: rgba(var(--muted-rgb),0.22); box-shadow: rgba(0,0,0,0.5) }
+#tabrow { border-bottom: var(--line,rgba(141,145,165,0.14)) }
+.tab { color: var(--tab-fg) }
+.tab:hover,.tab.on { background: var(--tab-active) }
+.drag-src { opacity: 0.45 }
+.term.ins-before { box-shadow: var(--info) }
+.term.ins-after { box-shadow: var(--info) }
+.tab.ins-before { box-shadow: var(--info) }
+.tab.ins-after { box-shadow: var(--info) }
+.tab.on { color: var(--tab-active-fg) }
+.tab .x { opacity: 0; color: inherit }
+.tab .x svg { stroke: currentColor; opacity: 0.7 }
+.tab.on .x,.tab:hover .x { opacity: 1 }
+.tab .x:hover { background: rgba(var(--muted-rgb),0.2) }
+.tab .x:hover svg { opacity: 1; stroke: #fff }
+.tab.need,.tab.need:hover { background: rgba(var(--need-rgb),0.1); color: var(--need) }
+.tab.need.on { background: rgba(var(--need-rgb),0.16) }
+#panes.split .pane.focus::after { background: var(--accent,#2091f6) }
+.lgrip.v { background: transparent var(--line,rgba(141,145,165,0.14)) var(--line,rgba(141,145,165,0.14)) transparent }
+.lgrip.h { background: transparent var(--line,rgba(141,145,165,0.14)) var(--line,rgba(141,145,165,0.14)) transparent }
+.lgrip:hover,.lgrip.drag { background: rgba(var(--muted-rgb),0.25) }
+.lslot { color: var(--muted) }
+.lslot.focus { box-shadow: var(--accent,#2091f6) }
+.lslot .ask { color: var(--text) }
+.lslot button { border: rgba(var(--muted-rgb),0.22); background: var(--menu); color: var(--text) }
+.lslot button:hover { background: var(--hover) }
+.ldrop { box-shadow: var(--accent,#2091f6); background: rgba(32,145,246,0.12) }
+.tab.vis,.term.vis { background: rgba(var(--muted-rgb),0.1) }
+.bbar { border-bottom: var(--line,rgba(141,145,165,0.14)) }
+.bbar .bb { color: var(--text) }
+.bbar .bb:hover { background: var(--hover) }
+.bbar .bb.off { color: var(--disabled); background: none }
+.bbar input { border: rgba(var(--muted-rgb),0.22); background: var(--input); color: var(--text); outline: none }
+.bbar input:focus { border-color: var(--focus) }
+.bbar input + .bnote { color: var(--need) }
+.bbar .bb.on { color: var(--accent); background: var(--accent-bg) }
+.bview { background: #fff }
+.bview .bmsg { background: var(--bg); color: var(--muted) }
+#empty { color: var(--muted) }
+#empty .ask { color: var(--text) }
+#empty button { border: rgba(var(--muted-rgb),0.22); background: var(--menu); color: var(--text) }
+#empty button:hover { background: var(--hover) }
+#right { border-left: var(--line,rgba(141,145,165,0.14)) }
+#rightGrip:hover,#rightGrip.drag { background: rgba(var(--muted-rgb),0.25) }
+#bottom { color: var(--status-fg); border-top: var(--line,rgba(141,145,165,0.14)) }
+
+## renderer/next/src/project/right.css
+
+## renderer/next/src/projects/page.css
+html,body { background: var(--bg); color: var(--text) }
+::-webkit-scrollbar-thumb { background: rgba(var(--muted-rgb),0.25) }
+#title .name .muted { color: var(--muted) }
+#title .btns div { color: var(--text) }
+#title .btns div:hover { background: rgba(var(--muted-rgb),0.14) }
+#title .btns #close:hover { background: var(--danger); color: #fff }
+#search { background: var(--hover); border: rgba(var(--muted-rgb),0.18) }
+#search:focus-within { border-color: rgba(var(--muted-rgb),0.4) }
+#q { background: none; border: 0; outline: 0; color: var(--text) }
+#q::placeholder { color: var(--muted) }
+.bbtn { border: var(--accent); color: var(--accent); background: none }
+.bbtn:hover { background: var(--hover); color: var(--accent-hover); border-color: var(--accent-hover) }
+.bbtn.danger { border-color: rgba(var(--danger-rgb),0.55); color: var(--danger) }
+.bbtn.danger:hover { background: rgba(var(--danger-rgb),0.1); color: var(--danger); border-color: var(--danger) }
+.bbtn:disabled,.bbtn:disabled:hover,.bbtn.danger:disabled:hover { opacity: 0.45; background: none }
+#error { color: var(--danger) }
+#autosN { color: var(--muted); border: rgba(var(--muted-rgb),0.25) }
+#autosN.new { color: var(--accent); border-color: rgba(var(--accent-rgb),0.5) }
+#count { color: var(--muted) }
+#allNeed { color: var(--need) }
+.tool { border: rgba(var(--muted-rgb),0.18); color: var(--text); background: none }
+.tool:hover { background: var(--hover); border-color: rgba(var(--muted-rgb),0.4) }
+.tool:disabled { opacity: 0.45; background: none; border-color: rgba(var(--muted-rgb),0.18) }
+#views { border: rgba(var(--muted-rgb),0.18) }
+#views button { border: 0; background: none }
+#views button:hover { background: var(--hover) }
+#views button.on { background: var(--raised) }
+.group { color: var(--muted) }
+.group[data-key]:hover { background: var(--hover) }
+.group .gc { color: var(--faint) }
+.group.shut { background: var(--hover) }
+.group .need { color: var(--need) }
+.group.shut.need { background: rgba(var(--need-rgb),0.1); box-shadow: var(--need) }
+.row:hover { background: var(--hover) }
+.row.fresh { background: var(--hover); outline: rgba(var(--accent-rgb),0.5) }
+#list .row.kb,#list .tile.kb { outline: var(--accent) }
+.text .p { color: var(--muted) }
+.agents { color: var(--muted) }
+.agents .ag { color: var(--text) }
+.status { color: var(--accent) }
+.status i { background: var(--accent) }
+.row.need { background: rgba(var(--need-rgb),0.08); box-shadow: var(--need) }
+.row.need:hover { background: rgba(var(--need-rgb),0.14) }
+.tile { background: var(--hover) }
+.tile:hover { background: var(--tile-hover) }
+.tile.fresh { outline: rgba(var(--accent-rgb),0.5) }
+.tile::before { background: var(--c) }
+.tile.need { background: var(--tile-need); outline: rgba(var(--need-rgb),0.7) }
+.tile.need:hover { background: var(--tile-need-hover) }
+#empty { color: var(--muted) }
+#empty.first .ask { color: var(--text) }
+.gempty { color: var(--faint) }
+.gcard.drop > .group { background: rgba(var(--accent-rgb),0.14); box-shadow: rgba(var(--accent-rgb),0.6); color: var(--text) }
+.row.dragging,.tile.dragging { opacity: 0.45 }
+.dghost { background: var(--raised); border: rgba(var(--accent-rgb),0.6); color: var(--text); box-shadow: rgba(0,0,0,0.35) }
+
+## renderer/next/src/shared/css/dialogs.css
+.dlg-back { background: var(--overlay) }
+.dlg { background: var(--bg); border: rgba(var(--muted-rgb),0.22); box-shadow: rgba(0,0,0,0.45); outline: 0; color: var(--text) }
+.dlg-title .x:hover { background: var(--danger); color: #fff }
+.dlg .cap { color: var(--muted) }
+.dlg .prev { background: var(--hover) }
+.dlg .sw.on { outline: var(--text) }
+.dlg .own { border: rgba(var(--muted-rgb),0.25) }
+.dlg .own:hover { background: var(--hover) }
+.dlg .own.on { border-color: var(--text) }
+.dlg .own input { opacity: 0; border: 0 }
+.dlg .find { background: var(--hover); border: rgba(var(--muted-rgb),0.18) }
+.dlg .find:focus-within { border-color: rgba(var(--muted-rgb),0.4) }
+.dlg .find input,.dlg .field { background: none; border: 0; outline: 0; color: var(--text) }
+.dlg .find input::placeholder { color: var(--muted) }
+.dlg .g:hover,.dlg .g.on { background: var(--hover) }
+.dlg .g.on { outline: var(--c) }
+.dlg .ci-own .del { background: var(--hover) }
+.dlg .ci-own-add { border: rgba(var(--muted-rgb),0.25); background: transparent; color: inherit }
+.dlg .ci-own-add:hover { background: var(--hover) }
+.dlg .none { color: var(--muted) }
+.dlg .field { background: var(--hover); border: rgba(var(--muted-rgb),0.18) }
+.dlg .field:focus { border-color: rgba(var(--muted-rgb),0.4) }
+.dlg .msg .muted { color: var(--muted) }
+.dlg .btns button { border: rgba(var(--muted-rgb),0.25); background: none; color: var(--text) }
+.dlg .btns button:hover { background: var(--hover) }
+.dlg .btns button:focus-visible { outline: var(--text) }
+.dlg .btns .ok { background: var(--button); border-color: var(--button); color: var(--button-fg) }
+.dlg .btns .ok:hover { background: var(--accent-hover); border-color: var(--accent-hover) }
+.dlg .btns .ok:disabled { opacity: 0.45 }
+.dlg .btns .danger { background: var(--danger); border-color: var(--danger); color: #fff }
+.dlg .btns .danger:hover { background: var(--danger-hover); border-color: var(--danger-hover) }
+.dlg .seg button:disabled { opacity: 0.45 }
+.dlg .seg button,.dlg .stepper button,.dlg .stepper input { border: rgba(var(--muted-rgb),0.25); background: none; color: var(--text) }
+.dlg .seg button:hover,.dlg .stepper button:hover { background: var(--hover) }
+.dlg .seg button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
+.dlg .seg button:focus-visible,.dlg .stepper button:focus-visible { outline: var(--text) }
+.dlg .stepper input { background: var(--hover) }
+.dlg .stepper .hint { color: var(--muted) }
+.dlg .chk input { accent-color: var(--accent) }
+.dlg .stopr { border-top: rgba(var(--muted-rgb),0.22) }
+.dlg .stopr button { border: rgba(var(--danger-rgb),0.55); background: none; color: var(--danger) }
+.dlg .stopr button:hover { background: rgba(var(--danger-rgb),0.12); border-color: var(--danger) }
+.dlg .stopr button:disabled { opacity: 0.45; background: none }
+.dlg .stopr .hint { color: var(--muted) }
+.dlg .stopr .hint.bad { color: var(--danger) }
+.dlg .set-nav button { border: 0; background: none; color: var(--muted) }
+.dlg .set-nav button:hover { background: var(--hover); color: var(--text) }
+.dlg .set-nav button.on { background: var(--hover); color: var(--text) }
+.dlg .set-nav button:focus-visible { outline: var(--text) }
+.dlg .set-pane > :is(.sec,.frm) { background: var(--card,var(--hover)); border: rgba(var(--muted-rgb),0.14) }
+.bvws input.bad { outline: #e5484d; background: rgba(229,72,77,0.12) }
+.bvws .bvadd:disabled { opacity: 0.45 }
+.dlg .set-pane .set-off { color: var(--muted) }
+.dlg .dirs .dirh { color: var(--muted) }
+.dlg .dirs .dire { color: var(--danger,#e5484d) }
+html:not(:is([data-ui="kermach"],[data-ui="termius"])) .dlg .agt .arow > input { accent-color: var(--accent) }
+.dlg .agt .chk.cur { outline: var(--accent) }
+.dlg .agt .open,.dlg .agt .mng,.dlg .cxh .re,.dlg .agt .how button { border: rgba(var(--muted-rgb),0.25); background: none; color: var(--text) }
+.dlg .agt .open:hover,.dlg .agt .mng:hover,.dlg .cxh .re:hover,.dlg .agt .how button:hover { background: var(--hover) }
+.dlg .agt .open:focus-visible,.dlg .agt .mng:focus-visible,.dlg .cxh .re:focus-visible,.dlg .agt .how button:focus-visible { outline: var(--text) }
+.dlg .agt .sub { color: var(--muted) }
+.dlg .agt .na .logo,.dlg .agt .na .nm { opacity: 0.5 }
+.dlg .agt .how code { background: var(--hover); color: var(--text) }
+.dlg .agt .how .link { border: 0; color: var(--accent) }
+.dlg .agt .how .link:hover { background: none; color: var(--accent-hover) }
+.dlg-menu { background: var(--hover); border: rgba(var(--muted-rgb),0.22); box-shadow: rgba(0,0,0,0.4); color: var(--text) }
+.dlg-menu .item:hover { background: rgba(var(--muted-rgb),0.14) }
+.dlg-menu .item.danger { color: var(--danger-hover) }
+.dlg-menu .item.off { opacity: 0.5 }
+.dlg-menu .item.off:hover { background: none }
+.dlg.ctx .ctx-note { color: var(--muted) }
+.dlg.ctx .ctx-err { color: var(--danger-hover) }
+.dlg-menu .ghead { color: var(--muted) }
+.dlg-menu .sep { background: rgba(var(--muted-rgb),0.14) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg { border: var(--line-strong); box-shadow: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-title .x { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-title .x:hover { background: var(--hover); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-title .pic { background: color-mix(in srgb,var(--c) calc(var(--tint-a,0.18) * 100%),transparent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg .prev { background: var(--card); border: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg .prev .pic { background: color-mix(in srgb,var(--c) calc(var(--tint-a,0.18) * 100% + 4%),transparent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg .own { border: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg .own.on { border-color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg .find { background: var(--card); border: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg .find:focus-within { border-color: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg .g.on { background: color-mix(in srgb,var(--c) calc(var(--tint-a,0.18) * 100%),transparent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg .g:hover { background: var(--hover) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg.rn .field { border: var(--accent); box-shadow: none; background: var(--card) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg.rn .field::selection { background: color-mix(in srgb,var(--accent) 28%,transparent); color: inherit }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg .rn-hint { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu { background: var(--menu); border: var(--line-strong); box-shadow: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item > svg { stroke: currentColor; color: currentColor }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item:hover { background: var(--accent); color: var(--on-accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item.danger { color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item.danger:hover { background: var(--danger); color: #fff }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item[data-kbd]::after { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item:is(:hover,.danger)[data-kbd]::after { color: inherit; opacity: 0.7 }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .sep { background: var(--line) }
+@keyframes dlgPop | from { opacity: 0 }
+@keyframes dlgPop | to { opacity: 1 }
+
+## renderer/next/src/shared/css/new-project.css
+.dlg.np .tl { border: rgba(var(--muted-rgb),0.22); background: var(--hover) }
+.dlg.np .tl.on { border-color: var(--focus); box-shadow: var(--focus) }
+.dlg.np .tl span.d { color: var(--muted) }
+.dlg.np .lead { color: var(--muted) }
+.dlg.np .fl .cap { color: var(--muted) }
+.dlg.np .pick { border: rgba(var(--muted-rgb),0.18); background: var(--hover) }
+.dlg.np .err { color: var(--danger) }
+.dlg.np .chk input { accent-color: var(--button,var(--accent)) }
+.dlg.np .hint { color: var(--muted) }
+
+## renderer/next/src/shared/top-layer.css
+.dlg-back[popover],.dlg-menu-back[popover] { border: 0; color: inherit }
+.dlg-menu-back[popover] { background: none }
+
+## renderer/theme.css
+:root { --bg: #141729; --text: #c9d0dc; --side: #141729; --title: #141729; --tabbar: #141729; --tab-active: #1a1d2f; --tab-active-fg: #c9d0dc; --tab-fg: #8d91a5; --status: #141729; --status-fg: #8d91a5; --hover: #1a1d2f; --selected: #1a1d2f; --input: #0f1222; --menu: #0e1020; --raised: #23273d; --tile-hover: #20243a; --view-back: #0b0d14; --muted: #8d91a5; --faint: #5e6278; --disabled: #4a4e62; --accent: #21b568; --accent-hover: #41d68a; --accent-bg: #1a2b24; --on-accent: #141729; --button: #21b568; --button-fg: #141729; --focus: #62b0fa; --danger: #f24e50; --danger-hover: #f46e70; --warn: #eca855; --info: #62b0fa; --claude: #2091f6; --codex: #eca855; --agent: #20a98c; --overlay: rgba(10,12,24,0.55); --tile-need: #2a2530; --tile-need-hover: #312b38; --term-fg: #21b568 }
+option,optgroup { background-color: var(--bg); color: var(--text) }
+option:disabled { color: var(--muted) }
+
+## renderer/ui-kermach-project.css
+:root { --wait-badge: #f59e0b }
+html:is([data-ui="kermach"],[data-ui="termius"]) { --wait-badge: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]):where(:has(#sideHead)) #side { background: var(--side); border: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideHead .tile i { opacity: var(--tint-a,0.18) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sidePath { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideHide { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideHide:hover { background: var(--selected); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]):where(:has(#sideHead)) #side .cap { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .term .tile .strip { opacity: var(--tint-a,0.18) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideFoot { border-top: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideFoot > * { border-top: 0 !important; color: var(--text) !important; background: transparent !important }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideFoot > :hover { background: var(--selected) !important }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideFoot > * > svg { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideSet { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideSet:hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideSet svg { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideFoot[hidden] + #sideSet::before { background: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideAdds > div { border: var(--line); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideAdds > div:hover { background: var(--selected) }
+html.side-off:is([data-ui="kermach"],[data-ui="termius"]) #sideShow { color: var(--muted) }
+html.side-off:is([data-ui="kermach"],[data-ui="termius"]) #sideShow:hover { background: var(--selected); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #title .btns div:hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #title .btns #close:hover { background: #e81123; color: #fff }
+html:is([data-ui="kermach"],[data-ui="termius"]) #tabrow { border-bottom: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) #tbBrowser:not([hidden]) { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(#plus,#tbBrowser,#layoutBtn):hover,html:is([data-ui="kermach"],[data-ui="termius"]) :is(#plus,#layoutBtn).open { background: var(--selected); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tab { border: transparent; color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tab:not(.need):hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tab.on { border-color: var(--line); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tab.on:not(.need) { background: var(--tab-active) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tab .tt b { opacity: var(--tint-a,0.18) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tab[data-state="working"] i { opacity: 0.3 }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tab[data-state="working"]::after { background: var(--c) }
+@keyframes kTabBusy | 0% { opacity: 1 }
+@keyframes kTabBusy | 50% { opacity: 0.3 }
+@keyframes kTabBusy | 100% { opacity: 0.3 }
+@media (prefers-reduced-motion: reduce) | :is(.tab.busy .tt svg,.term.busy .tile svg) { outline: var(--c,currentColor) }
+@media (prefers-reduced-motion: reduce) | html:is([data-ui="kermach"],[data-ui="termius"]) .tab[data-state="working"] i { opacity: 1 }
+html:is([data-ui="kermach"],[data-ui="termius"]) .pane:not(.page) { background: var(--term) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .pane::before { border: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .pane > .phead { background: var(--term); border-bottom: var(--line); color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .pane > .phead b { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .pane > .xterm .xterm-viewport { background-color: transparent }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom { border-top: 0; color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-limits .lbar { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #right { border-left: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #right > * { background: var(--bg); border: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) body:has(#tabrow) #title { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #hdrNav { border-left: var(--line); border-right: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #hdrNav > div { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #hdrNav > div:hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #hdrNav > div .k { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom { border-top: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom > #tabCount { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #newTab { background: var(--accent); color: var(--on-accent,#fff) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #newTab:hover,html:is([data-ui="kermach"],[data-ui="termius"]) #newTab.open { background: var(--accent-hover,var(--accent)) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #newTab .dd { opacity: 0.8 }
+html:is([data-ui="kermach"],[data-ui="termius"]) #sideTop #sideHide { border: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #list > .grp { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #list > .grp:hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .term.need,html:is([data-ui="kermach"],[data-ui="termius"]) .term.need:hover { box-shadow: var(--need) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .term .x { opacity: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) .term:hover .x,html:is([data-ui="kermach"],[data-ui="termius"]) .term.on .x { opacity: 1 }
+html:is([data-ui="kermach"],[data-ui="termius"]) .term .x:hover { background: rgba(var(--muted-rgb),0.2) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .term.bgrow .n { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .term.bgrow .show { border: var(--line); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .term.bgrow .show:hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #tabrow { border-bottom: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) #curTab span { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #tabMore,html:is([data-ui="kermach"],[data-ui="termius"]) #rightShow:not([hidden]) { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #rightShow:not([hidden]) { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(#tabMore,#rightShow):hover,html:is([data-ui="kermach"],[data-ui="termius"]) #tabMore.open { background: var(--selected); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs:not([hidden]) { background: var(--bg); border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > div { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > div:hover { background: var(--selected); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > div.on,html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > div.on:hover { background: var(--accent); color: var(--on-accent,#fff) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > .sp:hover { background: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > .ic:not([data-act="more"]):not(:hover) { color: var(--muted) }
+
+## renderer/ui-kermach-projects.css
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #title { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #title .btns div:hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #title .btns #close:hover { background: #e81123; color: #fff }
+html:is([data-ui="kermach"],[data-ui="termius"]) #search { background: var(--selected); border: transparent }
+html:is([data-ui="kermach"],[data-ui="termius"]) #search:focus-within { border-color: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #search .kbd { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #addMenu { border: 0; background: var(--accent); color: var(--on-accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #addMenu:hover { background: var(--accent-hover); color: var(--on-accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #addMenu .dd { opacity: 0.8 }
+html:is([data-ui="kermach"],[data-ui="termius"]) #barTools { border-left: var(--line); border-right: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #barTools .bbtn { border: 0; background: none; color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #barTools .bbtn:hover,html:is([data-ui="kermach"],[data-ui="termius"]) #barTools .bbtn.on { background: var(--selected); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #autosN { border: 0; color: inherit }
+html:is([data-ui="kermach"],[data-ui="termius"]) #autosN.new { color: inherit }
+html:is([data-ui="kermach"],[data-ui="termius"]) #autosN.new::after,html:is([data-ui="kermach"],[data-ui="termius"]) #navMore.new .dot { background: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tool { border-color: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tool:hover { background: var(--selected); border-color: var(--line-strong) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #views { border-color: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #views button.on { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .gcard { background: var(--card); border: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .gcard.drop { border-color: var(--accent); background: rgba(var(--accent-rgb),0.06) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .group .gc { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .group:not(.shut) { background: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) .group.shut:not(.need) { background: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) .group[data-key]:not(.need):hover { background: none; color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]):where(:has(#barTools,#sideHead)) .row:not(.need):hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]):where(:has(#barTools,#sideHead)) .row .pic .strip { opacity: var(--tint-a,0.18) }
+html:is([data-ui="kermach"],[data-ui="termius"]):where(:has(#barTools,#sideHead)) .row .st.waiting { border: currentColor }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tile:not(.need) { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .tile:not(.need):hover { background: var(--line-strong) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secs { border-right: var(--line); background: var(--bg) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secList .si { color: var(--text); outline: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secList .si:hover { background: var(--hover,var(--selected)) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secList .si.on { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secList .si:focus-visible { box-shadow: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secList .si .cn { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secList .si.wait,html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secList .si.wait .cn { color: var(--need) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secList .si .nd { background: var(--need) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secList .si .more { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secList .si .more:hover { background: var(--line-strong); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secList .sep { background: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secList .si:is(.drop,.gdrop) { background: rgba(var(--accent-rgb),0.12); box-shadow: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secs #newGroup { border: var(--line-strong); color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secs #newGroup:hover { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secName { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #secName:not(:empty)::after { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .secEmpty { color: var(--muted) }
+@media (max-width: 899.98px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin.secsOpen #secBtn { background: var(--selected); border-color: var(--line-strong) }
+@media (max-width: 899.98px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin.secsOpen #secs { box-shadow: rgba(0,0,0,0.28) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .row.trow { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .row.trow.need { box-shadow: var(--need) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .row.trow.err { background: rgba(var(--danger-rgb),0.07); box-shadow: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .row.trow.err:hover { background: rgba(var(--danger-rgb),0.12) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list.tbl .gcard { background: none; border: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list.tbl .gcard.drop { background: rgba(var(--accent-rgb),0.06); box-shadow: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list.tbl .group { border-bottom: var(--line) }
+@container plist (min-width: 0px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .thead { background: var(--bg); border-bottom: var(--line); color: var(--muted) }
+@container plist (min-width: 0px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list :is(.trow,.thead) .text .p { color: var(--muted) }
+@container plist (min-width: 0px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .trow .c .st.waiting { border: 0 }
+@container plist (min-width: 0px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .trow .cb { color: var(--muted) }
+@container plist (min-width: 0px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .trow .cr > i { background: currentColor }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .thead .c .hg { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #views { background: var(--selected); border: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #views button { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #views button.on { background: var(--bg); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #views button:hover:not(.on) { background: none; color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list.tl .gcard { background: none; border: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list.tl .group { border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list.tl .gcard.drop { background: rgba(var(--accent-rgb),0.06); box-shadow: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .tile.ktile { border: var(--line); background: var(--card) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .tile.ktile:hover { background: var(--selected); border-color: var(--line-strong) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .tile.ktile .tpic .strip { opacity: var(--tint-a,0.18) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .tile.ktile .tpath { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .tile.ktile .bot .bg { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .tile.ktile.need { border-color: var(--need); outline: var(--need) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .tile.ktile.err { border-color: var(--danger); background: rgba(var(--danger-rgb),0.06) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .tile.ktile.kb { outline: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin :is(#list .emptyBox,#empty.first) .epic { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .emptyBox :is(.secEmpty,#empty) { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .emptyBox .bbtn { border: var(--line-strong); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .emptyBox .bbtn:hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error { border: var(--danger); color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error::before { color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error #errorX { border: 0; background: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error #errorX:hover { background: var(--selected) }
+
+## renderer/ui-kermach.css
+html[data-ui="termius"]:not([data-theme]) { --side: #1a1d2f; --tab-active: #1e2a33; --menu: #20243a; --line: rgba(33,181,104,0.16); --hover: rgba(141,145,165,0.13); --selected: rgba(141,145,165,0.13); --card: #1a1d2f; --term: #11142a; --line-strong: rgba(33,181,104,0.26); --off: rgba(141,145,165,0.3); --knob: #c9d0dc; --ok: #41d68a; --text: var(--term-fg); --tab-active-fg: var(--term-fg); --muted: #5e9c7e; --tab-fg: #5e9c7e; --status-fg: #5e9c7e; --faint: #3f6b57 }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(input[type="checkbox"].k-switch,.dlg .chk input[type="checkbox"]) { border: 0; background: var(--off) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(input[type="checkbox"].k-switch,.dlg .chk input[type="checkbox"])::before { background: var(--knob) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(input[type="checkbox"].k-switch,.dlg .chk input[type="checkbox"]):checked { background: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(input[type="checkbox"].k-switch,.dlg .chk input[type="checkbox"]):focus-visible { outline: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(input[type="checkbox"].k-switch,.dlg .chk input[type="checkbox"]):disabled { opacity: 0.45 }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-seg,.dlg .seg) { background: var(--hover) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-seg,.dlg .seg) > button { border: 0; background: none; color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-seg,.dlg .seg) > button:hover:not(.on):not(:disabled) { background: var(--hover) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-seg,.dlg .seg) > button.on { background: var(--accent); color: var(--on-accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-seg,.dlg .seg) > button:disabled { opacity: 0.45 }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-btn,.dlg .btns button) { border: var(--line-strong); background: none; color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-btn,.dlg .btns button):hover { background: var(--hover) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-btn.primary,.dlg .btns .ok) { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-btn.primary,.dlg .btns .ok):hover { background: var(--accent-hover); border-color: var(--accent-hover) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-btn.danger,.dlg .btns .danger) { background: var(--danger); border-color: var(--danger); color: #fff }
+html:is([data-ui="kermach"],[data-ui="termius"]) .k-card { background: var(--card); border: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .k-card > .k-row + .k-row { border-top: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .k-row .k-sub { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-field,.dlg .field) { border: var(--line-strong); background: var(--input); color: var(--text); outline: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-field,.dlg .field):focus { border-color: var(--accent); box-shadow: var(--accent) }
+@keyframes kIn | from { opacity: 0 }
+@keyframes kIn | to { opacity: 1 }
+@keyframes kWin | from { opacity: 0 }
+@keyframes kWin | to { opacity: 1 }
+@keyframes kSide | from { opacity: 0 }
+@keyframes kSide | to { opacity: 1 }
+@keyframes kPop | from { opacity: 0 }
+@keyframes kPop | to { opacity: 1 }
+@keyframes kRing | 0% { opacity: 0.55 }
+@keyframes kRing | 100% { opacity: 0 }
+@keyframes kBreathe | 0%,100% { opacity: 1 }
+@keyframes kBreathe | 50% { opacity: 0.35 }
+@keyframes kFrame | 0%,100% { opacity: 0 }
+@keyframes kFrame | 50% { opacity: 1 }
+@keyframes kBlink | 0%,49% { opacity: 0.85 }
+@keyframes kBlink | 50%,100% { opacity: 0 }
+@media (prefers-reduced-motion: reduce) | html:is([data-ui="kermach"],[data-ui="termius"]) .k-ring { opacity: 0 }
+html .pane.tinted:not(.page)::before { border: var(--tab-c) }
+#tabs.fade-s { -webkit-mask-image: transparent #000 }
+#tabs.fade-e { -webkit-mask-image: #000 transparent }
+#tabs.fade-s.fade-e { -webkit-mask-image: transparent #000 #000 transparent }
+#bgBtn { color: var(--muted); border: var(--line,transparent) }
+#bgBtn:hover,#bgBtn.open { background: var(--hover,var(--selected)); color: var(--text) }
+#bgBtn.ask { color: #eca855; border-color: #eca855 }
+#bgList { background: var(--panel,var(--bg)); color: var(--text); border: var(--line,#444); box-shadow: rgba(0,0,0,0.35) }
+#bgList .item .st { color: #eca855 }
+#bgList .item button { border: var(--line,#555); background: transparent; color: var(--text) }
+#bgList .item button:hover { background: var(--hover,var(--selected)) }
+
+## renderer/ui.css
+html[data-ui] ::-webkit-scrollbar-thumb { background: rgba(var(--muted-rgb),0.28); border: transparent }
+html[data-ui] ::-webkit-scrollbar-track { background: transparent }
+#sideProj { border-top: var(--line,rgba(141,145,165,0.14)) }
+#sideProj .cap:hover { color: var(--text,inherit) }
+#sideProj .grip i { background: var(--muted,#8d91a5); opacity: 0.35 }
+#sideProj .grip:hover i,#sideProj.drag .grip i { opacity: 0.8 }
+#sideProj .cap .w { color: var(--warn,#f2a93b) }
+#sideProj .cap .more:hover { background: var(--selected,rgba(141,145,165,0.16)); color: var(--text,inherit) }
+#sideProj .prow:not(.open):not(.on) { opacity: 0.75 }
+#sideProj .prow:hover { background: var(--selected,rgba(141,145,165,0.12)) }
+#sideProj .prow.on { background: var(--selected,rgba(141,145,165,0.16)) }
+#sideProj .prow .tile i { background: var(--pc); opacity: var(--tint-a,0.18) }
+#sideProj .prow:not(.open):not(.on) .n { color: var(--muted) }
+#sideProj .prow .k { color: var(--muted); opacity: 0.7 }

@@ -423,7 +423,7 @@ export type PageElement = object;
 export interface BuiltInHost {
   readonly id: string;
   readonly project: WindowProject;
-  /** The bottom line, the right panel, the bottom of the left panel: hidden until the plugin shows them. */
+  /** The bottom line, the right panel, the bottom of the left panel (on the screen in no theme since D-090; its lines are in the menu "..." of the right panel): hidden until the plugin shows them. */
   readonly bottom: PageElement;
   readonly right: PageElement;
   readonly side: PageElement;

@@ -1,9 +1,9 @@
 // The answers that 05's pages read, from main's real handlers, decoded with the contract (docs/answers-05-s2.md §2,
 // the owners' answers to «What the type does not check»). The handlers' types say what they answer; a value that comes
-// from a file (themes.json, settings.json) is not checked by a type, so these answers are decoded here:
+// from a file (settings.json) is not checked by a type, so these answers are decoded here:
 // - projects:create, the error member with `field` (the name, the folder);
-// - each part of settings:first (the version, the dictionary, the schemes, the look, the icons) and settings:set, with
-//   Termius Dark and a Themes scheme of the built-in plugin, and with a theme of the program;
+// - each part of settings:first (the version, the dictionary, the look, the icons) and settings:set, with Dark and with
+//   Termius Dark;
 // - project:info and a rail row of projects:rail with and without `image`.
 // The stand is test/main-domain/projects-window-harness.ts: a temporary data folder, no window.
 import '../unit/test-names.ts';
@@ -14,8 +14,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { fromProjectsWindow, misfit, serveProjectsWindow } from './projects-window-harness.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-page-answers-'));
-// A scheme of the built-in Themes plugin (plugins/themes/themes.json), other than termius-dark (main/settings.ts).
-const SCHEME = 'github-dark-default';
 
 let stand: Awaited<ReturnType<typeof serveProjectsWindow>>;
 const e = () => fromProjectsWindow();
@@ -80,28 +78,17 @@ describe('the parts of settings:first', () => {
       expect(await part('dict')).toEqual({ lang: lang || 'ru', dict: of(lang || 'ru') });
     }
   });
-  it('schemes lists the schemes of the built-in Themes plugin', async () => {
-    const a = (await part('schemes')) as Array<{ id: string }>;
-    expect(a.map((s) => s.id)).toContain(SCHEME);
-  });
 });
 
 describe('settings:set and the look of settings:first', () => {
-  it('Termius Dark with a Themes scheme: the look has `ui` and `vars` and no `list`, and fits the contract', async () => {
-    const s = await stand.call('settings:set', e(), { ui: 'termius', theme: SCHEME, plugins: { themes: true } });
-    expect(misfit('settings:set', s)).toBe('');
-    const look = (await part('look')) as Record<string, unknown> | null;
-    expect(look).toMatchObject({ id: SCHEME, ui: 'termius' });
-    expect(look && 'list' in look).toBe(false);
-  });
-  it('a theme of the program: the full look, and it fits the contract', async () => {
+  it('Dark: the full look, and it fits the contract', async () => {
     const s = await stand.call('settings:set', e(), { ui: 'kermach', appearance: 'dark' });
     expect(misfit('settings:set', s)).toBe('');
     const look = await part('look');
     expect(look).toMatchObject({ ui: 'kermach', kind: 'dark', list: [] });
   });
-  it('Termius Dark without a scheme: null', async () => {
-    await stand.call('settings:set', e(), { ui: 'termius', theme: '' });
+  it('Termius Dark: null', async () => {
+    await stand.call('settings:set', e(), { ui: 'termius' });
     const look = await part('look');
     expect(look).toBeNull();
   });

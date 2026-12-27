@@ -125,7 +125,7 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
     // webviewTag is for site tabs. The page does not choose the guest's settings: plugins\browser\main.js overwrites them.
     webPreferences: { preload: TARGETS.preload, contextIsolation: true, sandbox: true, webviewTag: true },
   });
-  // The "Sklo" (glass) theme is translucency, macOS only (main\settings.js dress, t506).
+  // macOS only (main/settings.ts dress).
   settings.dress(win);
   // Windows and Linux only: on macOS the window has no such methods, and there is one menu for the whole program (main.js).
   if (!MAC) {

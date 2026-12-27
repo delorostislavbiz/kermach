@@ -1,13 +1,13 @@
 // The window "Settings" (docs/renderer-inventory.md S15: t669, D-19), from renderer/dialogs.js `settings`: the sections on
 // the left, the cards of the chosen one on the right. A change works at once; there is no "Apply".
 //   model.settings && SettingsWindow(h, { onEmit: { Closed: () => Msg.ClosedSettings() } })
-// Nothing is drawn until the settings and the colour schemes are read: the window comes whole, as in 1.3.0.
+// Nothing is drawn until the settings and the version of the program are read: the window comes whole, as in 1.3.0.
 //
 // HOW A SECTION IS MADE (look.ts, general.ts, plugins.ts):
 // - A file with one component of `SectionProps` (section.ts) whose root is `pane(h, id, shown, …cards)`, and one line in
 //   SECTIONS below. The order of the lines is the order of the list.
 // - It reads: the settings by `reads: { settings: Settings }`, never from the props. The props carry what several
-//   sections need and the window asks once: the plugins, the schemes. What only one section needs, it asks itself, in
+//   sections need and the window asks once: the plugins. What only one section needs, it asks itself, in
 //   its `init`: all sections are made when the window opens, the hidden ones too, so a typed text stays when the person
 //   goes to another section.
 // - It writes: `SettingsChange.make({ patch })` with the changed keys only. The page has the new value before main
@@ -38,11 +38,11 @@ import { GeneralSection } from './general.ts';
 import { LookSection } from './look.ts';
 import { PluginsSection } from './plugins.ts';
 import { TelegramSection } from './telegram.ts';
-import { Plugin, Scheme, pluginsOf, type SectionProps } from './section.ts';
+import { Plugin, pluginsOf, type SectionProps } from './section.ts';
 
 const Msg = UiSchema.TaggedEnum({
   Chose: { id: Schema.String },
-  CameSchemes: { schemes: Schema.Array(Scheme), version: Schema.String },
+  CameVersion: { version: Schema.String },
   CamePlugins: { plugins: Schema.Array(Plugin) },
   CameAgents: {},
   PressedEnter: {},
@@ -73,7 +73,7 @@ const SECTIONS = [
 ];
 
 /** What the window takes of the first read. */
-const PARTS = { parts: ['schemes', 'version'] } as const;
+const PARTS = { parts: ['version'] } as const;
 /** "Reset": these keys and no others (t245, t1097). */
 const DEFAULTS = { uiZoom: 100, termFont: FONT.normal, mdShift: 0, sound: true, notify: true, copySelect: true };
 
@@ -86,10 +86,8 @@ const SettingsView = Html.component({
   name: 'SettingsWindow',
   model: Schema.Struct({
     section: Schema.String,
-    /** null until main answers. */
-    schemes: Schema.NullOr(Schema.Array(Scheme)),
-    /** The version of the program, '' while main has not said. */
-    version: Schema.String,
+    /** The version of the program: null until main answers, '' when it could not. */
+    version: Schema.NullOr(Schema.String),
     plugins: Schema.NullOr(Schema.Array(Plugin)),
     enters: Schema.Finite,
     came: Schema.Finite,
@@ -99,19 +97,19 @@ const SettingsView = Html.component({
   reads: { lang: Lang, settings: Settings },
 }).make({
   init: ($) =>
-    $.set({ section: FIRST.id, schemes: null, version: '', plugins: null, enters: 0, came: 0 }).run(
+    $.set({ section: FIRST.id, version: null, plugins: null, enters: 0, came: 0 }).run(
       SettingsParts.make({ payload: [PARTS] }).pipe(
         Command.match({
-          onSuccess: ({ schemes, version }) => Msg.CameSchemes({ schemes: schemes ?? [], version: version ?? '' }),
-          onFailure: () => Msg.CameSchemes({ schemes: [], version: '' }),
+          onSuccess: ({ version }) => Msg.CameVersion({ version: version ?? '' }),
+          onFailure: () => Msg.CameVersion({ version: '' }),
         }),
       ),
     ),
   update: {
     Chose: ($, { id }) => $.evolve({ section: id }),
     // The window is drawn now, and then the plugins are asked for, as in 1.3.0: the section "General" sees them come.
-    CameSchemes: ($, { schemes, version }) =>
-      $.evolve({ schemes, version }).run(
+    CameVersion: ($, { version }) =>
+      $.evolve({ version }).run(
         PluginsList.make().pipe(
           Command.match({
             onSuccess: (list) => Msg.CamePlugins({ plugins: pluginsOf(list) }),
@@ -132,8 +130,8 @@ const SettingsView = Html.component({
     Left: ($) => $.emit(SettingsEvents.Closed()),
     Done: ($) => $.model,
   },
-  view: (h, { section: chosen, schemes, version, plugins, enters, came }) => {
-    if (!h.reads.settings || !schemes) return h.div.attr('hidden', '');
+  view: (h, { section: chosen, version, plugins, enters, came }) => {
+    if (!h.reads.settings || version === null) return h.div.attr('hidden', '');
     const { t, say } = translator(h.reads.lang);
     const now = SECTIONS.find((s) => s.id === chosen) ?? FIRST;
     return Modal(h, {
@@ -156,7 +154,7 @@ const SettingsView = Html.component({
               .onMount(ToTop({ section: now.id }).pipe(Mount.map(() => Component.noop)))
               .children(
                 h.div.class('set-h').children(say(now.title)),
-                ...SECTIONS.map((s) => s.draw(h, { shown: s === now, plugins, schemes, enters, came })),
+                ...SECTIONS.map((s) => s.draw(h, { shown: s === now, plugins, enters, came })),
               ),
           ),
           Footer(h, {

@@ -172,12 +172,12 @@ const layoutFile = () => {
   const name = fs.readdirSync(dir).find((n) => n.endsWith('.layout.json'));
   return name ? path.join(dir, name) : '';
 };
-/** A tab dragged in the strip with the mouse, to the far side of the tab `to`. */
+/** A tab dragged in the list on the left with the mouse, to the far side of the tab `to`: the strip is hidden in every theme. */
 const dragged = async (p, sid, to) => {
-  const at = (x) => p.middle(`#tabs .tab[data-sid="${x}"]`);
+  const at = (x) => p.middle(`#list > [data-sid="${x}"]`);
   const from = await at(sid);
   const goal = await at(to);
-  const end = { x: goal.x + Math.round((goal.w / 2 - 4) * Math.sign(goal.x - from.x)), y: goal.y };
+  const end = { x: from.x, y: goal.y + Math.round((goal.h / 2 - 4) * Math.sign(goal.y - from.y)) };
   const mouse = (type, { x, y }) =>
     p.wc.sendInputEvent({
       type,
@@ -189,13 +189,13 @@ const dragged = async (p, sid, to) => {
     });
   mouse('mouseDown', from);
   for (let i = 1; i <= 6; i++) {
-    mouse('mouseMove', { x: Math.round(from.x + ((end.x - from.x) * i) / 6), y: from.y });
+    mouse('mouseMove', { x: from.x, y: Math.round(from.y + ((end.y - from.y) * i) / 6) });
     await sleep(30);
   }
   mouse('mouseUp', end);
 };
 
-// P35: a tab moved in the strip. The number of a terminal in the strip is its key in the file of the layout, and a part
+// P35: a tab moved, which moves it in the strip too. The number of a terminal in the strip is its key in the file of the layout, and a part
 // that waits for its tab may find it by the new order.
 const order = async (p, d) => {
   const { js } = p;
@@ -230,7 +230,7 @@ const order = async (p, d) => {
   const taken = { moved: !!moved, parts: await inParts(), ms: await js('performance.now()') };
   seen('P35, a part that waits', { waits, taken });
   check(
-    'P35: a part that waits for its tab takes it when a tab is moved in the strip',
+    'P35: a part that waits for its tab takes it when a tab is moved',
     waits.parts.length === 1 && taken.moved && taken.parts.length === 2,
     JSON.stringify({ waits, taken }),
   );
@@ -252,13 +252,13 @@ const order = async (p, d) => {
   seen('P35, the file after a move', { before, after });
   const wanted = (x) => ['one', 'two'].map((n) => `${n} ${x.strip.indexOf(n)}`).join();
   check(
-    'P35: a tab moved in the strip is written to the file of the layout',
+    'P35: a tab moved is written to the file of the layout',
     before.strip.join() !== after.strip.join() &&
       before.file.join() === wanted(before) &&
       after.file.join() === wanted(after),
     JSON.stringify({ before, after }),
   );
-  await begunAgain(p, d, one, two, 'after a move in the strip and the restart of the daemon');
+  await begunAgain(p, d, one, two, 'after a move and the restart of the daemon');
 };
 
 /** A key of the tabs pressed with the focus outside a terminal and outside a site. */

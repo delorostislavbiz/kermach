@@ -23,7 +23,7 @@ const limitsUsed = (w) => Math.max(0, Math.min(100, Math.round(w.used_percentage
 /** The number color: as in Orca by the used share, plain up to 60%, yellow up to 80%, red beyond. @param {number} used */
 const limitsColor = (used) => {
   const k = used < 60 ? 'normal' : used < 80 ? 'warn' : 'bad';
-  // With the "Themes" plugin scheme (t185), its text, yellow and red; without it, a window variable (--text in Termius Dark is the terminal green, t753);
+  // In Light and Dark their text, yellow and red; in Termius Dark a window variable (--text is the terminal green there, t753);
   // in checks under node, LIMITS_COLOR.
   if (typeof window !== 'object') return LIMITS_COLOR[k];
   const T = /** @type {any} */ (window).Theme;

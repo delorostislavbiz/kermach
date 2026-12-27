@@ -225,7 +225,7 @@ A unit test reads every `.ts` under `renderer/next/src/` outside `adapter/` and 
 |---|---|---|
 | `look` | `Schema.NullOr(Look)` | `settings:look` (`settings.ts:890`) |
 | `dict` | `LangDict` | `settings:dict` (`settings.ts:894`) |
-| `schemes` | the schema of `settings:schemes` | `settings:schemes` (`settings.ts:892`) |
+| `schemes` | the schema of `settings:schemes`; gone with D-090 | `settings:schemes` (`settings.ts:892`) |
 | `version` | `Schema.NullOr(Schema.String)` | `settings:version` (`settings.ts:889`) |
 | `tabIcons` | the schema of `tabIcons:list` | `tabIcons:list` (`main/tab-look.ts`) |
 | `prefs` | `Prefs` (section 3.1) | `prefs:get` |
@@ -761,7 +761,7 @@ The baselines stay the records of 1.1.1. The new page's records are compared wit
 ### 8.2 CSS, fonts and the CSS that lives in JavaScript
 
 - **The CSS files** (`theme.css`, `ui.css`, `ui-kermach*.css`, `ui-deck.css`, `ui-glass.css`, `ui-studio.css`) stay in
-  `renderer/`.
+  `renderer/`. Since D-090 the last three are gone, with their themes.
   - The new pages link them as `../theme.css` and so on, served by the scheme from `renderer/`.
   - `url('../fonts/…')` in them resolves against the CSS file, to `kermach-app://app/fonts/`, as today.
   - The build must leave these links alone: not bundle and not copy them. How Vite+ does that is not verified

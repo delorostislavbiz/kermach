@@ -11,7 +11,7 @@ export const Look = Schema.Struct({
   id: Schema.String,
   kind: Schema.String,
   ui: Schema.String,
-  // Absent for Termius Dark with a Themes scheme (main/ui-themes.ts termius); no page reads it.
+  // No page reads it.
   list: Schema.optionalKey(Schema.Array(Schema.Unknown)),
   terminal: Colors,
   vars: Colors,

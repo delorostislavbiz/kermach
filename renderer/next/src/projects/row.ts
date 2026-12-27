@@ -1,5 +1,5 @@
 // A project in the view "List" (docs/renderer-inventory.md W3): a row of the table (t2164) in the looks Kermach and Termius
-// Dark, the older row of two lines in the other themes (t27). The classes are those of the style sheets.
+// Dark, the older row of two lines of the themes that went (t27, D-090). The classes are those of the style sheets.
 import type { Html } from 'effect/ui/html';
 import type { View } from 'effect/ui';
 import { ProjectArt, safeColor } from '../shared/icons.ts';

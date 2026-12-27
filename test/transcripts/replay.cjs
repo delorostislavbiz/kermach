@@ -38,7 +38,8 @@
 //       plugins' own windows became one, auto:look, tasks:look and dashboard:look are pluginWin:look, so a page that sends
 //       every channel sends it once where it sent three). An entry that drops nothing is refused, like an add that is
 //       not made. A drop of plugin:call names the command, "call": "<id> <cmd>" (D-057): all the calls of the plugins at
-//       once cannot be dropped. "lists": <n> beside it takes away that many `list` calls of main without sessions, which
+//       once cannot be dropped. A drop of term:log names the page's journal line whole, "line": "<text>" (D-090), for the
+//       same reason. "lists": <n> beside it takes away that many `list` calls of main without sessions, which
 //       that command made; fewer in the step is refused. An answer entry may say "threw": null, the call no longer throws (D-016),
 //       and leave "answer" out for a send. In an answer entry, and in the "answer" of an added ipc record (add.answer),
 //       {"$file": "<path>"} in the place of a value is the content
@@ -54,7 +55,8 @@
 //       that step, named whole, is gone (D-034: the carry-over of localStorage is made in an earlier step). One that
 //       takes away nothing is refused. Or [{ "id": "D-0xx", "session", "launch", "step", "win", "ch", "insert": { "field", "after",
 //       "keys": {...} } }]: the answer's object "field" has these keys now, after the key "after" (D-039: new texts in
-//       the dictionary of settings:dict). One that inserts nothing, or a key the baseline has, is refused. "pages": "next" in an entry is a note: the
+//       the dictionary of settings:dict). One that inserts nothing, or a key the baseline has, is refused. And the other
+//       way, "remove": { "field", "keys": [...] } (D-090): these keys are gone; one the baseline has not is refused. "pages": "next" in an entry is a note: the
 //       difference is of the new pages, not of main. A divergence is visible here, never made by editing a baseline.
 //   test/transcripts/folded.json — [{ "ch": "<sync ch>", "field" }]: the sync read of the legacy page
 //       and the field of the new page's settings:first it is compared with (next-pages.cjs fold).
@@ -266,6 +268,10 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
       throw new Error(
         `divergences.json: a drop of plugin:call without "call", or "call" of another channel: ${JSON.stringify(d)}`,
       );
+    else if ((d.drop === 'term:log') !== (typeof d.line === 'string' && !!d.line))
+      throw new Error(
+        `divergences.json: a drop of term:log without "line", or "line" of another channel: ${JSON.stringify(d)}`,
+      );
     else if ('lists' in d && !(d.call && Number.isInteger(d.lists) && d.lists > 0))
       throw new Error(`divergences.json: "lists" is a number of a dropped command's own: ${JSON.stringify(d)}`);
   /** How many baseline records each drop entry took away. */
@@ -305,6 +311,21 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
         `divergences.json: an insert without the launch, win, ch, field, after or keys: ${JSON.stringify(d).slice(0, 200)}`,
       );
   const inserted = new Map(inserts.map((d) => [d, 0]));
+  // Keys an object of an answer had and has no more (D-090: the texts of the themes that went).
+  const removes = divs.filter((d) => d.session === session && d.remove);
+  for (const d of removes)
+    if (
+      typeof d.launch !== 'number' ||
+      typeof d.win !== 'string' ||
+      typeof d.ch !== 'string' ||
+      typeof d.remove.field !== 'string' ||
+      !Array.isArray(d.remove.keys) ||
+      !d.remove.keys.length
+    )
+      throw new Error(
+        `divergences.json: a remove without the launch, win, ch, field or keys: ${JSON.stringify(d).slice(0, 200)}`,
+      );
+  const removed = new Map(removes.map((d) => [d, 0]));
   let step = '';
   let launch = 0;
   const out = [];
@@ -330,6 +351,7 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
           d.step === step &&
           d.win === r0.win &&
           d.drop === r0.ch &&
+          (!d.line || (Array.isArray(r0.args) && r0.args.length === 1 && r0.args[0] === d.line)) &&
           (!d.call || (Array.isArray(r0.args) && `${r0.args[0]} ${r0.args[1]}` === d.call)),
       );
     if (drop) {
@@ -365,7 +387,7 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
       }
     }
     for (const d of divs) {
-      if (d.add || d.drop || d.relog || d.unlog || d.insert) continue;
+      if (d.add || d.drop || d.relog || d.unlog || d.insert || d.remove) continue;
       if (
         d.session === session &&
         (d.steps ? d.steps.includes(step) : d.step === step) &&
@@ -396,9 +418,22 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
       r = { ...r, answer: { ...r.answer, [d.insert.field]: Object.fromEntries(entries) } };
       inserted.set(d, (inserted.get(d) || 0) + 1);
     }
+    for (const d of removes) {
+      if (r.k !== 'ipc' || d.launch !== launch || d.step !== step || d.win !== r.win || d.ch !== r.ch) continue;
+      const old = r.answer && r.answer[d.remove.field];
+      if (!old || typeof old !== 'object') continue;
+      const unknown = d.remove.keys.filter((k) => !(k in old));
+      if (unknown.length)
+        throw new Error(`divergences.json: a remove of keys the baseline has not: ${unknown.join(', ')}`);
+      const kept = Object.entries(old).filter(([k]) => !d.remove.keys.includes(k));
+      r = { ...r, answer: { ...r.answer, [d.remove.field]: Object.fromEntries(kept) } };
+      removed.set(d, (removed.get(d) || 0) + 1);
+    }
     out.push(r);
   }
   flush();
+  for (const [d, n] of removed)
+    if (!n) throw new Error(`divergences.json: a remove that removes nothing: ${JSON.stringify(d).slice(0, 200)}`);
   for (const [d, n] of inserted)
     if (!n) throw new Error(`divergences.json: an insert that inserts nothing: ${JSON.stringify(d).slice(0, 200)}`);
   for (const [d, n] of dropped)

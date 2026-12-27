@@ -21,22 +21,20 @@ const TelegramState = Schema.Struct({
   win: Schema.Boolean,
 });
 const IconList = Schema.Array(Schema.Unknown);
-const Schemes = Schema.Array(Schema.Struct({ id: Schema.String, kind: Schema.String, name: Schema.String }));
 const LookAnswer = Schema.NullOr(Look);
 const VersionAnswer = Schema.NullOr(Schema.String);
 
 /** The parts of the first read (Migration 05, docs/renderer-design.md §2.1). */
-export const FirstPart = Schema.Literals(['look', 'dict', 'schemes', 'version', 'tabIcons', 'prefs']);
+export const FirstPart = Schema.Literals(['look', 'dict', 'version', 'tabIcons', 'prefs']);
 /**
  * The first read of a page: what it needs before its first paint, and the preferences, in one call. Each part is there
  * when it was asked for (all of them without `parts`): the look of the window or null (the built-in look), the dictionary
- * of the UI language and its code (a value is a text, or its three plural forms, main/i18n.ts), the schemes of the Themes
- * plugin, the version of the program, the person's own icons, and the answer of prefs:get.
+ * of the UI language and its code (a value is a text, or its three plural forms, main/i18n.ts), the version of
+ * the program, the person's own icons, and the answer of prefs:get.
  */
 export const FirstRead = Schema.Struct({
   look: Schema.optionalKey(LookAnswer),
   dict: Schema.optionalKey(LangDict),
-  schemes: Schema.optionalKey(Schemes),
   version: Schema.optionalKey(VersionAnswer),
   tabIcons: Schema.optionalKey(IconList),
   prefs: Schema.optionalKey(Prefs),

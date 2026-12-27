@@ -1,10 +1,10 @@
 // @ts-check
-// Window theme (t257, theme hooks for the "Themes" plugin t185). Loaded in <head> before rendering: theme colours are CSS variables on <html>.
-// The main process supplies the theme: kermach.settings.look() is a synchronous call, main\settings.js reads the plugin's themes.json from disk.
-// Asked on open (so a light theme gets no dark flash) and after every settings:changed: the plugin was turned on, or the theme changed.
-// look = null means the plugin is off or missing: the variables are removed and the window takes the theme.css values, i.e. Termius dark as before the plugin.
+// Window theme (t257). Loaded in <head> before rendering: theme colours are CSS variables on <html>.
+// The main process supplies the theme: kermach.settings.look() is a synchronous call (main/settings.ts).
+// Asked on open (so a light theme gets no dark flash) and after every settings:changed: the theme changed.
+// look = null is Termius Dark (t651): the variables are removed and the window takes the theme.css values; data-ui="termius", the layout variables on top of
+// theme.css are in renderer\ui-kermach.css.
 // Terminals subscribe through Theme.onChange (terminal.js).
-// look = null is also Termius Dark without a scheme (t651): data-ui="termius", the layout variables on top of theme.css are in renderer\ui-kermach.css.
 // localStorage keys before t1307 were terminalus.*: copied once to kermach.*, the old ones stay (a rollback to the previous version finds them).
 // Once, guarded by the kermach.moved flag (t1315): otherwise a key the program removed with removeItem would come back from the old one on the next window open.
 try {
@@ -43,7 +43,7 @@ try {
   const rgb = (/** @type {string} */ h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',');
   /** @type {any} */
   let look = null;
-  /** Interface theme from the main process reply; null is Termius Dark without a plugin scheme (t651). @type {any} */
+  /** Interface theme from the main process reply; null is Termius Dark (t651). @type {any} */
   let meta = null;
   /** The interface theme's own variables (look.vars: fonts, surface, radii) set by the previous apply; removed on a change (t506). @type {string[]} */
   let varsSet = [];
@@ -54,7 +54,7 @@ try {
 
   /** @param {any} next — { id, kind, window, terminal, list } or null */
   function apply(next) {
-    // Compare with the whole previous reply (t1582): schemes of the "Themes" plugin have no ui, so meta is always null, and turning the plugin off went unnoticed by it.
+    // Compare with the whole previous reply (t1582), not only with its ui.
     const before = JSON.stringify(next);
     const was = lastJson;
     lastJson = before;
@@ -80,7 +80,6 @@ try {
       delete document.documentElement.dataset.theme;
     }
     // Interface theme (main\ui-themes.js, t506): data-ui is for renderer\ui.css, data-mode is the light or dark look.
-    // The window color-scheme is set only for the new themes: the "Developer theme" keeps its old scrollbars and fields.
     const root = document.documentElement;
     for (const v of varsSet) st.removeProperty(v);
     varsSet = [];
@@ -98,7 +97,7 @@ try {
   document.addEventListener('visibilitychange', hidden);
 
   const t = w.kermach;
-  // No bridge, or an old preload without look: the window keeps the theme.css colours, as before the plugin.
+  // No bridge, or an old preload without look: the window keeps the theme.css colours.
   const ask = () => { try { return t.settings.look(); } catch { return null; } };
   if (t && t.settings && typeof t.settings.look === 'function') {
     apply(ask());
@@ -110,11 +109,11 @@ try {
     terminal: () => (look ? look.terminal : null),
     /** Theme window colour by field name (muted, accent...), or '' if there is no theme. @param {string} name */
     color: (name) => (look && look.window[name]) || '',
-    /** Interface theme: kermach, termius, studio, deck, glass (macOS). */
+    /** Interface theme: kermach (Light and Dark) or termius (Termius Dark). */
     ui: () => (meta && meta.ui) || 'termius',
     /** Light or dark look of the current theme: light or dark. */
     mode: () => (meta && meta.kind === 'light' ? 'light' : 'dark'),
-    /** id of the current scheme, or '' if there is no theme. */
+    /** id of the current look (kermach-light, kermach-dark), or '' if there is no theme. */
     id: () => (look ? look.id : ''),
     /** The theme changed. Returns the unsubscribe function. @param {() => void} cb */
     onChange: (cb) => { subs.add(cb); return () => subs.delete(cb); },
