@@ -47,9 +47,10 @@ export const KitRename = Html.component({
     const { t } = translator(h.reads.lang);
     const color = safeColor(h.props.color);
     const known = icon !== undefined && gridOf(h.reads.own).includes(icon) ? icon : null;
+    const name = title || t('common.rename', 'Rename');
     return KitModal(h, {
       props: {
-        title: title || t('common.rename', 'Rename'),
+        title: name,
         width: 400,
         kind: 'rn',
         enter: true,
@@ -64,6 +65,7 @@ export const KitRename = Html.component({
             .attrs({
               'data-testid': TESTID.dialogField,
               'data-focus': '',
+              'aria-label': name,
               spellcheck: 'false',
               maxlength: String(max || 60),
             })

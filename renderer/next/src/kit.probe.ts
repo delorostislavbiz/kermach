@@ -189,15 +189,15 @@ const Probe = Html.component({
           body: [
             h.div.class('btns').children(
               // What removes comes first, and nothing says that it must not have the focus.
-              h.button.class('danger').attr('data-testid', 'erase').on('click', say('erased')).children('Erase'),
-              h.button.attrs({ 'data-testid': 'off', disabled: '' }).children('Off'),
-              h.button.attrs({ 'data-testid': 'hidden', hidden: '' }).children('Hidden'),
+              h.button.class('danger').attr('id', 'erase').on('click', say('erased')).children('Erase'),
+              h.button.attrs({ id: 'off', disabled: '' }).children('Off'),
+              h.button.attrs({ id: 'hidden', hidden: '' }).children('Hidden'),
             ),
             h.input
               .class('field')
-              .attrs({ 'data-testid': 'words', 'data-focus': part.endsWith('Later') ? '' : undefined })
+              .attrs({ id: 'words', 'data-focus': part.endsWith('Later') ? '' : undefined })
               .value('abcd'),
-            h.button.attr('data-testid', 'keep').on('click', say('kept')).children('Keep'),
+            h.button.attr('id', 'keep').on('click', say('kept')).children('Keep'),
           ],
         },
       };

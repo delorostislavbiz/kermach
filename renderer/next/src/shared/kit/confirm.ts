@@ -39,11 +39,14 @@ export const KitConfirm = Html.component({
     const { title, text, note, ok, danger } = h.props;
     const { t } = translator(h.reads.lang);
     return KitModal(h, {
-      props: { title, width: 420, kind: 'q' },
+      props: { title, width: 420, kind: 'q', asks: h.id('words') },
       onEmit: { Cancelled: () => KitConfirmMessage.Left(), Entered: () => KitConfirmMessage.Left() },
       slots: {
         body: [
-          h.div.class('msg').children(h.div(text), note ? h.div.class('muted').children(note) : null),
+          h.div
+            .class('msg')
+            .attr('id', h.id('words'))
+            .children(h.div(text), note ? h.div.class('muted').children(note) : null),
           h.div.class('btns').children(
             h.button
               .class('cancel')

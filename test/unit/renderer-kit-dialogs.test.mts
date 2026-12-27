@@ -3,7 +3,9 @@
 // take one for the other. The host does not run the work of an element: the keys, the focus and the presses run in a hidden
 // window (test/smoke/kit-dialog.cjs).
 import { describe, expect, it } from 'vite-plus/test';
-import { Effect, Layer, type Scope } from 'effect';
+import { Effect, Layer, Schema, type Scope } from 'effect';
+import { UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
 import { HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake } from '../../renderer/next/src/adapter/fake.ts';
@@ -50,6 +52,23 @@ const ASK = { title: 'Remove?', text: 'One', note: 'Files\nstay', ok: 'Remove', 
 const confirm = start(HtmlPlay.make(KitConfirm, ASK));
 const NAMED = { value: 'One', title: 'Size name', max: 30, icon: 'cpu', color: '#3366cc' };
 const rename = start(HtmlPlay.make(KitRename, NAMED));
+
+/** A frame of either kind with something in its slots, as every dialog has. */
+const framed = (kind: 'kit' | 'old', props: typeof KitModal.props.Type) =>
+  start(
+    HtmlPlay.make(
+      Html.component({ name: 'Framed', model: Schema.Null, message: UiSchema.TaggedEnum({ Left: {} }) }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) => {
+          const slots = { pic: h.span.class('pic'), body: h.div.class('msg').children('Words') };
+          const onEmit = { Cancelled: () => undefined, Entered: () => undefined };
+          return kind === 'kit' ? KitModal(h, { props, onEmit, slots }) : Modal(h, { props, onEmit, slots });
+        },
+      }),
+      {},
+    ),
+  );
 
 describe('renderer/next: the dialogs on the kit', () => {
   it('"Are you sure?": only the button of consent answers yes', async () => {
@@ -149,9 +168,7 @@ describe('renderer/next: the dialogs on the kit', () => {
       { title: 'One', width: 520, scroll: true, cross: '#8D91A5' },
       { title: 'Two', width: 780, kind: 'set', color: '#123456', enter: true },
     ])
-      expect(await drawn(start(HtmlPlay.make(KitModal, frame)))).toEqual(
-        await drawn(start(HtmlPlay.make(Modal, frame))),
-      );
+      expect(await drawn(framed('kit', frame))).toEqual(await drawn(framed('old', frame)));
   });
   it('each case of the workbench mounts', async () => {
     for (const one of [...Object.values(KitConfirmCases), ...Object.values(KitRenameCases)])

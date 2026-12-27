@@ -120,14 +120,28 @@ const run = async () => {
         `(() => { const a = document.activeElement; return (a.value ?? '').slice(a.selectionStart, a.selectionEnd); })()`,
       );
     const put = (what) => js(`document.getElementById('${what}').focus()`);
-    /** What #term got since the last look. */
-    const got = () => js('probe.got.splice(0)');
+    /**
+     * What #term got since the last look, but for the releases of keys: the dialog may be gone before the key is up, and a
+     * terminal writes nothing of a release to its program.
+     */
+    const got = async () => (await js('probe.got.splice(0)')).filter((what) => !what.startsWith('keyup'));
     const tell = (name, detail = null) =>
       js(`void document.dispatchEvent(new CustomEvent('${name}', { detail: ${JSON.stringify(detail)} }))`);
+    /** A picture. The first one of a hidden window is refused with this error while it has drawn no frame yet. */
+    const snap = async (tries = 10) => {
+      try {
+        return await wc.capturePage();
+      } catch (e) {
+        if (!tries || !/UnknownVizError/.test(String(e))) throw e;
+        wc.invalidate();
+        await sleep(100);
+        return snap(tries - 1);
+      }
+    };
     /** A hidden window draws a frame for sure only when it is asked for one, and the first may be the frame before. */
     const frames = async () => {
       for (let i = 0; i < 3; i++) {
-        await wc.capturePage();
+        await snap();
         await sleep(60);
       }
     };
@@ -218,17 +232,12 @@ const run = async () => {
         const answer = await said();
         return [answer, await count('.dlg'), await focus(), await got()];
       };
-      const gone = (answer, last) => [[answer], 0, 'term', last ? [`keyup ${last}`] : []];
+      const gone = (answer) => [[answer], 0, 'term', []];
       const kit = async (name, what, how, want) => {
         await open(`kit${what}`);
         same(`${name} (${when})`, await with_(how)(), want);
       };
-      await kit(
-        'Confirm: Enter without a choice is "Cancel"',
-        'Confirm',
-        () => key('Enter'),
-        gone('Confirm false', 'Enter'),
-      );
+      await kit('Confirm: Enter without a choice is "Cancel"', 'Confirm', () => key('Enter'), gone('Confirm false'));
       await kit('Confirm: Esc', 'Confirm', () => key('Escape'), gone('Confirm false'));
       await kit(
         'Confirm: Tab and Enter agree',
@@ -237,14 +246,9 @@ const run = async () => {
           await key('Tab');
           await key('Enter');
         },
-        gone('Confirm true', 'Enter'),
+        gone('Confirm true'),
       );
-      await kit(
-        'Rename: Enter gives null for the same name',
-        'Rename',
-        () => key('Enter'),
-        gone('Rename null', 'Enter'),
-      );
+      await kit('Rename: Enter gives null for the same name', 'Rename', () => key('Enter'), gone('Rename null'));
       await kit(
         'Rename: a new name and Enter',
         'Rename',
@@ -252,10 +256,10 @@ const run = async () => {
           for (const k of ['T', 'w', 'o']) await key(k);
           await key('Enter');
         },
-        gone('Rename Two', 'Enter'),
+        gone('Rename Two'),
       );
       await kit('Rename: Esc', 'Rename', () => key('Escape'), gone('Rename null'));
-      await kit('a frame with `enter`: Enter agrees', 'Plain', () => key('Enter'), gone('Plain entered', 'Enter'));
+      await kit('a frame with `enter`: Enter agrees', 'Plain', () => key('Enter'), gone('Plain entered'));
       await kit(
         'a frame with `enter`: on a button Enter presses the button',
         'Plain',
@@ -263,7 +267,7 @@ const run = async () => {
           await key('Tab');
           await key('Enter');
         },
-        gone('Plain erased', 'Enter'),
+        gone('Plain erased'),
       );
       await kit('a frame: Esc', 'Plain', () => key('Escape'), gone('Plain cancelled'));
     }
@@ -366,19 +370,15 @@ const run = async () => {
     await key('T');
     await key('Enter', [], 3);
     same(
-      'Enter held down in "Rename": one answer, the terminal gets the release only',
+      'Enter held down in "Rename": one answer, nothing for the terminal',
       [await said(), await focus(), await got()],
-      [['Rename T'], 'term', ['keyup Enter']],
+      [['Rename T'], 'term', []],
     );
     await key('Enter');
     same('… and the next Enter is for the terminal', (await got())[0], 'keydown Enter');
     await open('kitConfirm');
     await key('Escape', [], 3);
-    same(
-      'Esc held down: the same',
-      [await said(), await focus(), await got()],
-      [['Confirm false'], 'term', ['keyup Escape']],
-    );
+    same('Esc held down: the same', [await said(), await focus(), await got()], [['Confirm false'], 'term', []]);
 
     // The focus: what asks for it waits for the dialog (D-050, D-051, D-053), and what took it since keeps it.
     for (const framed of [false, true]) {
@@ -390,7 +390,7 @@ const run = async () => {
       same(
         `the terminal asks for the focus while a question is open: Enter is for the question (${framed ? 'after the first frames' : 'at once'})`,
         [held, await said(), await focus(), await got()],
-        ['dialog.cancel', ['Confirm false'], 'term', ['keyup Enter']],
+        ['dialog.cancel', ['Confirm false'], 'term', []],
       );
     }
     await shut();
@@ -530,11 +530,7 @@ const run = async () => {
     await key('X');
     await key('Enter');
     same('… and its answer goes to the plugin', [await js('told[2]'), await count('.dlg')], [['third', 'X'], 0]);
-    same(
-      '… the focus is back, the terminal got the release only',
-      [await focus(), await got()],
-      ['term', ['keyup Enter']],
-    );
+    same('… the focus is back, the terminal got nothing', [await focus(), await got()], ['term', []]);
     await js(`void probe.dialogs.menu(100, 100, [{ id: 'a', label: 'One' }]).then((v) => told.push(['menu', v]));`);
     await until(`!!document.querySelector('.dlg-menu')`);
     await js(`void probe.dialogs.rename({ value: 'Last' }).then((v) => told.push(['last', v]))`);
@@ -612,7 +608,7 @@ const run = async () => {
     const picture = async (part, name) => {
       await open(part);
       await frames();
-      const image = await wc.capturePage();
+      const image = await snap();
       if (SHOTS && name) fs.writeFileSync(path.join(SHOTS, `${name}.png`), image.toPNG());
       return image.toBitmap();
     };
@@ -622,10 +618,8 @@ const run = async () => {
     ]) {
       await shut();
       await look(value);
-      const empty = await wc
-        .capturePage()
-        .then(frames)
-        .then(() => wc.capturePage());
+      await frames();
+      const empty = await snap();
       for (const what of ['Confirm', 'Rename', 'Plain']) {
         const old = await picture(`old${what}`);
         const kit = await picture(`kit${what}`, `${name}-${what.toLowerCase()}`);

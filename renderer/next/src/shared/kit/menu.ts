@@ -7,7 +7,7 @@
 //   waits by `whenFree`), a press outside heard by that layer, so it does not go through to the page, and the place at the
 //   cursor. The kit gives the keys, the roles and the item under the pointer or the key.
 // - The kit puts the focus into the menu, and gives it back only to a button of its own: `GiveBack` does that here.
-import { Effect, Schema, Stream } from 'effect';
+import { Schema } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
@@ -15,57 +15,10 @@ import { OwnIcons, iconView } from '../icons.ts';
 import { Look } from '../look.ts';
 import { MenuEntry, MenuEvents, Place } from '../menu.ts';
 import { sign } from '../sign.ts';
-import { Surface, backdrop, whenFree } from '../surface.ts';
+import { Surface, backdrop } from '../surface.ts';
 import { TESTID } from '../testids.ts';
 import { tone } from '../tone.ts';
-
-/** Whether the focus is nowhere, or in a menu or a dialog that goes. */
-const lost = (doc: Document): boolean =>
-  !doc.activeElement || doc.activeElement === doc.body || !!doc.activeElement.closest('.dlg-menu-back, .dlg-back');
-
-/**
- * The repeats of a key that is still down when the menu goes are for nobody: they would go on into the terminal, or answer
- * the dialog that the item opens. The next press ends it.
- */
-const dropRepeats = (doc: Document): void => {
-  const win = doc.defaultView;
-  const key = (ev: KeyboardEvent): void => {
-    if (!ev.repeat) return void win?.removeEventListener('keydown', key, { capture: true });
-    ev.preventDefault();
-    ev.stopPropagation();
-  };
-  win?.addEventListener('keydown', key, { capture: true });
-};
-
-/**
- * What the kit leaves to the page. The focus goes back to what had it before the menu, when no menu and no dialog is open
- * any more (D-051, D-053), and only if nobody has taken it since. A key the menu took stays in it: Enter closes the menu
- * before the page hears the press, and a shortcut of the page would take it for its own.
- * `beforeCommit`: the kit moves the focus after the commit.
- */
-export const GiveBack = Mount.makeStream('GiveBack', { beforeCommit: true }, (node: HTMLElement) =>
-  Stream.callback<never>(() =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        // It goes with the element, not before: the press that closes the menu is still on its way then.
-        node.addEventListener('keydown', (ev) => {
-          if (ev.defaultPrevented) ev.stopPropagation();
-        });
-        return node.ownerDocument.activeElement;
-      }),
-      (before) =>
-        Effect.sync(() => {
-          const doc = node.ownerDocument;
-          const back = (): void => {
-            if (before instanceof HTMLElement && before.isConnected && lost(doc)) before.focus({ preventScroll: true });
-          };
-          // After this update: an item of the menu may open a dialog in it, and that one is waited for too.
-          queueMicrotask(() => whenFree(doc, back));
-          dropRepeats(doc);
-        }),
-    ),
-  ),
-);
+import { GiveBack } from './give-back.ts';
 
 const KitMenuMessage = UiSchema.TaggedEnum({ Chose: { id: Schema.String }, Left: {}, Escaped: {} });
 
