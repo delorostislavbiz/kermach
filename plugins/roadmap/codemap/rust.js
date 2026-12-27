@@ -7,7 +7,8 @@
 // or "!" for a macro. Names brought by `use` are written with their full path, so links.js does not need the `use` lines of the caller.
 // The rule for what is not sure: such a link is "maybe". It is neither exact nor left out, or a function in use would look like one nobody calls.
 // Exact is only a name that comes one way. It is not sure next to a `*` in a function, on a way with a #[cfg], or not pub behind a `*`; nor is a call
-// in the text of an attribute, it has "?" at the end of its row.
+// in the text of an attribute, it has "?" at the end of its row. The text of a macro is not read as code, so a name in it that also stands after its own
+// `use`, const, static or let is not sure either; with a `use` the end is "*", and all declarations with the name count.
 // A call through a `use` under #[cfg], or through a `pub use` of another file, is written with the name it has there; with `as` that is not the name of
 // the declaration, so the linker keeps both ways: what a new name stands for (meanings) and under what names a declaration is called (calledAs).
 // Not looked at: #[path], Cargo.toml, names in strings (#[serde(default = "f")]), declarations made by macros, the type of a variable (x.f() is found by the name of the method, as in the other languages).
@@ -165,6 +166,50 @@ function implOf(n) {
   if (!type) return '';
   const name = (partsOf(type) || []).pop();
   return name || type.text.replace(/(?:\w*::)+|\./g, '').replace(/\s+/g, ' ').slice(0, TYPE_MAX).trim();
+}
+
+/**
+ * What the text of a macro says of names itself: its `use` lines and the names after const, static and let. It is not read as code: where a name is seen
+ * is not looked at, and of a `use` only its words. names: what the line may bring; variants: its `*` is of enums only; std: it leads into the language.
+ * @typedef {{ words: string[], names: Set<string>, star: boolean, variants: boolean, std: boolean, as: string[][] }} Said
+ * @param {any} tree a token_tree @returns {{ uses: Said[], names: Set<string> }}
+ */
+function saidIn(tree) {
+  /** @type {Said[]} */
+  const uses = [];
+  /** @type {Set<string>} */
+  const names = new Set();
+  if (!/\b(?:use|const|static|let)\s/.test(tree.text)) return { uses, names };
+  for (const n of tree.descendantsOfType(['use', 'const', 'static', 'let'])) {
+    const ends = n.type === 'use' ? [';'] : [';', '=', ':'];
+    let line = '';
+    for (let x = n.nextSibling; x && !ends.includes(x.text); x = x.nextSibling) line += /comment$/.test(x.type) ? ' ' : `${x.text} `;
+    line = line.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '').replace(/r#/g, '');
+    /** Each word, and what is after it when a path or a new name goes on. */
+    const words = [...line.matchAll(/([\p{L}_][\p{L}\p{N}_]*)\s*(::|as\b)?/gu)];
+    const all = words.map((w) => w[1]);
+    if (n.type === 'let') { for (const w of all) if (!isCapital(w)) names.add(w); continue; }
+    if (n.type !== 'use') {
+      // Not *const T, &'static T, const fn f and const { … }.
+      const name = /^[\p{L}_]/u.test(line) && all[all[0] === 'mut' ? 1 : 0];
+      if (name && !["'", '*'].includes(n.previousSibling?.text) && !/^(?:fn|unsafe|async|extern|move)$/.test(name)) names.add(name);
+      continue;
+    }
+    // impl Fn() + use<'a>
+    if (line.startsWith('<')) continue;
+    const last = words.filter((w) => !w[2]).map((w) => w[1]);
+    const stars = [...line.matchAll(/([\p{L}_][\p{L}\p{N}_]*)\s*::\s*(?:\{[^{}]*)?\*/gu)];
+    uses.push({
+      words: all,
+      // use a::b::{self}: the module b.
+      names: new Set(last.includes('self') ? all : last),
+      star: line.includes('*'),
+      variants: stars.length === line.split('*').length - 1 && stars.every((w) => isCapital(w[1])),
+      std: STD.has(all[0]) && !line.startsWith('{'),
+      as: words.flatMap((w, i) => (w[2] === 'as' && w[1] !== 'self' && all[i + 1] !== '_' ? [[all[i + 1], w[1]]] : [])),
+    });
+  }
+  return { uses, names };
 }
 
 /** The kind of a declaration for the map; '' means it does not go there. @param {any} node @param {string} kind @param {string} name */
@@ -377,16 +422,27 @@ function linksOf(matches, defs, keyOf) {
   const brought = new Set(uses.map((u) => u.local));
   /** @type {Map<string, string[]>} */
   const aliases = new Map();
+  /** The texts of macros with what each of them says of names. */
+  const texts = [...by.macro.flatMap((n) => n.namedChildren.filter((/** @type {any} */ t) => t.type === 'token_tree')), ...by.tokens].map((tree) => ({ tree, said: saidIn(tree) }));
   // cfg_if! { … use a::f; … }: the grammar does not read these lines, so what they bring is known only by name.
-  for (const n of by.macro) {
-    const t = n.text;
-    if (!t.includes('use ')) continue;
-    for (const [, line] of t.matchAll(/\buse\s+([^;"]*);/g)) {
-      if (line.includes('*')) starred = true;
-      for (const w of line.match(/[\p{L}_][\p{L}\p{N}_]*/gu) || []) brought.add(w);
-      for (const [, name, local] of line.matchAll(/([\p{L}_][\p{L}\p{N}_]*)\s+as\s+(?:r#)?([\p{L}_][\p{L}\p{N}_]*)/gu)) if (local !== '_' && name !== 'self') aliases.set(`${local} ${name}`, [local, name]);
+  for (const { said } of texts) {
+    for (const u of said.uses) {
+      starred ||= u.star;
+      for (const w of u.words) brought.add(w);
+      for (const x of u.as) aliases.set(x.join(' '), x);
     }
   }
+  /** What the text of the macro that is looked through now says of names; null outside a macro. @type {ReturnType<typeof saidIn> | null} */
+  let said = null;
+  /**
+   * May the name of a call, or the start of its path, be one that the text of the macro has itself: "*" by a `use`, "?" some other way or by a `use` of the language.
+   * @param {string[]} parts
+   */
+  const doubtOf = (parts) => {
+    if (!said || /^(?:crate|self|super|Self|)$/.test(parts[0])) return '';
+    const from = said.uses.filter((u) => u.names.has(parts[0]) || (u.star && (!u.variants || isCapital(parts[0]))));
+    return from.some((u) => !u.std) ? '*' : from.length || (parts.length === 1 && said.names.has(parts[0])) ? '?' : '';
+  };
   /** @type {any[][]} */
   const calls = [];
   const seen = new Set();
@@ -615,10 +671,10 @@ function linksOf(matches, defs, keyOf) {
   const holderOf = (at) => above(at, (p) => defs.get(keyOf(p)))?.id || '';
   /**
    * @param {string} name @param {number} line @param {string} inId @param {string} recv @param {string} kind '' is a call, n is a struct with its fields, r is by value
-   * @param {boolean} [unsure] it may be something else than a call
+   * @param {boolean | string} [unsure] it may be something else than a call; "*" is see doubtOf
    */
   const put = (name, line, inId, recv, kind, unsure = false) => {
-    const row = [name, line, inId, recv, kind, unsure ? '?' : ''];
+    const row = [name, line, inId, recv, kind, unsure === '*' ? unsure : unsure ? '?' : ''];
     while (row.length > 3 && row[row.length - 1] === '') row.pop();
     const k = row.join('\0');
     if (seen.has(k)) return;
@@ -629,21 +685,23 @@ function linksOf(matches, defs, keyOf) {
   const putPath = (parts, at, line, inId, kind, unsure = false) => {
     if (!parts) return;
     const single = parts.length === 1;
+    const doubt = doubtOf(parts), wide = doubt === '*';
     const local = single && isLocal(parts[0], at);
-    if (local === true) return;
+    if (local === true && !wide) return;
     unsure ||= !!local || inAttr(at);
     mixed = false;
-    const got = full(parts, at, [], kind === 'n' ? 't' : 'v');
+    // What the names of the file open may be not what is meant.
+    const got = wide ? parts : full(parts, at, [], kind === 'n' ? 't' : 'v');
     unsure ||= mixed;
-    if (!got) { if (!single) put(parts[parts.length - 1], line, inId, '?', kind, unsure); return; }
+    if (!got) { if (!single) put(parts[parts.length - 1], line, inId, '?', kind, doubt || unsure); return; }
     // f32::limit() may be a method of the project on a type of the language; the other paths into the language are not.
-    if ((STD.has(got[0]) || (PRELUDE.has(got[0]) && !own.has(got[0]))) && !isTypeName(got[got.length - 2])) return;
+    if (!wide && (STD.has(got[0]) || (PRELUDE.has(got[0]) && !own.has(got[0]))) && !isTypeName(got[got.length - 2])) return;
     const name = got[got.length - 1];
     // By value a bare name is almost always a variable: only the file's own names and those a `use` may have brought are written.
     // So are the words of an attribute: rename(…) of #[serde(rename(…))] is not a function of another file.
     if ((kind === 'r' || unsure) && got.length === 1 && !own.has(name) && !starred && !brought.has(name)) return;
     const recv = got.length > 1 ? `${got.slice(0, -1).join('::')}::` : '';
-    put(name, line, inId, recv.length > PATH_MAX ? '?' : recv, kind, unsure);
+    put(name, line, inId, recv.length > PATH_MAX ? '?' : recv, kind, doubt || unsure);
   };
   /** <String as Make>::new(): String has its own new(), so the trait says whose it is. @param {any} n @param {number} line @param {string} inId @param {string} kind */
   const putTrait = (n, line, inId, kind) => {
@@ -654,8 +712,9 @@ function linksOf(matches, defs, keyOf) {
   /** @param {string[] | null} parts @param {any} at @param {number} line @param {string} inId @param {boolean} [unsure] */
   const putMacro = (parts, at, line, inId, unsure = false) => {
     if (!parts || (parts.length === 1 && STD_MACROS.has(parts[0]) && !own.has(parts[0]))) return;
-    const got = full(parts, at, [], 'm');
-    if (got && !STD.has(got[0])) put(got[got.length - 1], line, inId, '!', '', unsure || inAttr(at));
+    const doubt = doubtOf(parts), wide = doubt === '*';
+    const got = wide ? parts : full(parts, at, [], 'm');
+    if (got && !STD.has(got[0])) put(got[got.length - 1], line, inId, '!', '', doubt || unsure || inAttr(at));
   };
   /** @param {string} name the attribute: case, case::one */
   const isStdAttr = (name) => STD_ATTRS.has(name.split('::')[0]);
@@ -681,8 +740,12 @@ function linksOf(matches, defs, keyOf) {
   function putTokens(tree, inId, unsure = false) {
     /** @type {Bound[] | null} */
     let bound = null;
-    /** Is a variable made in the text of the macro seen here. @param {string} name @param {any} n @param {boolean} [sure] and not only under #[cfg] */
-    const isBound = (name, n, sure = false) => (bound ||= boundIn(tree)).some((b) => b.name === name && b.from <= n.startIndex && n.startIndex < b.to && !(sure && b.half));
+    /**
+     * Is a variable made in the text of the macro seen here.
+     * @param {string} name @param {any} n @param {boolean} [sure] and surely this one: not only under #[cfg], and no function or `use` where it is seen
+     */
+    const isBound = (name, n, sure = false) => (bound ||= boundIn(tree)).some((b) => b.name === name && b.from <= n.startIndex && n.startIndex < b.to
+      && !(sure && (b.half || /\b(?:fn|use)\s/.test(tree.text.slice(b.from - tree.startIndex, b.to - tree.startIndex)))));
     const todo = [tree];
     for (let t = todo.pop(); t; t = todo.pop()) {
       /** @type {any[]} */
@@ -807,10 +870,9 @@ function linksOf(matches, defs, keyOf) {
     const m = n.childForFieldName('macro');
     const inId = holderOf(n);
     if (m) putMacro(partsOf(m), m, m.startPosition.row + 1, inId);
-    if (m?.text === 'cfg') continue;
-    for (const t of n.namedChildren) if (t.type === 'token_tree') putTokens(t, inId);
   }
-  for (const n of by.tokens) putTokens(n, holderOf(n));
+  for (const { tree, said: words } of texts) if (tree.parent.childForFieldName('macro')?.text !== 'cfg') { said = words; putTokens(tree, holderOf(tree)); }
+  said = null;
   for (const n of by.attr) putAttr(n.namedChild(0)?.text.replace(/\s/g, '') || '', n.childForFieldName('arguments'), holderOf(n));
   // Reads of constants. Those in the tokens of a macro are already found. A name of one letter is most often a type parameter.
   for (const n of by.const) {
@@ -1288,10 +1350,19 @@ function linker(files, byName, parentOf, project) {
   const allOf = (got, kind) => (got ? [...new Set([...got.to, ...got.lost.flatMap((path) => guess(path, kind)?.to || [])])] : []);
 
   /**
-   * @param {string} file @param {any[]} row a call of the map: name, line, declaration around, receiver, kind
+   * @param {string} file @param {any[]} row a call of the map: name, line, declaration around, receiver, kind, is it unsure
    * @returns {import('./links').Hit | null}
    */
   function resolve(file, row) {
+    const got = near(file, row);
+    const [name, , , recv = '', kind = '', unsure] = row;
+    if (unsure !== '*' || recv === '!') return got;
+    // A `use` in the text of a macro may bring any declaration with the name.
+    const others = guess([...recv.split('::').slice(0, -1), name], kind);
+    return got && others ? { ...got, to: [...new Set([...got.to, ...others.to])] } : got || others;
+  }
+  /** Whom a call leads to by what is around it, see resolve. @param {string} file @param {any[]} row @returns {import('./links').Hit | null} */
+  function near(file, row) {
     const [name, , inId, recv = '', kind = '', unsure = ''] = row;
     const f = files.get(file);
     const all = named(name);
@@ -1312,7 +1383,7 @@ function linker(files, byName, parentOf, project) {
       const rows = imports.filter((r) => r[0] === name || r[0] === `${name}!`);
       const others = here.length && !rows.some((r) => r[1]) ? [] : meanings(name).flatMap(named).filter((s) => s.kind === 'macro');
       // The macro of the file or the `use` is there only under #[cfg], so otherwise it is another one. pub(crate) use mk; has no path, it is the one of the file.
-      const both = rows.some((r) => r[4]?.includes('c') && (r[1] ? r[2] === name : starred));
+      const both = unsure === '*' || rows.some((r) => r[4]?.includes('c') && (r[1] ? r[2] === name : starred));
       return hit([...new Set([...(here.length && !both ? here : macros), ...others])], 'name', both || others.length > 0);
     }
     const byValue = kind === 'r';
@@ -1349,4 +1420,4 @@ function linker(files, byName, parentOf, project) {
   return { resolve, byPath, calledAs };
 }
 
-module.exports = { QUERY, CALLS, readable, kindOf, implOf, linksOf, linker };
+module.exports = { QUERY, CALLS, readable, kindOf, implOf, isStd, linksOf, linker };

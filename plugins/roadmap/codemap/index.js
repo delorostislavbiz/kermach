@@ -676,8 +676,9 @@ const breathe = () => new Promise((res) => setImmediate(res));
  * 14 adds CSS. 15 adds HTML. 16: signs of templates inside styles and scripts of HTML, names with a text of a template beside them.
  * 17: a Rust name that may come more ways than one is "maybe": by a `*`, under #[cfg], not pub; rows of imports have who sees them.
  * 18: the same for a Rust variable under #[cfg], and for a name that another block of the functions around has too.
- * 19: the same for a `*` of an enum or of the language, whose `use` lines are rows of imports now, and for #[cfg] inside a pattern. */
-const EXTRACT = 19;
+ * 19: the same for a `*` of an enum or of the language, whose `use` lines are rows of imports now, and for #[cfg] inside a pattern.
+ * 20: the same for a Rust name that the text of a macro brings or declares itself. */
+const EXTRACT = 20;
 
 /**
  * Build the code map of folder root. It writes nothing: writing is writeMap.

@@ -57,8 +57,8 @@ function optionOf(file, option, seen) {
 }
 
 /**
- * The keys of "paths" and the folder of "baseUrl" of a config and of the configs it refers to. The key of anything ('*') and a key
- * that only points to types in node_modules are not aliases.
+ * The keys of "paths" of a config and of the configs it refers to, and the places where a path that looks like a package may be: src/* for
+ * the folder of "baseUrl", and what the key of anything ('*') points to. A key that only points to types in node_modules is not an alias.
  * @param {string} file @param {Set<string>} seen configs may refer to each other @returns {{ keys: string[], bases: string[] }[]}
  */
 function settingsOf(file, seen) {
@@ -68,7 +68,10 @@ function settingsOf(file, seen) {
   const keys = Object.entries((paths && paths.value) || {})
     .filter(([key, targets]) => key !== '*' && Array.isArray(targets) && !targets.every((t) => /node_modules/.test(t))).map(([key]) => key);
   const base = optionOf(file, 'baseUrl', new Set());
-  const bases = base && typeof base.value === 'string' ? [path.resolve(path.dirname(base.at), base.value)] : [];
+  const bases = base && typeof base.value === 'string' ? [path.resolve(path.dirname(base.at), base.value, '*')] : [];
+  const any = paths && paths.value && paths.value['*'];
+  const dir = bases[0] ? path.dirname(bases[0]) : path.dirname((paths || { at: file }).at);
+  bases.push(...(Array.isArray(any) ? any : []).filter((t) => typeof t === 'string' && t.includes('*')).map((t) => path.resolve(dir, t)));
   const { references } = readConfig(file) || {};
   // A full path, or one of another disk (Z:app), may lead to a network folder: a project that came from elsewhere must not send there.
   const parts = Array.isArray(references) ? references.map((r) => r && r.path).filter((p) => typeof p === 'string' && !path.isAbsolute(p) && !/^[a-z]:/i.test(p)) : [];
@@ -87,7 +90,7 @@ function fits(key, spec) {
  */
 function count(files, root) {
   const inMap = new Set(files.map((rec) => rec.file));
-  /** @type {Map<string, { keys: string[], bases: string[] }>} folder of the project → the keys seen from it, and the folders of baseUrl from the project one */
+  /** @type {Map<string, { keys: string[], bases: string[] }>} folder of the project → the keys seen from it, and the places from the project folder */
   const known = new Map();
   /** The settings of the nearest folder, up to the project one, that has a config. @param {string} dir @returns {{ keys: string[], bases: string[] }} */
   function settingsAt(dir) {
@@ -108,8 +111,8 @@ function count(files, root) {
       if (ASSET.test(spec)) continue;
       if (MARKED.test(spec)) { n++; continue; }
       const { keys, bases } = settingsAt(path.posix.dirname(rec.file));
-      // A path from baseUrl looks like a package, so it is one only when there is such a file in the map.
-      if (keys.some((key) => fits(key, spec)) || (!/^[./]/.test(spec) && bases.some((b) => scriptAt(path.posix.join(b, spec), rec.lang, (p) => inMap.has(p))))) n++;
+      // A path from there looks like a package, so it is one only when there is such a file in the map.
+      if (keys.some((key) => fits(key, spec)) || (!/^[./]/.test(spec) && bases.some((b) => scriptAt(path.posix.normalize(b.replace('*', () => spec)), rec.lang, (p) => inMap.has(p))))) n++;
     }
   }
   return n;

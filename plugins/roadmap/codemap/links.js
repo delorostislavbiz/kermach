@@ -61,15 +61,29 @@ function index(map) {
   const byName = new Map();
   /** file → language family: a JS function cannot be called from PHP, so name candidates come only from the same family. @type {Map<string, string>} */
   const family = new Map(code.map((rec) => [rec.file, FAMILY[rec.lang] || rec.lang]));
-  /** @type {Map<string, { rec: any, syms: Sym[], byId: Map<string, Sym>, imports: Map<string, string[]>, aliases: Map<string, string> }>} */
+  /** @type {Map<string, { rec: any, syms: Sym[], byId: Map<string, Sym>, imports: Map<string, string[][]>, aliases: Map<string, string> }>} */
   const files = new Map();
   /** Outer names from an export under another name (t968): stopping in { stopping: stopping_ }; a call by them is not dropped at once. */
   const outerNames = new Set();
+  /**
+   * The imports of a file by their local names, all rows of a name: a `use` in a module of a Rust file does not take the place of the one outside it.
+   * Of the Rust rows only those with a name of the project are taken, see linksOf of rust.js.
+   * @param {any} rec @returns {Map<string, string[][]>} the rows are [module, name in the module, the Rust module or function with the line]
+   */
+  const importsOf = (rec) => {
+    const by = new Map();
+    for (const [local, ...row] of rec.imports || []) {
+      if (rec.lang === 'rs' && (local === '*' || !row[1] || rust.isStd([local, ...row]))) continue;
+      const l = by.get(local);
+      if (l) l.push(row); else by.set(local, [row]);
+    }
+    return by;
+  };
   for (const rec of code) {
     const syms = rec.symbols.map((/** @type {any} */ s) => ({ file: rec.file, ...s }));
     for (const s of syms) { const l = byName.get(s.name); if (l) l.push(s); else byName.set(s.name, [s]); }
     for (const x of rec.aliases || []) outerNames.add(x[0]);
-    files.set(rec.file, { rec, syms, byId: new Map(syms.map((/** @type {Sym} */ s) => [s.id, s])), imports: new Map((rec.imports || []).map((/** @type {string[]} */ x) => [x[0], [x[1], x[2]]])), aliases: new Map((rec.aliases || []).map((/** @type {string[]} */ x) => [x[0], x[1]])) });
+    files.set(rec.file, { rec, syms, byId: new Map(syms.map((/** @type {Sym} */ s) => [s.id, s])), imports: importsOf(rec), aliases: new Map((rec.aliases || []).map((/** @type {string[]} */ x) => [x[0], x[1]])) });
   }
 
   /**
@@ -139,30 +153,32 @@ function index(map) {
 
   /** Has a file a declaration that is seen from outside by this name. A Rust module is not one: its file is another. @param {string} file @param {string} name */
   const declares = (file, name) => { const m = files.get(file); return !!m && (m.aliases.has(name) || m.syms.some((s) => s.name === name && s.kind !== 'module' && isOuter(s))); };
-  /** Where an import row leads; the rows are objects of the map, so each is looked for once. @type {Map<string[], { mod: string, name: string } | null>} */
+  /** Where an import row leads; the rows are objects of the map, so each is looked for once. @type {Map<string[], { mod: string, name: string }[]>} */
   const led = new Map();
   /**
-   * The file an import of file from leads to, and the name in it ('*' is the whole file). null is an external package, an empty mod is a file not in the map.
-   * A name that the file only takes from another one and hands on (from .core import center in __init__.py) leads to that one.
+   * The file an import of file from leads to, and the name in it ('*' is the whole file). None is an external package, an empty mod is a file not in the map.
+   * A name that the file only takes from another one and hands on (from .core import center in __init__.py) leads to that one. There are several only in Rust,
+   * where a file may hand on a name from one file for each system.
    * In Python the name may be a module: from . import core, from app import core.
-   * @param {string} from @param {string[]} imp [module, name in the module] @param {string} lang @returns {{ mod: string, name: string } | null}
+   * @param {string} from @param {string[]} imp [module, name in the module] @param {string} lang @returns {{ mod: string, name: string }[]}
    */
   function target(from, imp, lang) {
     const known = led.get(imp);
-    if (known !== undefined) return known;
+    if (known) return known;
     const [spec, name] = imp;
     const mod = moduleOf(from, spec, lang);
-    /** @type {{ mod: string, name: string } | null} */
-    let got = mod === null ? null : { mod, name };
+    let got = mod === null ? [] : [{ mod, name }];
     // Written before the search: two modules may take a name from each other.
     led.set(imp, got);
     if (!name || name === '*' || name === 'default' || (mod && declares(mod, name))) return got;
-    const next = mod && mod !== from ? files.get(mod)?.imports.get(name) : undefined;
-    const on = next ? target(mod || '', next, lang) : null;
-    if (on && on.mod) got = on;
+    const rows = mod && mod !== from ? files.get(mod)?.imports.get(name) || [] : [];
+    // A Rust file does not hand on what its functions and inner modules bring.
+    const next = lang === 'rs' ? rows.filter((x) => !x[2]) : rows.slice(-1);
+    const on = next.flatMap((x) => target(mod || '', x, lang)).filter((x) => x.mod);
+    if (on.length) got = on;
     else if (lang === 'py') {
       const sub = moduleOf(from, `${spec}${spec.endsWith('.') ? '' : '.'}${name}`, lang);
-      if (sub) got = { mod: sub, name: '*' };
+      if (sub) got = [{ mod: sub, name: '*' }];
     }
     led.set(imp, got);
     return got;
@@ -254,9 +270,9 @@ function index(map) {
         const deep = Math.max(...local.map((s) => parentOf(s).length));
         return one(local.filter((s) => parentOf(s).length === deep), 'file');
       }
-      const imp = f.imports.get(name);
+      const imp = f.imports.get(name)?.at(-1);
       if (imp) {
-        const at = target(file, imp, lang);
+        const [at] = target(file, imp, lang);
         if (!at) return null;
         // Python: from app import center found the module app/center.py, and a module is not called. So the name is another one, that app takes with a `*`,
         // and a `*` is not in the map: whose it is, is not known, and it is looked for by name.
@@ -281,9 +297,9 @@ function index(map) {
       }
     }
     // Python: in `import a.b` the local name is 'a.b' as a whole; in JS it is the first name of the chain.
-    const imp = f.imports.get(recv) || (parts.length === 1 || lang !== 'py' ? f.imports.get(base) : undefined);
+    const imp = (f.imports.get(recv) || (parts.length === 1 || lang !== 'py' ? f.imports.get(base) : undefined))?.at(-1);
     if (imp && !SELF.has(base)) {
-      const at = target(file, imp, lang);
+      const [at] = target(file, imp, lang);
       if (!at) return null;
       if (at.mod) {
         // m.sub.f(): f is searched by the last link of the chain inside the module.
@@ -372,7 +388,7 @@ function index(map) {
    */
   function isByName(f, row, r) {
     if (f.rec.lang !== 'rs') return r.how === 'name' || r.how === 'class';
-    if (row[3] === '!') { const use = f.imports.get(row[0]); return use ? !isOwnUse(use) : !isTest(f.rec.file) && r.to.every((s) => isTest(s.file)); }
+    if (row[3] === '!') { const uses = f.imports.get(row[0]); return uses ? !uses.some(isOwnUse) : !isTest(f.rec.file) && r.to.every((s) => isTest(s.file)); }
     return r.how === 'name';
   }
 
@@ -449,10 +465,9 @@ function index(map) {
         for (const file of new Set(others.map((s) => s.file))) add(usedFiles, file, from, level || Number(!sure), row[1], borrowed);
       }
       // A file of types or of values taken as module.NAME has no calls, only imports; an import has no line in the map.
-      for (const imp of f.imports.values()) {
-        const at = target(from, imp, f.rec.lang);
-        // Rust: use a::b may bring a module that is written in the file of a, and `use a::*` says nothing of the names.
-        const file = at && (f.rec.lang !== 'rs' || declares(at.mod, at.name)) ? at.mod : '';
+      for (const at of [...f.imports.values()].flat().flatMap((imp) => target(from, imp, f.rec.lang))) {
+        // Rust: use a::b may bring a module that is written in the file of a.
+        const file = f.rec.lang !== 'rs' || declares(at.mod, at.name) ? at.mod : '';
         const c = usedFiles.get(file);
         if (file && file !== from && !(c && c.last === from && c.best === 0)) add(usedFiles, file, from, 0, 0);
       }
