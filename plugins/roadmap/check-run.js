@@ -5,7 +5,8 @@
  * Whether the command may run is not decided here (check-allow.js). The outcome (st):
  *   passed, failed: the command has said it by its code;
  *   notStarted: there was no check, and it says nothing of the work. why: program (a program is missing), refused (may() said no),
- *     stopped (called off), lost (Windows ended the command before its own end), fail (the system did not let it start); what says more;
+ *     stopped (called off), lost (Windows ended the command before its own end), helper (without the helper of Windows the command could leave
+ *     processes behind, so it was not begun), fail (the system did not let it start); what says more;
  *   timeout: the time was out.
  */
 const cp = require('child_process');
@@ -28,12 +29,14 @@ const TURN = 'kermach-check-turn';
 /** The place a check has, for the checks it starts itself: they would wait for it forever. */
 const TURN_ENV = 'KERMACH_CHECK_TURN';
 const HELPER_MS = 20000;
+/** On a loaded computer the first helper may be too slow. */
+const HELPER_TRIES = 2;
 /** The code of the helper that was there to the end and has ended the tree because we asked it to. */
 const HELD = 77;
 const STOPPED = new Error('stopped');
 
 /**
- * @typedef {{ st: 'passed' | 'failed' | 'notStarted' | 'timeout', code: number, out: string, why: '' | 'program' | 'refused' | 'stopped' | 'lost' | 'fail', what: string, ms: number }} Result
+ * @typedef {{ st: 'passed' | 'failed' | 'notStarted' | 'timeout', code: number, out: string, why: '' | 'program' | 'refused' | 'stopped' | 'lost' | 'helper' | 'fail', what: string, ms: number }} Result
  * @typedef {{ cmd: string, cwd: string, ms?: number, heavy?: boolean, flag?: string | string[], pollMs?: number, may?: () => string | Promise<string>, signal?: AbortSignal,
  *   onWait?: (what: 'turn' | 'load') => void, done?: (r: Result) => Promise<unknown>, turn?: string, helper?: string }} Opt
  */
@@ -187,7 +190,7 @@ const killTree = (root) => new Promise((resolve) => {
 });
 
 /**
- * Takes hold of the tree of the command that waits for its start; null if the helper could not, and then the helper is gone.
+ * Takes hold of the tree of the command that waits for its start; null if the helper could not.
  * end() ends all of the tree. It is false when the helper had left before that: the command did not end by itself, and its code says nothing.
  * @param {import('child_process').ChildProcess} root @param {string} exe @returns {Promise<{ end: () => Promise<boolean> } | null>}
  */
@@ -210,7 +213,6 @@ async function hold(root, exe) {
   const leave = async (/** @type {() => void} */ how) => { if (h.pid && !ended(h)) { const out = upTo(h, 'exit', 10000); how(); await out; } };
   if (!taken) {
     await leave(() => h.kill());
-    if (h.pid && !ended(h)) throw new Error('powershell');
     return null;
   }
   return {
@@ -240,8 +242,8 @@ function holdGroup(root) {
 
 // ── What a code that is not 0 means ──
 
-/** The codes of a program that Windows could not load, and the one of cmd for a command it does not know. */
-const NOT_LOADED = new Set([9009, 0xC0000135, 0xC0000139, 0xC000007B]);
+/** The codes of a program that Windows could not load. The one of cmd for a command it does not know (9009) is not here: a check may end with it too, so the words of cmd are looked at. */
+const NOT_LOADED = new Set([0xC0000135, 0xC0000139, 0xC000007B]);
 /** What programs say when what they were to run is not there. Each is a whole line. */
 const MISSING = [
   /^npm (?:error|ERR!) (?:Missing script: |could not determine executable to run|npx canceled due to missing packages|code E404$)/,
@@ -286,6 +288,13 @@ function noFile(cmd, cwd) {
   return !['', ...String(process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';')].some((x) => fs.existsSync(at + x));
 }
 
+/** The command names a script that is not in the package: with --silent npm ends without a word. @param {string} cmd @param {string} cwd */
+function noScript(cmd, cwd) {
+  const name = (/^\s*npm(?:\.cmd)?\s+(?:(?:-s|--silent)\s+)*run(?:-script)?\s+(?:(?:-s|--silent)\s+)*([^\s"&|;<>()%^-][^\s"&|;<>()%^]*)(?=\s|$)/.exec(cmd) || [])[1];
+  if (!name) return false;
+  try { return !Object.hasOwn(JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')).scripts || {}, name); } catch { return false; }
+}
+
 /**
  * Whether the command ended with this code because a program is missing. Only the end of the output counts: a check may speak of
  * missing programs and go on. In doubt it is no.
@@ -300,7 +309,7 @@ async function missing(cmd, cwd, code, out) {
     if (!AFTER.test(l)) break;
     lines.pop();
   }
-  if (!lines.length) return false;
+  if (!lines.length) return noScript(cmd, cwd);
   // Of a folder, a disk or a computer that is not there cmd says one line, each time another one, and ends with 1.
   if (WIN && code === 1 && lines.length === 1 && noFile(cmd, cwd)) return true;
   if ((code === 126 || code === 127) && SHELL_SAYS.test(lines[lines.length - 1])) return true;
@@ -334,22 +343,23 @@ async function start(o, name) {
   };
   /** @type {ReturnType<typeof open>} */
   let c;
-  try {
-    if (!fs.statSync(o.cwd).isDirectory()) return fail(o.cwd);
-    c = open();
-  } catch (e) { return fail(/** @type {any} */ (e).message); }
-  if (!c.root.pid) return fail((await c.exit).error || '');
   /** @type {{ end: () => Promise<boolean> } | null} */
-  let tree;
-  if (WIN) {
-    try { tree = await hold(c.root, o.helper || system32('WindowsPowerShell', 'v1.0', 'powershell.exe')); } catch (e) { c.root.kill(); throw e; }
-    if (!tree) {
-      // The helper may have had this one in the job and ended it as it left. Another one takes its place, which no helper knows.
-      c.root.kill();
+  let tree = null;
+  for (let left = HELPER_TRIES; ; ) {
+    try {
+      if (!fs.statSync(o.cwd).isDirectory()) return fail(o.cwd);
       c = open();
-      if (!c.root.pid) return fail((await c.exit).error || '');
-    }
-  } else tree = holdGroup(c.root);
+    } catch (e) { return fail(/** @type {any} */ (e).message); }
+    if (!c.root.pid) return fail((await c.exit).error || '');
+    if (!WIN) { tree = holdGroup(c.root); break; }
+    tree = await hold(c.root, o.helper || system32('WindowsPowerShell', 'v1.0', 'powershell.exe'));
+    if (tree) break;
+    // It still stands at its first line and has started nothing. Without the helper it does not go on: what its processes leave behind could not be found when the time is out.
+    c.root.kill();
+    await c.exit;
+    if (o.signal && o.signal.aborted) return none('stopped');
+    if (!--left) return none('helper', 'powershell');
+  }
   const { root, go, exit, closed } = c;
   const t0 = Date.now();
   if (go) go.end('go\r\n');
@@ -366,8 +376,7 @@ async function start(o, name) {
   clearTimeout(timer);
   if (o.signal) o.signal.removeEventListener('abort', onStop);
   const took = Date.now() - t0;
-  let held = true;
-  if (tree) held = await tree.end(); else await killTree(root);
+  const held = await tree.end();
   // What is left in the streams comes at once: nobody writes to them any more.
   const late = new AbortController();
   await Promise.race([closed, sleep(2000, late.signal).catch(() => {})]);
@@ -383,7 +392,7 @@ async function start(o, name) {
   return { st: 'failed', code: end.code, out, why: '', what: '', ms: took };
 }
 
-/** @param {'refused' | 'stopped' | 'lost' | 'fail'} why @param {string} [what] @returns {Result} */
+/** @param {'refused' | 'stopped' | 'lost' | 'helper' | 'fail'} why @param {string} [what] @returns {Result} */
 const none = (why, what = '') => ({ st: 'notStarted', code: -1, out: '', why, what, ms: 0 });
 
 /**

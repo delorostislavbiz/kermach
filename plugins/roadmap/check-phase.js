@@ -283,7 +283,7 @@ async function settle(o) {
   const put = async (got, r = { st: '', code: 0, out: '', at: '' }) => {
     if (got) {
       if (got.why === 'stopped') return { st: 'stopped' };
-      if (got.st === 'notStarted') r = { st: 'start', code: got.code, out: '', at: board.stamp(), why: got.why === 'program' ? 'program' : 'lost' };
+      if (got.st === 'notStarted') r = { st: 'start', code: got.code, out: '', at: board.stamp(), why: rule.startWhy(got.why) };
       else {
         // Files an agent has changed meanwhile: a red answer may be about its half of the work, a green one says nothing of it.
         const still = !!print && print === await rule.printOf(project);
@@ -349,7 +349,7 @@ function note(project, id, head, log) {
 // ── Words ──
 
 /** @param {string} why @param {string} line @param {string} lang */
-const startWhy = (why, line, lang) => rule.say(why === 'program' ? 'program' : 'lost', lang, { line: short(line) });
+const startWhy = (why, line, lang) => rule.say(rule.startWhy(why), lang, { line: short(line) });
 
 /** Why a phase is not given to acceptance. @param {View} w @param {string} lang @param {string[]} [busy] who is at work */
 function whyOf(w, lang, busy = []) {

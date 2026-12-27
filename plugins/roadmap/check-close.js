@@ -45,7 +45,7 @@ const FRESH_MS = 20;
  * The check of the whole project for a phase: key is the command and the "done" it was about; st: passed, failed, timeout, start (the command did not start) or wait (there was none yet); skip: the person accepts these "done" without it.
  * @typedef {{ last?: { line: string, print: string, st: string, code: number, out: string, at: string }, told?: string }} Whole
  * last: the last answer of that command and the files it was about; told: which news of it was told last.
- * @typedef {{ st: 'passed' | 'failed' | 'timeout' | 'start', why: '' | 'noFile' | 'program' | 'lost', line: string, code: number, out: string, at: string, root?: string, asks?: boolean, job?: string }} Shown
+ * @typedef {{ st: 'passed' | 'failed' | 'timeout' | 'start', why: '' | 'noFile' | 'program' | 'helper' | 'lost', line: string, code: number, out: string, at: string, root?: string, asks?: boolean, job?: string }} Shown
  * st start: the command did not start, which says nothing of the work; root: the copy of the project it ran in; asks: the card waits for the person because of this answer;
  * job: the job on credits that has made the work in root and did not pass because of this answer.
  * @typedef {{ project: string, since: number, cards: Record<string, Rec>, shown?: Record<string, Shown>, phases?: Record<string, PhaseRec>, whole?: Whole }} Store
@@ -75,6 +75,11 @@ const TEXT = {
     'на компьютере нет программы, которую называет команда: {line}', "на комп'ютері немає програми, яку називає команда: {line}",
     'a program the command names is not on this computer: {line}', 'ein Programm aus dem Befehl fehlt auf diesem Computer: {line}'],
   lost: ['команда проверки не запустилась или оборвалась: {line}', 'команда перевірки не запустилася або обірвалася: {line}', 'the check command did not start or was cut off: {line}', 'der Prüfbefehl startete nicht oder brach ab: {line}'],
+  helper: [
+    'команда проверки не запускалась: не ответил PowerShell, а без него программа не закрыла бы всё, что команда запустит: {line}',
+    'команда перевірки не запускалася: не відповів PowerShell, а без нього програма не закрила б усе, що команда запустить: {line}',
+    'the check command was not started: PowerShell did not answer, and without it the program could not end all that the command starts: {line}',
+    'der Prüfbefehl lief nicht: PowerShell hat nicht geantwortet, und ohne PowerShell könnte das Programm nicht alles beenden, was der Befehl startet: {line}'],
   // What stands for {what} below: why the check is red.
   code: ['код {code}', 'код {code}', 'code {code}', 'Code {code}'],
   late: ['не уложилась в {n} мин и остановлена', 'не вклалася в {n} хв, її зупинено', 'it took longer than {n} min and was stopped', 'sie dauerte länger als {n} Min. und wurde beendet'],
@@ -235,6 +240,9 @@ function patch(dataDir, project, id, fn) {
   try { change(dataDir, project, (s) => ({ [id]: fn(s.cards[id] || {}) })); return true; } catch { return false; }
 }
 
+/** Why a command did not start, in the words that are kept. @param {string} why of check-run.js @returns {'program' | 'helper' | 'lost'} */
+const startWhy = (why) => (why === 'program' || why === 'helper' ? why : 'lost');
+
 // ── What the window shows ──
 
 /** @param {string} dataDir @param {string} project @param {string} id @returns {Shown | undefined} */
@@ -265,7 +273,7 @@ function ran(dataDir, project, id, line, got, from, at = board.stamp()) {
   // Without check_run the command is the one of the job, from the words of the card.
   if (got.why === 'refused' || got.why === 'stopped' || !c || (c.check_run ? c.check_run !== line : !from)) return;
   const st = got.st === 'notStarted' ? 'start' : /** @type {Shown['st']} */ (got.st);
-  show(dataDir, project, id, { st, why: st !== 'start' ? got.why === 'noFile' ? 'noFile' : '' : got.why === 'program' ? 'program' : 'lost', line, code: got.code, out: tail(got.out, st === 'passed' ? OUT_PASSED : OUT_KEEP), at,
+  show(dataDir, project, id, { st, why: st !== 'start' ? got.why === 'noFile' ? 'noFile' : '' : startWhy(got.why), line, code: got.code, out: tail(got.out, st === 'passed' ? OUT_PASSED : OUT_KEEP), at,
     ...(from ? { root: from.root, ...(st === 'passed' ? {} : { job: from.job }) } : {}) });
 }
 
@@ -501,8 +509,8 @@ async function settle(o) {
       if (got.st === 'notStarted') {
         if (got.why === 'stopped') return { st: 'stopped' };
         if (got.why === 'refused') { const w = now(); return w.st === 'ok' || w.st === 'none' ? { st: 'stopped' } : waiting(w, lang); }
-        show(dataDir, project, card.id, { st: 'start', why: got.why === 'program' ? 'program' : 'lost', line: v.line, code: got.code, out: tail(got.out, OUT_KEEP), at, ...copy });
-        const text = say(got.why === 'program' ? 'program' : 'lost', lang, { line: short(v.line) });
+        show(dataDir, project, card.id, { st: 'start', why: startWhy(got.why), line: v.line, code: got.code, out: tail(got.out, OUT_KEEP), at, ...copy });
+        const text = say(startWhy(got.why), lang, { line: short(v.line) });
         return { st: 'wait', why: 'start', text, head: say('waits', lang, { why: text, at }) };
       }
       r = { st: got.st, code: got.code, out: tail(got.out, OUT_KEEP), at };
@@ -604,4 +612,4 @@ async function isCopy(project, dir) {
   return !!a && !!b && projectKey.same(a.trim(), b.trim());
 }
 
-module.exports = { change, held, damage, byPerson, any, look, accept, accepted, nearOf, markOf, settle, close, passed, printOf, isCopy, question, redText, whatOf, say, tail, patch, read, shownOf, asked, repeatable, ran, jobStarts };
+module.exports = { change, held, damage, byPerson, any, look, accept, accepted, nearOf, markOf, settle, close, passed, printOf, isCopy, question, startWhy, redText, whatOf, say, tail, patch, read, shownOf, asked, repeatable, ran, jobStarts };

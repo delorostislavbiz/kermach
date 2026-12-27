@@ -55,6 +55,7 @@ function roadmapCheckForm(kit) {
         : T('chk.res.failed', 'Проверка не прошла, код {code}.', { code: r.code }));
     }
     return res('warn', '(!)', r.why === 'program' ? T('chk.res.program', 'Проверка не запустилась: на компьютере нет программы из команды. Это не ошибка работы.')
+      : r.why === 'helper' ? T('chk.res.helper', 'Проверку не запускали: не ответил PowerShell, а без него программа не закрыла бы всё, что команда запустит. Это не ошибка работы.')
       : T('chk.res.lost', 'Проверка не запустилась или оборвалась. Это не ошибка работы.'));
   };
   /** Who checks a card that has no command: the words of the board. @param {string} by */
@@ -171,6 +172,7 @@ function roadmapPhaseCheck(kit) {
     if (s.st === 'failed') return T('chk.all.failed', 'Общая проверка проекта не прошла, код {code}.', { code: s.code });
     if (s.st === 'timeout') return T('chk.all.timeout', 'Общая проверка проекта шла слишком долго, программа её остановила.');
     if (s.st === 'start' && s.why === 'program') return T('chk.all.program', 'Общая проверка проекта не запустилась: на компьютере нет программы, которую называет команда.');
+    if (s.st === 'start' && s.why === 'helper') return T('chk.all.helper', 'Общую проверку проекта не запускали: не ответил PowerShell, а без него программа не закрыла бы всё, что команда запустит.');
     if (s.st === 'start') return T('chk.all.start', 'Общая проверка проекта не запустилась или оборвалась.');
     if (s.st === 'ask') return T('chk.all.ask', 'Общая проверка проекта ждёт вас: прочитайте её команду в паспорте и утвердите.');
     if (s.st === 'passed') return T('chk.all.passed', 'Общая проверка проекта прошла.');
