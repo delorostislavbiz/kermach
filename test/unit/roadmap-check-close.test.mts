@@ -663,9 +663,11 @@ describe('the window and the others', { timeout: 60000 }, () => {
     await p.launch();
     p.edit();
     await until(() => p.head('check_result').startsWith('прошла'));
-    expect((await p.handle('update', 't1', { check_run: 'node other.cjs' })).error).toBeUndefined();
+    // It has another length: of two texts of one size written in one moment the board knows the first.
+    expect((await p.handle('update', 't1', { check_run: 'node another.cjs' })).error).toBeUndefined();
     await until(() => p.status() === 'ждёт ответа');
-    expect(p.head('check_result')).toMatch(/^не проверено: команда проверки не утверждена: node other.cjs/);
+    expect(p.status()).toBe('ждёт ответа');
+    expect(p.head('check_result')).toMatch(/^не проверено: команда проверки не утверждена: node another.cjs/);
     expect(p.runs()).toBe(1);
   });
 
