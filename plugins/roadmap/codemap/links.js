@@ -171,10 +171,11 @@ function index(map) {
     // Written before the search: two modules may take a name from each other.
     led.set(imp, got);
     if (!name || name === '*' || name === 'default' || (mod && declares(mod, name))) return got;
-    const rows = mod && mod !== from ? files.get(mod)?.imports.get(name) || [] : [];
-    // A Rust file does not hand on what its functions and inner modules bring.
-    const next = lang === 'rs' ? rows.filter((x) => !x[2]) : rows.slice(-1);
-    const on = next.flatMap((x) => target(mod || '', x, lang)).filter((x) => x.mod);
+    /** @type {{ mod: string, name: string }[]} */
+    let on = [];
+    // A Rust file hands on a name by a path, through its inner modules or by a `*`.
+    if (lang === 'rs') on = mod ? rustLinks.handedOn(mod, name).map((s) => ({ mod: s.file, name: s.name })) : [];
+    else if (mod && mod !== from) on = (files.get(mod)?.imports.get(name) || []).slice(-1).flatMap((x) => target(mod, x, lang)).filter((x) => x.mod);
     if (on.length) got = on;
     else if (lang === 'py') {
       const sub = moduleOf(from, `${spec}${spec.endsWith('.') ? '' : '.'}${name}`, lang);
@@ -383,13 +384,18 @@ function index(map) {
   /**
    * Is a link known only by a name: of a function, a method or a class. No import and no path says that it is this one, so with a single candidate too
    * it may be a namesake of the language or of a library: a stub of it in a test would collect the calls of the whole project.
-   * A macro of a Rust project is called without a `use`, so it is by name only when a `use` brings it from a foreign crate, or when only the tests declare it.
+   * A macro of a Rust project is called without a `use`, so it is by name only when the nearest `use` around the call brings it from a foreign crate,
+   * or when only the tests declare it.
    * @param {any} f the file of the row @param {any[]} row @param {Hit} r
    */
   function isByName(f, row, r) {
     if (f.rec.lang !== 'rs') return r.how === 'name' || r.how === 'class';
-    if (row[3] === '!') { const uses = f.imports.get(row[0]); return uses ? !uses.some(isOwnUse) : !isTest(f.rec.file) && r.to.every((s) => isTest(s.file)); }
-    return r.how === 'name';
+    if (row[3] !== '!') return r.how === 'name';
+    const at = `${f.byId.get(row[2])?.q || ''}.`;
+    const around = (f.imports.get(row[0]) || []).filter((/** @type {string[]} */ u) => !u[2] || at.startsWith(`${u[2]}.`));
+    const near = Math.max(...around.map((/** @type {string[]} */ u) => (u[2] || '').length));
+    if (around.length) return !around.some((/** @type {string[]} */ u) => (u[2] || '').length === near && isOwnUse(u));
+    return !isTest(f.rec.file) && r.to.every((s) => isTest(s.file));
   }
 
   /**

@@ -923,7 +923,7 @@ const isStd = (r) => STD.has((r[1] || '').split('::')[0]);
  * Whom a call leads to, over the whole map: resolve of links.js for .rs files, and byPath for a name asked with its module.
  * @typedef {import('./links').Sym} Sym
  * @typedef {{ file: string, inner: string[] }} Mod a file and the inline modules in it
- * calledAs: the other names a declaration with this name is called by.
+ * calledAs: the other names a declaration with this name is called by. handedOn: what a file gives to others by a `pub use`.
  * @param {Map<string, { rec: any, syms: Sym[], byId: Map<string, Sym> }>} files all files of the map @param {Map<string, Sym[]>} byName
  * @param {(s: Sym) => string} parentOf @param {string} project the project folder: its name is most often the name of its crate
  */
@@ -1292,6 +1292,9 @@ function linker(files, byName, parentOf, project) {
     return found ? { to: [...new Set([...to, ...perhaps])], type: type || undefined, foreign: foreign && !own, maybe, lost, open: outer, mods: ends } : null;
   }
 
+  /** The declarations of the project that other files get from a file by a name it does not declare itself. @param {string} file @param {string} name */
+  const handedOn = (file, name) => (walk({ file, inner: [] }, [name])?.to || []).filter((s) => s.kind !== 'module');
+
   /** The modules of files above a file, from the root of its crate: ['util', 'text'] for src/util/text.rs. @param {string} file */
   function modsOf(file) {
     const root = rootsOf(file)[0];
@@ -1417,7 +1420,7 @@ function linker(files, byName, parentOf, project) {
     }
     return hit(members, 'name', maybe);
   }
-  return { resolve, byPath, calledAs };
+  return { resolve, byPath, calledAs, handedOn };
 }
 
 module.exports = { QUERY, CALLS, readable, kindOf, implOf, isStd, linksOf, linker };
