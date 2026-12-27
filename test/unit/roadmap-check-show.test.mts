@@ -297,6 +297,89 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     expect([result.st, result.out, p.status(), p.runs()]).toEqual(['passed', 'run in the copy', 'готово', 0]);
   });
 
+  /** The box of the card for this answer of the main part. */
+  const boxOf = async (s: Record<string, unknown>) => (await drawn(s)).html;
+  /** A command approved by its pattern, whose file only the copy has: the agent has written a new test there. */
+  async function newTest(heavy = false) {
+    const p = start({ t1: { line: 'node test/new.cjs', heavy } });
+    const one = { line: LINE, pattern: 'node {файлы}', at: '2020-01-01 09:00' };
+    allow.approve(p.data, p.project, { id: 't0', check_run: LINE }, one);
+    const c = copyOf(p, 1);
+    fs.mkdirSync(path.join(c.copy, 'test'));
+    fs.writeFileSync(path.join(c.copy, 'test', 'new.cjs'), CHECK);
+    for (let i = 0; i < 3; i++) await p.close('t1', c.copy);
+    expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 1]);
+    await p.open();
+    return { p, c };
+  }
+
+  it.each(['run', 'load', 'turn'])('"Repeat" in a copy asks for no consent while it goes (%s)', async (how) => {
+    const { p, c } = await newTest(how === 'load');
+    const flag = path.join(p.project, 'СТОП-НАГРУЗКА.txt');
+    const other = how === 'turn' ? start() : null;
+    p.hold(true);
+    if (how === 'load') fs.writeFileSync(flag, '');
+    if (other) {
+      // The check of another project has the turn.
+      other.hold(true);
+      void rule.settle({ dataDir: other.data, project: other.project, card: board.oneCard(other.project, 't1') });
+      await until(() => other.runs() === 1);
+    }
+    const seen = [await p.state()];
+    expect((await p.handle('checkAgain', 't1')).error).toBeUndefined();
+    await until(async () => (await p.state()).going === how);
+    seen.push(await p.state());
+    p.code(0);
+    fs.rmSync(flag, { force: true });
+    other?.hold(false);
+    p.hold(false);
+    await until(async () => (await p.state()).result?.st === 'passed');
+    seen.push(await p.state());
+    expect(seen.map((s) => s.going)).toEqual([undefined, how, undefined]);
+    for (const s of seen) {
+      const html = await boxOf(s);
+      expect(html).not.toContain('не запустит');
+      expect(html).not.toContain('chkOk');
+      // The folder is the one the command runs in: the reason of a red check is there.
+      expect([s.st, s.folder], html).toEqual(['ok', c.copy]);
+    }
+  });
+
+  it('the folder of the check is the project again when the copy is gone, and for another command', async () => {
+    const { p, c } = await newTest();
+    expect((await p.state()).folder).toBe(c.copy);
+    fs.writeFileSync(
+      p.file('t1'),
+      p.text().replace(/^check_run: .*$/m, () => `check_run: ${LINE}`),
+    );
+    expect((await p.state()).folder).toBe(p.project);
+    fs.writeFileSync(
+      p.file('t1'),
+      p.text().replace(/^check_run: .*$/m, () => 'check_run: node test/new.cjs'),
+    );
+    fs.rmSync(c.copy, { recursive: true, force: true, maxRetries: 5 });
+    expect(await p.state()).toMatchObject({ folder: p.project, st: 'new', later: true, absent: 'test/new.cjs' });
+  });
+
+  it('a check asked for in a copy is approved for the files of that copy, and the consent can be taken back', async () => {
+    const line = 'node check.cjs test/new.cjs';
+    const p = start({ t1: { line } });
+    const c = copyOf(p, 0);
+    fs.mkdirSync(path.join(c.copy, 'test'));
+    fs.writeFileSync(path.join(c.copy, 'test', 'new.cjs'), '');
+    await p.close('t1', c.copy);
+    expect(p.status()).toBe('ждёт ответа');
+    await p.open();
+    const s = await p.state();
+    expect(s).toMatchObject({ st: 'new', pattern: 'node check.cjs {файлы}', folder: c.copy });
+    // The card waits for the consent, and the button of its row opens it: there is no question to answer.
+    expect(rowOf(await p.snapshot(), 't1')).toMatchObject({ chk: 'ask', act: 'open' });
+    expect(await p.handle('checkAllow', 't1', { line, pattern: s.pattern })).toMatchObject({ st: 'ok' });
+    await until(async () => (await p.state()).result?.st === 'passed');
+    expect([p.status(), (await p.state()).folder]).toEqual(['готово', c.copy]);
+    expect((await p.handle('checkForget', 't1')).st).toBe('new');
+  });
+
   /** What the agent has said in its close, as the card has it. */
   const report = (p: Plugin) => {
     const c = board.oneCard(p.project, 't1');
@@ -505,6 +588,19 @@ describe('the box of the check in the card', () => {
     expect(new Set(all).size).toBe(states.length);
   });
 
+  it.each(['run', 'turn', 'load'])(
+    'asks for no consent while the check goes and only a file is not there (%s)',
+    async (going) => {
+      const s = { st: 'new', line: LINE, pattern: LINE, folder: '/work/shop', later: true, absent: 'test/new.cjs' };
+      expect((await drawn(s)).html).toContain('chkOk');
+      const { html } = await drawn({ ...s, going });
+      expect(said(html)[1]).toMatch(/^◉ /);
+      for (const t of ['не запустит', 'class="pat"', 'chkOk']) expect(html).not.toContain(t);
+      // A consent that was taken back meanwhile is asked for.
+      expect((await drawn({ ...s, later: false, going })).html).toContain('chkOk');
+    },
+  );
+
   it('"Repeat" asks for the run and takes no consent back', async () => {
     const w = await drawn(result('failed'));
     expect(w.html).toContain('Повторить');
@@ -605,8 +701,15 @@ describe('the mark in the row', () => {
       const [, cls, words] = /<span class="why2([^"]*)"[^>]*>(.*?)<\/span><span class="act">/s.exec(html)!;
       return { html, hint: / title="([^"]*)"/.exec(html)![1], cls, words: words!.replace(/<[^>]*>/g, '') };
     };
-    return { row, mark: w.kermachCheckForm.mark };
+    return { row, rows: rowsOf(b), mark: w.kermachCheckForm.mark };
   };
+
+  it('a card that waits because of its check is opened, not answered', () => {
+    const act = (chk?: string) => picture([{ id: 't1', status: 'ждёт ответа', chk }]).rows[0].act;
+    expect(['ask', 'failed', 'timeout', 'start'].map(act)).toEqual(['open', 'open', 'open', 'open']);
+    // A question of the agent, whatever the check has said earlier.
+    expect([undefined, 'none'].map(act)).toEqual(['answer', 'answer']);
+  });
 
   it('stands in the row of the board', () => {
     const { row, mark } = picture([

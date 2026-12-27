@@ -53,7 +53,13 @@ const dirs: string[] = [];
 beforeEach(() => {
   vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe'));
   // The program looks at these every few seconds; here it looks often, so a test waits for what happens and not for the clock.
-  for (const [k, ms] of Object.entries({ CRED_POLL: 300, TELL_RETRY: 500, LOAD_POLL: 500, CLOSE: 1500 }))
+  for (const [k, ms] of Object.entries({
+    CRED_POLL: 300,
+    TELL_RETRY: 500,
+    LOAD_POLL: 500,
+    CLOSE: 1500,
+    WRITE_RETRY: 1500,
+  }))
     vi.stubEnv(`KERMACH_${k}_MS`, String(ms));
   vi.stubEnv('KERMACH_CHECK_QUEUE', QUEUE);
   vi.stubEnv('T1419_RETRY_MS', '300');
@@ -128,6 +134,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
     );
   let bag: any = { stall: { pollSec: 0.04, firstSec: 0.04, gatherSec: 0.04 } };
   const tabs: any[] = [];
+  let silent = false;
   const log: string[] = [];
   const notes: string[] = [];
   const make = (at: string) =>
@@ -140,7 +147,8 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
       send: () => true,
       readTab: async () => ({ text: '' }),
       writeTab: async () => ({ ok: true }),
-      terminals: async () => ({ tabs: structuredClone(tabs), waiting: [] }),
+      terminals: async () =>
+        silent ? { error: 'the daemon did not answer' } : { tabs: structuredClone(tabs), waiting: [] },
       onState: () => () => {},
       openTab: async (t: any) => {
         const sid = `s${tabs.length + 1}`;
@@ -169,6 +177,8 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
       (fs.existsSync(path.join(dir, 'runs.txt')) ? fs.readFileSync(path.join(dir, 'runs.txt'), 'utf8') : '').split('\n')
         .length - 1,
     code: (n: number) => fs.writeFileSync(path.join(dir, 'code'), String(n)),
+    /** The daemon does not tell the window which tabs are open. */
+    silent: (on: boolean) => (silent = on),
     /** The command goes on until it is let go. */
     hold: (on: boolean) =>
       on ? fs.writeFileSync(path.join(dir, 'hold'), '') : fs.rmSync(path.join(dir, 'hold'), { force: true }),
@@ -252,8 +262,14 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
       git('commit', '-qm', 'one');
       git('worktree', 'add', '-q', at);
       const its = (id: string) => path.join(at, '.kermach', 'roadmap', `${id}.md`);
+      /** git may have given the copy other ends of lines. */
+      const itsPassport = (line: string) =>
+        fs.writeFileSync(
+          its('passport'),
+          fs.readFileSync(its('passport'), 'utf8').replace(/^check_all: [^\n]*\n/m, line && `check_all: ${line}\n`),
+        );
       const head = () => (/^check_result: (.*)$/m.exec(fs.readFileSync(its('f1'), 'utf8')) ?? ['', ''])[1]!;
-      return { at, file: its, head };
+      return { at, file: its, head, passport: itsPassport };
     },
   };
   return p;
@@ -366,6 +382,41 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     expect(p.runs()).toBe(1);
   });
 
+  it('a daemon that has not told which tabs are open: agents may be at work, so the check waits', async () => {
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0 });
+    await p.open();
+    await p.launch();
+    p.silent(true);
+    p.put('готово');
+    await rest(2500);
+    expect([p.runs(), p.head('check_result')], 'the tab is at work').toEqual([0, '']);
+    expect(await p.said()).toEqual({ st: 'blind', line: LINE });
+    expect(await p.report()).toBeUndefined();
+    p.tabs[0].state = 'done';
+    p.silent(false);
+    // Nothing happens on the board: the window asks again by itself.
+    await until(() => p.head('check_result'));
+    expect([p.runs(), p.head('check_result').slice(0, 6)]).toEqual([1, 'прошла']);
+  });
+
+  it('files have changed during the check, and it is not known who is at work: the answer does not count', async () => {
+    const p = start({ t1: {} }, { git: true });
+    await p.open();
+    p.hold(true);
+    p.put('готово');
+    await until(() => p.runs() === 1);
+    fs.writeFileSync(path.join(p.project, 't2.txt'), 'half\n');
+    p.silent(true);
+    p.hold(false);
+    await rest(2500);
+    expect([await p.said(), p.head('check_result')]).toEqual([{ st: 'blind', line: LINE }, '']);
+    const before = p.runs();
+    p.code(0);
+    p.silent(false);
+    await until(() => p.head('check_result'));
+    expect([before, p.runs(), p.head('check_result').slice(0, 6)]).toEqual([1, 2, 'прошла']);
+  });
+
   it('the checker agent of a card holds the check, and it goes after the answer', async () => {
     const p = start({ t1: { status: 'в очереди' } }, { code: 0, checker: true });
     p.judge(true);
@@ -463,6 +514,26 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     expect(p.runs()).toBe(2);
   });
 
+  it('an agent that has come and gone while the command ran: the red check is made again', async () => {
+    const p = start(
+      { t1: {}, t2: { phase: 'f2', status: 'в очереди' } },
+      { phases: { f1: 'идёт', f2: 'идёт' }, git: true },
+    );
+    await p.open();
+    p.hold(true);
+    p.put('готово');
+    await until(() => p.runs() === 1);
+    p.put('в работе', 't2');
+    fs.writeFileSync(path.join(p.project, 't2.txt'), 'half\n');
+    await p.handle('sync');
+    await rest(800);
+    p.put('ждёт ответа', 't2');
+    await rest(800);
+    p.hold(false);
+    await until(() => p.head('check_result'));
+    expect(p.runs(), 'the first answer may be about half of its work').toBe(2);
+  });
+
   it('two phases that are over get one check, an accepted one gets none', async () => {
     const done = { status: 'готово', closed: '2020-01-02 10:00' };
     const p = start(
@@ -505,15 +576,28 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     expect(two.out).toContain(STEPS);
   });
 
-  it('the button of the window makes it again', async () => {
-    const p = start(red);
+  it('the button of the window makes it again, on the same files too', async () => {
+    const p = start(red, { git: true });
     await p.open();
     await until(() => p.head('check_result'));
+    // The cause was not in the files.
     p.code(0);
     expect((await p.handle('phaseCheck', 'f1')).error).toBeUndefined();
     await until(() => p.head('check_result').startsWith('прошла'));
-    expect(p.head('check_result')).toMatch(/^прошла/);
+    expect([p.runs(), p.head('check_result').slice(0, 6)]).toEqual([2, 'прошла']);
     expect(await p.report()).toBeTruthy();
+  });
+
+  it('kermach roadmap solo says that the check has not passed, and offers the acceptance after it', async () => {
+    const p = start(red);
+    expect((await p.accept()).code).toBe(4);
+    const one = await p.cli(['solo', 'f1']);
+    expect([one.code, one.out.includes('общая проверка проекта ещё не пройдена')], one.out).toEqual([0, true]);
+    p.code(0);
+    expect((await p.accept()).code).toBe(0);
+    const two = await p.cli(['solo', 'f1']);
+    expect(two.out).toContain('Все карты фазы готовы: предложи человеку принять фазу');
+    expect(two.out).not.toContain('ещё не пройдена');
   });
 
   it('a new card in the phase: the check goes when it is done', async () => {
@@ -764,8 +848,7 @@ describe('the project is a copy (a work tree)', { timeout: 60000 }, () => {
   it('the command of the project holds there, if the passport of the copy names none', async () => {
     const p = start(done, { git: true });
     const c = p.copy();
-    // git may have given the copy other ends of lines.
-    fs.writeFileSync(c.file('passport'), fs.readFileSync(c.file('passport'), 'utf8').replace(/^check_all: .*$/m, ''));
+    c.passport('');
     expect(board.checkAll(c.at)).toBe('');
     const r = await p.cli(['accept', 'f1'], { cwd: c.at });
     expect([r.code, p.runs()], r.out).toEqual([4, 1]);
@@ -776,6 +859,78 @@ describe('the project is a copy (a work tree)', { timeout: 60000 }, () => {
     const gone = await p.cli(['accept', 'f1'], { cwd: c.at });
     expect(gone.code, gone.out).toBe(4);
     expect(gone.out).not.toContain(STEPS);
+  });
+
+  it('its window knows the command of the project too, if the passport of the copy names none', async () => {
+    const p = start(done, { git: true });
+    const c = p.copy();
+    c.passport('');
+    await p.open(c.at);
+    await until(() => c.head(), 10000);
+    expect([p.runs(), c.head().slice(0, 16)]).toEqual([1, 'не прошла, код 1']);
+    expect(await p.said()).toMatchObject({ st: 'failed', line: LINE });
+    expect([(await p.handle('accept', 'f1')).text, await p.report()], 'the window').toEqual([undefined, undefined]);
+    const r = await p.cli(['accept', 'f1'], { cwd: c.at });
+    expect([r.code, p.runs()], r.out).toEqual([4, 1]);
+    expect(await p.handle('checkState', 'passport')).toMatchObject({ st: 'ok', line: LINE, folder: c.at });
+    // The main folder is on another branch now, where the passport has no such line: only the person may take it away.
+    p.passport('');
+    await p.handle('sync');
+    await until(async () => (await p.said())?.st === 'ask', 10000);
+    expect(await p.said()).toMatchObject({ st: 'ask', was: LINE });
+    expect([(await p.handle('accept', 'f1')).text, await p.report()], 'the window').toEqual([undefined, undefined]);
+    expect(await p.handle('checkState', 'passport')).toMatchObject({ st: 'changed', line: '', was: LINE });
+    expect((await p.handle('checkAllow', 'passport', { line: '', pattern: '' })).st).toBe('none');
+    await until(async () => !(await p.said()), 10000);
+    expect((await p.handle('accept', 'f1')).text).toContain(STEPS);
+  });
+
+  it('the consent given for the project holds in its window, and can be taken back there', async () => {
+    const p = start(done, { code: 0, git: true });
+    const c = p.copy();
+    p.hold(true);
+    await p.open(c.at);
+    await until(() => p.runs() === 1, 10000);
+    expect(p.runs()).toBe(1);
+    expect(await p.handle('checkState', 'passport')).toMatchObject({ st: 'ok', line: LINE });
+    expect((await p.handle('checkForget', 'passport')).st).toBe('new');
+    await p.handle('sync');
+    await until(async () => (await p.said()).st === 'ask', 10000);
+    p.hold(false);
+    await rest(1000);
+    expect([(await p.said()).st, c.head()], 'the check was called off').toEqual(['ask', '']);
+    expect((await p.accept()).code, 'the consent is of the project').toBe(4);
+    expect((await p.handle('checkAllow', 'passport', { line: LINE, pattern: LINE })).st).toBe('ok');
+    await until(() => c.head());
+    expect(c.head()).toMatch(/^прошла/);
+  });
+
+  it.each([
+    ['the copy names the command', true],
+    ['only the project does', false],
+  ])('a command nobody has approved is approved in the window of the copy: %s', async (_what, own) => {
+    const p = start(done, { code: 0, git: true, approved: false });
+    const c = p.copy();
+    if (!own) c.passport('');
+    await p.open(c.at);
+    await until(async () => (await p.said())?.st === 'ask', 10000);
+    expect(await p.said()).toMatchObject({ st: 'ask', line: LINE });
+    expect(await p.handle('checkState', 'passport')).toMatchObject({ st: 'new', line: LINE });
+    expect((await p.handle('checkAllow', 'passport', { line: LINE, pattern: LINE })).st).toBe('ok');
+    await until(() => c.head());
+    expect([p.runs(), c.head().slice(0, 6)]).toEqual([1, 'прошла']);
+  });
+
+  it('the load flag of the project holds the check of its window', async () => {
+    const p = start(done, { git: true });
+    const c = p.copy();
+    p.load(true);
+    await p.open(c.at);
+    await rest(2000);
+    expect([p.runs(), (await p.said()).st]).toEqual([0, 'load']);
+    p.load(false);
+    await until(() => c.head());
+    expect(p.runs()).toBe(1);
   });
 
   it('the load flag of the project holds the check there', async () => {
@@ -903,6 +1058,44 @@ describe('the consent of the person', { timeout: 60000 }, () => {
     await until(() => p.head('check_result'));
     expect(p.runs()).toBe(1);
     expect(p.head('check_result')).toMatch(/^прошла/);
+  });
+
+  it.each(['taken back', 'of another command'])('a consent %s while the command runs ends it', async (how) => {
+    const p = start({ t1: {} }, { code: 0, git: true });
+    await p.open();
+    p.hold(true);
+    p.put('готово');
+    await until(() => p.runs() === 1);
+    if (how === 'taken back') expect((await p.handle('checkForget', 'passport')).st).toBe('new');
+    else p.passport('node --version');
+    await p.handle('sync');
+    await until(async () => (await p.said()).st === 'ask');
+    // Time for the program to end the command; it would go on for as long as it is held.
+    await rest(1000);
+    p.hold(false);
+    await rest(1500);
+    expect([(await p.said()).st, p.head('check_result'), p.runs()]).toEqual(['ask', '', 1]);
+    expect(await p.report()).toBeUndefined();
+  });
+
+  it.each([
+    ['joined with &&', 'node check.cjs && node check.cjs', 'sign'],
+    ['with a place of a pattern', 'node check.cjs {ts,js}', 'place'],
+  ])('a command the program never runs (%s) is to be written anew, not approved', async (_how, line, why) => {
+    const p = start({ t1: {} }, { line, approved: false });
+    await p.open();
+    p.put('готово');
+    await until(() => p.notes.some((x) => x.includes('f1')));
+    const told = p.notes.find((x) => x.includes('f1'))!;
+    const r = await p.accept();
+    expect([r.code, p.runs()], r.out).toEqual([4, 0]);
+    for (const text of [told, r.out]) {
+      expect(text).toContain('check_all');
+      expect(text).toContain('ерепишите');
+      expect(text).not.toMatch(/прочита(?:ть|йте) команду/);
+    }
+    expect(await p.said()).toMatchObject({ st: 'ask', bad: true });
+    expect((await p.handle('checkState', 'passport')).why).toBe(why);
   });
 
   it.each([
@@ -1081,7 +1274,7 @@ describe('the window', () => {
     expect(html).not.toContain('фазу можно принять');
   });
 
-  it.each(['failed', 'timeout', 'start', 'ask', 'due', 'busy', 'run'])(
+  it.each(['failed', 'timeout', 'start', 'ask', 'due', 'busy', 'blind', 'run'])(
     'all signs are checked, but the check is "%s": the phase is not done',
     (st) => {
       const ticked = { id: 'f1', status: 'идёт', ready: true, criteria: [{ text: 'one', done: true }] };
@@ -1144,11 +1337,39 @@ describe('the window', () => {
   it.each([
     [{ st: 'ask', line: LINE, was: '' }, ['passport', 'without']],
     [{ st: 'busy', line: LINE, ids: ['t2'] }, ['without']],
+    [{ st: 'blind', line: LINE }, ['without']],
+    [{ st: 'ask', line: LINE, was: '', bad: true }, ['passport', 'without']],
     [{ st: 'run', line: LINE }, ['without']],
     [{ st: 'passed', line: LINE }, ['accept']],
     [null, ['accept']],
   ])('the buttons of the phase: %j', (check, buttons) => {
     expect(acts(acceptBox(check))).toEqual(buttons);
+  });
+
+  it('has words of its own for every state, in every language', () => {
+    const states = [
+      ...['run', 'turn', 'load', 'timeout', 'ask', 'due', 'blind', 'passed'].map((st) => ({ st })),
+      { st: 'busy', ids: ['t2'] },
+      { st: 'failed', code: 1 },
+      ...['program', 'helper', 'lost'].map((why) => ({ st: 'start', why })),
+      { st: 'ask', bad: true },
+    ];
+    const { box } = page().kermachCheckForm.phase({ esc: String });
+    const words = states.map((s) => /<div class="says">([^<]*)</.exec(box({ line: LINE, ...s }, ''))![1]!);
+    expect(new Set(words).size, words.join('\n')).toBe(states.length);
+    expect(words.at(-1)).toContain('ерепишите');
+    for (const lang of ['uk', 'en', 'de']) {
+      const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', 'translate', `${lang}.json`), 'utf8'));
+      for (const key of ['blind', 'bad']) expect(dict[`roadmap.chk.all.${key}`], `${lang} ${key}`).toBeTruthy();
+    }
+    // The same for the main session, the person and the command line.
+    const { refusal, message } = require('../../plugins/roadmap/check-phase.js');
+    const bad = { st: 'ask', v: { st: 'bad', line: 'a && b', pattern: '', why: 'sign', what: '&' } };
+    const o = { busy: [], judged: [], same: false, blind: false, agent: false };
+    for (const lang of ['', 'uk', 'en', 'de']) {
+      const m = message(bad, ['f1'], lang);
+      for (const text of [refusal(bad, 'f1', lang, o), m.text, m.human]) expect(text, lang).toContain('check_all');
+    }
   });
 
   it('the board says it under the name of the phase, and a passed check says nothing', () => {
