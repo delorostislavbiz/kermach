@@ -91,6 +91,8 @@ const MARKUP = `(() => {
 
 /** How many presses the page has heard. */
 const HEARD = '(window.heard || 0)';
+/** How many turns of the wheel it has heard, each with two frames drawn after it. */
+const TURNED = '(window.turned || 0)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // What main says in the states of the views (the same made-up values as the unit tests, renderer/next/src/shared/settings/fixtures.ts).
 const KEY_SET = { has: true, mode: 'key', masked: '••••wxyz', cmd: '', budget: 7.5, model: 'sonnet' };
@@ -165,16 +167,25 @@ const sideOf = (w) => {
       wc.sendInputEvent({ type, x: Math.round(at[0]), y: Math.round(at[1]), button: 'left', clickCount: 1 });
     await until(`the press comes to the page: ${sel}`, `${HEARD} > ${was}`);
   };
-  /** Turns the wheel over a part, at its left edge, where there is no field, until the part is at its end or two seconds are over. */
+  /**
+   * Turns the wheel over a part, at its left edge, where there is no field, until the part is at its end or ten turns in a row
+   * have not moved it. A hidden window soon draws one frame a second, and the wheel waits for a frame: a turn is over when the
+   * page has heard it and drawn it, not after a time. A picture of the page asks for the frames at once.
+   */
   const wheelDown = async (sel) => {
     const el = `document.querySelector(${JSON.stringify(sel)})`;
     const [x, y] = await js(
       `(() => { const r = ${el}.getBoundingClientRect(); return [Math.round(r.x + 3), Math.round(r.y + r.height / 2)]; })()`,
     );
-    for (let i = 0; i < 40; i++) {
-      if (await js(`${el}.scrollTop + ${el}.clientHeight >= ${el}.scrollHeight - 1`)) return;
+    const draw = () => void wc.capturePage(undefined, { stayHidden: true }).catch(() => {});
+    for (let still = 0; still < 10;) {
+      const [was, end, turned] = await js(
+        `[${el}.scrollTop, ${el}.scrollTop + ${el}.clientHeight >= ${el}.scrollHeight - 1, ${TURNED}]`,
+      );
+      if (end) return;
       wc.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: 0, deltaY: -400, canScroll: true });
-      await sleep(50);
+      await until(`the wheel comes to the page: ${sel}`, `${TURNED} > ${turned}`, draw);
+      still = (await js(`${el}.scrollTop`)) === was ? still + 1 : 0;
     }
   };
   const type = async (sel, text) => {
@@ -200,7 +211,10 @@ const sideOf = (w) => {
     // Chromium drops the input of a page that is not painted yet: until a press beside the window is heard.
     // The window's own first focus is kept.
     await js(`window.first = document.activeElement;
-      document.addEventListener('mouseup', () => (window.heard = ${HEARD} + 1), true)`);
+      document.addEventListener('mouseup', () => (window.heard = ${HEARD} + 1), true);
+      const drawn = () => (window.turned = ${TURNED} + 1);
+      document.addEventListener('wheel', () => requestAnimationFrame(() => requestAnimationFrame(drawn)),
+        { capture: true, passive: true })`);
     await until('the page hears a press', HEARD, () => {
       for (const type of ['mouseDown', 'mouseUp'])
         wc.sendInputEvent({ type, x: 2, y: 2, button: 'left', clickCount: 1 });
