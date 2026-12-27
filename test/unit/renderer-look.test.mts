@@ -1,5 +1,7 @@
 // The look of the new pages against renderer/theme.js (docs/renderer-inventory.md S1, S5): on every look of main, and on
 // every change from one to another, <html> gets the same variables, attributes and color-scheme.
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
 import { NEED, lookWriter } from '../../renderer/next/src/shared/look.ts';
 import { translator } from '../../renderer/next/src/shared/i18n.ts';
@@ -128,5 +130,18 @@ describe('renderer/next: the terminal states', () => {
     const en = langOf('en').dict;
     for (const s of Object.values(STATES)) for (const w of s.words) expect(w.en, w.key).toBe(en[w.key]);
     expect(isState('waiting') && !isState('toString')).toBe(true);
+  });
+});
+
+describe('the style sheets', () => {
+  // The browser writes the style of a picture drawn by effect/ui with a space ("border-radius: 22%"); a string of icons.js has none.
+  it('a rule that looks at the text of a style knows it with a space and without', () => {
+    const css = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'renderer', 'ui-kermach.css'), 'utf8');
+    const parts = [...css.matchAll(/style\*="([^"]+)"/g)].map((m) => m[1] as string);
+    expect(parts.length).toBeGreaterThan(0);
+    for (const part of parts) {
+      const tight = part.replace(': ', ':');
+      expect(parts, part).toEqual(expect.arrayContaining([tight, tight.replace(':', ': ')]));
+    }
   });
 });
