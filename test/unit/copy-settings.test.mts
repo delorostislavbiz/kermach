@@ -1265,6 +1265,45 @@ describe.concurrent('a copy made by an earlier version: no list of the files', {
   });
 });
 
+describe('the questions to git when a copy is removed', { timeout: 120000 }, () => {
+  // Git answers with the real path of the repository. The folder of the project may be spelled another way: through a
+  // link, or with a short 8.3 name in it. That is one folder, so no more is asked about it.
+  for (const how of ['as git spells it', 'through a link'] as const)
+    it(`an ordinary removal asks the same, with the folder of the project ${how}`, async () => {
+      let project = fs.realpathSync.native(newProject({ '.gitignore': '.env\n' }, { '.env': ENV }));
+      const name = path.basename(project);
+      if (how === 'through a link') {
+        fs.symlinkSync(project, `${project}-link`, 'junction');
+        project = `${project}-link`;
+      }
+      const copy = await newCopy(project);
+      const asked = vi.spyOn(require('../../dist/main/processes.js').processes(), 'execFile');
+      try {
+        expect(await worktree.leftovers(copy.path)).toEqual([]);
+        expect(await worktree.remove(copy.path)).toMatchObject({ removed: true, branchDeleted: true });
+        const said = asked.mock.calls.map((call) => {
+          const [, args, options] = call as unknown as [string, string[], { cwd: string }];
+          const where = path.basename(options.cwd);
+          return `${where === copy.name ? 'copy' : where}: ${args.join(' ')}`;
+        });
+        const status = 'copy: -c core.quotePath=false status --porcelain --ignored';
+        const common = 'copy: rev-parse --path-format=absolute --git-common-dir';
+        expect(said).toEqual([
+          status,
+          common,
+          common,
+          status,
+          common,
+          'copy: rev-parse --abbrev-ref HEAD',
+          `${name}: worktree prune`,
+          `${name}: branch -d ${copy.branch}`,
+        ]);
+      } finally {
+        asked.mockRestore();
+      }
+    });
+});
+
 describe.concurrent('what is not a settings file outside git goes as before', { timeout: 120000 }, () => {
   it('.npmrc under git, with an edit of the person', async () => {
     const project = newProject({ '.npmrc': 'a=1\n' }, { '.npmrc': 'a=2\n' });
