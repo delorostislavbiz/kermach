@@ -125,6 +125,8 @@ const run = async () => {
      * terminal writes nothing of a release to its program.
      */
     const got = async () => (await js('probe.got.splice(0)')).filter((what) => !what.startsWith('keyup'));
+    /** The releases alone. */
+    const releases = async () => (await js('probe.got.splice(0)')).filter((what) => what.startsWith('keyup'));
     const tell = (name, detail = null) =>
       js(`void document.dispatchEvent(new CustomEvent('${name}', { detail: ${JSON.stringify(detail)} }))`);
     /** A picture. The first one of a hidden window is refused with this error while it has drawn no frame yet. */
@@ -317,6 +319,88 @@ const run = async () => {
     );
     await tabs('Plain', ['erase', 'words', 'keep', 'erase', 'words'], ['keep', 'words', 'erase', 'keep', 'words']);
 
+    // With Ctrl, Alt or Meta it is a key of the window or of the system, not a step: the focus stays where it is, and Enter
+    // answers what it would have answered without it.
+    const chords = ['control', 'alt', 'meta'].flatMap((m) => [[m, 'shift'], [m]]);
+    const tab = async (n) => {
+      for (let i = 0; i < n; i++) await key('Tab');
+    };
+    for (const { what, from, go = async () => {}, stays, answer } of [
+      { what: 'Confirm', from: 'the first focus', stays: 'dialog.cancel', answer: ['Confirm false'] },
+      { what: 'Confirm', from: 'the last button', go: () => tab(1), stays: 'dialog.ok', answer: ['Confirm true'] },
+      { what: 'Confirm', from: 'the dialog itself', go: () => press('.dlg .msg'), stays: 'dialog', answer: [] },
+      {
+        what: 'Confirm',
+        from: 'nothing',
+        go: () => js('document.activeElement.blur()'),
+        stays: 'nothing',
+        answer: [],
+      },
+      { what: 'Rename', from: 'the field', stays: 'dialog.field', answer: ['Rename null'] },
+      { what: 'Rename', from: 'the last button', go: () => tab(2), stays: 'dialog.ok', answer: ['Rename null'] },
+      { what: 'Plain', from: 'the dialog itself', stays: 'dialog', answer: ['Plain entered'] },
+    ])
+      await asThere(
+        `${what}: Tab with Ctrl, Alt or Meta, and with Shift too, on ${from}: the focus stays, then Enter`,
+        what,
+        async () => {
+          await frames();
+          await go();
+          const at = [];
+          for (const modifiers of chords) {
+            await key('Tab', modifiers);
+            at.push(await focus());
+          }
+          await key('Enter');
+          return [at, await said(), await got()];
+        },
+        [chords.map(() => stays), answer, []],
+      );
+    await asThere(
+      'Confirm: Ctrl+Shift+Tab, then Enter: "Cancel"',
+      'Confirm',
+      async () => {
+        await key('Tab', ['control', 'shift']);
+        await key('Enter');
+        return await said();
+      },
+      ['Confirm false'],
+    );
+    // The project window takes the first press for its walk of the tabs, and lets the repeats go on (project/keys.ts).
+    await js(`window.walk = (ev) => {
+        if (ev.key !== 'Tab' || !ev.ctrlKey || ev.repeat) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+      };
+      window.addEventListener('keydown', walk, { capture: true })`);
+    await asThere(
+      'Confirm: Ctrl+Shift+Tab held down in the project window, then Enter',
+      'Confirm',
+      async () => {
+        await frames();
+        await key('Tab', ['control', 'shift'], 3);
+        const at = await focus();
+        await key('Enter');
+        return [at, await said()];
+      },
+      ['dialog.cancel', ['Confirm false']],
+    );
+    await js(`window.removeEventListener('keydown', walk, { capture: true })`);
+    // Where the page has moved the focus out of the dialog by itself, the key is not the dialog's.
+    await asThere(
+      'Confirm: Ctrl+Tab in the terminal is left to the terminal',
+      'Confirm',
+      async () => {
+        await frames();
+        await put('term');
+        await js(`window.told = null;
+          document.addEventListener('keydown', (ev) => { told = [ev.key, ev.defaultPrevented]; }, { once: true })`);
+        await key('Tab', ['control']);
+        return [await focus(), await got(), await js('told')];
+      },
+      ['term', ['keydown Tab'], ['Tab', false]],
+    );
+
     // Presses.
     await asThere(
       'a press beside the dialog does nothing, and nothing of it reaches the page',
@@ -379,6 +463,30 @@ const run = async () => {
     await open('kitConfirm');
     await key('Escape', [], 3);
     same('Esc held down: the same', [await said(), await focus(), await got()], [['Confirm false'], 'term', []]);
+
+    // A key that closed the dialog and is released after it: `got` does not count that, so it is said here. The program
+    // leaves the focus to the page, the kit gives it back to the terminal, and the release goes there.
+    for (const what of ['Confirm', 'Rename'])
+      for (const k of ['Enter', 'Escape']) {
+        const [old, kit] = await both(what, async () => {
+          await frames();
+          wc.sendInputEvent({ type: 'keyDown', keyCode: k });
+          if (k === 'Enter') wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+          await sleep(120);
+          const left = await count('.dlg');
+          wc.sendInputEvent({ type: 'keyUp', keyCode: k });
+          await sleep(60);
+          return [left, await releases()];
+        });
+        lines.push(
+          `info ${what}: ${k} released after the dialog, in the terminal: ${JSON.stringify(old[1])} by the program, ${JSON.stringify(kit[1])} by the kit`,
+        );
+        check(
+          `${what}: of ${k} released after the dialog the terminal gets that release at most`,
+          kit[0] === 0 && kit[1].length <= 1 && kit[1].every((up) => up === `keyup ${k}`),
+          JSON.stringify(kit),
+        );
+      }
 
     // The focus: what asks for it waits for the dialog (D-050, D-051, D-053), and what took it since keeps it.
     for (const framed of [false, true]) {
