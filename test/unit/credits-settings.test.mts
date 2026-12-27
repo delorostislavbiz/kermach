@@ -169,6 +169,42 @@ describe('a copy of the project', () => {
     );
     expect((await openWindow(two, data).call('list')).settings).toEqual(DEFAULTS);
   });
+
+  // On Windows two slashes at the beginning are the address of a server; one that is off holds the only main process for 21 seconds.
+  it.runIf(process.platform === 'win32')('a server named in .git is not asked for anything', async () => {
+    const asked: string[] = [];
+    const watch = (on: any, name: string) => {
+      const real = on[name];
+      vi.spyOn(on, name).mockImplementation((...a: any[]) => {
+        if (typeof a[0] !== 'string' || !/^[\\/]{2}/.test(a[0])) return real.apply(on, a);
+        asked.push(`${name} ${a[0]}`);
+        throw Object.assign(new Error('no such server'), { code: 'ENOENT' });
+      });
+    };
+    try {
+      watch(fs.realpathSync, 'native');
+      for (const name of ['readFileSync', 'statSync', 'openSync', 'readdirSync', 'existsSync']) watch(fs, name);
+      const servers = [
+        '//server/share/.git/worktrees/x',
+        '\\\\server\\share\\.git\\worktrees\\x',
+        '//.git/worktrees/x',
+      ];
+      for (const to of servers) {
+        const dir = newProject(EVERYTHING_ON);
+        fs.writeFileSync(path.join(dir, '.git'), `gitdir: ${to}\n`);
+        const { started, call } = openWindow(dir, newData());
+        const list = await call('list');
+        await call('topupTick');
+        expect(asked).toEqual([]);
+        // No copy: the defaults, and the line about what was on in this folder.
+        expect(list.settings).toEqual(DEFAULTS);
+        expect(list.former).toEqual(['topup', 'batchAgents']);
+        expect(started).toEqual([]);
+      }
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 describe('the line about what was on in the project folder', () => {
