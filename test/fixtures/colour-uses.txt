@@ -878,14 +878,14 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .pane.focus > .phead { backgrou
 html:is([data-ui="kermach"],[data-ui="termius"]) .pane > .phead b { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .pane > .xterm .xterm-viewport { background-color: transparent }
 html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-limits .lbar { background: var(--selected) }
-html:is([data-ui="kermach"],[data-ui="termius"]) #right { border-left: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #right > * { background: var(--bg); border: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(#side,#center,#right) { border: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) body:has(#tabrow) #title { border-bottom: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #hdrNav { border-left: var(--line); border-right: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #hdrNav > div { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #hdrNav > div:hover { background: var(--selected) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #hdrNav > div .k { color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"]):where(:has(#sideHead)) #side { background: var(--bg) }
+html:is([data-ui="kermach"],[data-ui="termius"]):where(:has(#sideHead)) #side { background: var(--side) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #bottom { border-top: var(--line); color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #bottom > #tabCount { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #newTab { background: var(--accent); color: var(--on-accent,#fff) }

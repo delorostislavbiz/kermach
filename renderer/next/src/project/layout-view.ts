@@ -487,18 +487,22 @@ export const Grip = Mount.makeStream(
 
 /**
  * The place a pane takes in its part, or nothing in "Single". A terminal keeps the margin of its theme (`--pane-pad`); a
- * page tab of a plugin has none (`0px`, the legacy `place`). A part in a lower corner of the area says so (`--pane-corners`): the
- * frame of its colour is round there, as the panel is.
+ * page tab of a plugin has none (`0px`, the legacy `place`).
  */
 export const paneStyle = (lay: Layout | null, sid: string, pad = 'var(--pane-pad, 16px)'): Record<string, string> => {
   if (!lay) return {};
   const j = lay.parts.indexOf(sid);
   const r = rects(lay.kind, lay.fr)[j];
+  return r ? placeIn(r, pad) : {};
+};
+
+/** Whether the part stands in a lower corner of the area, 1 or 0: the frame of the tab's colour is round there, as the panel is. */
+export const paneCorners = (lay: Layout | null, sid: string): Record<string, string> => {
+  const r = lay && rects(lay.kind, lay.fr)[lay.parts.indexOf(sid)];
   if (!r) return {};
+  // The sums of the fractions of the dividers are not exact.
   const low = r.y + r.h > 1 - 1e-6;
-  const right = low && r.x + r.w > 1 - 1e-6 ? 'var(--panel-r-in, 0px)' : '0px';
-  const left = low && r.x < 1e-6 ? 'var(--panel-r-in, 0px)' : '0px';
-  return { ...placeIn(r, pad), '--pane-corners': `0px 0px ${right} ${left}` };
+  return { '--pane-left': low && r.x < 1e-6 ? '1' : '0', '--pane-right': low && r.x + r.w > 1 - 1e-6 ? '1' : '0' };
 };
 
 /** The dividers of a layout, each with the work that drags it; the horizontal one of "1 + 2" starts at the vertical one. */
