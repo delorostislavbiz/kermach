@@ -1754,18 +1754,17 @@ function copyStale(copy: string, main: string): (file: string) => boolean {
     let base = fork;
     const first = (run(copy, ['rev-list', '--first-parent', '--reverse', `${fork}..HEAD`]).split('\n')[0] || '').trim();
     if (first) {
-      // git gives the message in the encoding of its settings or converts it by them, so it is asked for UTF-8 and for the message as it was written
+      // git log converts the message by the settings and the locale, so one that is not known in UTF-8 is read from the commit itself
       // (snapshotsOf in main/worktree.ts).
-      for (const encoding of ['UTF-8', 'none']) {
-        const ask = ['log', '-1', '--no-show-signature', `--encoding=${encoding}`, '--format=%P%n%ae%n%s', first];
-        const [par = '', mail = '', subj = ''] = run(copy, ask).split('\n');
-        if (
-          par.trim() === fork &&
-          mail.trim() === 'copy@kermach.local' &&
-          subj.startsWith('Kermach: несохранённые правки проекта перед копией')
-        )
-          base = first;
-      }
+      const ask = ['log', '-1', '--no-show-signature', '--encoding=UTF-8', '--format=%P%n%ae%n%s', first];
+      const [par = '', mail = '', subj = ''] = run(copy, ask).split('\n');
+      const isSnapshot = (text: string) => text.startsWith('Kermach: несохранённые правки проекта перед копией');
+      const raw = () => {
+        const text = run(copy, ['cat-file', 'commit', first]);
+        return text.slice(text.indexOf('\n\n') + 2);
+      };
+      if (par.trim() === fork && mail.trim() === 'copy@kermach.local' && (isSnapshot(subj) || isSnapshot(raw())))
+        base = first;
     }
     const z = (out: string) => out.split('\0').filter(Boolean);
     const changed = new Set(z(run(copy, ['diff', '--name-only', '-z', base])));
