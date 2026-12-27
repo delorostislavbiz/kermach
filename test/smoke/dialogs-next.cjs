@@ -182,7 +182,7 @@ const run = async () => {
     await press(OK);
     check('confirm: the button agrees', !!(await said('confirm:true')), await last());
 
-    // A question that names many files (divergence: D-091). The legacy page has the same rules: renderer-css.test.mts.
+    // A question that names many files (divergence: D-091).
     await open('long');
     const long = await js(`(() => { const m = document.querySelector('.dlg .msg');
       return { more: m.scrollHeight > m.clientHeight, wide: m.scrollWidth > m.clientWidth, y: getComputedStyle(m).overflowY }; })()`);
