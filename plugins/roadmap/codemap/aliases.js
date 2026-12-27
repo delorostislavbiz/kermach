@@ -1,9 +1,11 @@
 // @ts-check
-// Imports by a path alias ('@/lib/db', '~/util', or a key of "paths" in tsconfig.json). The code map does not follow them, so links.js has no link
-// for them: `kermach code top` says how many there are, and a center that is missing from its lists does not pass in silence.
+// Imports by a path alias ('@/lib/db', '~/util', a key of "paths" in tsconfig.json, or a path from the folder of its "baseUrl"). The code map does not
+// follow them, so links.js has no link for them: `kermach code top` says how many there are, and a center that is missing from its lists does not pass in silence.
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { MAX_BYTES } = require('./index');
+const { scriptAt } = require('./links');
 
 /** No package has a name that starts so. */
 const MARKED = /^(?:@@?\/|~~?\/|#|\$lib(?:\/|$))/;
@@ -11,16 +13,22 @@ const MARKED = /^(?:@@?\/|~~?\/|#|\$lib(?:\/|$))/;
 const ASSET = /\.(?:css|scss|sass|less|styl|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|json|html|md|txt)(?:\?.*)?$/i;
 /** Languages of the map whose imports may have aliases. */
 const SCRIPTS = new Set(['js', 'ts', 'tsx']);
+/**
+ * A string, which is kept, or a comment; a string or a comma before a closing bracket. A string and a comment without an end go to the end of the text:
+ * searched again from each quote inside it, a broken config would take minutes.
+ */
+const COMMENTS = /("[^"\\]*(?:\\[\s\S]?[^"\\]*)*"?)|\/\/.*|\/\*[\s\S]*?(?:\*\/|$)/g;
+const COMMAS = /("[^"\\]*(?:\\[\s\S]?[^"\\]*)*"?)|,(?=\s*[\]}])/g;
 
 /** @param {string} file */
 const isFile = (file) => { try { return fs.statSync(file).isFile(); } catch { return false; } };
 
-/** A config of TypeScript has comments and commas before a closing bracket; both are left alone inside strings. @param {string} file @returns {any} */
+/** A config of TypeScript has comments and commas before a closing bracket. A broken one, or one bigger than any file of the map, is not read. @param {string} file @returns {any} */
 function readConfig(file) {
   const keep = (/** @type {string} */ _, /** @type {string | undefined} */ string) => string || '';
   try {
-    const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
-    return JSON.parse(text.replace(/("(?:\\.|[^"\\])*")|\/\/.*|\/\*[\s\S]*?\*\//g, keep).replace(/("(?:\\.|[^"\\])*")|,(?=\s*[\]}])/g, keep));
+    if (fs.statSync(file).size > MAX_BYTES) return null;
+    return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(COMMENTS, keep).replace(COMMAS, keep));
   } catch { return null; }
 }
 
@@ -31,36 +39,40 @@ function configAt(from, name) {
 }
 
 /**
- * "paths" of a config. As in TypeScript, its own ones take the place of all that it extends, and of several extended configs the last one with paths is taken.
- * A config taken from a package ("extends": "@org/tsconfig") is not looked for.
- * @param {string} file @param {Set<string>} seen configs may extend each other @returns {Record<string, any> | undefined}
+ * An option of a config and the config where it is written. As in TypeScript, its own one takes the place of what it extends, and of several extended
+ * configs the last one with the option is taken. A config taken from a package ("extends": "@org/tsconfig") is not looked for.
+ * @param {string} file @param {'paths' | 'baseUrl'} option @param {Set<string>} seen configs may extend each other @returns {{ value: any, at: string } | undefined}
  */
-function pathsOf(file, seen) {
+function optionOf(file, option, seen) {
   if (seen.has(file)) return undefined;
   seen.add(file);
   const json = readConfig(file) || {};
-  const own = (json.compilerOptions || {}).paths;
-  if (own !== undefined) return own || {};
+  const value = (json.compilerOptions || {})[option];
+  if (value !== undefined) return { value, at: file };
   for (const name of [json.extends].flat().reverse()) {
-    const got = typeof name === 'string' && name.startsWith('.') ? pathsOf(configAt(file, name), seen) : undefined;
+    const got = typeof name === 'string' && name.startsWith('.') ? optionOf(configAt(file, name), option, seen) : undefined;
     if (got) return got;
   }
   return undefined;
 }
 
 /**
- * The keys of "paths" of a config and of the configs it refers to. The key of anything ('*') and a key
+ * The keys of "paths" and the folder of "baseUrl" of a config and of the configs it refers to. The key of anything ('*') and a key
  * that only points to types in node_modules are not aliases.
- * @param {string} file @param {Set<string>} seen configs may refer to each other @returns {string[]}
+ * @param {string} file @param {Set<string>} seen configs may refer to each other @returns {{ keys: string[], bases: string[] }[]}
  */
-function keysOf(file, seen) {
+function settingsOf(file, seen) {
   if (seen.has(file)) return [];
   seen.add(file);
-  const own = Object.entries(pathsOf(file, new Set()) || {})
+  const paths = optionOf(file, 'paths', new Set());
+  const keys = Object.entries((paths && paths.value) || {})
     .filter(([key, targets]) => key !== '*' && Array.isArray(targets) && !targets.every((t) => /node_modules/.test(t))).map(([key]) => key);
+  const base = optionOf(file, 'baseUrl', new Set());
+  const bases = base && typeof base.value === 'string' ? [path.resolve(path.dirname(base.at), base.value)] : [];
   const { references } = readConfig(file) || {};
-  const parts = Array.isArray(references) ? references.map((r) => r && r.path).filter((p) => typeof p === 'string') : [];
-  return [...own, ...parts.flatMap((p) => keysOf(configAt(file, p), seen))];
+  // A full path may be one of a network folder: a project that came from elsewhere must not send there.
+  const parts = Array.isArray(references) ? references.map((r) => r && r.path).filter((p) => typeof p === 'string' && !path.isAbsolute(p)) : [];
+  return [{ keys, bases }, ...parts.flatMap((p) => settingsOf(configAt(file, p), seen))];
 }
 
 /** Is spec of the key: '@app/*' or 'config'. @param {string} key @param {string} spec */
@@ -74,15 +86,18 @@ function fits(key, spec) {
  * @param {{ file: string, lang: string, imports?: string[][] }[]} files @param {string} root the project folder
  */
 function count(files, root) {
-  /** @type {Map<string, string[]>} folder of the project → the keys seen from it */
+  const inMap = new Set(files.map((rec) => rec.file));
+  /** @type {Map<string, { keys: string[], bases: string[] }>} folder of the project → the keys seen from it, and the folders of baseUrl from the project one */
   const known = new Map();
-  /** The keys of the nearest folder, up to the project one, that has a config. @param {string} dir @returns {string[]} */
-  function keysAt(dir) {
+  /** The settings of the nearest folder, up to the project one, that has a config. @param {string} dir @returns {{ keys: string[], bases: string[] }} */
+  function settingsAt(dir) {
     let got = known.get(dir);
     if (got) return got;
     const own = ['tsconfig.json', 'jsconfig.json'].map((n) => path.join(root, dir, n)).filter(isFile);
-    if (own.length || dir === '.') got = own.flatMap((file) => keysOf(file, new Set()));
-    else got = keysAt(path.posix.dirname(dir));
+    if (own.length || dir === '.') {
+      const all = own.flatMap((file) => settingsOf(file, new Set()));
+      got = { keys: all.flatMap((x) => x.keys), bases: [...new Set(all.flatMap((x) => x.bases))].map((b) => path.relative(path.resolve(root), b).replace(/\\/g, '/')) };
+    } else got = settingsAt(path.posix.dirname(dir));
     known.set(dir, got);
     return got;
   }
@@ -91,7 +106,10 @@ function count(files, root) {
     if (!SCRIPTS.has(rec.lang)) continue;
     for (const spec of new Set((rec.imports || []).map((x) => x[1]))) {
       if (ASSET.test(spec)) continue;
-      if (MARKED.test(spec) || keysAt(path.posix.dirname(rec.file)).some((key) => fits(key, spec))) n++;
+      if (MARKED.test(spec)) { n++; continue; }
+      const { keys, bases } = settingsAt(path.posix.dirname(rec.file));
+      // A path from baseUrl looks like a package, so it is one only when there is such a file in the map.
+      if (keys.some((key) => fits(key, spec)) || (!/^[./]/.test(spec) && bases.some((b) => scriptAt(path.posix.join(b, spec), rec.lang, (p) => inMap.has(p))))) n++;
     }
   }
   return n;

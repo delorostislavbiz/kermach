@@ -1121,15 +1121,16 @@ describe('kermach code top', { timeout: 120000 }, () => {
         'two/app/tsconfig.json': config({ extends: '../base.json' }),
         'two/base.json': config({ compilerOptions: { baseUrl: '.' } }),
         'two/shared/x.ts': code,
+        'two/shared/z.ts': code,
         'two/app/shared/y.ts': code,
-        'two/app/u.ts': use('shared/x.js', 'shared/y'),
+        'two/app/u.ts': use('shared/x.js', 'shared/z', 'shared/y'),
         // Without baseUrl such a name is a package.
         'three/tsconfig.json': config({ compilerOptions: { baseUrl: 5 } }),
         'three/lib/db.ts': code,
         'three/u.ts': use('lib/db'),
       }),
     );
-    expect(aboveLists(a)).toContain(unseen(3 * 2 + 1));
+    expect(aboveLists(a)).toContain(unseen(3 * 2 + 2));
   });
 
   it('a big config with a string or a comment that has no end does not hold the answer', async () => {

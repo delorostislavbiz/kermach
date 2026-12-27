@@ -14,11 +14,23 @@
 const path = require('path');
 const rust = require('./rust');
 const html = require('./html');
+const { isBuiltIn } = require('./builtin');
 
 /** Extensions that require and import add when written without one. */
 const JS_EXT = ['', '.js', '.ts', '.mjs', '.cjs', '.jsx', '.tsx', '.mts', '.cts', '/index.js', '/index.ts', '/index.mjs', '/index.cjs', '/index.jsx', '/index.tsx', '/index.mts', '/index.cts'];
 /** TypeScript names a file as it will be after the build: './core.js' is core.ts. @type {Record<string, string[]>} */
 const TS_SOURCE = { '.js': ['.ts', '.tsx'], '.jsx': ['.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] };
+/**
+ * The script that a path of an import without its extension names.
+ * @param {string} base from the project folder @param {string} lang of the file with the import @param {(file: string) => boolean} has is there such a file
+ */
+function scriptAt(base, lang, has) {
+  const ext = path.posix.extname(base);
+  const source = (TS_SOURCE[ext] || []).map((e) => base.slice(0, -ext.length) + e);
+  const named = JS_EXT.map((e) => base + e);
+  // With both files there TypeScript takes the source, and a script the file it names.
+  return (lang === 'js' ? [...named, ...source] : [...source, ...named]).find(has) || '';
+}
 /** A folder or a file of tests, by its usual name: tests/bootstrap.php, src/stub.rs, src/a.test.ts. */
 const TESTS = /(?:^|\/)(?:tests?|specs?|__tests__|__mocks__|mocks?|stubs?|fixtures?)(?:\/|\.[^/]*$)|\.(?:test|spec)\.[^/]*$/i;
 const SELF = new Set(['this', 'self', 'cls', '$this', 'static']);
@@ -28,35 +40,6 @@ const BARE = new Set(['function', 'class']);
 const VARS = new Set(['const', 'variable']);
 /** Languages that call each other: JS and TS connect to each other, the others only to themselves. */
 const FAMILY = /** @type {Record<string, string>} */ ({ js: 'js', ts: 'js', tsx: 'js' });
-/**
- * Functions and classes that the language itself has, or the place where it runs, by family. A call of such a name without a receiver is most likely that one and not a namesake of the project.
- * PHP is not here: it does not let a project declare a function with such a name, outside a namespace.
- * @type {Record<string, Set<string>>}
- */
-const BUILT_IN = {
-  // The language, then what a browser and Node add to it. Not here: names that a project often has for its own (open, close, stop, print, Node, Text).
-  js: new Set(('parseInt parseFloat isNaN isFinite encodeURI encodeURIComponent decodeURI decodeURIComponent escape unescape eval ' +
-    'String Number Boolean Array Object Function Symbol BigInt Date RegExp Map Set WeakMap WeakSet WeakRef FinalizationRegistry Promise Proxy ' +
-    'Error AggregateError EvalError RangeError ReferenceError SyntaxError TypeError URIError ArrayBuffer SharedArrayBuffer DataView ' +
-    'Int8Array Uint8Array Uint8ClampedArray Int16Array Uint16Array Int32Array Uint32Array Float32Array Float64Array BigInt64Array BigUint64Array ' +
-    'setTimeout setInterval setImmediate clearTimeout clearInterval clearImmediate queueMicrotask requestAnimationFrame cancelAnimationFrame ' +
-    'requestIdleCallback cancelIdleCallback fetch structuredClone atob btoa require alert confirm prompt getComputedStyle matchMedia ' +
-    'addEventListener removeEventListener dispatchEvent postMessage URL URLSearchParams Blob File FileReader FormData Headers Request Response ' +
-    'AbortController WebSocket EventSource XMLHttpRequest Worker SharedWorker BroadcastChannel MessageChannel Event EventTarget CustomEvent ' +
-    'KeyboardEvent MouseEvent PointerEvent MessageEvent DOMException DOMParser XMLSerializer MutationObserver ResizeObserver IntersectionObserver ' +
-    'PerformanceObserver TextEncoder TextDecoder ReadableStream WritableStream TransformStream Image Audio AudioContext Notification Buffer').split(' ')),
-  py: new Set(('abs aiter all anext any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex delattr dict dir divmod ' +
-    'enumerate eval exec exit filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list ' +
-    'locals map max memoryview min next object oct open ord pow print property quit range repr reversed round set setattr slice sorted staticmethod ' +
-    'str sum super tuple type vars zip BaseException Exception ArithmeticError AssertionError AttributeError BlockingIOError BrokenPipeError ' +
-    'BufferError ChildProcessError ConnectionAbortedError ConnectionError ConnectionRefusedError ConnectionResetError EOFError EnvironmentError ' +
-    'FileExistsError FileNotFoundError FloatingPointError GeneratorExit IOError ImportError IndentationError IndexError InterruptedError ' +
-    'IsADirectoryError KeyError KeyboardInterrupt LookupError MemoryError ModuleNotFoundError NameError NotADirectoryError NotImplementedError ' +
-    'OSError OverflowError PermissionError ProcessLookupError RecursionError ReferenceError RuntimeError StopAsyncIteration StopIteration ' +
-    'SyntaxError SystemError SystemExit TabError TimeoutError TypeError UnboundLocalError UnicodeDecodeError UnicodeEncodeError UnicodeError ' +
-    'ValueError ZeroDivisionError Warning DeprecationWarning RuntimeWarning UserWarning').split(' ')),
-};
-
 /**
  * @typedef {{ file: string, id: string, kind: string, name: string, q: string, start: number, end: number, sig: string }} Sym
  * @typedef {{ to: Sym[], maybe: boolean, how: string }} Hit how is the rule that found it: file, import, self, class or name (by name only)
@@ -151,12 +134,7 @@ function index(map) {
       return dots ? '' : null;
     }
     if (!/^\.{1,2}(?:\/|$)/.test(spec)) return null;
-    const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
-    const ext = path.posix.extname(base);
-    const source = (TS_SOURCE[ext] || []).map((e) => base.slice(0, -ext.length) + e);
-    const named = JS_EXT.map((e) => base + e);
-    // With both files there TypeScript takes the source, and a script the file it names.
-    return (lang === 'js' ? [...named, ...source] : [...source, ...named]).find((p) => files.has(p)) || '';
+    return scriptAt(path.posix.join(path.posix.dirname(from), spec), lang, (p) => files.has(p));
   }
 
   /** Has a file a declaration that is seen from outside by this name. A Rust module is not one: its file is another. @param {string} file @param {string} name */
@@ -408,7 +386,7 @@ function index(map) {
    * callers() for each declaration would take the product of the calls and the declarations of a name.
    * @typedef {{ files: number, places: number, maybe: boolean, level: number, more: number, named: number, foreign: number }} Used more: other files that
    * refer to the place by weaker links only; named: those of them that do it by links of level 1; foreign: of the files of level 1 (files at this level,
-   * named at level 0) those that do it only by a name of the language (BUILT_IN)
+   * named at level 0) those that do it only by a name of the language (builtin.js)
    * @param {(file: string) => boolean} [inDir] the files asked about: of the others only `several` is left out, the lists are whole
    * @returns {{ files: (Used & { file: string })[], symbols: (Used & { s: Sym })[], several: number }} the most used first
    */
@@ -464,7 +442,7 @@ function index(map) {
         const level = !byName ? 0 : unknown || (isTest(to[0].file) && !isTest(from)) ? 2 : 1;
         const others = to.filter((s) => s.file !== from);
         // A name that the file imports is not of the language, even when the import leads only to a file that hands it on (export … from).
-        const borrowed = byName && !row[3] && !f.imports.has(row[0]) && !!BUILT_IN[family.get(from) || '']?.has(row[0]);
+        const borrowed = byName && !row[3] && !f.imports.has(row[0]) && isBuiltIn(family.get(from) || '', row[0]);
         for (const s of others) if (!VARS.has(s.kind)) add(usedSyms, s, from, level || Number(r.maybe), row[1], borrowed);
         // Two variants of a function in one file: which of them is called is not known, the file is. In Rust a link may be "maybe" for other reasons too.
         const sure = !r.maybe || (f.rec.lang !== 'rs' && to.length > 1 && to.every((s) => s.file === to[0].file));
@@ -503,4 +481,4 @@ function index(map) {
   return { find, callers, callees, top, resolve, files, byName };
 }
 
-module.exports = { index, parentOf };
+module.exports = { index, parentOf, scriptAt };
