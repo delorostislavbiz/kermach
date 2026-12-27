@@ -1297,6 +1297,20 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
         git('stash', 'pop', '-q');
       },
     ],
+    [
+      'a reset to the commit before',
+      0,
+      async (git, p) => {
+        commit(git, 'two');
+        const two = git('rev-parse', 'HEAD');
+        p.shut();
+        git('reset', '-q', '--hard', 'old');
+        report(p);
+        await p.open();
+        await seen(p);
+        git('reset', '-q', '--hard', two);
+      },
+    ],
   ];
   it.each(WRITTEN)(
     'it stays when the other text of the card is changed before the program sees it: %s',
