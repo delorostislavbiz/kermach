@@ -104,9 +104,13 @@ afterEach(async () => {
   onHelper = null;
   for (const s of stops.splice(0)) s();
   const left = () => started.filter((c) => c.exitCode === null && c.signalCode === null).map((c) => c.spawnfile);
-  await expect.poll(left, { timeout: 5000 }).toEqual([]);
-  started.length = 0;
-  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+  try {
+    await expect.poll(left, { timeout: 5000 }).toEqual([]);
+  } finally {
+    // A test that has failed leaves no folder behind either.
+    started.length = 0;
+    for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+  }
 });
 afterAll(() => vi.restoreAllMocks());
 
@@ -147,6 +151,7 @@ describe('the outcome of a check', { timeout: 30000 }, () => {
     ['failed with its code', 'node dummy.cjs say red 3', { st: 'failed', code: 3 }],
     ['failed: the script of the check is not there', 'node none.cjs', { st: 'failed' }],
     ['failed: a check that ends with the code of a missing program', 'node dummy.cjs say red 127', { st: 'failed' }],
+    ['failed: a check that ends with that code of Windows', 'node dummy.cjs say red 9009', { st: 'failed' }],
   ])('%s', async (_name, cmd, want) => {
     expect(await check(cmd)).toMatchObject(want);
   });
@@ -171,6 +176,8 @@ describe('the outcome of a check', { timeout: 30000 }, () => {
     ['the program, by a path', './tools/none a'],
     ['the program a script of the project calls', 'npm test'],
     ['the script of the package', 'npm run none'],
+    ['the script of the package, and npm says nothing', 'npm run none --silent'],
+    ['the script of the package, and npm says nothing from the start', 'npm run -s none'],
     ['the script of the package, for pnpm', 'pnpm run none'],
     ['the script in all packages, for pnpm', 'pnpm -r run none'],
     ['the program a script calls, for pnpm', 'pnpm test'],
@@ -199,11 +206,14 @@ describe('the outcome of a check', { timeout: 30000 }, () => {
     expect(await check('node said.cjs')).toMatchObject({ st: 'notStarted', why: 'program' });
   });
 
-  it.each([['npm test'], ['pnpm test']])('is "failed" when the script of the package is red: %s', async (cmd) => {
-    const scripts = { test: 'node dummy.cjs say red 3' };
-    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'shop', version: '1.0.0', scripts }));
-    expect(await check(cmd)).toMatchObject({ st: 'failed', code: 3 });
-  });
+  it.each([['npm test'], ['pnpm test'], ['npm run quiet --silent']])(
+    'is "failed" when the script of the package is red: %s',
+    async (cmd) => {
+      const scripts = { test: 'node dummy.cjs say red 3', quiet: 'node -e "process.exit(3)"' };
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'shop', version: '1.0.0', scripts }));
+      expect(await check(cmd)).toMatchObject({ st: 'failed', code: 3 });
+    },
+  );
 
   it.runIf(WIN).each([
     ['with a variable in it', '%SystemRoot%\\System32\\cmd.exe /c exit 3', 3],
@@ -319,10 +329,18 @@ describe('the tree of a check', { timeout: 40000 }, () => {
     await gone(tree);
   });
 
-  it('is gone without the helper of Windows too', async () => {
-    const r = await check('node dummy.cjs tree chain pids.txt', { ms: 5000, helper: path.join(dir, 'none.exe') });
-    expect(r.st).toBe('timeout');
-    await gone(lines(path.join(dir, 'pids.txt')).map(Number));
+  // Nothing but the helper finds a process whose parent has left, so without it the command does not begin.
+  it.runIf(WIN).each([
+    ['a chain of processes', 'chain'],
+    ['a process whose parent has left', 'broken'],
+    ['one that outlives the command', 'left'],
+    ['one that outlives the command with the output in its hands', 'holds'],
+  ])('leaves nothing without the helper of Windows: %s', async (_name, how) => {
+    const r = await check(`node dummy.cjs tree ${how} pids.txt`, { ms: 5000, helper: path.join(dir, 'none.exe') });
+    const tree = lines(path.join(dir, 'pids.txt')).map(Number);
+    await gone(tree);
+    expect(r).toMatchObject({ st: 'notStarted', why: 'helper' });
+    expect(tree).toEqual([]);
   });
 
   it('is gone when the check is called off', async () => {
@@ -370,15 +388,50 @@ describe.runIf(WIN)('a check that has lost its helper', { timeout: 40000 }, () =
     expect(r.result).toMatch(/^не проверено: проверка оборвалась.*node dummy\.cjs span/);
   });
 
-  it('goes without it when the helper has the command but its word has not come', async () => {
+  /** The helper has the command, but its word does not come: so many times. */
+  const dumb = (times: number) => {
+    let n = 0;
     onHelper = (h) => {
+      if (++n > times) return;
       const { on } = h.stdout;
       h.stdout.on = (name: string, fn: (d: string) => void) =>
         on.call(h.stdout, name, name === 'data' ? () => fn('another word\n') : fn);
     };
-    fs.writeFileSync(path.join(dir, 'ran.cjs'), `require('fs').writeFileSync('ran', ''); process.exitCode = 5;`);
+    fs.writeFileSync(
+      path.join(dir, 'ran.cjs'),
+      `require('fs').appendFileSync('ran.txt', 'run' + require('os').EOL); process.exitCode = 5;`,
+    );
+  };
+  const ran = () => lines(path.join(dir, 'ran.txt')).map((l) => l.trim());
+
+  it('is made with another one when the word of the first has not come, and only once', async () => {
+    dumb(1);
     expect(await check('node ran.cjs')).toMatchObject({ st: 'failed', code: 5 });
-    expect(fs.existsSync(path.join(dir, 'ran'))).toBe(true);
+    expect(ran()).toEqual(['run']);
+    expect(started.filter(isHelper)).toHaveLength(2);
+  });
+
+  it('is not made at all when no helper answers', async () => {
+    dumb(9);
+    expect(await check('node ran.cjs')).toMatchObject({ st: 'notStarted', why: 'helper' });
+    expect(ran()).toEqual([]);
+  });
+
+  it('is not held against the work on credits when no helper has started', async () => {
+    const b = board({ t1: { run: 'node test/ok.cjs' } });
+    await b.allow('t1');
+    const job = await b.send('t1');
+    const checkRun = require(MODULE);
+    const { run } = checkRun;
+    const spy = vi
+      .spyOn(checkRun, 'run')
+      .mockImplementation(((o: object) => run({ ...o, helper: path.join(dir, 'none.exe') })) as any);
+    stops.push(() => spy.mockRestore());
+    const r = await b.run(job);
+    expect(b.ran()).toEqual([]);
+    expect(r).toMatchObject({ status: 'не прошло' });
+    expect(r.result).toMatch(/^не проверено: команда проверки не запустилась — не ответил PowerShell/);
+    expect((await b.state('t1')).result).toMatchObject({ st: 'start', why: 'helper' });
   });
 });
 
@@ -571,6 +624,8 @@ function board(cards: Record<string, Card>) {
   return b;
 }
 
+type Board = ReturnType<typeof board>;
+
 describe('the check of a card on credits', { timeout: 40000 }, () => {
   const BOTH: [string, (line: string) => Card][] = [
     ['check_run', (run) => ({ run })],
@@ -720,6 +775,30 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     expect(b.ran()).toEqual([]);
     await other;
     expect(await run).toMatchObject({ status: 'прошло' });
+  });
+
+  it.each([
+    ['the consent is taken back', (b: Board) => b.forget('t1'), /команда проверки не утверждена/],
+    [
+      'the card has got another command',
+      async (b: Board) => fs.writeFileSync(b.file('t1'), cardFile('t1', { run: 'node test/red.cjs' })),
+      /команду проверки изменили/,
+    ],
+  ])('does not go when %s while it waits in the queue', async (_what, act, said) => {
+    const b = board({ t1: { run: 'node test/ok.cjs' } });
+    await b.allow('t1', 'node {files}');
+    const job = await b.send('t1');
+    const other = check('node dummy.cjs span spans.txt a 3000');
+    await expect.poll(() => lines(path.join(dir, 'spans.txt')), { timeout: 10000 }).toEqual(['start a']);
+    const run = b.run(job);
+    await expect.poll(() => b.log(job), { timeout: 10000 }).toContain('проверка ждёт');
+    await act(b);
+    await other;
+    const r = await run;
+    expect(b.ran()).toEqual([]);
+    expect(r).toMatchObject({ status: 'не прошло' });
+    expect(r.result).toMatch(/^не проверено: /);
+    expect(r.result).toMatch(said);
   });
 
   it('may name a file that the agent makes; the agent itself may not run it', async () => {
