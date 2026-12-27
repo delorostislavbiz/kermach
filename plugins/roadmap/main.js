@@ -6853,6 +6853,7 @@ module.exports = (ctx) => {
           // Empty model and effort (the window reset them on an agent change) are not a person choice: we do not set pick.
           if (c && ['model', 'effort'].some((k) => String(changes[k] || '').trim()) && !('pick' in changes)) all.pick = 'человек';
           const item = board.update(project, ref, all);
+          if (c && 'check_run' in changes && item.check_run !== c.check_run) try { checkAllow.rewritten(ctx.dataDir, project, item); } catch (e) { ctx.log(`${ref}: новая команда проверки не запомнена: ${why(e)}`); }
           if (closes && /** @type {any} */ (item).saved !== false) cmdChecks.byPerson(item);
           if (/** @type {any} */ (item).saved !== false) ctx.log(`${ref}: сохранено ${Object.keys(all).join(', ')}`);
           // t1343: "done" was set by a person in the panel: he already decided the card is done: the checker does not check it, the card goes the ordinary "done" way.

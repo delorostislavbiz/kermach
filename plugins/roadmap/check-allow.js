@@ -368,6 +368,14 @@ function approve(dataDir, project, card, o) {
   write(dataDir, project, s);
 }
 
+/** The person has written another command into the card in the window: it is the one of the card from now on, and still needs the consent. @param {string} dataDir @param {string} project @param {Card} card */
+function rewritten(dataDir, project, card) {
+  const s = read(dataDir, project);
+  if (!Object.hasOwn(s.lines, card.id) || s.lines[card.id] === lineOf(card)) return;
+  s.lines[card.id] = lineOf(card);
+  write(dataDir, project, s);
+}
+
 /** The person takes back every pattern the command of the card goes by. @param {string} dataDir @param {string} project @param {Card} card */
 function forget(dataDir, project, card) {
   const s = read(dataDir, project);
@@ -412,4 +420,4 @@ function remember(dataDir, project, cards) {
   };
 }
 
-module.exports = { verdict, keeps, ofJob, approve, forget, remember, projectKey: projectKey.keyOf, replace, CheckError };
+module.exports = { verdict, keeps, ofJob, approve, rewritten, forget, remember, projectKey: projectKey.keyOf, replace, CheckError };

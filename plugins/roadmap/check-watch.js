@@ -122,8 +122,9 @@ function watch(d) {
       const { job = '', root: jobAt = '' } = shown || {};
       if (job && same(from, jobAt) && !copy) {
         // The project itself does not have the work of the job: a check there would say nothing of it.
-        const text = rule.say('lost', lang(), { line: checkJob.shownLine(shown, c) });
-        await toPerson(c, { st: 'wait', why: 'start', text, head: rule.say('waits', lang(), { why: text, at: board.stamp() }) }, rule.question({ st: 'wait', why: 'start', text, head: '' }, lang()), 'criteria');
+        const text = rule.say('copyGone', lang(), { line: checkJob.shownLine(shown, c) });
+        const r = { st: /** @type {const} */ ('wait'), why: 'copy', text, head: rule.say('waits', lang(), { why: text, at: board.stamp() }) };
+        await toPerson(c, r, rule.question(r, lang()), 'criteria');
         return;
       }
       /** The card on the board stays as it is: only its work is judged by the command of the job. @param {any} x */
@@ -198,12 +199,13 @@ function watch(d) {
       for (const [id, g] of going) { const c = byId.get(id); if (!c || c.status !== 'готово' || keyOf(c) !== g.key) g.ctl.abort(); }
       const launched = (/** @type {string} */ id) => { const r = d.runs()[id] || d.solos()[id]; return !!r && !(r.grade && r.grade.st === 'done'); };
       for (const c of b.cards) {
-        const { ok } = rule.read(dataDir, project).cards[c.id] || {};
-        if (c.status !== 'готово' || !ok || ok.by !== 'person') his.delete(c.id);
+        const r = rule.read(dataDir, project).cards[c.id], ok = c.status === 'готово' ? rule.okOf(r, c) || (r && r.ok) : undefined;
+        if (!ok || ok.by !== 'person') his.delete(c.id);
         else if (ok.closed === (c.closed || '')) his.add(c.id);
         else if (his.has(c.id)) rule.accept(dataDir, project, c, c.closed, 'person');
       }
       const due = rule.look(dataDir, project, b, launched);
+      void rule.sure(dataDir, project);
       const broken = rule.damage(dataDir, project);
       if (broken) d.log(`итоги проверок не читаются, программа ведёт их заново: ${broken}`);
       const { cards } = rule.read(dataDir, project);

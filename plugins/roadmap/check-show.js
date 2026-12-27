@@ -25,7 +25,8 @@ function card(dataDir, project, c, v, going, uses) {
   // An answer to another command says nothing of this one.
   else if (shown && v.line && shown.line === v.line) out.result = { st: shown.st, why: shown.why, code: shown.code, out: shown.out, at: shown.at, min: checkRun.LIMIT_MS / 60000 };
   if (!going && (v.st === 'ok' || v.later) && rule.repeatable(shown, c, v.line)) out.again = true;
-  if (c.status === 'готово' && r && r.ok && r.ok.by === 'person' && rule.accepted(r, c)) out.person = r.ok.at;
+  const ok = c.status === 'готово' ? rule.okOf(r, c) : undefined;
+  if (ok && ok.by === 'person') out.person = ok.at;
   if (v.st === 'none' && !c.check_run && unchecked(c, uses())) Object.assign(out, { noCheck: true, by: c.check_by, byWhy: c.check_by_why });
   return out;
 }
@@ -43,8 +44,8 @@ function markOf(c, r, shown, uses, job) {
   if (c.status === 'готово') {
     // Nobody has seen the card at work here, and it has no check_run: its "done" is not judged.
     if (!c.check_run && (!r || r.open === undefined)) return checkJob.passedBy(c, shown, job) ? 'passed' : '';
-    if (!(r && r.ok && rule.accepted(r, c))) return '';
-    return r.ok.by === 'person' ? 'person' : r.ok.by === 'program' ? 'passed' : '';
+    const ok = rule.okOf(r, c);
+    return !ok ? '' : ok.by === 'person' ? 'person' : ok.by === 'program' ? 'passed' : '';
   }
   if (!shown || shown.line !== line || shown.st === 'passed') return '';
   // A question of the agent is not about the check.
