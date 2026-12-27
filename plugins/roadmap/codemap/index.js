@@ -376,7 +376,9 @@ const keyOf = (n) => `${n.startIndex}:${n.endIndex}:${n.type}`;
 function extract(ps, lang, text) {
   if (lang === 'css') return css.extract(ps, text);
   if (lang === 'html') return html.extract(ps, text);
-  const r = ps.parse(lang, text);
+  let r = ps.parse(lang, text);
+  const again = lang === 'rs' && r.root.hasError && rust.readable(text, r.root);
+  if (again) { r.done(); r = ps.parse(lang, again); }
   try {
     /** @type {Map<string, { id: string, kind: string, name: string, node: any, q: string, start: number, end: number, sig: string }>} */
     const defs = new Map();
@@ -673,8 +675,9 @@ const breathe = () => new Promise((res) => setImmediate(res));
  * 13: a Rust name is looked for scope by scope, an inner module does not see the names of its file; Rust functions by value in brackets, closures and comparisons.
  * 14 adds CSS. 15 adds HTML. 16: signs of templates inside styles and scripts of HTML, names with a text of a template beside them.
  * 17: a Rust name that may come more ways than one is "maybe": by a `*`, under #[cfg], not pub; rows of imports have who sees them.
- * 18: the same for a Rust variable under #[cfg], and for a name that another block of the functions around has too. */
-const EXTRACT = 18;
+ * 18: the same for a Rust variable under #[cfg], and for a name that another block of the functions around has too.
+ * 19: the same for a `*` of an enum or of the language, whose `use` lines are rows of imports now, and for #[cfg] inside a pattern. */
+const EXTRACT = 19;
 
 /**
  * Build the code map of folder root. It writes nothing: writing is writeMap.
