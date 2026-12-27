@@ -3340,6 +3340,21 @@ on! { fn far() { use b::a; a::open(); } }
     expect.soft(calledFrom(s, 'open')).toEqual({ 'src/a.rs:1': [], 'src/lib.rs:2': places(std) });
   });
 
+  it('a `use` in the text of a macro may bring a name of the language, or a module by {self}', async () => {
+    const r = await mapped('macro-use-drop', {
+      'src/lib.rs': `mod a;\n${ON}on! { fn go() { use a::drop; drop(1) } }\n`,
+      'src/a.rs': 'pub fn drop(x: u8) {}\n',
+    });
+    expect.soft(calledFrom(r, 'drop')).toEqual({ 'src/a.rs:1': ['src/lib.rs:3 maybe'] });
+    const s = await mapped('macro-use-self', {
+      'src/lib.rs': `mod a;\nmod b;\n${ON}on! { fn go() { use b::a::{self}; a::open() } }\n`,
+      'src/a.rs': 'pub fn open() {}\n',
+      'src/b.rs': 'pub mod a {\n    pub fn open() {}\n}\n',
+    });
+    const at = ['src/lib.rs:4 maybe'];
+    expect.soft(calledFrom(s, 'open')).toEqual({ 'src/a.rs:1': at, 'src/b.rs:2': at });
+  });
+
   it('a macro brought by a `use` in the text of a macro is "maybe" too', async () => {
     const r = await mapped('macro-use-macro', {
       'src/lib.rs': `mod a;\nmacro_rules! shout { () => {} }\n${ON}on! { fn go() { use a::shout; shout!(); } }\n`,

@@ -744,6 +744,95 @@ describe('kermach code top', { timeout: 120000 }, () => {
       .toEqual(['src/other.rs — из файлов 2, мест 2', 'src/types.rs — из файлов 2, мест 2']);
   });
 
+  it('Rust: what a file hands on by its inner module, by a `*` or by a relative path is counted for all who take it', async () => {
+    const user = (from: string) => `use ${from}::Kind;\npub fn go(k: Kind) {}\n`;
+    const project = (from: string, files: Files): Files => ({
+      'Cargo.toml': '',
+      'src/lib.rs': 'mod unix;\nmod windows;\nmod sys;\nmod a;\nmod b;\nmod c;\n',
+      'src/unix.rs': 'pub struct Kind;\n',
+      'src/windows.rs': 'pub struct Kind;\n',
+      ...Object.fromEntries(['a', 'b', 'c'].map((n) => [`src/${n}.rs`, user(from)])),
+      ...files,
+    });
+    const rows = async (name: string, from: string, files: Files) => {
+      const a = code(await mapped(name, project(from, files)), 'top');
+      return a.lines.filter((l) => l.startsWith('  ')).map((l) => l.trim());
+    };
+    const by = (file: string, n: number) => `src/${file}.rs — из файлов ${n}, мест ${n}`;
+    // Three users and the file that hands it on.
+    const imp = (os: string) => `#[cfg(${os})]\nmod imp {\n    pub use crate::${os}::Kind;\n}\n`;
+    const both = imp('unix') + imp('windows');
+    const systems: Record<string, string> = {
+      after: `pub use imp::Kind;\n${both}`,
+      before: `${both}pub use imp::Kind;\n`,
+      self: `pub use self::imp::Kind;\n${both}`,
+      crate: `pub use crate::sys::imp::Kind;\n${both}`,
+      star: `pub use imp::*;\n${both}`,
+    };
+    for (const [name, sys] of Object.entries(systems))
+      expect
+        .soft(await rows(`hand-${name}`, 'crate::sys', { 'src/sys.rs': sys }), name)
+        .toEqual([by('unix', 4), by('windows', 4)]);
+    const roots: Record<string, string> = {
+      prelude: 'pub use prelude::*;\npub mod prelude {\n    pub use crate::unix::Kind;\n}\n',
+      relative: 'pub use unix::Kind;\nmod tests {\n    use crate::unix::Kind;\n}\n',
+    };
+    for (const [name, lib] of Object.entries(roots))
+      expect
+        .soft(await rows(`hand-${name}`, 'crate', { 'src/lib.rs': `mod unix;\nmod a;\nmod b;\nmod c;\n${lib}` }), name)
+        .toEqual([by('unix', 4)]);
+    // The inner module and the function take another one for themselves: that is not what the file hands on.
+    const inner = 'pub use crate::unix::*;\nmod inner {\n    use crate::windows::Kind;\n}\n';
+    expect
+      .soft(await rows('hand-inner', 'crate::sys', { 'src/sys.rs': inner }))
+      .toEqual([by('unix', 3), by('windows', 1)]);
+    const made = 'made! {\n    pub struct Kind;\n}\nfn f() {\n    use crate::unix::Kind;\n}\n';
+    expect.soft(await rows('hand-made', 'crate::sys', { 'src/sys.rs': made })).toEqual([by('unix', 1)]);
+  });
+
+  it('Rust: a macro is the one of the `use` next to the call, and a foreign one in another module says nothing of it', async () => {
+    const rows = async (name: string, a: string) =>
+      top(
+        await mapped(name, {
+          'Cargo.toml': '',
+          'src/lib.rs': '#[macro_use]\nmod log;\nmod a;\n',
+          'src/log.rs': 'macro_rules! warn {\n    () => {};\n}\npub(crate) use warn;\n',
+          'src/a.rs': a,
+        }),
+      ).functions.rows;
+    const [own, foreign] = ['use crate::log::warn;\n', 'use tracing::warn;\n'];
+    const file = (first: string, second: string) =>
+      `${first}pub fn go() {\n    warn!();\n}\nmod inner {\n    ${second}    pub fn f() {\n        warn!();\n        warn!();\n    }\n}\n`;
+    const exact = (n: number) => [`src/log.rs:1-3 macro warn — из файлов 1, мест ${n}`];
+    expect.soft(await rows('macro-own-first', file(own, foreign))).toEqual(exact(1));
+    expect.soft(await rows('macro-own-inner', file(foreign, own))).toEqual(exact(2));
+  });
+
+  it('JS and Python: one name imported twice counts both files, and a call goes to the last one', async () => {
+    const lists = async (name: string, files: Files) => {
+      const a = top(await mapped(name, files));
+      return [a.files.rows, a.functions.rows];
+    };
+    const js = 'function run() {}\nmodule.exports = { run };\n';
+    const take = (n: string) => `function ${n}() {\n  const { run } = require('./${n}');\n  run();\n}\n`;
+    expect
+      .soft(await lists('twice-js', { 'a.js': take('x') + take('y'), 'x.js': js, 'y.js': js }))
+      .toEqual([
+        ['y.js — из файлов 1, мест 2', 'x.js — из файлов 1, мест 1'],
+        ['y.js:1 function run — из файлов 1, мест 2'],
+      ]);
+    // Of what a package hands on, the last one is taken.
+    const either = 'try:\n    from .fast import center\nexcept ImportError:\n    from .slow import center\n';
+    const def = 'def center():\n    pass\n';
+    const py = { 'app/__init__.py': either, 'app/fast.py': def, 'app/slow.py': def };
+    expect
+      .soft(await lists('twice-py', { ...py, 'b.py': 'from app import center\ncenter()\n' }))
+      .toEqual([
+        ['app/slow.py — из файлов 2, мест 2', 'app/fast.py — из файлов 1, мест 1'],
+        ['app/slow.py:1-2 function center — из файлов 1, мест 1'],
+      ]);
+  });
+
   it('Rust: a macro of the project is exact when a name of the language is the same in another module', async () => {
     const rows = async (name: string, use: string) => {
       const a = top(
@@ -1146,15 +1235,16 @@ describe('kermach code top', { timeout: 120000 }, () => {
         // The folder is counted from baseUrl when there is one, and there may be a text after the star.
         'two/tsconfig.json': config({ baseUrl: './code', paths: { '*': ['./kit/*/main'] } }),
         'two/code/kit/box/main.ts': code,
+        'two/code/kit/jar/main.ts': code,
         'two/kit/bag/main.ts': code,
-        'two/u.ts': use('box', 'bag'),
+        'two/u.ts': use('box', 'jar', 'bag'),
         // One file for every package says nothing of where they lead.
         'three/tsconfig.json': config({ paths: { '*': ['./any.ts', 5] } }),
         'three/any.ts': code,
         'three/u.ts': use('react', 'vue'),
       }),
     );
-    expect(aboveLists(a)).toContain(unseen(2 + 1));
+    expect(aboveLists(a)).toContain(unseen(2 + 2));
   });
 
   it('own paths of a config take the place of the ones it extends', async () => {
