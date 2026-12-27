@@ -1369,6 +1369,27 @@ iconOf | fill | currentColor
 iconOf | fill | #000
 tilePNG | fillStyle = picture ? "#FFFFFF" : safeColor(color)
 
+## renderer/next/src/shared/kit/menu.ts
+KitMenu | color | tone(dangerHover, #F46E70)
+KitMenu | color | tone(muted, #8D91A5)
+
+## renderer/next/src/shared/kit/modal.ts
+KitModal | style | --c: $(color)
+KitModal | stroke | currentColor
+
+## renderer/next/src/shared/kit/select.ts
+POPUP | var(--anchor-width)
+POPUP | var(--available-width)
+POPUP | var(--available-height)
+POPUP | var(--transform-origin)
+KitSelect | color | tone(muted, #8D91A5)
+
+## renderer/next/src/shared/kit/switch.ts
+BARE | border: 0
+BARE | background: none
+BARE | box-shadow: none
+BARE | outline-color: var(--accent)
+
 ## renderer/next/src/shared/look.ts
 VARS | bg | --bg
 VARS | text | --text
