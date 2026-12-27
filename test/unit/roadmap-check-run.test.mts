@@ -411,6 +411,19 @@ describe.runIf(WIN)('a check that has lost its helper', { timeout: 40000 }, () =
     expect(started.filter(isHelper)).toHaveLength(2);
   });
 
+  it('called off while a helper is waited for: no other one is started', async () => {
+    dumb(9);
+    const stop = new AbortController();
+    const slow = onHelper;
+    onHelper = (h) => {
+      slow?.(h);
+      stop.abort();
+    };
+    expect(await check('node ran.cjs', { signal: stop.signal })).toMatchObject({ st: 'notStarted', why: 'stopped' });
+    expect(started.filter(isHelper)).toHaveLength(1);
+    expect(ran()).toEqual([]);
+  });
+
   it('is not made at all when no helper answers', async () => {
     dumb(9);
     expect(await check('node ran.cjs')).toMatchObject({ st: 'notStarted', why: 'helper' });

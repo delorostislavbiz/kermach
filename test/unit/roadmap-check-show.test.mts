@@ -483,6 +483,7 @@ describe('the box of the check in the card', () => {
       result('failed'),
       result('failed', { why: 'noFile' }),
       result('start', { why: 'program' }),
+      result('start', { why: 'helper' }),
       result('start', { why: 'lost' }),
       result('timeout'),
     ];

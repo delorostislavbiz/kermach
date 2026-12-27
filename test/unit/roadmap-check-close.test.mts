@@ -655,6 +655,18 @@ describe('the window and the others', { timeout: 60000 }, () => {
     expect(await p.handle('checkState', 't1')).toMatchObject({ st: 'changed', was: 'node other.cjs' });
   });
 
+  it('another command the person writes into a card that has passed: it is asked about as a new one', async () => {
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0 });
+    await p.open();
+    await p.launch();
+    p.edit();
+    await until(() => p.head('check_result').startsWith('прошла'));
+    expect((await p.handle('update', 't1', { check_run: 'node other.cjs' })).error).toBeUndefined();
+    await until(() => p.status() === 'ждёт ответа');
+    expect(p.head('check_result')).toMatch(/^не проверено: команда проверки не утверждена: node other.cjs/);
+    expect(p.runs()).toBe(1);
+  });
+
   it('cards done before this program has seen them are left alone', async () => {
     const p = start({ t1: { status: 'готово' } }, { approved: false });
     const was = p.text();
@@ -1282,6 +1294,25 @@ describe('why the check is red', { timeout: 60000 }, () => {
     p.edit();
     await until(() => p.status() === 'ждёт ответа');
     expect(p.log.join('\n')).toMatch(/ждёт ответа: .*3 раза подряд \(.*нет файла, который называет команда/);
+  });
+
+  it('no helper of Windows: the card waits for the person, who reads why, and it is no failure of the work', async () => {
+    const p = start({ t1: { status: 'в очереди' } });
+    vi.spyOn(checkRun, 'run').mockResolvedValue({
+      st: 'notStarted',
+      code: -1,
+      out: '',
+      why: 'helper',
+      what: 'powershell',
+      ms: 0,
+    });
+    await p.open();
+    await p.launch();
+    p.edit();
+    await until(() => p.status() === 'ждёт ответа');
+    expect(p.head('check_result')).toMatch(/^не проверено: команда проверки не запускалась: не ответил PowerShell/);
+    expect(await p.handle('checkState', 't1')).toMatchObject({ again: true, result: { st: 'start', why: 'helper' } });
+    expect([p.kept().fails ?? 0, p.typed.length]).toEqual([0, 0]);
   });
 
   describe('the command did not start: the card waits for the person, and it is no failure of the work', () => {

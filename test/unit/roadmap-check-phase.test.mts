@@ -1080,6 +1080,16 @@ describe('the window', () => {
     },
   );
 
+  it('the reasons the check did not start have words of their own', () => {
+    const box = (why: string) => acceptBox({ st: 'start', why, line: LINE, code: -1, out: '' });
+    expect(box('helper')).toContain('PowerShell');
+    expect(box('program')).toContain('нет программы');
+    expect(box('lost')).toContain('не запустилась или оборвалась');
+    const { whyOf } = require('../../plugins/roadmap/check-phase.js');
+    for (const lang of ['', 'uk', 'en', 'de'])
+      expect(whyOf({ st: 'start', why: 'helper', line: LINE }, lang)).toContain('PowerShell');
+  });
+
   it('all signs are checked and the person accepts without the check: the phase is done, the text for the main session stays', () => {
     const ticked = { id: 'f1', status: 'идёт', ready: true, criteria: [{ text: 'one', done: true }] };
     const check = { st: 'failed', line: LINE, code: 1, out: '', skipped: true };
