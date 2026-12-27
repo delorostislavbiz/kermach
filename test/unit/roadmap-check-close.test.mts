@@ -1780,6 +1780,32 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     expect([p.status() === 'готово', p.runs()]).toEqual([false, runs + 1]);
   });
 
+  it('a stash of another copy on a commit that this copy comes to later is not the way of this card', async () => {
+    const { p, git } = begin({ t1: {} }, { code: 1 });
+    await p.open();
+    await byPerson(p, { closed: DAY });
+    await seen(p);
+    commit(git, 'two');
+    const at = path.join(path.dirname(p.project), 'ahead');
+    git('worktree', 'add', '-q', '-b', 'ahead', at);
+    fs.writeFileSync(path.join(at, 'more.txt'), 'more\n');
+    git('-C', at, 'add', 'more.txt');
+    git('-C', at, 'commit', '-q', '-m', 'ahead');
+    // Git counts whole seconds.
+    await rest(1100);
+    await inWork(p);
+    await seen(p);
+    fs.copyFileSync(p.file('t1'), path.join(at, path.relative(p.project, p.file('t1'))));
+    git('-C', at, 'stash', '-q');
+    await rest(1100);
+    git('merge', '-q', '--ff-only', 'ahead');
+    await seen(p);
+    const runs = p.runs();
+    p.put('готово');
+    await until(() => p.runs() > runs && p.status() !== 'готово');
+    expect([p.status() === 'готово', p.runs()]).toEqual([false, runs + 1]);
+  });
+
   it('it stays when the card lies in a stash of this copy and another commit was made right after', async () => {
     const { p, git } = begin();
     await p.open();

@@ -217,6 +217,10 @@ describe('the outcome of a check', { timeout: 30000 }, () => {
       'npx that may not install',
       'npm error npx canceled due to missing packages and no YES option: ["vitest@5.1.2"]\nnpm error A complete log of this run can be found in: npm-debug.log',
     ],
+    [
+      'pnpm 11, a script in all packages',
+      '[ERR_PNPM_RECURSIVE_RUN_NO_SCRIPT] None of the packages has a "none" script',
+    ],
     ['bun, a script', 'error: Script not found "none"'],
     ['bun, a program', '$ none a\nbun: command not found: none\nerror: script "test" exited with code 1'],
   ])('is "not started" when a package manager says so: %s', async (_name, said) => {

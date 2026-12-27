@@ -247,14 +247,14 @@ const NOT_LOADED = new Set([0xC0000135, 0xC0000139, 0xC000007B]);
 /** What programs say when what they were to run is not there. Each is a whole line. */
 const MISSING = [
   /^npm (?:error|ERR!) (?:Missing script: |could not determine executable to run|npx canceled due to missing packages|code E404$)/,
-  /^\W*(?:ERR_PNPM_\w+\s+|error\s+)?(?:Command "[^"]+" not found\.?|Missing script: \S+|None of the packages has a "[^"]+" script)$/,
+  /^\W*(?:ERR_PNPM_\w+\]?\s+|error\s+)?(?:Command "[^"]+" not found\.?|Missing script: \S+|None of the packages has a "[^"]+" script)$/,
   /^(?:error: Script not found "[^"]+"|bun: command not found: \S+)$/,
   /python[\d.]*(?:\.exe)?: No module named [\w.]+$/i,
   /^error: no such command: `/,
   /FullyQualifiedErrorId : CommandNotFoundException$/,
 ];
 /** What package managers add after the words of the program they ran. */
-const AFTER = /^(?:\s*|npm (?:error|ERR!|warn|WARN|notice)\b.*|.*\[?ELIFECYCLE\b.*|error Command failed with exit code.*|info Visit https:\/\/yarnpkg.*|error: script "[^"]+" exited with code \d+|\s*help: .*)$/;
+const AFTER = /^(?:\s*|npm (?:error|ERR!|warn|WARN|notice)\b.*|.*\[?ELIFECYCLE\b.*|error Command failed with exit code.*|\W*WARN\W+Local package\.json exists, but node_modules missing.*|info Visit https:\/\/yarnpkg.*|error: script "[^"]+" exited with code \d+|\s*help: .*)$/;
 /** The shells of other systems have a code for it, but a check may end with this code too: the last line must be of the shell. */
 const SHELL_SAYS = /^(?:\S*\/)?(?:ba|da|z|k)?sh(?:\.exe)?: /;
 
