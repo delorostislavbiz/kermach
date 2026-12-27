@@ -945,6 +945,19 @@ describe.concurrent('a file of the person under another name', { timeout: 120000
     expect(leaked(project, '--all')).toBe(false);
   });
 
+  it('... and once the project ignores that file, one nobody edited is not in the way', async () => {
+    const project = newProject({}, { '.env': ENV, 'server.key': PASSWORD });
+    const copy = await newCopy(project);
+    put(copy.path, { '.env': `${ENV}PORT=1\n` });
+    put(project, { '.gitignore': '.env\n' });
+    git(project, 'add', '.gitignore');
+    git(project, 'commit', '-qm', 'ignore');
+    expect(await worktree.saveCopy(copy.path, 'x')).toEqual({ saved: false });
+    expect(await worktree.mergeCopy(project, copy)).toEqual({ nothing: true });
+    expect(await worktree.remove(copy.path)).toMatchObject({ dirty: ['?? .env'] });
+    expect(leaked(project, '--all')).toBe(false);
+  });
+
   it('the person changed the file in the project: the copy still has nothing of its own', async () => {
     const project = newProject({}, { '.env': ENV });
     const copy = await newCopy(project);
