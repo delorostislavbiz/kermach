@@ -122,8 +122,11 @@ async function closedIn(project, names) {
  * @param {string} project @param {string} id @param {string} closed @returns {Promise<boolean | null>}
  */
 async function moved(project, id, closed) {
-  const file = `${board.DIR.replace(/\\/g, '/')}/${id}.md`;
   if (!closed) return false;
+  let name = `${id}.md`;
+  // The number in the name may have zeros before it.
+  try { name = (board.oneCard(project, id) || {}).file || name; } catch { /* two files of one number, or no board */ }
+  const file = `${board.DIR.replace(/\\/g, '/')}/${name}`;
   const last = await closedIn(project, [`HEAD:./${file}`]);
   if (!last) return null;
   if (last.includes(closed)) return false;

@@ -1385,6 +1385,22 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     expect(p.kept()).toEqual({ open: LINE, past: [OK] });
   });
 
+  it('it stays too when the file of the card has zeros before its number', async () => {
+    const { p, git } = begin();
+    const file = path.join(path.dirname(p.file('t1')), 't001.md');
+    fs.renameSync(p.file('t1'), file);
+    commit(git, 'zeros');
+    git('branch', '-f', 'old');
+    const old = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, old.replace('status: в работе', `status: готово\nclosed: ${OK.closed}`));
+    commit(git, 'two');
+    git('checkout', '-q', 'old');
+    fs.writeFileSync(file, old.replace('Что сделано: —', 'Что сделано: half of it'));
+    rule.patch(p.data, p.project, 't1', () => ({ open: LINE, ok: OK }));
+    await p.open();
+    expect(p.kept()).toEqual({ open: LINE, past: [OK] });
+  });
+
   it('the other text is committed and the "done" is back while git is asked', async () => {
     const { p, git, done } = taken();
     fs.writeFileSync(p.file('t1'), done);
