@@ -161,6 +161,8 @@ const run = async () => {
     /** The list drawn anew. What a check left open is that check's own failure, not one of the next. */
     const draw = async (list = {}) => {
       await tell('probe-drop');
+      // Not over the list: see the pointer at rest, below.
+      mouse(880, 4, 'left', ['mouseMove']);
       await sleep(60);
       await answers();
       await put('#term');
@@ -398,6 +400,14 @@ const run = async () => {
       same(`a press outside closes it alone (${host})`, await now(), [[], false, 'list']);
       same(`… and does not reach the page (${host})`, await area('reached'), reached);
     }
+    // The highlight goes to what the pointer stands on when the list opens under it, and Enter chooses that.
+    await open();
+    const rests = await centre(item('d'));
+    await key('Escape');
+    mouse(...rests, 'left', ['mouseMove']);
+    await key('Down');
+    await frames();
+    lines.push(`info opened by a key under a pointer at rest on "d": the highlight is on ${await focus()}`);
     await draw();
     await press(BOX);
     const [x, y] = await centre(item('b'));
@@ -476,10 +486,24 @@ const run = async () => {
       check(`${name}: it does not cover its button`, r.y >= b.bottom || r.bottom <= b.y, JSON.stringify([r, b]));
       check(`${name}: it is no narrower than its button`, r.width >= b.width, JSON.stringify([r, b]));
     };
+    const marked = () =>
+      js(
+        `[...document.querySelectorAll('[role=option]')].filter((o) => o.querySelector(':scope > svg:not([visibility=hidden])')).map((o) => o.dataset.id)`,
+      );
+    await open();
+    same('the chosen option has the mark of the menu, alone', await marked(), ['a']);
+    const row = (await rect(item('b'))).height;
+    await draw({ value: 'gone' });
+    await press(BOX);
+    same('… and none has it when the value is not there', await marked(), []);
     for (const low of [false, true])
       for (const items of ['plain', 'long']) {
         await open({ low, items, value: items === 'long' ? 'n40' : 'a' });
         await inside(`${items}${low ? ', at the lower right corner' : ''}`);
+        const rows = await js(
+          `Math.min(...[...document.querySelectorAll('[role=option]')].map((o) => o.getBoundingClientRect().height))`,
+        );
+        check('… its options are as high as in the menu', rows >= row && row > 20, JSON.stringify([rows, row]));
         const seenIn = (sel) =>
           js(`(() => { const o = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(), l = document.querySelector('.dlg-menu').getBoundingClientRect();
             return o.top >= l.top && o.bottom <= l.bottom; })()`);

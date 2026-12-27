@@ -9,10 +9,10 @@ const lost = (doc: Document): boolean =>
   !doc.activeElement || doc.activeElement === doc.body || !!doc.activeElement.closest('.dlg-menu-back, .dlg-back');
 
 /**
- * The repeats of a key that is still down when the menu or the dialog goes are for nobody: they would go on into the
+ * The repeats of a key that is still down when the menu, the list or the dialog goes are for nobody: they would go on into the
  * terminal, or answer the dialog that an item opens. The next press ends it.
  */
-const dropRepeats = (doc: Document): void => {
+export const dropRepeats = (doc: Document): void => {
   const win = doc.defaultView;
   const key = (ev: KeyboardEvent): void => {
     if (!ev.repeat) return win?.removeEventListener('keydown', key, { capture: true });
