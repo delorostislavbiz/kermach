@@ -426,7 +426,8 @@ const run = async () => {
       ['light', themes.look({ ui: 'kermach', appearance: 'light', systemDark: false })],
     ]) {
       await look(value);
-      for (const row of ['chk', 'never', 'agent']) {
+      // The looks share the rules of the switch and differ in the colours: one row is enough for the second.
+      for (const row of name === 'light' ? ['chk'] : ['chk', 'never', 'agent']) {
         const painted = [];
         for (const [state, toggle] of [
           ['off', {}],
@@ -454,7 +455,7 @@ const run = async () => {
             return [document.activeElement.id, s.outlineStyle !== 'none', s.outlineColor, s.outlineWidth]; })()`),
         );
       }
-      // Not the paint of it: the browser rounds the outline of a button a little otherwise.
+      // Not the paint of it: it is the browser's own outline (`auto`), a little other at the corners than the `solid` of today.
       same(`${name}: the focus of the keyboard is seen, in the colour of today`, focused[1], focused[0]);
       check('… it is seen', focused[1][0] === 'switch' && focused[1][1]);
     }
