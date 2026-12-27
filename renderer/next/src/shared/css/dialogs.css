@@ -352,6 +352,11 @@
   gap: 6px;
   line-height: 18px;
 }
+/* A long list of files: the text scrolls, the buttons stay. */
+.dlg.q .msg {
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
 .dlg .msg .muted {
   color: var(--muted);
   font-size: 12px;

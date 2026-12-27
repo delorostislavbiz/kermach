@@ -52,6 +52,8 @@ async function make(project, id, stamp) {
   require('fs').mkdirSync(t.root, { recursive: true });
   const add = await git(['worktree', 'add', '-q', '-b', branch, t.dir, base], project);
   if (add.code !== 0) return { error: add.err.trim().split('\n').pop() || 'git worktree add не удался' };
+  // An empty list: no settings file was brought, so a new one in the copy is the agent's (worktree.settingsIn).
+  worktree.writeCarried(t.dir);
   return { path: t.dir, branch, name: t.name };
 }
 
@@ -114,10 +116,8 @@ async function agentBase(project, branch) {
   const first = await git(['rev-list', '--first-parent', '--reverse', `${fork}..${branch}`], project);
   const S = first.code === 0 ? (first.out.split('\n')[0] || '').trim() : '';
   if (!S) return { base: fork };
-  const info = await git(['log', '-1', '--format=%P%n%ae%n%s', S], project);
-  const [par = '', mail = '', subj = ''] = info.out.split('\n');
-  const snap = info.code === 0 && par.trim() === fork && mail.trim() === 'copy@kermach.local' && subj.startsWith('Kermach: несохранённые правки проекта перед копией');
-  return { base: snap ? S : fork };
+  const found = await worktree.snapshotsOf(project, ['-1', S]);
+  return { base: !('error' in found) && found.get(S) === fork ? S : fork };
 }
 
 /**
