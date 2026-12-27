@@ -337,7 +337,7 @@ const Probe = Html.component({
     };
     const toggled = ({ host, checked, native, disabled = false, row }: typeof SwitchAt.Type) => {
       const kind = host === 'page' || row === 'agent' ? 'k-switch' : 'snd';
-      const attrs = { 'data-testid': 'switch', ...(row === 'agent' ? { title: 'An agent' } : {}) };
+      const attrs = { id: 'switch', ...(row === 'agent' ? { title: 'An agent' } : {}) };
       const box = native
         ? h.input
             .class(kind)
@@ -360,10 +360,14 @@ const Probe = Html.component({
       // As a dialog does, it keeps the press from #area: a message of its own there would draw the check box of today with its
       // old value before the browser says the new one.
       if (host === 'page')
-        return h.div
-          .attr('style', 'position:absolute;left:100px;top:60px')
-          .on('click', () => undefined)
-          .children(drawn);
+        return (
+          h.div
+            .attr('style', 'position:absolute;left:100px;top:60px')
+            .on('click', () => undefined)
+            // Enter in "New project" is heard by the page itself (projects/new-project.ts).
+            .on('keydown', ({ key }) => (key === 'Enter' ? Msg.AnsweredHost({ answer: 'entered' }) : undefined))
+            .children(drawn)
+        );
       return within(host, drawn);
     };
     /** In a dialog of either kind, between a field and a button. */

@@ -109,7 +109,7 @@ const run = async () => {
       seen = all.length;
       return fresh;
     };
-    const BOX = '[data-testid="switch"]';
+    const BOX = '#switch';
     /** How many times the check box that the style sheets paint had another value than a screen reader is told. */
     let apart = 0;
     /** The value it shows. */
@@ -227,8 +227,8 @@ const run = async () => {
         onIt(async () => (await key('Space'), key('Space'))),
         { said: ['switch true', 'switch false'], keys: keys(2) },
       );
-      // Enter is for the dialog, "yes", and never for the switch.
-      const agreed = (n) => ({ said: host === 'page' ? [] : Array(n).fill('host entered'), keys: keys(n) });
+      // Enter is for the dialog, "yes", or for the page around it, and never for the switch.
+      const agreed = (n) => ({ said: Array(n).fill('host entered'), keys: keys(n) });
       await both(
         `Enter does not turn it (${host})`,
         at(),
@@ -441,6 +441,7 @@ const run = async () => {
           painted.push(kit);
         }
       }
+      const focused = [];
       for (const native of [true, false]) {
         await draw({ host: 'old', native });
         await put('#words');
@@ -448,7 +449,14 @@ const run = async () => {
         await frames();
         if (SHOTS)
           fs.writeFileSync(path.join(SHOTS, `${name}-focus${native ? '-today' : ''}.png`), (await snap()).toPNG());
+        focused.push(
+          await js(`(() => { const s = getComputedStyle(document.activeElement);
+            return [document.activeElement.id, s.outlineStyle !== 'none', s.outlineColor, s.outlineWidth]; })()`),
+        );
       }
+      // Not the paint of it: the browser rounds the outline of a button a little otherwise.
+      same(`${name}: the focus of the keyboard is seen, in the colour of today`, focused[1], focused[0]);
+      check('… it is seen', focused[1][0] === 'switch' && focused[1][1]);
     }
     await tell('probe-drop');
     same('no error and no warning on the page', errors, []);
