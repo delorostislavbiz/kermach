@@ -1040,7 +1040,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       const a = rest[i];
       if (a === '--goal') {
         const v = rest[++i];
-        if (v === undefined || !v.trim() || isFlag(v)) die('после --goal нужно значение', 1);
+        if (v === undefined || !v.trim() || isFlag(v)) die(closeSay('после {a} нужно значение', { a }), 1);
         goal = v.trim();
       } else if (/^--\S+$/.test(a) && a !== '--help')
         die(`не понял аргумент ${a}. Справка — kermach roadmap --help`, 1);
@@ -1384,7 +1384,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       const a = args[i];
       const val = () => {
         const v = args[++i];
-        if (v === undefined || !v.trim() || isFlag(v)) die(`после ${a} нужно значение`, 1);
+        if (v === undefined || !v.trim() || isFlag(v)) die(closeSay('после {a} нужно значение', { a }), 1);
         return v.trim();
       };
       if (verb === 'list' && a === '--all') o.all = true;
@@ -1457,12 +1457,12 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     // The next flag is not a value: it was left out. A sentence that begins like a flag, and -h and --help, are values.
     const val = () => {
       const v = rest[++i];
-      if (v === undefined || isFlag(v)) die(`после ${a} нужно значение`, 1);
+      if (v === undefined || isFlag(v)) die(closeSay('после {a} нужно значение', { a }), 1);
       return v;
     };
     // A command, a word of a list and a file name do not begin with a dash: the value was left out and this is the next flag.
     const notFlag = (v: string) => {
-      if (v.trim().startsWith('-')) die(`после ${a} нужно значение`, 1);
+      if (v.trim().startsWith('-')) die(closeSay('после {a} нужно значение', { a }), 1);
       return v;
     };
     if (a === '--phase' && kind === 't') {
@@ -1498,7 +1498,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       if (o.text !== undefined)
         die('roadmap new: --text и --text-file вместе не бывают: текст либо словами, либо файлом', 1);
       const v = val();
-      if (!v.trim()) die('после --text-file нужно значение', 1);
+      if (!v.trim()) die(closeSay('после {a} нужно значение', { a }), 1);
       textFile = true;
       o.text = fileText(v, '--text-file').trim();
       if (!o.text) die(`roadmap new: --text-file: файл ${v} пустой`, 1);
@@ -1509,13 +1509,13 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     // The header keys about the check (plugins/roadmap/head-keys.js); the word of --check-by is checked when the board language is known.
     else if ((a === '--check-run' || a === '--check-by') && kind === 't') {
       const v = notFlag(val()).trim();
-      if (!v) die(`после ${a} нужно значение`, 1);
+      if (!v) die(closeSay('после {a} нужно значение', { a }), 1);
       o[a === '--check-run' ? 'check_run' : 'check_by'] = v;
     } else if (a === '--check-heavy' && kind === 't') o.check_heavy = true;
     // The conditions of the goal (the header key goal); they are checked against the goal when the board is known.
     else if (a === '--goal' && kind === 't') {
       o.conditions = notFlag(val()).trim();
-      if (!o.conditions) die(`после ${a} нужно значение`, 1);
+      if (!o.conditions) die(closeSay('после {a} нужно значение', { a }), 1);
     }
     // The header keys about the order of the cards, from the same table; their words too are checked by the board language.
     else if (
@@ -1523,7 +1523,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       kind === 't'
     ) {
       const v = notFlag(val()).trim();
-      if (!v) die(`после ${a} нужно значение`, 1);
+      if (!v) die(closeSay('после {a} нужно значение', { a }), 1);
       o[a.slice(2).replace('-', '_') as 'priority' | 'priority_why' | 'complexity' | 'complexity_why'] = v;
     }
     // t1628: a card from notes: the notes get its number in taken within the same command. The title and text come from the notes, if not given.
@@ -1596,7 +1596,7 @@ function noteLines(board: any, b: any, all: boolean, whole: boolean = false): st
 function question(c: any) {
   const line = String(c.body || '')
     .split('\n')
-    .find((l) => l.startsWith('Вопрос'));
+    .find((l) => /^Вопрос/.test(l));
   return cut((line || c.fields.done || c.title).replace(/^Вопрос[^:]*:\s*/, ''), 110);
 }
 
@@ -1908,7 +1908,7 @@ function notesAllow(project: string, ref: string, off: boolean) {
   const m = /^---(\r?\n)([\s\S]*?)\r?\n---/.exec(text);
   if (!m) return die(`roadmap note allow: у карты ${ref} нет шапки между строками ---`, 4);
   const eol = m[1];
-  const head = m[2].split(/\r?\n/).filter((l) => !l.startsWith('notes:'));
+  const head = m[2].split(/\r?\n/).filter((l) => !/^notes:/.test(l));
   if (!off) head.push('notes: да');
   const next = `---${eol}${head.join(eol)}${eol}---${text.slice(m[0].length)}`;
   const f = notesAllowFile();
@@ -2065,7 +2065,7 @@ function statsRow(
   const tries = Number.isInteger(n) && n >= 1 ? n : 0;
   const ch = String((c.extra && c.extra.checked) || '');
   const round = Number((/круг (\d+)/.exec(ch) || [])[1] || 0);
-  const back = round > 1 || ch.trim().startsWith('нужна доработка');
+  const back = round > 1 || /^нужна доработка/.test(ch.trim());
   return { kind: String(c.kind || '').trim() || 'сделать', agent, pick, tries, back, first: tries === 1 && !back };
 }
 
@@ -2775,7 +2775,7 @@ function print(o: any, r: any) {
             : `${t.active ? '*' : ' '} ${t.n}  ${t.title || '(без заголовка)'} — ${t.url || '(пустая вкладка, адрес не открыт)'}${tags(t)}`,
         );
     }
-  } else if (o.cmd === 'marks' || o.cmd.startsWith('marks-')) {
+  } else if (o.cmd === 'marks' || /^marks-/.test(o.cmd)) {
     // If the project window is closed there is no project name (cli.js knows it only from the window), but the bookmarks are there.
     // add | edit | move (t1960) print what was done, then the whole list, as marks does.
     if (r.say) out.push(`готово: ${r.say}`);
