@@ -649,10 +649,10 @@ describe('the window and the others', { timeout: 60000 }, () => {
     await p.launch();
     expect((await p.handle('update', 't1', { check_run: 'node other.cjs' })).error).toBeUndefined();
     expect(await p.handle('checkState', 't1')).toMatchObject({ st: 'new', line: 'node other.cjs' });
-    // The agent has another one in mind.
-    fs.writeFileSync(p.file('t1'), p.text().replace('node other.cjs', 'node third.cjs'));
+    // The agent has another one in mind. It has another length: of two texts of one size written in one moment the board knows the first.
+    fs.writeFileSync(p.file('t1'), p.text().replace('node other.cjs', 'node the-third.cjs'));
     await rest(500);
-    expect((await p.handle('update', 't1', { check_run: 'node third.cjs', complexity: '' })).error).toBeUndefined();
+    expect((await p.handle('update', 't1', { check_run: 'node the-third.cjs', complexity: '' })).error).toBeUndefined();
     expect(await p.handle('checkState', 't1')).toMatchObject({ st: 'changed', was: 'node other.cjs' });
   });
 
