@@ -1,7 +1,7 @@
 // @ts-check
 // kermach code (t841, I12): an agent searches the project code map: by name, who calls, what it calls, by words, and the most used places. The Kermach window is not needed.
 // The map is .kermach\codemap\map.jsonl in the project folder; it is looked up from the current folder upward, like the board for `kermach roadmap`. The program builds it in the background (t840),
-// the command only reads: map.jsonl, links.js (links, t839) and, for "by words", the text of the files from the map.
+// the command only reads: map.jsonl, links.js (links, t839), for "by words" the text of the files from the map, and for top the configs with path aliases (aliases.js).
 // The answer is lines "file:lines kind name", from exact to "maybe". If a file changed after the map was built, there is a mark: lines may have shifted.
 // "By meaning" (meaning) is not connected yet (decision 14.10, the decisions record "semantics postponed"): it searches by words and says so openly.
 // The map leaves out third-party folders and the folders of .kermach\codemap.json (skip.js): every answer names them, and skip and keep change the list.
@@ -72,10 +72,13 @@ const HELP = `kermach code — поиск по карте кода проект�
 сюда входит и x.f(), когда метод f в проекте один: такой же метод бывает у языка и у чужих библиотек. В PHP импортов в карте нет,
 поэтому там «возможно» стоит у всех. Если вместе со связями по имени к месту обращается больше файлов, чем к первому в списке,
 оно названо над списком: «(40)» — все 40 по имени, «(1 и ещё 40)» — из одного файла точно и ещё из 40 по имени.
+Функции самого языка (setTimeout, fetch, print) в этой строке не называются, и обращения по таким именам в ней не считаются:
+зовут, скорее всего, встроенную. В списке ниже они остаются.
 Последними идут методы неизвестных объектов и то, что объявлено только в тестах: это бывают заглушки чужих функций. Папку
 с заглушками, которая называется иначе, top от программы не отличит — её можно убрать командой skip.
 Каких обращений top не видит: подключение файла без имён (require в PHP, import './x', import('./x')), export … from,
-from x import * в Python, импорт через псевдоним пути (@/lib/db), пакет Python не в корне проекта (src/app), а в Rust — модуль
+from x import * в Python, импорт через псевдоним пути (@/lib/db или свой из tsconfig.json и jsconfig.json; сколько таких
+импортов, ответ top говорит сам), пакет Python не в корне проекта (src/app), а в Rust — модуль
 целиком (use a::b, где b — модуль), use a::* и типы по полному пути без use. Файл, к которому обращаются только так, в список
 не попадёт. Функцию, взятую под другим именем ({ f as g }, import g from './f'), top засчитает только её файлу. Функция
 в обёртке (const f = memo(…)) для карты — переменная: среди функций её нет, её файл в списке есть. Чужая библиотека, которая лежит
@@ -186,6 +189,20 @@ function fit(notes, places, closing = []) {
 }
 
 /**
+ * A path whose end is the same as of others: it keeps its folders up to the one that tells it from them, before the cut end.
+ * @param {string} file @param {string[]} others @param {number} max
+ */
+function told(file, others, max) {
+  const t = clip(file, Infinity);
+  const at = Math.max(...others.map((o) => { const u = clip(o, Infinity); let i = 0; while (i < t.length && t[i] === u[i]) i++; return i; }));
+  const slash = t.indexOf('/', at);
+  let head = t.slice(0, Math.min(slash < 0 ? t.length : slash + 1, at + 20));
+  const half = Math.floor(max / 2);
+  if (head.length > half) head = `…${head.slice(1 - half)}`;
+  return `${head}…${t.slice(1 + head.length - max)}`.replace(/…[\udc00-\udfff]/g, '…');
+}
+
+/**
  * The most used files and declarations as two places of an answer (links.js, top).
  * @param {ReturnType<ReturnType<typeof import('./links').index>['top']>} got @param {(file: string) => boolean} inDir @param {boolean} short
  * @returns {Place[]}
@@ -193,14 +210,26 @@ function fit(notes, places, closing = []) {
 function usedPlaces(got, inDir, short) {
   /**
    * A long path loses its beginning, so the line, the name and the counts stay, and rows of one file stay different.
-   * @param {string} file @param {string} rest what follows the path @param {{ files: number, places: number, maybe: boolean, more: number }} x @returns {Row}
+   * @param {string} file @param {string} rest what follows the path @param {{ files: number, places: number, maybe: boolean, more: number }} x
    */
   const row = (file, rest, x) => {
     const tail = clip(rest, 120);
-    return { text: `  ${brief(file, LINE_CHARS - 90 - tail.length)}${tail}${short ? '' : ` — из файлов ${x.files}, мест ${x.places}`}${x.maybe ? ' возможно' : ''}${x.more && !short ? `, ещё из файлов ${x.more} возможно` : ''}`, file, maybe: x.maybe };
+    const room = LINE_CHARS - 90 - tail.length;
+    const after = `${tail}${short ? '' : ` — из файлов ${x.files}, мест ${x.places}`}${x.maybe ? ' возможно' : ''}${x.more && !short ? `, ещё из файлов ${x.more} возможно` : ''}`;
+    return { key: `${file}${after}`, text: `  ${brief(file, room)}${after}`, file, maybe: x.maybe, room, after };
   };
-  /** Two declarations on one line are one row of --short. @param {string} name @param {Row[]} list @returns {Place} */
-  const place = (name, list) => { const rows = [...new Map(list.map((r) => [r.text, r])).values()]; return { head: `== ${name} — всего ${rows.length}`, file: '', rows }; };
+  /** Two declarations on one line are one row of --short. @param {string} name @param {ReturnType<typeof row>[]} list @returns {Place} */
+  const place = (name, list) => {
+    const rows = [...new Map(list.map((r) => [r.key, r])).values()];
+    // Different paths may be cut to one text: such rows keep the folder where they differ.
+    /** @type {Map<string, typeof rows>} */
+    const cut = new Map();
+    for (const r of rows) { const l = cut.get(r.text); if (l) l.push(r); else cut.set(r.text, [r]); }
+    for (const same of cut.values()) {
+      if (same.length > 1) for (const r of same) r.text = `  ${told(r.file, same.filter((o) => o !== r).map((o) => o.file), r.room)}${r.after}`;
+    }
+    return { head: `== ${name} — всего ${rows.length}`, file: '', rows };
+  };
   return [
     place('файлы', got.files.filter((x) => inDir(x.file)).map((x) => row(x.file, '', x))),
     place('функции, методы и классы', got.symbols.filter((x) => inDir(x.s.file)).map((x) => row(x.s.file, short ? `:${x.s.start}` : line(x.s).slice(x.s.file.length), x))),
@@ -210,15 +239,17 @@ function usedPlaces(got, inDir, short) {
 /**
  * Places that more files refer to than to the first of the list, an exact one, when the links by name are counted for both: such a place stands below
  * by its exact links or has none, and may not fit into the answer. In a project of PHP with a few scripts all of its own code is there, and so is a function of pages that one test requires.
- * Stubs of the tests and methods of something unknown (level 2) are not named.
- * @template {{ files: number, maybe: boolean, level: number, named: number }} T
+ * Stubs of the tests and methods of something unknown (level 2) are not named. A file that refers only by a name of the language (setTimeout, fetch)
+ * is not counted here, so a namesake of such a function is not named.
+ * @template {{ files: number, maybe: boolean, level: number, named: number, foreign: number }} T
  * @param {T[]} list in the order of top @param {(x: T) => string} name
  */
 function louder(list, name) {
   if (!list.length || list[0].maybe) return '';
-  const all = (/** @type {T} */ x) => x.files + x.named;
+  const own = (/** @type {T} */ x) => ({ files: x.files - (x.level ? x.foreign : 0), named: x.named - (x.level ? 0 : x.foreign) });
+  const all = (/** @type {T} */ x) => { const n = own(x); return n.files + n.named; };
   return list.filter((x) => (x.level === 1 || x.named) && all(x) > all(list[0])).sort((a, b) => all(b) - all(a)).slice(0, 3)
-    .map((x) => `${name(x)} (${x.files}${x.named ? ` и ещё ${x.named}` : ''})`).join(', ');
+    .map((x) => { const n = own(x); return `${name(x)} (${n.files}${n.named ? ` и ещё ${n.named}` : ''})`; }).join(', ');
 }
 
 /** The counter line of an answer. @param {number} shown @param {number} total @param {boolean} [pages] places in HTML are among them: a name of a class cannot be made more exact, a folder can */
@@ -802,6 +833,8 @@ function main(argv) {
   let styled = false;
   /** Calls that top could not count: each fits several declarations. */
   let several = 0;
+  /** The line of top about imports by a path alias: the map does not follow them. */
+  let aliased = '';
   if (cmd === 'words' || cmd === 'meaning') {
     const { words, hits, missing: lost } = byWords(map, root, q);
     if (cmd === 'meaning') notes.push('по смыслу поиск пока не подключён — искал по словам запроса');
@@ -844,6 +877,9 @@ function main(argv) {
     if (files) about.push(`по имени, зато из большего числа файлов, чем первый файл в списке: ${files}`);
     if (symbols) about.push(`по имени, зато из большего числа файлов, чем первая функция в списке: ${symbols}`);
     if (several) about.push(`не посчитаны вызовы, каждый из которых подходит по имени сразу к нескольким объявлениям: ${several}`);
+    const aliases = require('./aliases.js').count(map.files, root);
+    if (aliases) aliased = `импортов через псевдоним пути не посчитано: ${aliases} — куда они ведут, по карте не видно`;
+    if (aliased) about.push(aliased);
   } else {
     const links = require('./links.js');
     const ix = links.index(map);
@@ -954,7 +990,7 @@ function main(argv) {
       : cmd === 'top' ? `${dir ? `к папке ${shownDir} другие файлы не обращаются` : 'файлы не обращаются друг к другу'} (по карте, файлов в ней ${map.files.filter((/** @type {any} */ r) => !html.isWeb(r)).length})`
       : outside ? `в папке ${shownDir} ${away ? '' : 'объявления '}«${asked}»${ofCode} нет (вне неё: ${away || outside}) — уберите --in или назовите другую папку`
       : `ничего не нашлось по «${asked}»${here} в карте (${looked.length} файлов). ${cmd === 'find' ? 'Не знаете точного имени — kermach code words "слова"' : 'Ищите grep по файлам'}`;
-    process.stdout.write(`${[...notes, none, keys.count ? tally(0) : counter(0, 0), ...closing].map((l) => clip(l)).join('\n')}\n`);
+    process.stdout.write(`${[...notes, none, ...(aliased && !noFiles ? [aliased] : []), keys.count ? tally(0) : counter(0, 0), ...closing].map((l) => clip(l)).join('\n')}\n`);
     process.exit(6);
   }
   if (keys.count) {

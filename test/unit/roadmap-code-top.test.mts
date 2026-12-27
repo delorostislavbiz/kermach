@@ -978,6 +978,27 @@ describe('kermach code top', { timeout: 120000 }, () => {
         for (const r of list.rows) expect(r).toContain('a-folder-with-a-long-name/m.js');
       }
     }
+    // The paths differ far from their start: the folder that differs stays, and what is before it is cut too.
+    const deep = `src/${'deep-folder-name/'.repeat(7)}`;
+    const far = await mapped('long-twins-far', {
+      [`${deep}one/${end}`]: fn,
+      [`${deep}two/${end}`]: fn,
+      'u.js': `const a = require('./${deep}one/${end}');\nconst b = require('./${deep}two/${end}');\na.twin();\nb.twin();\n`,
+    });
+    const { files } = top(far);
+    expect(files.rows).toHaveLength(2);
+    for (const name of ['/one/…', '/two/…'])
+      expect(files.rows.filter((r) => r.startsWith('…') && r.includes(name))).toHaveLength(1);
+  });
+
+  it('--short: an exact row and a "maybe" row of one line are two rows', async () => {
+    const root = await mapped('one-line', {
+      'src/box.js': 'class Box { static open() {} }\nmodule.exports = { Box };\n',
+      'src/a.js': "const { Box } = require('./box');\nnew Box();\n",
+      'src/b.js': 'x.open();\n',
+    });
+    expect(top(root).functions.rows).toHaveLength(2);
+    expect(top(root, '--short').functions.rows).toEqual(['src/box.js:1', 'src/box.js:1 возможно']);
   });
 
   it('the help says which references are not in the map', () => {
