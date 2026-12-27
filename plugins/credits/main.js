@@ -979,38 +979,10 @@ async function retry(dir, id, opt) {
 // it survives closing the window, writes its own pid into the header, and "Stop" kills it as a tree. The window re-reads list on a timer.
 // Credit grants: <data>\credits\grants.json, [{ "amount": 200, "from": "2026-10-29", "expires": "2026-12-02" }]; they are entered with the command
 // kermach credits grants add and the bridge (grantAdd); the Settings window for them is not done yet. The remainder of each is balance() above.
-// "Use up the remainder" (t1521): the topup flag in the project's .kermach\credits\settings.json, a timer in make() every three minutes while the project window is open.
+// "Use up the remainder" (t1521): the topup flag of the project (settings.js, kept in the data folder), a timer in make() every three minutes while the project window is open.
 
-const SETTINGS = 'settings.json';
-/** The batch price threshold (t1368): a more expensive batch is sent only with a confirmation number from main.js. The setting is batchThreshold in settings.json. */
-const BATCH_THRESHOLD = 5;
+const { read: settings, save: saveSettings, former } = require('./settings.js');
 const LOG_TAIL = 64 * 1024;
-
-/**
- * The project panel flags: topup is "Use up the remainder"; days is how many last days before a grant expires (5);
- * batchAgents is the checkbox "Card agents may send batches" (t1369; off by default: kermach batch new from a tab with KERMACH_CARD is refused);
- * reserve is the reserve in dollars (5); notified is the grant (the expiry date) for which "reached the reserve" and "finished" were already announced.
- * @param {string} dir @returns {{ topup: boolean, days: number, reserve: number, notified: Record<string, string[]>, batchThreshold: number, batchAgents: boolean }}
- */
-function settings(dir) {
-  /** @type {any} */
-  let s = {};
-  try { s = JSON.parse(fs.readFileSync(path.join(root(dir), SETTINGS), 'utf8')) || {}; } catch { /* none, so defaults */ }
-  const num = (/** @type {any} */ v, /** @type {number} */ d) => (Number.isFinite(Number(v)) && v !== null && v !== '' && Number(v) >= 0 ? Number(v) : d);
-  return { topup: !!s.topup, days: num(s.days, TOPUP_DAYS), reserve: num(s.reserve, TOPUP_RESERVE), notified: s.notified && typeof s.notified === 'object' ? s.notified : {},
-    batchThreshold: num(s.batchThreshold, BATCH_THRESHOLD), batchAgents: s.batchAgents === true };
-}
-
-/** Change the project flags and keep the other fields of the file. @param {string} dir @param {Record<string, any>} ch */
-function saveSettings(dir, ch) {
-  fs.mkdirSync(root(dir), { recursive: true });
-  /** @type {Record<string, any>} */
-  let s = {};
-  try { s = JSON.parse(fs.readFileSync(path.join(root(dir), SETTINGS), 'utf8')) || {}; } catch { /* none, so a new one */ }
-  Object.assign(s, ch);
-  fs.writeFileSync(path.join(root(dir), SETTINGS), `${JSON.stringify(s, null, 2)}\n`);
-  return settings(dir);
-}
 
 /** Credit grants from <data>\credits\grants.json (t1521); empty if missing or corrupt. @param {string} dataDir */
 function grants(dataDir) {
@@ -1276,9 +1248,9 @@ const PACK_EFFORTS = ['low', 'medium', 'high'];
 
 /**
  * The window input becomes the batch.js input: only the wizard fields; the threshold comes from the project settings and the window can only lower it (item 6a: foreign window code cannot raise the threshold).
- * @param {string} dir @param {any} o
+ * @param {string} dir @param {any} o @param {string} dataDir
  */
-function packInput(dir, o) {
+function packInput(dir, o, dataDir) {
   /** @type {Record<string, any>} */
   const x = {};
   const src = o && typeof o === 'object' ? o : {};
@@ -1292,7 +1264,7 @@ function packInput(dir, o) {
   if (typeof x.files === 'string') x.files = x.files.split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean);
   if (typeof x.cards === 'string') x.cards = x.cards.split(/[\s,]+/).filter(Boolean);
   // The window's threshold can only lower the settings threshold (stricter), not raise it.
-  const th = settings(dir).batchThreshold;
+  const th = settings(dir, dataDir).batchThreshold;
   const w = src.threshold;
   x.threshold = typeof w === 'number' && Number.isFinite(w) && w >= 0 ? Math.min(th, w) : th;
   return x;
@@ -1431,10 +1403,10 @@ function make(ctx) {
   const say = (/** @type {string} */ m) => { try { if (ctx.log) ctx.log(`кредиты: ${m}`); } catch { /* the journal is secondary */ } };
   /** A notification once per grant and reason. @param {string} expires @param {string} what @param {string} text */
   const tell = (expires, what, text) => {
-    const st = settings(dir);
+    const st = settings(dir, dataDir);
     const had = Array.isArray(st.notified[expires]) ? st.notified[expires] : [];
     if (had.includes(what)) return false;
-    saveSettings(dir, { notified: { ...st.notified, [expires]: [...had, what] } });
+    saveSettings(dir, dataDir, { notified: { ...st.notified, [expires]: [...had, what] } });
     say(`уведомление: ${text}`);
     try { if (ctx.notify) ctx.notify({ sid: `credits-${what}`, state: 'done', text }); } catch (e) { say(`уведомление не показано: ${e instanceof Error ? e.message : e}`); }
     return true;
@@ -1473,7 +1445,7 @@ function make(ctx) {
   };
   /** A "Use up the remainder" step: the plan() decision and, if it is time, a launch of one job. If the remainder reached the reserve, a notification, even without "Use up". */
   const topupTick = () => {
-    const st = settings(dir);
+    const st = settings(dir, dataDir);
     const b = balanceNow(dataDir, now());
     const n = b.nearest;
     if (n && n.left <= st.reserve) tell(n.expires, 'low', `Кредиты: остаток $${n.left} дошёл до запаса $${st.reserve} (начисление до ${n.expires})`);
@@ -1516,7 +1488,8 @@ function make(ctx) {
       /** @type {any[]} */
       let packs = [];
       try { packs = batch.view(dir, dataDir, now()); } catch (e) { say(`пачки: ${e instanceof Error ? e.message : e}`); }
-      return { jobs: read(dir).map(view), spent, grants: grants(dataDir), balance: balanceNow(dataDir, now()), settings: settings(dir), now: now(), packs };
+      const was = former(dir, dataDir);
+      return { jobs: read(dir).map(view), spent, grants: grants(dataDir), balance: balanceNow(dataDir, now()), settings: settings(dir, dataDir), now: now(), packs, ...(was.length ? { former: was } : {}) };
     },
     /** The whole queue one job at a time from top to bottom, as a separate process kermach credits run (without an id). */
     async runQueue() {
@@ -1549,7 +1522,7 @@ function make(ctx) {
         if (!Number.isFinite(v) || v < 0 || (k === 'days' && v > 31)) throw new Error(`${k}: «${o[k]}» — нужно число${k === 'days' ? ' от 0 до 31' : ' не меньше нуля'}`);
         ch[k] = v;
       }
-      return saveSettings(dir, ch);
+      return saveSettings(dir, dataDir, ch);
     },
     /** @param {{ title: string, text?: string, kind?: string, model?: string, effort?: string, check?: string }} f */
     add(f) {
@@ -1631,21 +1604,23 @@ function make(ctx) {
     },
     /** @param {boolean} on */
     topup(on) {
-      const st = saveSettings(dir, { topup: !!on });
+      const st = saveSettings(dir, dataDir, { topup: !!on });
       // When turned on, the first step runs at once, not in three minutes.
       if (on) { try { topupTick(); } catch (e) { say(`«Добрать остаток»: ${e instanceof Error ? e.message : e}`); } }
       return st;
     },
-    /** The checkbox "Card agents may send batches" (t1675): the same flag as kermach batch allow on. @param {boolean} on */
-    batchAgents: (on) => saveSettings(dir, { batchAgents: on === true }),
+    /** The checkbox "Card agents may send batches" (t1675): it is switched on only here. @param {boolean} on */
+    batchAgents: (on) => saveSettings(dir, dataDir, { batchAgents: on === true }),
+    /** The person has seen the line about what was on in the project folder. */
+    formerSeen: () => { saveSettings(dir, dataDir, { formerSeen: true }); return true; },
     /** @param {string} lang */
     i18n: (lang) => ({ dict: dict(lang) }),
     /** The project's batches for the window. */
     batchList: () => ({ packs: batch.view(dir, dataDir, now()), now: now() }),
     /** How many requests and what they cost, before sending. @param {any} o */
-    batchEstimate: (o) => batch.estimate(dir, packInput(dir, o)),
+    batchEstimate: (o) => batch.estimate(dir, packInput(dir, o, dataDir)),
     /** Sending from the wizard: only the wizard fields, the threshold from the settings (packInput). @param {any} o */
-    batchSend: (o) => one(() => batch.send(dir, dataDir, packInput(dir, o), { now: now() })),
+    batchSend: (o) => one(() => batch.send(dir, dataDir, packInput(dir, o, dataDir), { now: now() })),
     /** Board cards for wizard step 1. @param {any} f */
     batchCards: (f) => boardCards(dir, f && typeof f === 'object' ? f : {}),
     /** Wizard recipes: built-in ones in the window language and custom ones from .kermach\batch\recipes\. @param {string} lang */

@@ -37,7 +37,7 @@ const HELP = `kermach credits — задания на кредитах API: фа
   kermach credits topup [--days 5] [--reserve 5]
                                        «Добрать остаток» сейчас: в последние N дней (--days, по умолчанию 5) перед тем, как сгорит
                                        ближайшее начисление, задания очереди идут по одному, пока его остаток выше запаса
-                                       (--reserve, по умолчанию $5). Без флагов — числа из настроек проекта. Флаг нагрузки — стоп
+                                       (--reserve, по умолчанию $5). Без флагов — числа из настроек. Флаг нагрузки — стоп
   kermach credits grants               начисления: сумма, с какого дня, когда сгорает, потрачено и остаток по журналу расходов;
                                        тратится сначала то, что сгорает раньше. Ниже — следующее, которое предлагает программа
   kermach credits grants add 200 2026-12-02 [--from 2026-10-29]
@@ -214,7 +214,7 @@ async function main(argv) {
     if (cmd === 'topup') {
       const { o, pos } = flags(rest, ['days', 'reserve']);
       if (pos.length) die(`credits topup: лишнее «${pos[0]}». Справка — kermach credits --help`, 1);
-      const st = store.settings(dir);
+      const st = store.settings(dir, require('../../daemon/protocol').DATA_DIR);
       const num = (/** @type {string|undefined} */ v, /** @type {number} */ d, /** @type {string} */ k) => {
         if (v === undefined) return d;
         const n = Number(String(v).replace(',', '.'));

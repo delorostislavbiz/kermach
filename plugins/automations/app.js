@@ -176,8 +176,8 @@ function batchFull(i) {
     x.recipeName = recHere ? recHere.name : '';
     x.instruction = String((typeof b.prompt === 'string' && b.prompt.trim()) || (rec && rec.instruction) || '').trim();
     if (b.web === undefined) x.web = !!(rec && rec.web);
-    x.cap = batchCap(i.project);
-    const est = batchEstimate(i.project, cfg, i18n.t);
+    x.cap = batchCap(i.project, c.dataDir);
+    const est = batchEstimate(i.project, c.dataDir, cfg, i18n.t);
     const input = est.input;
     x.instruction = input.instruction;
     x.web = input.web;

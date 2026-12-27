@@ -445,7 +445,7 @@ function summaryLines(say, cfg, task, it) {
 function summary(say, cfg, task, it, data) {
   const lines = summaryLines(say, cfg, task, it);
   if (cfg.batch !== undefined && it.project) {
-    try { const r = estimateLines(say, data, cfg, batchEstimate(it.project, cfg, say)); lines.push(...(r.bad ? [r.bad] : []), ...r.lines); } catch (e) { lines.push(say('auto.cli.batch.fail', 'The estimate was not calculated: {why}', { why: e instanceof Error ? e.message : String(e) })); }
+    try { const r = estimateLines(say, data, cfg, batchEstimate(it.project, data, cfg, say)); lines.push(...(r.bad ? [r.bad] : []), ...r.lines); } catch (e) { lines.push(say('auto.cli.batch.fail', 'The estimate was not calculated: {why}', { why: e instanceof Error ? e.message : String(e) })); }
   }
   const name = cfg.name || it.id;
   const win = say('auto.name', 'Automations');
@@ -582,7 +582,7 @@ function estimate(data, proj, o, pos, say) {
   const bad = store.check(cfg.repeat === undefined ? { ...cfg, repeat: { kind: 'daily', time: '09:00' } } : cfg, say);
   if (bad) die(bad, 1);
   let e;
-  try { e = batchEstimate(proj, cfg, say); } catch (x) { return die(x instanceof Error ? x.message : String(x), 1); }
+  try { e = batchEstimate(proj, data, cfg, say); } catch (x) { return die(x instanceof Error ? x.message : String(x), 1); }
   const r = estimateLines(say, data, cfg, e);
   if (r.lines.length) process.stdout.write(`${r.lines.join('\n')}\n`);
   if (r.bad) die(r.bad, 1);
