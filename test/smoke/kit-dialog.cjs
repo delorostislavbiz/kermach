@@ -662,6 +662,11 @@ const run = async () => {
     const had = await area('keys');
     await key('a');
     check('a key is a shortcut of the page again', (await area('keys')) !== had);
+    await js(`document.activeElement.blur();
+      window.told = null;
+      document.addEventListener('keydown', (ev) => { told = [ev.key, ev.defaultPrevented]; }, { once: true })`);
+    await key('Tab', ['control']);
+    same('… and Ctrl+Tab is not held back when no dialog is open', await js('told'), ['Tab', false]);
 
     // What a screen reader is told, as Chromium gives it.
     wc.debugger.attach('1.3');
