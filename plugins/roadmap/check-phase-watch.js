@@ -43,10 +43,14 @@ function watch(d) {
     timer = setTimeout(() => { timer = null; look(); }, ms);
     if (timer.unref) timer.unref();
   };
-  /** Reads the board and looks at it. Not by the sync of the window: that one ends early while the daemon does not answer. */
-  const look = () => {
+  const sign = () => self.sig().join('|');
+  /**
+   * Reads the board and looks at it. Not by the sync of the window: that one ends early while the daemon does not answer.
+   * So the window is told here of what has changed; a check that has started tells it by itself. @param {string} [was] sign() before the change
+   */
+  const look = (was = sign()) => {
     if (d.stopped()) return;
-    d.read().then((b) => self.pass(b)).catch((e) => { wake(d.retryMs); d.log(`общая проверка проекта: ${e.message}`); });
+    d.read().then((b) => { self.pass(b); if (!going && sign() !== was) d.changed(); }).catch((e) => { wake(d.retryMs); d.log(`общая проверка проекта: ${e.message}`); });
   };
 
   /** Who is at work; null if it is not known. @param {any} b @returns {Promise<string[] | null>} */
@@ -156,7 +160,12 @@ function watch(d) {
       return w ? rule.factOf(w, lang(), busy) : '';
     },
     /** The person wants the check once more; while another one goes, after it. @param {string} id */
-    check(id) { again = id; later = 0; if (going) more = true; else look(); },
+    check(id) {
+      const was = sign();
+      again = id;
+      later = 0;
+      if (going) { more = true; d.changed(); } else look(was);
+    },
     stop() { if (timer) clearTimeout(timer); timer = null; if (going) going.ctl.abort(); },
   };
   return self;
