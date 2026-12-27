@@ -39,8 +39,16 @@ delete process.env.ELECTRON_RUN_AS_NODE;
 const { app, BrowserWindow, ipcMain } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const [UI, MODE, OFF] = String(process.env.SMOKE_LOOK).split('-');
+const [WAS, MODE, OFF] = String(process.env.SMOKE_LOOK).split('-');
+/** The theme the window must be in: the ones that went open as Light and Dark (D-090). */
+const UI = WAS === 'termius' ? WAS : 'kermach';
 const LIST = process.env.SMOKE_WINDOW === 'projects';
+/** The background of the window in these themes (main/ui-themes.ts), as the page computes it. */
+const GROUND = {
+  'kermach-light': 'rgb(242, 242, 244)',
+  'kermach-dark': 'rgb(30, 30, 32)',
+  'termius-dark': 'rgb(20, 23, 41)',
+};
 /** What the window's data is: main tells it last. */
 const TOLD = LIST ? 'projects:list' : 'project:info';
 /** The boxes the frame must have; the column of the sections is only in the newer looks. */
@@ -126,6 +134,7 @@ const moment = async (w, name) => {
   const pixels = new Set(new Uint32Array(Uint8Array.from(image.toBitmap()).buffer));
   check(`${name}: the picture is not one colour`, pixels.size > 1, `${pixels.size}`);
   check(`${name}: in the look of the settings`, look.look === `${UI}-${MODE}`, look.look);
+  check(`${name}: on the background of that theme`, look.body === GROUND[`${UI}-${MODE}`], look.body);
   check(`${name}: no false "0"`, !look.zeros.length, look.zeros.join(', '));
   check(`${name}: no empty name`, !look.nameless.length, look.nameless.join(', '));
   // The colour of the places that have no text: the edges and the middle of the window.

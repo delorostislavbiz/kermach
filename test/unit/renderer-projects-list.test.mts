@@ -10,7 +10,7 @@ import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { EMPTY, FULL, OLD, ProjectsFrameCases } from '../../renderer/next/src/projects/frame.cases.ts';
 import { QUIET_MS, resorts } from '../../renderer/next/src/projects/order.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
-import { fakeRoot, langOf, LOOKS } from './legacy-page.mts';
+import { fakeRoot, langOf, OLD_LOOK } from './legacy-page.mts';
 
 const PICTURE = `data:image/png;base64,${'A'.repeat(40)}=`;
 const project = (id: string, more: Record<string, unknown> = {}) => ({
@@ -406,7 +406,7 @@ describe('renderer/next: the list of the projects window', () => {
         const own = () => page.all(Locator.attr('data-own', icon.id)).length;
         expect([page.text(Locator.testId('projects.total')), own()]).toEqual([['2 projects'], 0]);
         expect(page.all(Locator.className('trow'))).toHaveLength(2);
-        now = { look: LOOKS.find(([name]) => name.startsWith('studio'))?.[1], dict: langOf('uk'), tabIcons: [] };
+        now = { look: OLD_LOOK, dict: langOf('uk'), tabIcons: [] };
         page.fake.fire('settings:changed', { uiZoom: 100, plugins: {}, agents: {} });
         yield* page.wait();
         expect(page.text(Locator.testId('projects.total'))).toEqual(['2 проєкти']);

@@ -8,7 +8,7 @@
 // but there is KermachMarkdownOff(path): a dialog "The built-in editor is off" instead of a silent system program (t348). Has always exists:
 // a bare name "README.md" is a link even when off, like "./README.md".
 // Turning on and off on the fly is as in Git and Limits: setup is called on enabling, and the stop function closes tabs and removes the "+" items.
-// The colors are window variables named as in the "Themes" plugin theme.css (t185, t243) with a fallback from the current palette: a theme will recolor the whole editor.
+// The colors are window variables named as in renderer/theme.css (t185, t243) with a fallback from the current palette: a theme will recolor the whole editor.
 // The font size (t242) comes from the settings' "Terminal font"; the view has a shift from the A-/A+ buttons (mdShift in settings.json, one for all windows).
 (function () {
   const w = /** @type {any} */ (window);

@@ -83,17 +83,14 @@ export const legacyPage = (platform = 'Win32') => {
 /** A value that came out of the other realm, with this one's prototypes. */
 export const plain = <A,>(v: A): A => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
-/** Every look main can answer: each interface theme in both modes, Termius Dark without a scheme and with each one. */
+/** Every look main can answer: Termius Dark, Light and Dark. */
 export const LOOKS: readonly (readonly [name: string, look: any])[] = [
   ['Termius Dark', null],
-  ...uiThemes.UIS.filter((ui) => ui !== 'termius').flatMap((ui) =>
-    ['light', 'dark'].map(
-      (appearance) => [`${ui} ${appearance}`, uiThemes.look({ ui, appearance, systemDark: false })] as const,
-    ),
-  ),
-  ...(json('plugins/themes/themes.json').themes as any[]).map(
-    (scheme) => [`scheme ${scheme.id}`, uiThemes.termius(scheme)] as const,
+  ...['light', 'dark'].map(
+    (appearance) => [`kermach ${appearance}`, uiThemes.look({ ui: 'kermach', appearance, systemDark: false })] as const,
   ),
 ];
+/** A look with a name the program does not know: the pages draw the rows and the tiles they had before the new layout. */
+export const OLD_LOOK: any = { ...LOOKS[1]![1], id: 'old', ui: 'old' };
 /** The dictionary of a language, as settings:first gives it. */
 export const langOf = (lang: string) => ({ lang, dict: json(`plugins/translate/${lang}.json`) as Record<string, any> });

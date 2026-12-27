@@ -19,7 +19,6 @@ export interface Page {
 /** A program window as the theme dresses it, macOS (Electron's BrowserWindow). */
 export interface Dressable {
   isDestroyed(): boolean;
-  setVibrancy(type: 'sidebar' | null): void;
   setBackgroundColor(colour: string): void;
 }
 /** The folder picker's question (dialog.showOpenDialog). */
@@ -30,7 +29,7 @@ export interface FolderAsk {
 }
 /**
  * What the settings take from Electron (Migration 04 part B, item 14): the system language, the pages and windows, the
- * system look and accent, and the folder picker. The live one is adapters/electron/settings.ts; a probe gives a fake.
+ * system look, and the folder picker. The live one is adapters/electron/settings.ts; a probe gives a fake.
  */
 export interface SettingsHost {
   /** app.getLocale(): empty before ready. */
@@ -53,10 +52,6 @@ export interface SettingsHost {
   setThemeSource(source: 'system' | 'light' | 'dark'): void;
   /** Run fn when the system look changes (nativeTheme 'updated'). */
   onSystemLook(fn: () => void): void;
-  /** systemPreferences.getAccentColor(), macOS. */
-  accentColor(): string;
-  /** Run fn when the macOS accent changes (systemPreferences 'accent-color-changed'). */
-  onAccent(fn: () => void): void;
   /** The system folder picker over the sender's window, or on its own when the sender has none. */
   pickFolder(from: Page, ask: FolderAsk): Promise<{ canceled: boolean; filePaths: string[] }>;
 }
@@ -178,12 +173,10 @@ const partKind = (k: any) =>
  * pluginMain is the "main part" checkbox of a user plugin (the user's folder, t1384): true means its main.js is loaded into the main process; no entry means no.
  * agents are the switches of system agents by id (t183, main\agents.js): true means on; no entry means off.
  * pluginSettings are the plugins' own settings by folder name (t256): an object the plugin stores as it likes; the program does not parse it.
- * theme is the id of a Themes plugin scheme (t257): a string not checked against the list. Empty, termius-dark, or a scheme that does not exist means no scheme, and Termius Dark in the layout's colours (t723).
- * ui is the interface theme (main\ui-themes.js, t506, t651): kermach is the layout's Light and Dark; termius is Termius Dark, the default, with the Themes plugin's schemes;
- * the old look (before t651) is read as termius, the default theme; studio and deck are Nahorniak's themes; glass (macOS only) is absent from Settings, but a saved one works.
- * appearance is the light or dark look: system (as in the system), light, dark. For Termius Dark the scheme sets the look, and without a scheme it is dark.
- * All the fields are chosen by one Theme list in Settings (t723, renderer/next/src/shared/settings/theme.ts): an item writes ui, appearance, theme and plugins.themes together;
- * plugins.themes is the "scheme enabled" flag, and the Themes plugin has no switch of its own.
+ * theme was the id of a scheme of the plugin "Themes" (t257), which is gone (D-090): it is always empty, and stays in the answers.
+ * ui is the interface theme (main/ui-themes.ts, t506, t651): kermach is Light and Dark, termius is Termius Dark, the default; an older theme is moved to
+ * one of them when the file is read (loadMain). appearance is the light or dark look of kermach: system (as in the system), light, dark.
+ * Both are chosen by one Theme list in Settings (t723, renderer/next/src/shared/settings/theme.ts).
  * sleepMin is the sleep threshold of a Claude tab in "done" (t1771), minutes; 0 means never put to sleep. The main process sends it to the daemon with a sleep request (terminals.js).
  * lang is the label language (t258): '' means Russian; otherwise a key from the "lang" field of an enabled plugin's plugin.json (main\i18n.js).
  * layoutPresets are the project window's layout presets (t397), shared by all projects: { name, kind, fr, parts, files: { open, width } };
@@ -340,10 +333,9 @@ function clean(raw: any, base: Settings, refused?: Record<string, string>): Sett
       typeof r.sleepMin === 'number' && Number.isFinite(r.sleepMin) && r.sleepMin >= 0 && r.sleepMin <= SLEEP_MAX
         ? r.sleepMin
         : base.sleepMin,
-    // A string not checked against the scheme list (t257): the schemes are a plugin's file, changed without restarting the program.
-    theme: typeof r.theme === 'string' && r.theme.length <= 64 ? r.theme : base.theme,
-    // A theme not of this system ("Sklo" in a file carried over from a Mac) leaves the previous one or the default (t506). The "Developer theme" is now Termius Dark (t651).
-    ui: uiThemes.uisFor(process.platform).includes(r.ui) ? r.ui : base.ui,
+    // No scheme is left to choose (D-090).
+    theme: '',
+    ui: uiThemes.UIS.includes(r.ui) ? r.ui : base.ui,
     appearance: uiThemes.APPEARANCES.includes(r.appearance) ? r.appearance : base.appearance,
     lang: typeof r.lang === 'string' && r.lang.length <= 16 ? r.lang : base.lang,
     // The folder of new projects and the Tasks plugin's Inbox folder (t1265): empty means the home folder; only a full path.
@@ -386,7 +378,7 @@ function sysLang(loc?: string) {
 
 /** There is no lang field in the file (t1303): register sets the language after app ready. */
 let langUnset = false;
-/** loadMain added the folders to an old settings.json (t1265), and load will write the file after loadVol (t2079). */
+/** loadMain added the folders to an old settings.json (t1265) or moved an older theme (D-090), and load will write the file after loadVol (t2079). */
 let mainDirty = false;
 
 /** Reads settings.json and the plugins' volatile-key files (t1870). */
@@ -442,6 +434,9 @@ function loadVol() {
   }
 }
 
+/** The items of the Theme list by "appearance", for the journal. */
+const THEME_NAMES: Record<string, string> = { system: 'Как в системе', light: 'Светлая', dark: 'Тёмная' };
+
 /** Reads settings.json. If it is missing, silently the defaults; if corrupted, the defaults and a journal line. */
 function loadMain(dataDir: string) {
   file = path.join(dataDir, 'settings.json');
@@ -463,6 +458,14 @@ function loadMain(dataDir: string) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('не объект');
     cur = clean(raw, DEFAULTS);
     pagesRaw = raw.pages;
+    // An older theme or a scheme that was on goes on as one of the three (D-090): once, since the file is written with it.
+    const older = uiThemes.moved(raw);
+    if (older) {
+      cur = { ...cur, ...older.now };
+      const now = cur.ui === 'termius' ? 'Termius Dark' : THEME_NAMES[cur.appearance];
+      log(`тема: «${older.was}» больше нет, вместо неё — «${now}»`);
+      mainDirty = true;
+    }
     if (raw.lang === undefined) langUnset = true;
     // A move without losses (t1265): there are no folder keys at all (a file from before this version), so we take the old values from projects.json: the project whose folder name is the Russian word for tasks with an underscore in front, and its parent folder.
     if (raw.inboxDir === undefined && raw.projectsBase === undefined) {
@@ -515,122 +518,35 @@ function apply(w: Page) {
   require('./ipc/adapter').emit(w, 'settings:changed', plain(cur) as any);
 }
 
-/**
- * The look of the window (contract/shapes.ts Look), a part of settings:first and the answer of pluginWin:look: a theme's look, or Termius Dark with a scheme (no `list`).
- * look()'s last branch, the bare scheme without `ui` and `vars`, is not reached: `cur.ui` is always one of
- * uiThemes.UIS (clean(), on load and on set), and uiThemes.look answers every one of them but termius.
- */
-export type LookAnswer = NonNullable<ReturnType<typeof uiThemes.look>> | uiThemes.TermiusLook;
+/** The look of the window (contract/shapes.ts Look), a part of settings:first and the answer of pluginWin:look; null is Termius Dark. */
+export type LookAnswer = NonNullable<ReturnType<typeof uiThemes.look>>;
+
+/** The colours of the current theme: Light and Dark have their own (main/ui-themes.ts); for Termius Dark null, and the window uses those of theme.css and renderer/ui-kermach.css. */
+const look = (): LookAnswer | null =>
+  uiThemes.look({ ui: cur.ui, appearance: cur.appearance, systemDark: host().systemDark() });
+
+/** The window background before the page loads (BrowserWindow backgroundColor): without it a light theme would flash dark at opening. */
+const background = () => look()?.window['bg'] || '#141729';
 
 /**
- * The colours of the current theme: Light, Dark and Nahorniak's themes have their own (main\ui-themes.js); Termius Dark is a Themes plugin scheme
- * with the layout's variables (uiThemes.termius, t651), and without a scheme it is null, and the window uses the colours of theme.css and renderer\ui-kermach.css.
- */
-function look(): LookAnswer | null {
-  const ui = uiThemes.look({
-    ui: cur.ui,
-    appearance: cur.appearance,
-    systemDark: host().systemDark(),
-    sysAccent: sysAccent(),
-  });
-  if (ui) return ui;
-  return cur.ui === 'termius' ? uiThemes.termius(scheme()) : (scheme() as LookAnswer | null);
-}
-
-/**
- * The Themes plugin's schemes from themes.json (t257): { dir, conf, all } or null when the plugin is absent or the file was not read.
- * The file is read from disk on every call: a new scheme is visible as soon as the window is reopened, without restarting the program.
- * Schemes from <data>\plugins\themes are used only when Themes is enabled by the entry plugins.themes: true (t866), like a user plugin (t855);
- * otherwise the bundled ones are used, even if a folder of our own exists.
- */
-function schemeFile() {
-  // require is here and not at the top of the file: main\plugins.js itself requires settings.js, which makes a cycle.
-  const { dirsOf } = require('./plugins') as { dirsOf: (dataDir: string) => string[] };
-  const dirs = dirsOf(dataDir()).map((d) => path.join(d, 'themes'));
-  const dir = (cur.plugins.themes === true ? dirs.reverse() : dirs.slice(0, 1)).find((d) =>
-    fs.existsSync(path.join(d, 'plugin.json')),
-  );
-  if (!dir) return null;
-  try {
-    const conf = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8'));
-    const data = JSON.parse(fs.readFileSync(path.join(dir, 'themes.json'), 'utf8'));
-    return { dir, conf, all: Array.isArray(data.themes) ? data.themes : [] };
-  } catch (e) {
-    log(
-      `темы: ${path.join(dir, 'themes.json')} не прочитан (${e instanceof Error ? e.message : String(e)}), окна в своих цветах`,
-    );
-    return null;
-  }
-}
-
-/** The termius-dark scheme holds the old Termius Dark colours (#141729); instead of it there is Termius Dark without a scheme, in the layout's colours (t723). */
-const OLD_TERMIUS = 'termius-dark';
-
-/**
- * The current Themes plugin scheme (t257): { id, kind, window, terminal } or null when the plugin is absent, or the scheme is not enabled or not chosen.
- * There is no fallback to the default scheme of themes.json (t723): empty, termius-dark and an unknown id all give null, that is, Termius Dark in the layout's colours.
- */
-function scheme() {
-  if (!cur.theme || cur.theme === OLD_TERMIUS) return null;
-  const f = schemeFile();
-  if (!f || !pluginOn('themes', f.conf.enabled !== false)) return null;
-  const t = f.all.find((x: any) => x && x.id === cur.theme);
-  if (!t || !t.window || !t.terminal) return null;
-  return { id: t.id, kind: t.kind === 'light' ? 'light' : 'dark', window: t.window, terminal: t.terminal };
-}
-
-/** The schemes for the Theme list in Settings (t723): [{ id, name, kind }], all from themes.json except termius-dark; the plugin's switch does not matter except for choosing the folder (schemeFile, t866). */
-function schemes(): { id: string; name: string; kind: 'light' | 'dark' }[] {
-  const f = schemeFile();
-  if (!f) return [];
-  return f.all
-    .filter((x: any) => x && typeof x.id === 'string' && x.id !== OLD_TERMIUS && x.window && x.terminal)
-    .map((x: any) => ({ id: x.id, name: String(x.name || x.id), kind: x.kind === 'light' ? 'light' : 'dark' }));
-}
-
-/** The window background before the page loads (BrowserWindow backgroundColor): without it a light scheme would flash dark at opening. */
-const background = () => {
-  const l = look();
-  return l && l.ui === 'glass' ? '#00000000' : (l && l.window && l.window.bg) || '#141729';
-};
-
-/** The macOS accent (System Settings, Appearance) for "Sklo"; if not macOS or not read, ''. */
-function sysAccent() {
-  try {
-    return process.platform === 'darwin' ? uiThemes.accentOf(host().accentColor()) : '';
-  } catch {
-    return '';
-  }
-}
-
-/**
- * A window dressed for the theme, macOS only: "Sklo" gets translucency (vibrancy) and a transparent background, and the others get the theme's solid background.
- * It is called by the places where windows are created, and by a theme change for all open windows. On Windows there is no "Sklo" (uisFor), and the window needs nothing.
+ * The background of an open window follows the theme, macOS only. It is called by the places where windows are created, and by a
+ * theme change for all open windows.
  */
 function dress(w: Dressable) {
   if (!w || w.isDestroyed() || process.platform !== 'darwin') return;
-  const l = look();
-  const glass = !!(l && l.ui === 'glass');
   try {
-    w.setVibrancy(glass ? 'sidebar' : null);
-    w.setBackgroundColor(glass ? '#00000000' : background());
+    w.setBackgroundColor(background());
   } catch (e) {
     log(`тема: окно не перекрашено: ${String(e)}`);
   }
 }
 /**
  * The look of the window's system parts (scrollbars, system dialogs, the prefers-color-scheme of sites in a browser tab) follows the "Appearance" setting.
- * Termius Dark is dark, and with a light Themes plugin scheme it is light. Not 'system' (t710): Termius Dark has no "Appearance", and the scheme holds the look,
- * as "Dark" holds 'dark', so that a site in a tab matches the window and not the system.
+ * Termius Dark is dark. Not 'system' (t710): it has no "Appearance", so it holds 'dark' as "Dark" does, so that a site in a tab matches the window and not the system.
  */
 function syncNative() {
   try {
-    const want =
-      cur.ui === 'termius'
-        ? (look() || {}).kind === 'light'
-          ? 'light'
-          : 'dark'
-        : (cur.appearance as 'system' | 'light' | 'dark');
+    const want = cur.ui === 'termius' ? 'dark' : (cur.appearance as 'system' | 'light' | 'dark');
     if (host().themeSource() !== want) host().setThemeSource(want);
   } catch (e) {
     log(`тема: вид системных частей окна не задан: ${String(e)}`);
@@ -722,7 +638,6 @@ function set(patch: any): Settings {
     next.notify === cur.notify &&
     next.copySelect === cur.copySelect &&
     next.sleepMin === cur.sleepMin &&
-    next.theme === cur.theme &&
     next.lang === cur.lang &&
     next.projectsBase === cur.projectsBase &&
     next.inboxDir === cur.inboxDir &&
@@ -742,17 +657,12 @@ function set(patch: any): Settings {
     if (!saveVol()) save();
     return get();
   }
-  // The Themes plugin's scheme and its switch also change the look: for Termius Dark a light scheme means light system parts of the window (t710).
   gen++;
-  const restyle =
-    next.ui !== cur.ui ||
-    next.appearance !== cur.appearance ||
-    next.theme !== cur.theme ||
-    next.plugins.themes !== cur.plugins.themes;
+  const restyle = next.ui !== cur.ui || next.appearance !== cur.appearance;
   cur = next;
   save();
   log(
-    `настройки: шрифт окон ${cur.uiZoom} %, шрифт терминала ${cur.termFont}, сдвиг Markdown ${cur.mdShift}, звук ${cur.sound ? 'вкл' : 'выкл'}, уведомления ${cur.notify ? 'вкл' : 'выкл'}, копирование выделенного ${cur.copySelect ? 'вкл' : 'выкл'}, сон Claude ${cur.sleepMin ? `${cur.sleepMin} мин` : 'выкл'}, тема ${cur.theme || 'по умолчанию'}${cur.ui === 'termius' ? '' : `, интерфейс ${cur.ui} (${cur.appearance})`}, язык ${cur.lang || 'ru'}, выключены плагины: ${
+    `настройки: шрифт окон ${cur.uiZoom} %, шрифт терминала ${cur.termFont}, сдвиг Markdown ${cur.mdShift}, звук ${cur.sound ? 'вкл' : 'выкл'}, уведомления ${cur.notify ? 'вкл' : 'выкл'}, копирование выделенного ${cur.copySelect ? 'вкл' : 'выкл'}, сон Claude ${cur.sleepMin ? `${cur.sleepMin} мин` : 'выкл'}, тема по умолчанию${cur.ui === 'termius' ? '' : `, интерфейс ${cur.ui} (${cur.appearance})`}, язык ${cur.lang || 'ru'}, выключены плагины: ${
       Object.keys(cur.plugins)
         .filter((k) => !cur.plugins[k])
         .join(', ') || 'нет'
@@ -885,7 +795,7 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
     const r = await setDir(key, value);
     return r && typeof r === 'object' && 'pluginSettings' in r ? plain(r as Settings) : r;
   });
-  // The system changed its light/dark look (and on macOS the accent): the new themes in the "as in the system" mode are recoloured at once (t506).
+  // The system changed its light/dark look: the theme in the "as in the system" mode is recoloured at once (t506).
   syncNative();
   const sysChanged = () => {
     if (cur.ui !== 'termius') {
@@ -894,13 +804,6 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
     }
   };
   host().onSystemLook(sysChanged);
-  if (process.platform === 'darwin') {
-    try {
-      host().onAccent(sysChanged);
-    } catch {
-      // nothing to do, as before
-    }
-  }
   // Migration 05 (docs/renderer-design.md §2, §3): the first read of a page and the four preferences
   // (D-036). window-prefs.ts is loaded and window-prefs.json read at the first of these calls, not here.
   prefsOf = c;
@@ -913,12 +816,11 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   serveSettings('settings:first', (_e, ask) => {
     const want = new Set<string>(ask && Array.isArray(ask.parts) ? ask.parts : FIRST_PARTS);
     // The theme before the first drawing (t257), so there is no dark flash; the dictionary of the window (t258), ru.json under
-    // Russian (D-037), since the pages have English texts in their code; the schemes of the Theme list (t723); the version
+    // Russian (D-037), since the pages have English texts in their code; the version
     // for Settings (t1264), read from package.json, since app.getVersion() in probes gives the Electron number.
     return {
       ...(want.has('look') ? { look: look() } : {}),
       ...(want.has('dict') ? { dict: (require('./i18n') as typeof import('./i18n.ts')).firstDict() } : {}),
-      ...(want.has('schemes') ? { schemes: schemes() } : {}),
       ...(want.has('version') ? { version: (require('../package.json') as { version: string }).version } : {}),
       ...(want.has('tabIcons')
         ? { tabIcons: (require('./tab-look') as typeof import('./tab-look.ts')).readIcons() }
@@ -943,7 +845,7 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
 }
 
 /** Every part of the first read (contract/ipc/settings.ts FirstPart). */
-const FIRST_PARTS = ['look', 'dict', 'schemes', 'version', 'tabIcons', 'prefs'];
+const FIRST_PARTS = ['look', 'dict', 'version', 'tabIcons', 'prefs'];
 
 /**
  * main/window-prefs.ts at the first call of settings:first or prefs:* (the owners' word of 16.12): not on main's path
@@ -981,7 +883,6 @@ export {
   set,
   setDir,
   look,
-  schemes,
   background,
   sideOff,
   dress,

@@ -79,7 +79,7 @@ fs.writeFileSync(
   path.join(DATA, 'settings.json'),
   JSON.stringify({
     lang: 'ru',
-    ui: 'studio',
+    ui: 'termius',
     // The colours are recorded: they must not follow the system's own setting.
     appearance: 'dark',
     plugins: Object.fromEntries(IDS.map((id) => [id, id !== 'own-late'])),
@@ -222,6 +222,9 @@ const run = async () => {
       return false;
     });
     seen[name] = JSON.parse(before);
+    await shot(name);
+  };
+  const shot = async (name) => {
     if (!SHOTS) return;
     fs.mkdirSync(SHOTS, { recursive: true });
     await w.webContents.capturePage(undefined, { stayHidden: true });
@@ -238,7 +241,7 @@ const run = async () => {
   await until(async () => (await js("document.getElementById('bottom').textContent")).includes('event 43'));
   check('own-broken: is not on', !!(await journal('own-broken', 'не включён')));
   check('own-silent: is not started', !!(await journal('own-silent', 'kermachPlugin')));
-  await look('studio');
+  await look('started');
 
   // What the code of the plugin reached.
   const said = journalOf('own-probe').find((l) => l.includes('reach ')) || '{}';
@@ -257,10 +260,10 @@ const run = async () => {
     JSON.stringify(open.length ? open : Object.keys(reach).length),
   );
   check('nobody asked the server for a module', !visits.length, visits.join());
-  const all = JSON.stringify(seen['studio']);
+  const all = JSON.stringify(seen['started']);
   check(
     'a text with tags is a text: no element of it is on the page, and nothing of it ran',
-    seen['studio'].foreign === 0 && !seen['studio'].title && all.includes('&lt;b id='),
+    seen['started'].foreign === 0 && !seen['started'].title && all.includes('&lt;b id='),
   );
 
   // The plugin that is off: its code is not even asked for.
@@ -277,9 +280,46 @@ const run = async () => {
     seen['late on'].right.lines.filter((l) => l.html.includes('own-late')).length === 20,
   );
 
-  // A press on the button of each place. The left one is pressed by the page: some looks hide the place.
-  for (const place of ['bottom', 'right', 'side'])
-    await js(`document.querySelector('[data-key="button-${place}"]').click()`);
+  // A press on the button of each place. The bottom of the left panel is on the screen in no theme: its lines are under the
+  // "..." of the right panel, and the button is pressed there, with the mouse.
+  for (const place of ['bottom', 'right']) await js(`document.querySelector('[data-key="button-${place}"]').click()`);
+  const ITEMS = "[...document.querySelectorAll('.dlg-menu .item')]";
+  /** A press of the mouse in the middle of the element that the code gives. */
+  const hit = async (code) => {
+    const at = await until(() =>
+      js(`(() => {
+        const r = (${code})?.getBoundingClientRect();
+        return r?.width ? { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) } : null;
+      })()`),
+    );
+    if (!at) return false;
+    const zoom = w.webContents.getZoomFactor();
+    const [x, y] = [Math.round(at.x * zoom), Math.round(at.y * zoom)];
+    for (const type of ['mouseDown', 'mouseUp'])
+      w.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
+    return true;
+  };
+  check(
+    'a press of the mouse on "..." of the right panel',
+    await hit("document.querySelector('#rtabs [data-act=more]')"),
+  );
+  await until(() => js(`${ITEMS}.length > 0`));
+  const words = await js(`${ITEMS}.map((e) => e.textContent)`);
+  check(
+    'the menu under "..." has the lines of the plugin after those of the program, the tags as a text',
+    words.slice(-2).join(' | ') ===
+      'side <b id="own-html">bold</b><img src="x" onerror="document.title=1"> | press side',
+    JSON.stringify(words),
+  );
+  check(
+    'no element of the text is in the menu',
+    !(await js("document.querySelectorAll('.dlg-menu b, .dlg-menu img').length")),
+  );
+  await shot('menu');
+  check(
+    'a press of the mouse on the line of the plugin',
+    await hit(`${ITEMS}.find((e) => e.textContent === 'press side')`),
+  );
   await until(async () => (await js('document.body.textContent')).includes('pressed side 3'));
   await look('pressed');
   await set({ ui: 'kermach' });

@@ -16,7 +16,7 @@ import { recorded } from './legacy-record.mts';
 
 describe('renderer/next: the look', () => {
   it('S1: the same <html> as theme.js on every look and after every change', () => {
-    expect(LOOKS.length).toBeGreaterThan(10);
+    expect(LOOKS).toHaveLength(3);
     const old = legacyPage();
     const root = fakeRoot();
     const write = lookWriter(root.el as unknown as HTMLElement);
@@ -46,10 +46,10 @@ describe('renderer/next: the look', () => {
   });
 });
 
-// <html> as theme.js wrote it for five looks, each kept with its input: a later change of a theme does not touch the record.
+// <html> as theme.js wrote it for four looks, each kept with its input: a later change of a theme does not touch the record.
 describe('renderer/next: the look against the record of theme.js', () => {
   const record = recorded('look');
-  const KEPT = ['Termius Dark', 'kermach light', 'glass dark', 'scheme termius-dark', 'scheme github-light-default'];
+  const KEPT = ['Termius Dark', 'kermach light'];
   const POOR = {
     'only the input and the raised': { bg: '#000000', input: '#111111', raised: '#222222' },
     'only the menu': { menu: '#333333' },
@@ -61,7 +61,7 @@ describe('renderer/next: the look against the record of theme.js', () => {
     const all = LOOKS.filter(([name]) => KEPT.includes(name)).map(([name, look]) => {
       const kept = look && { ...look, list: [], terminal: { foreground: look.terminal.foreground } };
       // From a look with other names of variables: what this one does not set is gone.
-      old.set({ look: LOOKS[1]![1] });
+      old.set({ look: LOOKS[2]![1] });
       old.set({ look: kept });
       return [name, { look: kept, html: old.root.shown() }] as const;
     });
@@ -114,7 +114,7 @@ describe('renderer/next: the terminal states against the record of states.js', (
     const drawn = names.map((s) => [s, STATES[s].svg.replaceAll('{c}', stateColor(null, s))]);
     record.same('drawings', Object.fromEntries(drawn));
     const themes = Object.entries(record.get<Record<string, { window: any; colors: string[] }>>('colors'));
-    expect(themes.length).toBeGreaterThan(10);
+    expect(themes.map(([name]) => name)).toEqual(LOOKS.map(([name]) => name));
     for (const [name, { window, colors }] of themes)
       expect(
         names.map((s) => stateColor(window && ({ window } as any), s)),

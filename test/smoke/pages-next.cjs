@@ -147,23 +147,19 @@ const PAGE_STATE = `(async () => {
 const FIRST_STATE = `(async () => {
   const k = window.kermach;
   const all = await k.settings.first();
-  const two = await k.settings.first({ parts: ['schemes', 'version'] });
+  const two = await k.settings.first({ parts: ['version'] });
   const prefs = await k.prefs.get();
   return { all, two, prefs };
 })()`;
 
 const json = (...f) => JSON.parse(fs.readFileSync(path.join(ROOT, ...f), 'utf8').replace(/^\uFEFF/, ''));
 /**
- * What each part must be: the files of the program (the dictionary of the language, ru.json under Russian, D-037; the
- * schemes of the Themes plugin without the built-in one; package.json), no icons in a new data folder, and the look main
- * holds in this process.
+ * What each part must be: the files of the program (the dictionary of the language, ru.json under Russian, D-037;
+ * package.json), no icons in a new data folder, and the look main holds in this process.
  */
 const wanted = (lang) => ({
   look: require(path.join(require('../app-entry.cjs').appEntry(ROOT).mainDir, 'settings.js')).look(),
   dict: { lang: lang || 'ru', dict: json('plugins', 'translate', `${lang || 'ru'}.json`) },
-  schemes: json('plugins', 'themes', 'themes.json')
-    .themes.filter((t) => t.id !== 'termius-dark')
-    .map((t) => ({ id: t.id, name: t.name, kind: t.kind === 'light' ? 'light' : 'dark' })),
   version: json('package.json').version,
   tabIcons: [],
 });
@@ -227,19 +223,19 @@ const nextRun = async () => {
           : ['no answer'];
         check(
           `${name}: each part of settings:first is what the program has, in ${lang ? 'Ukrainian' : 'Russian'}`,
-          differ.length === 0 && want.schemes.length > 0,
+          differ.length === 0,
           `differ: ${differ.join(',')}`,
         );
       }
       const keys = f.all ? Object.keys(f.all).sort().join(',') : '';
       check(
-        `${name}: settings:first without parts answers all six parts`,
-        keys === 'dict,look,prefs,schemes,tabIcons,version',
+        `${name}: settings:first without parts answers all five parts`,
+        keys === 'dict,look,prefs,tabIcons,version',
         f.failed || keys,
       );
       check(
-        `${name}: settings:first with parts answers only those`,
-        f.two && Object.keys(f.two).sort().join(',') === 'schemes,version',
+        `${name}: settings:first with a part answers only that one`,
+        f.two && Object.keys(f.two).sort().join(',') === 'version',
         JSON.stringify(f.two && Object.keys(f.two)),
       );
       check(

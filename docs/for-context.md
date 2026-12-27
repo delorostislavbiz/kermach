@@ -3,17 +3,18 @@
 Six repositories to read beside this one (`docs/answers-03-r37.md` §4). They lie in `for-context`, **next to** the folder of the
 working copy and not inside it: inside, `pnpm`, `tsgo` and `vp` would see their files.
 
-| Folder | Repository | Branch | Read at (15.12.2026) |
+| Folder | Repository | Branch | Read at (26.12.2026) |
 |---|---|---|---|
-| `docs-effect` | https://github.com/frappe64/docs-effect | `master` | `be82ff0` (10.12, unchanged) |
-| `effect` | https://github.com/Effect-TS/effect | `main` | `f47205ca5c` (before S2) |
-| `effectcn` | https://github.com/Effect-TS/effectcn | `main` | `d5a89ca` (08.12, unchanged) |
-| `tsgo` | https://github.com/Effect-TS/tsgo | `main` | `ec086cd0` (before S2, unchanged) |
-| `website` | https://github.com/Effect-TS/website | `main` | `71d8705d` (before S2) |
+| `docs-effect` | https://github.com/frappe64/docs-effect | `master` | `a125036` |
+| `effect` | https://github.com/Effect-TS/effect | `main` | `81616e7816` |
+| `effectcn` | https://github.com/Effect-TS/effectcn | `main` | `8b7c954` |
+| `tsgo` | https://github.com/Effect-TS/tsgo | `main` | `5fa15bcd` |
+| `website` | https://github.com/Effect-TS/website | `main` | `b16d7301` |
 | `opencode` | https://github.com/anomalyco/opencode | `dev` | `0038c6b861` (13.12.2026) |
 
-Pulled on 15.12.2026 (`docs/answers-05-outline.md` §5.4), again before S2 (`docs/answers-05-spikes.md` §5.4): `effect` first, `tsgo` second, the others with `--ff-only`;
-`opencode` stays at its commit. The lockfile bundles `effect` 4.2.1: look APIs up at the tag `effect@4.2.1`.
+Pulled on 15.12.2026 (`docs/answers-05-outline.md` §5.4), before S2 (`docs/answers-05-spikes.md` §5.4) and on 26.12.2026
+(`docs/answers-05-new-look.md` §5): `effect` first, `tsgo` second, the others with `--ff-only`;
+`opencode` stays at its commit. The lockfile bundles `effect` 4.2.2: look APIs up at the tag `effect@4.2.2` (`git fetch --tags`), not at the commit in the table.
 
 Full clones of the default branch. The six stay siblings: `docs-effect` is built from `../website` and `../effect`.
 
@@ -40,7 +41,7 @@ async bootstrap snapshot instead of `sendSync`. Reference only: nothing is copie
 ## Rules
 
 - **The truth is the code of the version Kermach bundles.** `main` of `effect` holds changes that are not released. Look an API up at the
-  tag: `git -C ../for-context/effect show effect@4.2.1:packages/effect/src/<file>`. When Kermach moves to another version, read at
+  tag: `git -C ../for-context/effect show effect@4.2.2:packages/effect/src/<file>`. When Kermach moves to another version, read at
   that version's tag.
 - **Read only.** Nothing is edited there, and `docs-effect/generated` is not built again: it is read as pulled.
 - Nothing in Kermach imports, builds from or links to `for-context`. It is not a dependency and not in the repository.

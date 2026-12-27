@@ -23,8 +23,6 @@ export const Plugin = Schema.Struct({
   langs: Schema.Record(Schema.String, Schema.String),
 });
 export type Plugin = typeof Plugin.Type;
-export const Scheme = Schema.Struct({ id: Schema.String, name: Schema.String });
-export type Scheme = typeof Scheme.Type;
 
 /** What the window gives each section. The settings themselves a section reads by itself (`Settings`). */
 export const SectionProps = Schema.Struct({
@@ -32,8 +30,6 @@ export const SectionProps = Schema.Struct({
   shown: Schema.Boolean,
   /** null until main answers. */
   plugins: Schema.NullOr(Schema.Array(Plugin)),
-  /** The colour schemes of the "Themes" plugin. */
-  schemes: Schema.Array(Scheme),
   /** How many times Enter was pressed in the window: it takes the font of the terminal as it is typed. */
   enters: Schema.Finite,
   /** How many of the two lists, the plugins and the agents, main has answered: "General" asks for the sleep at each. */

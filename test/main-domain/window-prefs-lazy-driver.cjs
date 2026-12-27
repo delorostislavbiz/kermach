@@ -20,7 +20,6 @@ const loaded = () => Object.keys(require.cache).some((k) => k === path.join(out,
     whenReady: () => new Promise(noop),
     onPageCreated: noop,
     onSystemLook: noop,
-    onAccent: noop,
   };
   require.cache[id] = { id, filename: id, loaded: true, exports: { host } };
 }

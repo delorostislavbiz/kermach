@@ -127,11 +127,6 @@ const LOOKS = [
   { ui: 'kermach', appearance: 'light' },
   { ui: 'kermach', appearance: 'dark' },
   { ui: 'termius', appearance: 'dark' },
-  { ui: 'studio', appearance: 'light' },
-  { ui: 'studio', appearance: 'dark' },
-  { ui: 'deck', appearance: 'dark' },
-  // main has the theme Glass on macOS only.
-  ...(process.platform === 'darwin' ? [{ ui: 'glass', appearance: 'light' }] : []),
 ];
 /** `notice`: the table, with the answer of main to the button "Tiles" in the bar of errors (W15). It is the last one. */
 const LISTS = { table: FULL, tiles: { ...FULL, mode: 'tiles' }, empty: EMPTY, notice: FULL };
@@ -151,9 +146,9 @@ const REFUSAL = 'The file <projects.json> is read-only';
 let WIDTHS = [1180, 760];
 let HEIGHT = 800;
 /** The header in these looks, and in widths down to the smallest the window has (main/projects-window.ts). */
-const HEADS = ['kermach light', 'termius dark', 'studio light'];
+const HEADS = ['kermach light', 'termius dark'];
 const HEAD_WIDTHS = [1000, 700, 620, 560, 520, 480];
-/** What the header may leave out in the looks Kermach and Termius Dark; `brand` is the name of the program, which keeps its place. */
+/** What the header may leave out; `brand` is the name of the program, which keeps its place. */
 const GOES = ['brand', 'navProjects', 'dash', 'navTasks', 'autos', 'settings'];
 /** Those that are elements of the bar, and "…": its menu has the sections that are away. */
 const IN_BAR = [...GOES.slice(1), 'navMore'];
@@ -753,7 +748,6 @@ const run = async () => {
     const header = recordOf('header');
     const kept = [];
     let worn = LOOKS[1];
-    const folds = () => worn.ui === 'kermach' || worn.ui === 'termius';
     const lookNow = () => `${worn.ui} ${worn.appearance}`;
     /** What of `order` is not in the header now. */
     const awayOf = (order, seen, draw) =>
@@ -781,15 +775,13 @@ const run = async () => {
     /** Holds what is painted now to the record of the legacy page. */
     const keep = (state, seen) => {
       // The items of the menu of "…" depend on the header: `menuNow`.
-      if (folds() && state.endsWith(' px, menu')) return;
+      if (state.endsWith(' px, menu')) return;
       const page = seen[0]?.name === 'page' ? seen[0] : null;
       const all = page ? seen.slice(1) : seen;
       let draw = drawingOf(all);
-      if (folds()) {
-        const { bad } = headerNow(all, draw);
-        check(`${state}: the header is as recorded`, !bad, bad);
-        draw = without(draw, (line) => [...IN_BAR, 'qKbd'].some((id) => named(id)(line)));
-      }
+      const header = headerNow(all, draw).bad;
+      check(`${state}: the header is as recorded`, !header, header);
+      draw = without(draw, (line) => [...IN_BAR, 'qKbd'].some((id) => named(id)(line)));
       const now = { draw };
       if (page) {
         // How far the list is scrolled depends on the height of its rows.
@@ -834,7 +826,7 @@ const run = async () => {
      * go between two of them. The record has the order, how each thing looks, and the menu.
      */
     const narrower = async () => {
-      for (const one of LOOKS.filter((l) => l.ui === 'kermach' || l.ui === 'termius')) {
+      for (const one of LOOKS) {
         await dress(one);
         await give('table');
         const order = [];
@@ -882,8 +874,8 @@ const run = async () => {
     };
     // A change of the look first, as when the record was made: the legacy page put the placeholder of the search by the look only at
     // a change of it (D-040).
-    await js(`window.kermach.settings.set({ ui: 'studio', appearance: 'dark' }).then(() => 0)`);
-    await until(() => js(`document.documentElement.dataset.ui === 'studio'`), 60);
+    await js(`window.kermach.settings.set({ ui: 'kermach', appearance: 'dark' }).then(() => 0)`);
+    await until(() => js(`document.documentElement.dataset.ui === 'kermach'`), 60);
     const dress = async (look) => {
       worn = look;
       await js(`window.kermach.settings.set(${JSON.stringify(look)}).then(() => 0)`);
@@ -945,28 +937,26 @@ const run = async () => {
           );
         hold(state, seen);
         await shot(state);
-        const { away } = folds() ? headerNow(seen, drawingOf(seen)) : { away: [] };
-        if (folds()) {
-          const { fits, spare } = await room(away);
-          check(
-            `${state}: the header fits, and nothing is away without need`,
-            (fits || away.length === GOES.length) && !spare,
-            `away are ${away.join()}, fits ${fits}, and with the last one back ${spare}`,
-          );
-          check(
-            `${state}: nothing came back in a narrower window`,
-            away.length >= left,
-            `${left} away, now ${away.length}`,
-          );
-          left = away.length;
-        }
+        const { away } = headerNow(seen, drawingOf(seen));
+        const { fits, spare } = await room(away);
+        check(
+          `${state}: the header fits, and nothing is away without need`,
+          (fits || away.length === GOES.length) && !spare,
+          `away are ${away.join()}, fits ${fits}, and with the last one back ${spare}`,
+        );
+        check(
+          `${state}: nothing came back in a narrower window`,
+          away.length >= left,
+          `${left} away, now ${away.length}`,
+        );
+        left = away.length;
         if (await js(`!document.getElementById('navMore').offsetHeight`)) continue;
         await js(`document.getElementById('navMore').click()`);
         const open = await until(() => js(`!!document.querySelector('.dlg-menu .item')`), 30);
         const menu = await settle(paintedOf('.dlg-menu'));
         if (!open || !menu.settled) check(`${state}: the menu opens`, false);
         hold(`${state}, menu`, menu.seen);
-        if (folds()) menuNow(state, menu.seen, away);
+        menuNow(state, menu.seen, away);
         await shot(`${state}, menu`);
         menus.push(
           `${width}: ${await js(`[...document.querySelectorAll('.dlg-menu .item')].map((x) => x.textContent.trim()).join(', ')`)}`,
@@ -978,13 +968,12 @@ const run = async () => {
         if (!shut) check(`${state}: a press outside closes the menu`, false);
       }
       // Otherwise the widths above check nothing of what does not fit.
-      const hasMenu = look.ui !== 'studio';
       check(
-        `${look.ui}: ${hasMenu ? 'more and more sections go into the menu' : 'this look has no menu'}`,
-        hasMenu ? new Set(menus.map((m) => m.replace(/^\d+: /, ''))).size > 1 : !menus.length,
+        `${look.ui}: more and more sections go into the menu`,
+        new Set(menus.map((m) => m.replace(/^\d+: /, ''))).size > 1,
         menus.join('; '),
       );
-      if (menus.length) lines.push(`info ${look.ui}, the menu: ${menus.join('; ')}`);
+      lines.push(`info ${look.ui}, the menu: ${menus.join('; ')}`);
     }
 
     // The buttons: main is asked, and the page says the refusal of each (D-041).

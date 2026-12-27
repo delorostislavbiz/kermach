@@ -6,8 +6,7 @@
 //   node as its program, which keeps what it gets in a file. Main knows an agent that takes pictures by the kind.
 // - The site is a page of this process on 127.0.0.1. The presses in it and the keys go to its own webContents, as the
 //   system gives them to a page that has the focus; the page of the window sees only that the focus came into the site.
-// - `live-site` has the look "Studio": Kermach and Termius hide the strip of the tabs, and a tab is carried and closed in it
-//   here. `live-refused` has the default look, the one with the header of a terminal in a part.
+// - The strip of the tabs is hidden in every theme: a tab is carried and closed in the list on the left.
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
@@ -52,7 +51,6 @@ process.env.KERMACH_CODEX_LIMITS = '0';
 process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
-if (PHASE === 'live-site') fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ ui: 'studio' }));
 
 const { app, BrowserWindow, ipcMain, webContents } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
@@ -145,10 +143,10 @@ const openWindow = async () => {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) return null;
       const b = el.getBoundingClientRect();
-      return b.width && b.height ? { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width } : null;
+      return b.width && b.height ? { x: b.left + b.width / 2, y: b.top + b.height / 2, h: b.height } : null;
     })()`);
     const zoom = wc.getZoomFactor();
-    return r && { x: Math.round(r.x * zoom), y: Math.round(r.y * zoom), w: Math.round(r.w * zoom) };
+    return r && { x: Math.round(r.x * zoom), y: Math.round(r.y * zoom), h: Math.round(r.h * zoom) };
   };
   const mouse = (type, { x, y }) =>
     wc.sendInputEvent({
@@ -403,26 +401,26 @@ const site = async () => {
     console1.join(' | ').slice(0, 300),
   );
 
-  // 4. The site tab carried in the strip, after the throw: Browser hears the change and writes the new place of its tab.
+  // 4. The site tab carried in the list on the left, after the throw: Browser hears the change and writes the new place of its tab.
   const strip = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
-  const tabOf = (sid) => `#tabs .tab[data-sid="${sid}"]`;
+  const rowOf = (sid) => `#list > [data-sid="${sid}"]`;
   const order1 = await strip();
   const pos1 = siteTabs()[0]?.pos;
-  const from = await p.middle(tabOf(page));
-  const to = await p.middle(tabOf(order1[0]));
+  const from = await p.middle(rowOf(page));
+  const to = await p.middle(rowOf(order1[0]));
   let marks = null;
   if (from && to) {
-    const goal = { x: Math.round(to.x - to.w / 4), y: to.y };
+    const goal = { x: from.x, y: Math.round(to.y - to.h / 4) };
     p.mouse('mouseDown', from);
     for (let i = 1; i <= 6; i++) {
       await sleep(40);
-      p.mouse('mouseMove', { x: Math.round(from.x + ((goal.x - from.x) * i) / 6), y: from.y });
+      p.mouse('mouseMove', { x: from.x, y: Math.round(from.y + ((goal.y - from.y) * i) / 6) });
     }
     marks = await settled(
       () =>
         js(`({
-          src: document.querySelector('${tabOf(page)}').classList.contains('drag-src'),
-          before: document.querySelector('${tabOf(order1[0])}').classList.contains('ins-before'),
+          src: document.querySelector('${rowOf(page)}').classList.contains('drag-src'),
+          before: document.querySelector('${rowOf(order1[0])}').classList.contains('ins-before'),
         })`),
       (m) => m.src && m.before,
     );
@@ -430,7 +428,7 @@ const site = async () => {
   }
   const order2 = await settled(strip, (o) => o[0] === page);
   check(
-    'the site tab is carried in the strip with the mouse: it is taken and its place is marked, then it is the first one; the site is the same page',
+    'the site tab is carried in the list with the mouse: it is taken and its place is marked, then it is the first one; the site is the same page',
     order1.length === 3 &&
       order1[0] !== page &&
       !!marks &&
@@ -449,12 +447,12 @@ const site = async () => {
   );
 
   // 5. The cross of the site tab, with the mouse.
-  const crossed = await hit(`${tabOf(page)} [data-close]`);
+  const crossed = await hit(`${rowOf(page)} [data-close]`);
   const left = await settled(strip, (o) => !o.includes(page));
   await until(() => guest.isDestroyed() && !siteTabs().length);
   const after = await settled(layout, (l) => !l.parts[1]);
   check(
-    'the cross in the strip closes the site tab: no tab, no pane, its page is gone, nothing of it in the file and in the layout',
+    'the cross in the list closes the site tab: no tab, no pane, its page is gone, nothing of it in the file and in the layout',
     crossed &&
       left.length === 2 &&
       !(await js("!!document.querySelector('#panes > .pane.page, #panes webview')")) &&

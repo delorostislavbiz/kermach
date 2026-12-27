@@ -170,6 +170,8 @@ describe('second driver: the fold of the first read (folded.json)', () => {
         const r = l ? JSON.parse(l) : {};
         if (r.k === 'ipc' && r.kind === 'sync' && r.win === 'projects') seen.add(r.ch);
       }
+    // The list of the schemes went with the themes: every read of it is an entry of the list (D-090, before it D-070).
+    expect(seen.delete('settings:schemes')).toBe(true);
     expect(new Set(map.keys())).toEqual(seen);
     for (const field of map.values()) expect(Object.keys(FirstRead.fields)).toContain(field);
   });
