@@ -1378,6 +1378,7 @@ it('a board without the key: the approvals are not read once more for every phas
   const few = await readsFor(5);
   const many = await readsFor(40);
   expect(few.length).toBeGreaterThan(0);
+  expect(few.length).toBeLessThan(5);
   expect(many.length, [...new Set(many)].join('\n')).toBe(few.length);
 });
 
