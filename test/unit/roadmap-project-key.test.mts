@@ -324,7 +324,8 @@ describe.each(Object.keys(WAYS))('the project is opened by %s', { timeout: 60000
     byHand(p.full);
     const c = board.oneCard(p.full, 't1');
     const ok = { by: 'person', line: LINE, closed: c.closed, at: AT };
-    p.kept('check-results', p.other, { since: 5, cards: { t1: { open: LINE, ok } } }, 60);
+    const past = [{ ...ok, closed: '2026-12-01 10:00' }];
+    p.kept('check-results', p.other, { since: 5, cards: { t1: { open: LINE, ok, past } } }, 60);
     expect(rule.byPerson(p.data, p.full, c)).toBe(true);
     // The command close, called in a copy, wrote under the full path at that time.
     p.kept('check-results', p.full, { since: 9, cards: { t1: { open: LINE }, t2: { open: LINE } } });
@@ -332,7 +333,7 @@ describe.each(Object.keys(WAYS))('the project is opened by %s', { timeout: 60000
     rule.patch(p.data, p.full, 't3', () => ({ open: LINE }));
     const s = rule.read(p.data, p.other, true);
     expect([Object.keys(s.cards).sort(), s.since]).toEqual([['t1', 't2', 't3'], 5]);
-    expect(s.cards.t1.ok).toEqual(ok);
+    expect(s.cards.t1).toEqual({ open: LINE, ok, past });
     expect(p.list('check-results')).toHaveLength(1);
     expect(rule.held(p.data, p.full, c)).toBe(false);
   });

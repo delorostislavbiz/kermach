@@ -16,6 +16,7 @@ const board = require('../../plugins/roadmap/board.js');
 const credits = require('../../plugins/credits/main.js');
 const allow = require('../../plugins/roadmap/check-allow.js');
 const rule = require('../../plugins/roadmap/check-close.js');
+const checkPast = require('../../plugins/roadmap/check-past.js');
 const checkRun = require('../../plugins/roadmap/check-run.js');
 
 const LINE = 'node check.cjs';
@@ -1221,10 +1222,103 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     expect([p.runs(), cardsOf(git)]).toEqual([runs, '']);
   });
 
-  const RETURNS: [string, boolean, (t: string) => string][] = [
-    ['by a hand', false, (t) => t.replace(/^closed: .*\n/m, '').replace(/^status: .*$/m, 'status: в работе')],
-    ['only the status, as the program does it', false, (t) => t.replace(/^status: .*$/m, 'status: в работе')],
-    ['only the status, and it is committed', true, (t) => t.replace(/^status: .*$/m, 'status: в работе')],
+  /** The agent has written into the card: git does not know this text until it is committed. */
+  const report = (p: Plugin) =>
+    fs.writeFileSync(p.file('t1'), p.text().replace('Что сделано: —', 'Что сделано: half of it'));
+  // The runs are of the checks on the other branch.
+  const WRITTEN: [string, number, (git: (...a: string[]) => string, p: Plugin) => Promise<unknown>][] = [
+    [
+      'the window is closed',
+      0,
+      async (git, p) => {
+        commit(git, 'two');
+        p.shut();
+        git('checkout', '-q', 'old');
+        report(p);
+        await p.open();
+        await seen(p);
+        commit(git, 'three');
+        git('checkout', '-q', '-');
+      },
+    ],
+    [
+      'the window is open',
+      0,
+      async (git, p) => {
+        commit(git, 'two');
+        git('checkout', '-q', 'old');
+        report(p);
+        await seen(p);
+        commit(git, 'three');
+        git('checkout', '-q', '-');
+      },
+    ],
+    [
+      'close is called there',
+      1,
+      async (git, p) => {
+        commit(git, 'two');
+        p.shut();
+        git('checkout', '-q', 'old');
+        report(p);
+        expect((await p.close()).code).toBe(4);
+        commit(git, 'three');
+        git('checkout', '-q', '-');
+        await p.open();
+      },
+    ],
+    [
+      'the agent writes its own "done" there',
+      1,
+      async (git, p) => {
+        commit(git, 'two');
+        p.shut();
+        git('checkout', '-q', 'old');
+        report(p);
+        p.edit();
+        await p.open();
+        await until(() => p.runs() === 1 && p.status() !== 'готово');
+        await rest(300);
+        commit(git, 'three');
+        git('checkout', '-q', '-');
+      },
+    ],
+    [
+      'a stash',
+      0,
+      async (git, p) => {
+        p.shut();
+        git('stash', '-q');
+        report(p);
+        await p.open();
+        await seen(p);
+        git('checkout', '--', '.');
+        await seen(p);
+        git('stash', 'pop', '-q');
+      },
+    ],
+  ];
+  it.each(WRITTEN)(
+    'it stays when the other text of the card is changed before the program sees it: %s',
+    async (_how, runs, trip) => {
+      const { p, git } = begin();
+      await p.open();
+      await byPerson(p, { closed: '2026-12-01 10:00' });
+      const was = p.text();
+      await trip(git, p);
+      await seen(p);
+      await rest(1200);
+      expect([p.text(), p.runs()]).toEqual([was, runs]);
+      expect(p.kept().ok).toMatchObject({ by: 'person', closed: '2026-12-01 10:00' });
+    },
+  );
+
+  const byHand = (t: string) => t.replace(/^closed: .*\n/m, '').replace(/^status: .*$/m, 'status: в работе');
+  const RETURNS: [string, 'both' | 'done' | 'none', (t: string) => string][] = [
+    ['by a hand', 'done', byHand],
+    ['by a hand, and git has never had the "done"', 'none', byHand],
+    ['only the status, as the program does it', 'done', (t) => t.replace(/^status: .*$/m, 'status: в работе')],
+    ['only the status, and it is committed', 'both', (t) => t.replace(/^status: .*$/m, 'status: в работе')],
   ];
   it.each(RETURNS)(
     'taken back into work %s: the next "done" is checked, with the same "closed" too',
@@ -1233,10 +1327,10 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
       await p.open();
       await byPerson(p, { closed: '2026-12-01 10:00' });
       const was = p.text();
-      commit(git, 'two');
-      // The report of the agent: git does not know this text until it is committed.
-      fs.writeFileSync(p.file('t1'), back(was).replace('Что сделано: —', 'Что сделано: half of it'));
-      if (commits) commit(git, 'three');
+      if (commits !== 'none') commit(git, 'two');
+      fs.writeFileSync(p.file('t1'), back(was));
+      report(p);
+      if (commits === 'both') commit(git, 'three');
       await seen(p);
       fs.writeFileSync(p.file('t1'), was);
       await until(() => p.runs() > 0 && p.status() !== 'готово');
@@ -1255,6 +1349,64 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
       rule.patch(p.data, p.project, 't1', () => ({ open: LINE, past: [{ ...ok, ...blobs }] }));
       expect([rule.held(p.data, p.project, c), rule.byPerson(p.data, p.project, c)]).toEqual([held, !held]);
     }
+  });
+
+  const OK = { by: 'person', line: LINE, closed: '2026-12-01 10:00', at: '2026-12-01 10:00' };
+  /** The "done" of the person is committed, and the file of the card is as the branch "old" has it; HEAD has not moved, as in the middle of a checkout. */
+  const taken = () => {
+    const { p, git } = begin();
+    const old = p.text();
+    const done = old.replace('status: в работе', `status: готово\nclosed: ${OK.closed}`);
+    fs.writeFileSync(p.file('t1'), done);
+    commit(git, 'two');
+    git('checkout', '-q', 'old', '--', '.kermach/roadmap/t1.md');
+    expect(p.text()).toBe(old);
+    return { p, git, done };
+  };
+
+  it('the card was read while git was still writing it: git is asked about the whole text too', async () => {
+    const { p } = taken();
+    rule.patch(p.data, p.project, 't1', () => ({ open: LINE, past: [{ ...OK, blobs: ['0'.repeat(40)] }] }));
+    await rule.sure(p.data, p.project);
+    expect(p.kept()).toEqual({ open: LINE, past: [OK] });
+  });
+
+  it('the other text is committed and the "done" is back while git is asked', async () => {
+    const { p, git, done } = taken();
+    fs.writeFileSync(p.file('t1'), done);
+    const text = path.join(p.project, 'text.md');
+    fs.writeFileSync(text, 'written on the other branch\n');
+    const blobs = [git('hash-object', '--no-filters', text)];
+    let cards: Record<string, any> = { t1: { open: LINE, past: [{ ...OK, blobs }] } };
+    let asked = 0;
+    const change = (fn: (c: typeof cards) => typeof cards) => {
+      cards = { ...cards, ...fn(cards) };
+      // Git has it only after the first answer.
+      if (!asked++) git('hash-object', '-w', '--no-filters', text);
+    };
+    await checkPast.sure({ read: () => ({ cards }), change }, p.project);
+    expect(cards.t1).toEqual({ open: LINE, past: [OK] });
+  });
+
+  it('a "done" that is back before git has answered waits for the answer, and its command is not run', async () => {
+    const { p, git, done } = taken();
+    fs.writeFileSync(p.file('t1'), done);
+    const blobs = [git('rev-parse', 'old:./.kermach/roadmap/t1.md')];
+    rule.patch(p.data, p.project, 't1', () => ({ open: LINE, past: [{ ...OK, blobs }] }));
+    const r = await rule.settle({ dataDir: p.data, project: p.project, card: board.oneCard(p.project, 't1') });
+    expect([r, p.runs()]).toMatchObject([{ st: 'green', by: 'kept' }, 0]);
+  });
+
+  it('after a trip the card is taken back into work with the same "closed": the next "done" is checked', async () => {
+    const { p, done } = taken();
+    fs.writeFileSync(p.file('t1'), done);
+    rule.patch(p.data, p.project, 't1', () => ({ open: LINE, past: [OK] }));
+    p.put('в работе');
+    await p.open();
+    expect(p.kept().past).toBeUndefined();
+    fs.writeFileSync(p.file('t1'), done);
+    await until(() => p.runs() > 0 && p.status() !== 'готово');
+    expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 1]);
   });
 
   it('the "done" lists do not grow without an end', async () => {
