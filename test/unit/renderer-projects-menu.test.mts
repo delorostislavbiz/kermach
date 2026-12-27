@@ -1,6 +1,9 @@
 // The menu of a project and the two ways to add one (docs/renderer-inventory.md W11, W12, W13; the menus of §7.2) on the new
 // page: the page's own root component over the fake bridge. What needs a real page (the focus, the scroll, the keys while a
 // dialog is open) is in test/smoke/pages-menu.cjs.
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect } from 'effect';
 import { HtmlPlay } from 'effect/ui/html/testing';
@@ -402,6 +405,90 @@ describe('the menu of a project (m05 S5, W11)', () => {
         expect(asked(page).at(-1)).toEqual(['open', 'a2']);
       }),
     );
+  });
+
+  it('a new copy where git sees settings files: they are named first, and the copy opens on the word of the person', async () => {
+    const made = project('a2');
+    let there = false;
+    const handlers: Handlers = {
+      ...GIT,
+      'projects:list': () => listOf(there ? [project('a'), made] : [project('a')]),
+      'projects:copy': () => {
+        there = true;
+        return { ok: true, project: made, copied: 2, seen: '.env, config/.env' };
+      },
+      'projects:open': () => ({ ok: true }),
+    };
+    for (const yes of [true, false])
+      await open(handlers, (page) =>
+        Effect.gen(function* () {
+          const opened = () => asked(page).filter(([what]) => what === 'open');
+          yield* rightClick(page, 'a');
+          yield* choose(page, 'copy');
+          page.fake.fire('projects:changed');
+          yield* page.wait(300);
+          expect(question(page)).toEqual([
+            'The copy is made',
+            'git in the copy sees .env, config/.envDo not add them to git: put them into .gitignore and commit .gitignore, or the copy will not be merged.',
+            'Open the copy',
+          ]);
+          expect(opened()).toEqual([]);
+          yield* page.click(yes ? 'dialog.ok' : 'dialog.cancel');
+          yield* page.wait(300);
+          expect(opened()).toEqual(yes ? [['open', 'a2']] : []);
+          expect([page.all(Locator.testId('dialog.root')), page.text(Locator.testId('projects.error'))]).toEqual([
+            [],
+            [''],
+          ]);
+        }),
+      );
+  });
+
+  it('... the legacy page asks the same question, and opens the copy on the word of the person', async () => {
+    // The branch «copy» of the menu in renderer/projects-page.js, cut out as text.
+    const src = fs.readFileSync(path.join(import.meta.dirname, '../../renderer/projects-page.js'), 'utf8');
+    const from = "} else if (pick === 'copy') {";
+    const at = src.indexOf(from);
+    const to = src.indexOf("} else if (pick === 'history') {", at);
+    expect(at > 0 && to > at, 'the branch is not where it was').toBe(true);
+    const body = `return (async () => {${src.slice(at + from.length, to)}})()`;
+    const press = async (answer: object, yes = true) => {
+      const said: unknown[][] = [];
+      const t = {
+        projects: {
+          copy: async (id: string) => (said.push(['copy', id]), answer),
+          open: (id: string) => void said.push(['open', id]),
+        },
+      };
+      const D = { confirm: async (q: object) => (said.push(['ask', q]), yes) };
+      const I18n = {
+        t: (key: string, _text: string, o: { files?: string } = {}) => key + (o.files ? `: ${o.files}` : ''),
+      };
+      await vm.compileFunction(body, ['t', 'p', 'D', 'I18n', 'refresh', 'showError'])(
+        t,
+        { id: 'a' },
+        D,
+        I18n,
+        async () => void said.push(['refresh']),
+        (e: string) => void said.push(['error', e]),
+      );
+      return said;
+    };
+    const made = { ok: true, project: { id: 'a2' }, copied: 2 };
+    const ask = {
+      title: 'projects.copyMade',
+      text: 'projects.copySeen: .env, config/.env',
+      note: 'projects.copySeenNote',
+      ok: 'projects.copyOpen',
+    };
+    const seen = { ...made, seen: '.env, config/.env' };
+    expect(await press(seen)).toEqual([['copy', 'a'], ['refresh'], ['ask', ask], ['open', 'a2']]);
+    expect(await press(seen, false)).toEqual([['copy', 'a'], ['refresh'], ['ask', ask]]);
+    expect(await press(made)).toEqual([['copy', 'a'], ['refresh'], ['open', 'a2']]);
+    expect(await press({ error: 'no' })).toEqual([
+      ['copy', 'a'],
+      ['error', 'no'],
+    ]);
   });
 
   it('the history is asked about, and the question says what happens to the project’s own git (t1171)', async () => {
