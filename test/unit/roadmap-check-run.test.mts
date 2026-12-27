@@ -780,7 +780,9 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     expect(b.agents()).toHaveLength(1);
     expect(b.ran()).toEqual([]);
     expect(r).toMatchObject({ status: 'не прошло' });
-    expect(r.result).toMatch(/^не проверено: команду проверки изменили.*node test\/red\.cjs/);
+    expect(r.result).toMatch(
+      /^не проверено: команда проверки не та, что была раньше под номером этой карты.*node test\/red\.cjs/,
+    );
   });
 
   it('does not go when the line has been taken out of the card', async () => {
@@ -788,7 +790,9 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     await b.allow('t1');
     const job = await b.send('t1');
     b.agent({ [b.file('t1')]: cardFile('t1', { words: 'node test/ok.cjs' }) });
-    expect((await b.run(job)).result).toMatch(/^не проверено: команду проверки убрали/);
+    expect((await b.run(job)).result).toMatch(
+      /^не проверено: команды проверки в карте нет, а раньше под её номером была/,
+    );
     expect(b.ran()).toEqual([]);
     expect(await b.state('t1')).toMatchObject({ st: 'changed', line: '', was: 'node test/ok.cjs' });
   });

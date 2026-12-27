@@ -425,6 +425,55 @@ describe.each(Object.keys(WAYS))('the project is opened by %s', { timeout: 60000
     }
   });
 
+  /** A launch record of a card that the window could not write into its bag. */
+  const unwritten = (started: number) => ({
+    rec: { sid: '', started, credits: 'c1' },
+    job: 'c1',
+    fails: 1,
+    why: 'refused',
+  });
+
+  it('a launch record kept under the former name stays until it is written under the present one', async (ctx) => {
+    const p = start(ctx, way);
+    const old = p.kept('cred-run-later', p.other, { v: 1, later: { t2: unwritten(5) } });
+    const own = path.join(p.data, 'cred-run-later', `${sha(allow.projectKey(p.full)).slice(0, 16)}.json`);
+    // The disk refuses the new file.
+    const tmp = `${own}.${process.pid}.tmp`;
+    fs.mkdirSync(tmp);
+    for (const last of [false, true]) {
+      const w = windowOf(p, {});
+      try {
+        expect(w.log.join('\n')).toContain('не записаны записи запуска карт t2');
+        expect([fs.existsSync(old), fs.existsSync(own)]).toEqual([true, false]);
+        if (!last) continue;
+        // The disk is well again, and by then nobody needs the record: the old file must not bring it back.
+        fs.rmdirSync(tmp);
+        await expect.poll(() => p.list('cred-run-later'), { timeout: 30000 }).toEqual([]);
+        expect(w.log.join('\n')).toContain('повтор выброшен');
+      } finally {
+        w.api.stop('test');
+      }
+    }
+  });
+
+  it.for([
+    ['the former name', 9, 5],
+    ['the present one', 5, 9],
+  ] as const)('of two launch records of a card the later one counts, here it is under %s', ([, then, now], ctx) => {
+    const p = start(ctx, way);
+    p.kept('cred-run-later', p.other, { v: 1, later: { t2: unwritten(then), t3: unwritten(1) } });
+    p.kept('cred-run-later', p.full, { v: 1, later: { t2: unwritten(now), t4: unwritten(2) } });
+    const w = windowOf(p, {});
+    try {
+      const [file, ...more] = p.list('cred-run-later');
+      expect(more).toEqual([]);
+      const { later } = JSON.parse(fs.readFileSync(path.join(p.data, 'cred-run-later', file!), 'utf8'));
+      expect(later).toMatchObject({ t2: unwritten(9), t3: unwritten(1), t4: unwritten(2) });
+    } finally {
+      w.api.stop('test');
+    }
+  });
+
   // By the names in the settings and not by the list in the code: a bag left out of that list would be lost without a word.
   it.for([
     ...['runs', 'past', 'phaseReview', 'solo', 'gradeCost', 'stalls', 'companions'].map((n) => [n, 'by card'] as const),

@@ -102,11 +102,13 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
   let bag: any = { stall: { pollSec: 0.04, firstSec: 0.04, gatherSec: 0.04 } };
   const tabs: any[] = [];
   let api: any = null;
+  const log: string[] = [];
   open.push({ stop: () => api?.stop('test'), dir });
   const file = (id: string) => path.join(root, `${id}.md`);
   const p = {
     project,
     data,
+    log,
     file,
     text: (id = 't1') => fs.readFileSync(file(id), 'utf8'),
     status: (id = 't1') => /^status: (.*)$/m.exec(p.text(id))![1],
@@ -124,7 +126,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
         id: 'roadmap',
         project: { id: 'p1', name: 'shop', path: project },
         dataDir: data,
-        log: () => {},
+        log: (m: string) => log.push(m),
         settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
         send: () => true,
         readTab: async () => ({ text: '' }),
@@ -970,6 +972,21 @@ describe('a check on credits', { timeout: 60000 }, () => {
     await rest(600);
     expect([head().status, p.status(), p.runs()]).toEqual(['не прошло', 'ждёт ответа', 0]);
     expect(!!(await p.state()).again).toBe(false);
+  });
+
+  it('the person reads what to do when the folder with the work is gone', async () => {
+    const { p, c } = await onCredits(RED);
+    const asked = p.handle('checkAgain', 't1');
+    fs.rmSync(c.copy, { recursive: true, force: true, maxRetries: 5 });
+    expect((await asked).error).toBeUndefined();
+    const gone = 'папки с работой задания на кредитах больше нет, проверять негде';
+    await until(() => p.log.some((m) => m.includes('карта ждёт ответа: ')));
+    const said = p.log.find((m) => m.includes('карта ждёт ответа: '))!;
+    expect(said).toContain(gone);
+    expect(said).toContain('Закройте карту сами, без проверки, или верните её в работу');
+    expect(said, 'a consent would not help').not.toContain('утвердите');
+    expect(p.text()).toMatch(new RegExp(`^check_result: не проверено: ${gone}`, 'm'));
+    expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 0]);
   });
 
   it('is not repeated when the copy with the work is gone', async () => {

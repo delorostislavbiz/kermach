@@ -987,6 +987,18 @@ describe('the project is a copy (a work tree)', { timeout: 60000 }, () => {
     expect(gone.out).not.toContain(STEPS);
   });
 
+  it('a pattern approved for the project takes a file that only the copy has', async () => {
+    const p = start(done, { git: true, approved: false });
+    const c = p.copy();
+    const consent = { line: LINE, pattern: 'node {файлы}', at: '2020-01-01 09:00' };
+    allow.approve(p.data, p.project, { id: 't0', check_run: LINE }, consent);
+    fs.writeFileSync(path.join(c.at, 'new.cjs'), CHECK);
+    c.passport('node new.cjs');
+    const r = await p.cli(['accept', 'f1'], { cwd: c.at });
+    expect([r.code, p.runs()], r.out).toEqual([4, 1]);
+    expect(c.head()).toMatch(/^не прошла, код 1/);
+  });
+
   it('its window knows the command of the project too, if the passport of the copy names none', async () => {
     const p = start(done, { git: true });
     const c = p.copy();
@@ -1303,9 +1315,9 @@ describe('the consent of the person', { timeout: 60000 }, () => {
     expect(await p.report()).toBeUndefined();
     const r = await p.accept();
     expect(r.code, r.out).toBe(4);
-    expect(r.out, 'there was no agent').not.toContain('после запуска агента');
+    expect(r.out, 'the passport has no number').not.toContain('под этим номером');
     p.passport('node --version');
-    expect((await p.accept()).out).not.toContain('после запуска агента');
+    expect((await p.accept()).out).not.toContain('под этим номером');
     p.passport('');
     // The person takes it out: then there is nothing to check.
     expect((await p.handle('checkAllow', 'passport', { line: '', pattern: '' })).st).toBe('none');

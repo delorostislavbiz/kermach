@@ -585,19 +585,22 @@ describe('the line of a card at the launch of its agent', { timeout: 60000 }, ()
     expect((await p.state()).st).toBe('changed');
   });
 
-  it('is forgotten when the board is made anew and another card has its number', async () => {
+  it('is asked about once more when the board is made anew and another card has its number', async () => {
     const p = start({ t1: 'npm test a.js', t2: 'npm test b.js' });
     await p.ok('npm test {файлы}');
     await p.launch();
     p.write('t2', 'npm test b.js', 'в очереди', LATER);
     p.write('t1', 'npm test c.js', 'в очереди', LATER);
-    expect((await p.state()).st).toBe('ok');
+    expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js', line: 'npm test c.js' });
+    // One consent is enough: from now on this is the command of the number.
+    await p.ok('npm test {файлы}');
     expect((await p.handle('creditsSend', 't1')).error).toBeUndefined();
+    expect((await p.state()).st).toBe('ok');
     p.write('t1', 'npm test b.js', 'в работе', LATER);
     expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test c.js' });
   });
 
-  it('is forgotten so on a board the main session makes by itself', async () => {
+  it('is asked about so on a board the main session makes by itself', async () => {
     const p = start({ t1: 'npm test a.js', t2: 'npm test b.js' }, { solo: true });
     await p.ok('npm test {файлы}');
     p.write('t1', 'npm test a.js', 'в работе');
@@ -612,10 +615,39 @@ describe('the line of a card at the launch of its agent', { timeout: 60000 }, ()
     p.write('t1', 'npm test c.js', 'в работе', LATER);
     p.write('t2', 'npm test b.js', 'в работе', LATER);
     await p.kept('t2');
-    expect((await p.state()).st).toBe('ok');
+    expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js', line: 'npm test c.js' });
+    expect((await p.state('t2')).st, 'a new number has nothing to be compared with').toBe('ok');
   });
 
-  it('comes back when the new card was not started after all', async () => {
+  it('is not forgotten when the agent writes its card anew and all the other cards are later than its launch', async () => {
+    const p = start({ t1: 'npm test a.js' });
+    await p.ok('npm test {файлы}');
+    await p.launch();
+    p.write('t2', 'npm test b.js', 'в очереди', LATER);
+    p.write('t1', 'npm test c.js', 'в очереди', LATER);
+    const changed = { st: 'changed', was: 'npm test a.js', line: 'npm test c.js' };
+    expect(await p.state()).toMatchObject(changed);
+    expect((await p.handle('creditsSend', 't1')).error).toBeUndefined();
+    p.write('t1', 'npm test c.js', 'в работе', LATER);
+    expect(await p.state(), 'after the next launch').toMatchObject(changed);
+  });
+
+  it('is the same in a file of an earlier version, which had dates beside the lines', async () => {
+    const p = start({ t1: 'npm test a.js', t2: 'npm test b.js' });
+    await p.ok('npm test {файлы}');
+    const s = JSON.parse(fs.readFileSync(p.store(), 'utf8'));
+    const old = JSON.stringify({ ...s, lines: { t1: 'npm test a.js' }, kept: { t1: '2020-01-01 09:00' } });
+    fs.writeFileSync(p.store(), old);
+    expect((await p.state()).st).toBe('ok');
+    p.write('t1', 'npm test c.js');
+    expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js', line: 'npm test c.js' });
+    expect((await p.state('t2')).st).toBe('ok');
+    expect(fs.readFileSync(p.store(), 'utf8'), 'reading changes nothing').toBe(old);
+    await p.ok('npm test {файлы}');
+    expect(JSON.parse(fs.readFileSync(p.store(), 'utf8')).lines).toEqual({ t1: 'npm test c.js' });
+  });
+
+  it('stays as it was when the card was not started after all', async () => {
     const p = start({ t1: 'npm test a.js', t2: undefined });
     await p.ok('npm test {файлы}');
     await p.launch();
@@ -842,6 +874,34 @@ describe('the form of the card', () => {
     for (const t of ['npm run old', 'npm test &lt;a.js']) expect(w.text()).toContain(t);
     await w.show({ st: 'none', line: '', folder: '/work/shop' });
     expect(w.box.hidden).toBe(true);
+  });
+
+  // An agent may have changed it, or the board was made anew and the number is of another card: nobody knows which.
+  it('says of a changed command that it is not the one the number had before, and blames no agent', async () => {
+    const rule = require('../../plugins/roadmap/check-close.js');
+    const w = form();
+    for (const line of ['npm test', '']) {
+      await w.show({ ...NEW, st: 'changed', was: 'npm run old', line });
+      expect(w.text()).toContain('аньше под этим номером');
+      expect(w.text()).not.toContain('агента');
+    }
+    const byLang = {
+      ru: 'раньше под этим номером',
+      uk: 'під цим номером',
+      en: 'under this number',
+      de: 'unter dieser Nummer',
+    };
+    for (const [lang, words] of Object.entries(byLang)) {
+      const texts = ['changed', 'gone'].map((k) => rule.say(k, lang, { was: 'x', line: 'y' }));
+      if (lang !== 'ru') {
+        const dict = JSON.parse(fs.readFileSync(path.join(PLUGINS, 'translate', `${lang}.json`), 'utf8'));
+        texts.push(dict['roadmap.chk.st.changed'], dict['roadmap.chk.st.erased']);
+      }
+      for (const t of texts) {
+        expect(t).toContain(words);
+        expect(t).not.toMatch(/агент|agent/i);
+      }
+    }
   });
 });
 

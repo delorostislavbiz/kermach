@@ -486,7 +486,9 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     await done(p);
     await until(() => p.status() === 'ждёт ответа');
     expect(p.status()).toBe('ждёт ответа');
-    expect(p.head('check_result')).toMatch(/^не проверено: команду проверки убрали из карты, была: node check\.cjs/);
+    expect(p.head('check_result')).toMatch(
+      /^не проверено: команды проверки в карте нет, а раньше под этим номером была: node check\.cjs/,
+    );
     expect(p.log.join('\n')).not.toContain('команда проверки прошла');
     expect((await p.handle('update', 't1', { status: 'готово' })).error).toBeUndefined();
     await rest(800);
@@ -1613,6 +1615,36 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     expect([p.text(), p.runs(), cardsOf(git)]).toEqual([was, 0, '']);
   });
 
+  it('it stays when git holds its index for long before it moves to its branch', async () => {
+    vi.stubEnv('KERMACH_GIT_READY_MS', '20');
+    const { p, git } = begin();
+    await p.open();
+    await byPerson(p);
+    commit(git, 'two');
+    const was = p.text();
+    const main = git('rev-parse', '--abbrev-ref', 'HEAD');
+    git('checkout', '-q', '-b', 'fix');
+    await inWork(p);
+    await seen(p);
+    commit(git, 'back in work');
+    const asked = vi.spyOn(fs, 'existsSync');
+    git('checkout', '-q', main, '--', '.kermach/roadmap/t1.md');
+    // The window cannot look between these two: it is this process.
+    const lock = path.join(p.project, '.git', 'index.lock');
+    fs.writeFileSync(lock, '');
+    const looks = () => asked.mock.calls.filter(([f]) => String(f).endsWith('index.lock')).length;
+    await p.handle('board');
+    await until(() => looks() > 1 || p.runs() > 0);
+    expect([looks() > 1, p.runs()], 'git is waited for').toEqual([true, 0]);
+    expect(rule.held(p.data, p.project, board.oneCard(p.project, 't1')), 'not done until git is there').toBe(true);
+    // It needs no index, so there is no moment without the lock and with the old branch.
+    git('symbolic-ref', '-m', 'checkout', 'HEAD', `refs/heads/${main}`);
+    fs.rmSync(lock);
+    await until(() => p.kept().ok || p.runs() > 0);
+    expect([p.text(), p.runs(), cardsOf(git)]).toEqual([was, 0, '']);
+    expect(p.kept().ok).toMatchObject({ by: 'person' });
+  });
+
   /** An agent that has forgotten "closed": the program accepts its "done" after a green check. */
   const unnamed = async (p: Plugin) => {
     p.put('готово');
@@ -1711,6 +1743,76 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     fs.writeFileSync(p.file('t1'), was);
     await until(() => p.runs() > 0 && p.status() !== 'готово');
     expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 1]);
+  });
+
+  /** Another copy of the project (a work tree), taken from an earlier commit: git has one list of stashes for all copies. */
+  const beside = (p: Plugin, git: Git) => {
+    const at = path.join(path.dirname(p.project), 'beside');
+    git('worktree', 'add', '-q', '-b', 'beside', at, 'old');
+    return () => {
+      fs.writeFileSync(path.join(at, 'check.cjs'), '// other work\n');
+      git('-C', at, 'stash', '-q');
+    };
+  };
+  it.each([
+    ['the person has closed the card', 'person', false],
+    ['the program has closed it', 'program', false],
+    ['the agent has written more into its report', 'person', true],
+  ])('a stash of another copy of the project is not the way of this card: %s', async (_how, by, more) => {
+    const { p, git } = begin({ t1: {} }, { code: by === 'program' ? 0 : 1 });
+    await p.open();
+    if (by === 'person') await byPerson(p, { closed: DAY });
+    else expect((await p.close()).code).toBe(0);
+    await seen(p);
+    commit(git, 'two');
+    const stash = beside(p, git);
+    p.code(1);
+    // Git counts whole seconds: the commit is not of the second of the stash.
+    await rest(1100);
+    await inWork(p);
+    p.work('another try');
+    await seen(p);
+    stash();
+    if (more) report(p);
+    const runs = p.runs();
+    p.put('готово');
+    await until(() => p.runs() > runs && p.status() !== 'готово');
+    expect([p.status() === 'готово', p.runs()]).toEqual([false, runs + 1]);
+  });
+
+  it('it stays when the card lies in a stash of this copy and another commit was made right after', async () => {
+    const { p, git } = begin();
+    await p.open();
+    await byPerson(p, { closed: DAY });
+    await seen(p);
+    commit(git, 'two');
+    const was = p.text();
+    await inWork(p);
+    await seen(p);
+    git('stash', '-q');
+    p.work('other work');
+    commit(git, 'three');
+    await seen(p);
+    await rest(1500);
+    expect([p.text(), p.runs(), cardsOf(git)]).toEqual([was, 0, '']);
+    expect(p.kept().ok).toMatchObject({ by: 'person' });
+  });
+
+  it('a stash of this copy that was forgotten long before says nothing of the card', async () => {
+    const { p, git } = begin();
+    await p.open();
+    report(p);
+    git('stash', '-q');
+    // Git counts whole seconds.
+    await rest(1100);
+    await byPerson(p, { closed: DAY });
+    await seen(p);
+    commit(git, 'two');
+    await inWork(p);
+    await seen(p);
+    p.put('готово');
+    await until(() => p.runs() > 0 && p.status() !== 'готово');
+    expect([p.status() === 'готово', p.runs()]).toEqual([false, 1]);
   });
 
   it('close knows the "done" of the person on this branch, with the window closed', async () => {
