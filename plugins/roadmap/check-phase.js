@@ -379,8 +379,8 @@ function note(project, id, head, log) {
 /** @param {string} why @param {string} line @param {string} lang */
 const startWhy = (why, line, lang) => rule.say(rule.startWhy(why), lang, { line: short(line) });
 
-/** The command is one the program never runs: it is not for the consent. @param {View} w */
-const isBad = (w) => w.st === 'ask' && w.v.st === 'bad';
+/** The command is one the program never runs (why): it is not for the consent, also when it has taken the place of an approved one and st is "changed". @param {View} w */
+const isBad = (w) => w.st === 'ask' && !!w.v.why;
 
 /** Why a phase is not given to acceptance. @param {View} w @param {string} lang @param {string[]} [busy] who is at work */
 function whyOf(w, lang, busy = []) {

@@ -82,9 +82,10 @@ function roadmapCheckForm(kit) {
       : s.st === 'broken' ? T('chk.st.broken', 'Программа не запустит команду: файл утверждений не читается. Удалите его и утвердите команды заново: {what}', { what: s.what })
       : changed && !s.line && whole ? T('chk.all.erased', 'Команду убрали из паспорта. Без неё программа не проверит проект в конце фазы.')
       : changed && !s.line ? T('chk.st.erased', 'Команду убрали после запуска агента. Без неё программа не проверит карту сама.')
+      // The consent does not help here, whoever has changed the command.
+      : s.why ? T('chk.st.bad', 'Программа никогда не запустит такую команду.')
       : changed && whole ? T('chk.all.changed', 'Команду в паспорте изменили. Программа не запустит её без вашего согласия.')
       : changed ? T('chk.st.changed', 'Команда изменилась после запуска агента. Программа не запустит её без вашего согласия.')
-      : s.st === 'bad' ? T('chk.st.bad', 'Программа никогда не запустит такую команду.')
       : T('chk.st.new', 'Программа не запустит команду, пока вы её не утвердите.');
     const ask = !goes && !s.why && (changed || s.st === 'new');
     let out = `${cap}${person}${outcome(s)}${says ? `<div class="says${s.st === 'ok' ? ' good' : ''}">${esc(says)}${s.why ? ` ${esc(whyText(s.why, s.what))}` : ''}</div>` : ''}`;
