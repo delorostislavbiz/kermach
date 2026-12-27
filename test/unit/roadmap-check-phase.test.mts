@@ -2,6 +2,7 @@
 // done and no agent is at work, and a phase whose check is not green is not given to acceptance. The real main part of the
 // roadmap and the built CLI on a board of files; the command is a script of the test, which writes down that it was run.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -1349,21 +1350,35 @@ it('a board without the key goes as before', { timeout: 60000 }, async () => {
 });
 
 it('a board without the key: the approvals are not read once more for every phase', { timeout: 60000 }, async () => {
-  const many = Array.from({ length: 40 }, (_x, i) => i + 1);
-  const p = start(
-    Object.fromEntries(
-      many.map((n) => [`t${n}`, { phase: `f${n}`, status: 'готово', closed: '2020-01-02 10:00' } as Card]),
-    ),
-    { line: '', phases: Object.fromEntries(many.map((n) => [`f${n}`, 'идёт'])) },
-  );
-  await p.open();
-  const read = vi.spyOn(fs, 'readFileSync');
-  try {
-    await p.handle('board');
-    expect(read.mock.calls.filter(([f]) => String(f).includes('check-allow')).length).toBeLessThan(5);
-  } finally {
-    read.mockRestore();
-  }
+  // The window looks at the board by itself too: once soon after its start, and after a change of a file. On a busy machine that
+  // happens in the middle of the question. So a read is counted by who has asked for it and not by when it was made.
+  const question = new AsyncLocalStorage<string[]>();
+  const readsFor = async (phases: number) => {
+    const all = Array.from({ length: phases }, (_x, i) => i + 1);
+    const p = start(
+      Object.fromEntries(
+        all.map((n) => [`t${n}`, { phase: `f${n}`, status: 'готово', closed: '2020-01-02 10:00' } as Card]),
+      ),
+      { line: '', phases: Object.fromEntries(all.map((n) => [`f${n}`, 'идёт'])) },
+    );
+    await p.open();
+    const reads: string[] = [];
+    const real = fs.readFileSync;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation(((...a: Parameters<typeof real>) => {
+      if (String(a[0]).includes('check-allow')) question.getStore()?.push(String(new Error('read by').stack));
+      return real(...a);
+    }) as typeof real);
+    try {
+      await question.run(reads, () => p.handle('board'));
+      return [...reads];
+    } finally {
+      spy.mockRestore();
+    }
+  };
+  const few = await readsFor(5);
+  const many = await readsFor(40);
+  expect(few.length).toBeGreaterThan(0);
+  expect(many.length, [...new Set(many)].join('\n')).toBe(few.length);
 });
 
 describe('the window', () => {
