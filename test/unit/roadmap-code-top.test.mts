@@ -721,7 +721,19 @@ describe('kermach code top', { timeout: 120000 }, () => {
   /** How many times longer the calls of a name with many declarations may take than as many calls of a name with one or two. It is 1 to 3 now, and was dozens. */
   const LONGER = 10;
 
-  it('a class with one name in many files: the time is not that of the calls times the classes', () => {
+  /**
+   * Counts how often the declarations of these names are read. A list that is walked again for each call reads them again.
+   * Unlike a clock, the count is the same on a fast and on a busy computer.
+   */
+  const readsOf = (ix: any, names: string[]) => {
+    const count = { n: 0 };
+    for (const s of names.flatMap((n) => ix.byName.get(n)))
+      for (const [key, value] of Object.entries(s))
+        Object.defineProperty(s, key, { get: () => (count.n++, value), enumerable: true });
+    return count;
+  };
+
+  it('a class with one name in many files: the steps are not the calls times the classes', () => {
     const project = (same: number) =>
       Array.from({ length: 1000 }, (_, i) => {
         const k = i < same ? 'Box' : `K${i}`;
@@ -737,10 +749,12 @@ describe('kermach code top', { timeout: 120000 }, () => {
           calls: Array.from({ length: 50 }, (__, c) => ['run', c + 10, '', 'Box']),
         };
       });
-    const [ix, one] = [500, 1].map((same) => links.index({ head: {}, files: project(same) }));
-    const base = best(() => one.top(() => false));
-    expect(best(() => ix.top(() => false)) / base).toBeLessThan(LONGER);
+    const ix = links.index({ head: {}, files: project(500) });
+    const read = readsOf(ix, ['Box', 'run']);
     const got = ix.top(() => false);
+    // 50000 calls and 500 classes of one name: a few reads for a call, and not 500 of them.
+    expect(read.n).toBeGreaterThan(500);
+    expect(read.n).toBeLessThan(20 * 50000);
     expect(got.several).toBe(0);
     expect(ix.top().several).toBe(25000);
     expect(got.symbols).toEqual([]);
@@ -771,6 +785,199 @@ describe('kermach code top', { timeout: 120000 }, () => {
     // With a list for each call it is far longer, and gigabytes of memory when they are kept.
     const base = best(() => two.top());
     expect(best(() => ix.top()) / base).toBeLessThan(LONGER);
+  });
+
+  it('tests named a.test.js and b.spec.js are tests: their stubs stand below the code of the program', async () => {
+    const a = top(
+      await mapped('dot-tests', {
+        'src/core.js': 'function center(x) { return x; }\n',
+        'src/a.test.js': 'function esc(x) { return x; }\n',
+        'src/b.spec.js': 'function quote(x) { return x; }\n',
+        ...Object.fromEntries(Array.from({ length: 3 }, (_, i) => [`src/c${i}.js`, 'center(1);\n'])),
+        ...Object.fromEntries(Array.from({ length: USERS }, (_, i) => [`src/u${i}.js`, 'esc(1);\nquote(1);\n'])),
+      }),
+    );
+    expect(a.functions.rows).toEqual([
+      'src/core.js:1 function center — из файлов 3, мест 3 возможно',
+      'src/a.test.js:1 function esc — из файлов 12, мест 12 возможно',
+      'src/b.spec.js:1 function quote — из файлов 12, мест 12 возможно',
+    ]);
+  });
+
+  it('a call that fits two declarations of its own file only is not told as uncounted', async () => {
+    const two = 'class A {\n  run() {}\n}\nclass B {\n  run() {}\n}\nfunction go(x) {\n  x.run();\n}\n';
+    const own = code(await mapped('own-twins', { 'two.js': two, 'b.js': 'function b() {}\n' }), 'top');
+    expect(own.status, own.err).toBe(6);
+    expect(own.out).toContain('файлы не обращаются друг к другу');
+    expect(own.out).not.toContain('сразу к нескольким');
+    // The same call from another file fits them too, and that one is told.
+    const other = code(await mapped('other-twins', { 'two.js': two, 'b.js': 'x.run();\n' }), 'top');
+    expect(other.lines[0]).toMatch(/подходит по имени сразу к нескольким объявлениям: 1\./);
+  });
+
+  it('Rust: `use a::*` says nothing of the names and does not count for the file', async () => {
+    const star = 'use crate::types::*;\npub fn w() {}\n';
+    const a = top(
+      await mapped('rust-star', {
+        'Cargo.toml': '',
+        'src/lib.rs': 'mod types;\nmod small;\nmod a;\nmod b;\nmod c;\n',
+        'src/types.rs': 'pub struct Card { pub id: u32 }\n',
+        'src/small.rs': 'pub fn small() {}\n',
+        'src/a.rs': star,
+        'src/b.rs': star,
+        'src/c.rs': 'pub fn w() { crate::small::small(); }\n',
+      }),
+    );
+    expect(a.files.rows).toEqual(['src/small.rs — из файлов 1, мест 1']);
+  });
+
+  /** The lines of an answer above its first list. */
+  const aboveLists = (a: { lines: string[] }) =>
+    a.lines.slice(
+      0,
+      a.lines.findIndex((l) => l.startsWith('== ')),
+    );
+  const lineAbove = (a: { lines: string[] }, what: string) =>
+    aboveLists(a).find((l) => l.startsWith(`по имени, зато из большего числа файлов, чем ${what} в списке: `)) ?? '';
+  const many = (n: number, at: (i: number) => string, text: string): Files =>
+    Object.fromEntries(Array.from({ length: n }, (_, i) => [at(i), text]));
+  const exactPair: Files = {
+    'src/pair.js': 'function pair(x) { return x; }\nmodule.exports = { pair };\n',
+    'src/a.js': "const { pair } = require('./pair');\npair(1);\n",
+    'src/b.js': "const { pair } = require('./pair');\npair(1);\n",
+  };
+
+  it('the line above the list does not name a function of the language', async () => {
+    const root = await mapped('built-in', {
+      ...exactPair,
+      'js/wrap.js':
+        'function setTimeout(f) {}\nfunction clearTimeout(t) {}\nfunction fetch(u) {}\nfunction tick() {}\n',
+      'js/tools.js': 'function show(x) { return x; }\n',
+      'src/api.js': 'class Api {\n  static fetch() {}\n}\n',
+      ...many(12, (i) => `js/p${i}.js`, 'setTimeout(1);\nclearTimeout(1);\nfetch(1);\n'),
+      ...many(3, (i) => `js/t${i}.js`, 'tick();\nsetTimeout(1);\n'),
+      ...many(5, (i) => `js/q${i}.js`, 'show(1);\n'),
+      // A method of a class of the project with such a name is not the function of the language.
+      ...many(6, (i) => `src/f${i}.js`, 'Api.fetch();\n'),
+    });
+    const a = top(root);
+    expect(lineAbove(a, 'первая функция')).toBe(
+      'по имени, зато из большего числа файлов, чем первая функция в списке: src/api.js:2 Api.fetch (6), js/tools.js:1 show (5), js/wrap.js:4 tick (3)',
+    );
+    // Of the 15 files that refer to js/wrap.js only 3 do it by a name of its own.
+    expect(lineAbove(a, 'первый файл')).toBe(
+      'по имени, зато из большего числа файлов, чем первый файл в списке: src/api.js (6), js/tools.js (5), js/wrap.js (3)',
+    );
+    // The list itself is as it was.
+    expect(a.functions.rows).toContain('js/wrap.js:1 function setTimeout — из файлов 15, мест 15 возможно');
+  });
+
+  it('a function of the project named as one of the language: calls by name are not named above', async () => {
+    const a = top(
+      await mapped('built-in-exact', {
+        ...exactPair,
+        'src/http.js': 'function fetch(u) {}\nmodule.exports = { fetch };\n',
+        'src/c.js': "const { fetch } = require('./http');\nfetch(1);\n",
+        ...many(12, (i) => `js/p${i}.js`, 'fetch(1);\n'),
+      }),
+    );
+    expect(a.functions.rows).toContain('src/http.js:1 function fetch — из файлов 1, мест 1, ещё из файлов 12 возможно');
+    expect(a.out).not.toContain('зато из большего');
+  });
+
+  it('the functions of the language are those of the language of the call', async () => {
+    const python = top(
+      await mapped('built-in-py', {
+        'app/pair.py': 'def pair(x):\n    return x\n',
+        'app/a.py': 'from .pair import pair\npair(1)\n',
+        'app/b.py': 'from .pair import pair\npair(1)\n',
+        'app/util.py': 'def print(x):\n    return x\n',
+        'app/fetch.py': 'def fetch(x):\n    return x\n',
+        ...many(6, (i) => `cli/p${i}.py`, 'print(1)\n'),
+        ...many(4, (i) => `cli/q${i}.py`, 'fetch(1)\n'),
+      }),
+    );
+    expect(lineAbove(python, 'первая функция')).toBe(
+      'по имени, зато из большего числа файлов, чем первая функция в списке: app/fetch.py:1 fetch (4)',
+    );
+    const php = top(
+      await mapped('built-in-php', {
+        ...exactPair,
+        'inc/f.php': '<?php\nfunction fetch($x) {}\n',
+        ...many(5, (i) => `p${i}.php`, '<?php\nfetch(1);\n'),
+      }),
+    );
+    expect(lineAbove(php, 'первая функция')).toContain('inc/f.php:2 fetch (5)');
+  });
+
+  const unseen = (n: number) => `импортов через псевдоним пути не посчитано: ${n} — куда они ведут, по карте не видно`;
+
+  it('imports by a path alias are told in the answer, packages and sheets are not', async () => {
+    const card = "import { center, other } from '@/lib/db';\ncenter(other);\n";
+    const packages =
+      "import React from 'react';\nimport x from '@scope/pkg';\nimport fs from 'node:fs';\nimport s from '@/a.module.css';\nimport i from '~/logo.svg?url';\n";
+    const lib: Files = { 'src/lib/db.ts': 'export function center(x) {}\nexport const other = 1;\n' };
+    const a = top(
+      await mapped('alias', {
+        ...exactPair,
+        ...lib,
+        ...many(3, (i) => `src/u${i}.ts`, card),
+        'src/tilde.ts': "import { a } from '~/lib/db';\nimport { b } from '#lib/db';\nimport c from '$lib/db';\n",
+        'src/pk.ts': packages,
+      }),
+    );
+    expect(a.files.rows).toEqual(['src/pair.js — из файлов 2, мест 2']);
+    expect(aboveLists(a)).toContain(unseen(6));
+    // With every import by an alias nothing is found, and the answer says why.
+    const only = code(await mapped('alias-only', { ...lib, ...many(3, (i) => `src/u${i}.ts`, card) }), 'top');
+    expect(only.status, only.err).toBe(6);
+    expect(only.lines).toContain(unseen(3));
+    expect(top(await mapped('alias-none', { ...exactPair, 'src/pk.ts': packages })).out).not.toContain('псевдоним');
+  });
+
+  it('a path alias of tsconfig.json and jsconfig.json is an alias too', async () => {
+    const use = (spec: string) => `import { center } from '${spec}';\ncenter();\n`;
+    const a = top(
+      await mapped('alias-config', {
+        ...exactPair,
+        'tsconfig.json':
+          '{\n  // no paths of its own\n  "files": [],\n  "references": [{ "path": "./tsconfig.app.json" }],\n}\n',
+        'tsconfig.app.json': '{ "extends": "./base.json", "include": ["src"] }\n',
+        'base.json':
+          '{\n  /* "@app/*" has the sign of a comment inside a string */\n  "compilerOptions": {\n    "paths": {\n      "@app/*": ["./src/*"],\n      "config": ["./src/config.ts"],\n      "react": ["./node_modules/@types/react"],\n      "*": ["./types/*"],\n    },\n  },\n}\n',
+        'web/jsconfig.json': '{ "compilerOptions": { "paths": { "ui/*": ["./ui/*"] } } }\n',
+        // Of the root only "@app/lib/db" and "config" are aliases: ui/* is of the folder web.
+        'src/u.ts': use('@app/lib/db') + use('config') + use('react') + use('@scope/pkg') + use('ui/button'),
+        'web/u.js': use('ui/button'),
+      }),
+    );
+    expect(aboveLists(a)).toContain(unseen(3));
+  });
+
+  it('two files whose long paths end alike are two rows', async () => {
+    const end = `${'a-folder-with-a-long-name/'.repeat(8)}m.js`;
+    const fn = 'function twin() {}\nmodule.exports = { twin };\n';
+    const root = await mapped('long-twins', {
+      [`one/${end}`]: fn,
+      [`two/${end}`]: fn,
+      'u.js': `const a = require('./one/${end}');\nconst b = require('./two/${end}');\na.twin();\nb.twin();\n`,
+    });
+    for (const args of [[], ['--short']]) {
+      const a = top(root, ...args);
+      for (const list of [a.files, a.functions]) {
+        expect(list.total, args.join()).toBe(2);
+        expect(list.rows, args.join()).toHaveLength(2);
+        expect(
+          list.rows.filter((r) => r.startsWith('one/')),
+          list.rows.join('\n'),
+        ).toHaveLength(1);
+        expect(
+          list.rows.filter((r) => r.startsWith('two/')),
+          list.rows.join('\n'),
+        ).toHaveLength(1);
+        for (const r of list.rows) expect(r).toContain('a-folder-with-a-long-name/m.js');
+      }
+    }
   });
 
   it('the help says which references are not in the map', () => {
