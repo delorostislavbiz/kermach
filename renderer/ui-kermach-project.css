@@ -66,7 +66,7 @@ html.k-hidden :is(.tab.busy .tt svg, .term.busy .tile svg) { animation-play-stat
   :is(.tab.busy .tt svg, .term.busy .tile svg) { animation: none; outline: 1.5px solid var(--c, currentColor); outline-offset: 1px; border-radius: 3px; }
 }
 
-/* --- The terminal: edge to edge between the left panel, the line over it and the bottom line; no frame and no corners of its own. ---
+/* --- The terminal: it fills the middle panel under the line over it, up to the border of the panel; no frame and no corners of its own. ---
    What lies on it, from below: the header of a part (8), the divider of the parts (9), the frame of the tab's own colour (10), the line
    of the part with the keys (11). All of it is drawn over .pane: a border of .pane would change the size that the fit of xterm measures.
    So the padding of .xterm below is never less than 2 px: the frame must not cover the text. */
@@ -74,7 +74,9 @@ html:is([data-ui="kermach"], [data-ui="termius"]) { --pane-pad: 0px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.pane, .pane.page) { inset: var(--pane-pad); overflow: hidden; }
 html:is([data-ui="kermach"], [data-ui="termius"]) .pane:not(.page) { background: var(--term); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #panes > .lgrip { z-index: 9; }
-html:is([data-ui="kermach"], [data-ui="termius"]) .pane.tinted:not(.page)::before { border-radius: 0; z-index: 10; }
+/* The frame of the tab's colour goes along the lower corners of the panel, which cuts what lies over them. In a layout only the parts
+   that stand in a corner have it round: paneStyle (project/layout-view.ts) says which. */
+html:is([data-ui="kermach"], [data-ui="termius"]) .pane.tinted:not(.page)::before { border-radius: var(--pane-corners, 0 0 var(--panel-r-in) var(--panel-r-in)); z-index: 10; }
 /* The header of a part, 34 px: a dot of 8 px in the colour of the terminal, the name (700), "· state". Its place is the padding-top of .xterm: the fit of xterm takes the padding of .xterm itself off. */
 html:is([data-ui="kermach"], [data-ui="termius"]) .pane > .phead { display: flex; align-items: center; gap: 8px; position: absolute; left: 0; right: 0; top: 0; height: 34px; padding: 0 12px 0 16px; z-index: 8;
   background: linear-gradient(var(--selected), var(--selected)) var(--bg); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; }
@@ -93,9 +95,9 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-limits .lbar { display
 html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-limits .lbar b { display: block; height: 100%; transform-origin: left; animation: kFill 1.2s var(--ease-in) both; }
 @media (prefers-reduced-motion: reduce) { html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-limits .lbar b { animation: none; } }
 
-/* --- Правая панель (макет w23–w25, t2143): вплотную к окну, прямые углы, слева линия 1 px, своей карточки нет. Сверху 34 — место полосы вкладок #rtabs.
-   Линия и полоса — внутри ширины #right (border-box), её считает right-resize.js. Файлы плагинов не тронуты. --- */
-html:is([data-ui="kermach"], [data-ui="termius"]) #right { width: 380px; padding: 34px 0 0; border-left: 1px solid var(--line); }
+/* --- Правая панель (макет w23–w25, t2143). Сверху 34 — место полосы вкладок #rtabs.
+   Рамка панели и полоса — внутри ширины #right (border-box), её считает project/right.ts. Файлы плагинов не тронуты. --- */
+html:is([data-ui="kermach"], [data-ui="termius"]) #right { width: 380px; padding: 34px 0 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #right > * { background: var(--bg); border: 0; border-radius: 0; overflow: hidden; }
 /* Рядом с панелью 380 вкладке 1366×768 при 125 % остаётся около 430 px: путь в «Промптах» переносится, таблицы «Кредитов» не сжимаются до нуля — страница листается. */
 html:is([data-ui="kermach"], [data-ui="termius"]) .prpane .prctx summary { overflow-wrap: anywhere; }
@@ -104,7 +106,15 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-credits-panel .cr-tbl 
 /* ===== The frame of the project window =====
    The header over the full width: the project, the place of a command line, the sections, the buttons of the window. At the left "+ New tab"
    and the tabs in groups. Over the terminal the line of the open tab, "Layout", "⋯"; no strip of tabs (#tabs is hidden, its markup stays).
-   The parts stand edge to edge, with a line of 1 px between them. */
+   The header and the bottom line go from edge to edge. Between them stand three panels, the left one, the middle one with its top
+   line, and the right one: each with a border of 1 px and corners of 12, 8 px from its neighbour and from the edges. */
+html:is([data-ui="kermach"], [data-ui="termius"]) { --panel-r: var(--corner, 12px); --panel-r-in: var(--corner, 11px); }
+/* The gaps are margins: the room for the right panel is counted with them (project/right-mount.ts). */
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(#side, #center, #right) { margin: 8px; border: 1px solid var(--line); border-radius: var(--panel-r); overflow: hidden; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #side { margin-right: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #right { margin-left: 0; }
+/* The edge that is dragged lies in the gap before the right panel and takes no room of its own. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #rightGrip { flex-basis: 8px; margin: 0 0 0 -8px; }
 /* The left padding of the title: on macOS the place of the three buttons of the system. A rule of html.mac for #title itself is weaker
    than the one below. */
 html:is([data-ui="kermach"], [data-ui="termius"]) { --title-left: 10px; }
@@ -126,8 +136,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) body:has(#tabrow) #title .btns
 html:is([data-ui="kermach"], [data-ui="termius"]) #title .btns div { height: 100%; }
 html.mac:is([data-ui="kermach"], [data-ui="termius"]) #title .btns { display: none; }
 
-/* The left panel stands between the header and the bottom line, edge to edge; the line at its right parts it from the terminal. */
-html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side { width: 240px; padding: 0; background: var(--bg); overflow: hidden; }
+html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side { width: 240px; padding: 0; background: var(--side); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom { height: 28px; gap: 18px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
 /* «N терминалов · M ждут» — справа, после частей плагинов (Git, лимиты, кредиты): плагины дописывают свои части позже счётчика. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #tabCount { order: 9; margin-left: auto; font-weight: 600; color: var(--text); }
@@ -189,7 +198,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #panes:not(.split) .pane > .xt
 
 /* Правая панель: сверху вкладки «Роадмап / Файлы / История / Git», «⋯», «развернуть», «закрыть». #rtabs лежит поверх места над панелями.
    Числа макета (PanelTabs, t2143): полоса 34, поля 6, снизу линия; вкладка 26, поля 8, шрифт 12 (--fs-btn минус .5); выбранная залита акцентом. */
-html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs:not([hidden]) { display: flex; position: fixed; z-index: 15; align-items: center; gap: 2px; box-sizing: border-box; height: 34px; padding: 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs:not([hidden]) { display: flex; position: fixed; z-index: 15; align-items: center; gap: 2px; box-sizing: border-box; height: 34px; padding: 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); border-radius: var(--panel-r-in) var(--panel-r-in) 0 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div { height: 26px; display: flex; align-items: center; padding: 0 8px; font-size: calc(var(--fs-btn, 12.5px) - .5px); color: var(--text); white-space: nowrap; cursor: default; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div:hover { background: var(--selected); color: var(--text); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div.on, html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div.on:hover { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }

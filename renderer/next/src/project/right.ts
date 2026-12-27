@@ -59,7 +59,7 @@ export type Right = {
   /** A drag going on: where the pointer was, and the width then. */
   readonly drag: { readonly x0: number; readonly w0: number } | null;
   readonly ui: string;
-  /** The width of #main and the width the left panel takes (with its margins). */
+  /** The width of #main without the gaps of the middle and the right panel, and the width the left panel takes (with its margins). */
   readonly mainW: number;
   readonly sideW: number;
   /** The width the plugin asked the panel to fit its content (Git, `RightResize.fit`); null none. */

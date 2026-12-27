@@ -630,9 +630,28 @@ describe('renderer/next: the layouts of the project page', () => {
 
   /** A tab as main gives it to a plugin that opened it. */
   const openedTab = (sid: string, kind: string) => ({
-    ...{ sid, kind, title: sid, color: '', runs: '', icon: '', bypass: false, warm: false, warmLast: null },
-    ...{ ctxWin: '', ctxRun: '', card: false, state: '', alive: true, hidden: false, connecting: false },
-    ...{ failed: false, notice: '' },
+    sid,
+    kind,
+    title: sid,
+    color: '',
+    runs: '',
+    icon: '',
+    bypass: false,
+    warm: false,
+    warmLast: null,
+    ...{
+      ctxWin: '',
+      ctxRun: '',
+      card: false,
+      state: '',
+      alive: true,
+      hidden: false,
+      connecting: false,
+    },
+    ...{
+      failed: false,
+      notice: '',
+    },
   });
 
   it('P35: a part that waits for its tab takes one that a plugin opened and does not show, at once; the keys stay (project-page.js:759)', async () => {

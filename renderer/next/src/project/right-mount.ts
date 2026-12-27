@@ -122,13 +122,14 @@ export const RightPanel = Mount.makeStream(
         const readSize = () => {
           const main = $('main');
           const side = $('side');
-          let sideW = 0;
-          if (side && side.offsetWidth) {
-            const cs = win.getComputedStyle(side);
-            sideW = side.offsetWidth + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
-          }
+          const margins = (el: Element | null) => {
+            const cs = el && win.getComputedStyle(el);
+            return cs ? (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0) : 0;
+          };
+          const sideW = side && side.offsetWidth ? side.offsetWidth + margins(side) : 0;
           const ui = doc.documentElement.dataset.ui || '';
-          const mainW = main ? main.clientWidth : 0;
+          // The gaps around the middle and the right panel are room of neither.
+          const mainW = main ? Math.max(0, main.clientWidth - margins($('center')) - margins($('right'))) : 0;
           const key = `${mainW},${sideW},${ui}`;
           if (key === toldSize) return;
           toldSize = key;
@@ -147,9 +148,10 @@ export const RightPanel = Mount.makeStream(
             return;
           }
           const r = right.getBoundingClientRect();
-          rtabs.style.left = `${Math.round(r.left) + 1}px`;
-          rtabs.style.top = `${Math.round(r.top)}px`;
-          rtabs.style.width = `${Math.max(0, Math.round(r.width) - 1)}px`;
+          // Inside the border of the panel: over it the strip would hide the line and the corners.
+          rtabs.style.left = `${Math.round(r.left) + right.clientLeft}px`;
+          rtabs.style.top = `${Math.round(r.top) + right.clientTop}px`;
+          rtabs.style.width = `${Math.max(0, right.clientWidth)}px`;
           const ui = doc.documentElement.dataset.ui || '';
           const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${ui},${win.devicePixelRatio}|${now.sig}|${toldRows}|${relooks}`;
           const strip = unsqueezed(rtabs, () => {
