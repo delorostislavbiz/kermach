@@ -70,8 +70,8 @@ function settingsOf(file, seen) {
   const base = optionOf(file, 'baseUrl', new Set());
   const bases = base && typeof base.value === 'string' ? [path.resolve(path.dirname(base.at), base.value)] : [];
   const { references } = readConfig(file) || {};
-  // A full path may be one of a network folder: a project that came from elsewhere must not send there.
-  const parts = Array.isArray(references) ? references.map((r) => r && r.path).filter((p) => typeof p === 'string' && !path.isAbsolute(p)) : [];
+  // A full path, or one of another disk (Z:app), may lead to a network folder: a project that came from elsewhere must not send there.
+  const parts = Array.isArray(references) ? references.map((r) => r && r.path).filter((p) => typeof p === 'string' && !path.isAbsolute(p) && !/^[a-z]:/i.test(p)) : [];
   return [{ keys, bases }, ...parts.flatMap((p) => settingsOf(configAt(file, p), seen))];
 }
 

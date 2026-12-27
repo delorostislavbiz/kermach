@@ -928,7 +928,14 @@ describe('kermach code top', { timeout: 120000 }, () => {
 
   it('PHP: functions declared for an older version of the language take no place above the list', async () => {
     const guarded = (n: string) => `if (!function_exists('${n}')) {\n    function ${n}($x) {}\n}\n`;
-    const names = ['str_contains', 'mb_substr', 'array_key_first', 'sodium_crypto_secretbox', 'MB_StrLen'];
+    const names = [
+      'str_contains',
+      'mb_substr',
+      'array_key_first',
+      'sodium_crypto_secretbox',
+      'cal_days_in_month',
+      'MB_StrLen',
+    ];
     const classes = ['Exception', 'DateTimeImmutable'];
     const a = top(
       await mapped('built-in-php-compat', {
@@ -1152,7 +1159,7 @@ describe('kermach code top', { timeout: 120000 }, () => {
   });
 
   it('a config that names a network folder does not send there', async () => {
-    const other = ['//host.invalid/share/app', '\\\\host.invalid\\share\\app', '/elsewhere/app'];
+    const other = ['//host.invalid/share/app', '\\\\host.invalid\\share\\app', '/elsewhere/app', 'Q:app'];
     const root = await mapped('alias-network', {
       'tsconfig.json': JSON.stringify({
         extends: other,
@@ -1285,8 +1292,22 @@ describe('kermach code top', { timeout: 120000 }, () => {
     // Each row still tells which file it is about: the end of each of the three folders is there.
     for (const { rows } of [eight.files, eight.functions])
       expect(new Set(rows).size, rows.join('\n')).toBe(rows.length);
-    const full = top(path.join(work, 'long-eight'));
-    for (const { rows } of [full.files, full.functions]) expect(new Set(rows).size, rows.join('\n')).toBe(rows.length);
+    // The same with folders a little longer than their share of the row, and with ones that differ at their beginning before a long name of a function.
+    const near = (x: string) => ['1', '2'].map((n) => `${x}-${'long-'.repeat(7)}${n}`);
+    const first = (x: string) => ['1', '2'].map((n) => `${n}${x}${'-long'.repeat(12)}`);
+    const name = `twin${'WithALongName'.repeat(9)}`;
+    const begin = Object.entries(project(every(first('a'), first('b'), first('c'))));
+    const roots = [
+      path.join(work, 'long-eight'),
+      await mapped('long-near', project(every(near('a'), near('b'), ['same-'.repeat(8)], near('c')))),
+      await mapped('long-first', Object.fromEntries(begin.map(([p, text]) => [p, text.replaceAll('twin', name)]))),
+    ];
+    for (const own of roots) {
+      const full = top(own);
+      expect(full.files.rows).toHaveLength(8);
+      for (const { rows } of [full.files, full.functions])
+        expect(new Set(rows).size, rows.join('\n')).toBe(rows.length);
+    }
   });
 
   it('--short: an exact row and a "maybe" row of one line are two rows', async () => {

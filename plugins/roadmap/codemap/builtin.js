@@ -62,38 +62,43 @@ const BUILT_IN = {
     'gc_mem_caches gc_collect_cycles gc_enabled gc_enable gc_disable gc_status get_error_handler get_exception_handler Exception ErrorException Error ' +
     'CompileError ParseError TypeError ArgumentCountError ValueError ArithmeticError DivisionByZeroError UnhandledMatchError RequestParseBodyException ' +
     'ClosedGeneratorException WeakReference WeakMap ReturnTypeWillChange AllowDynamicProperties SensitiveParameter SensitiveParameterValue Fiber ' +
-    'FiberError stdClass bcadd bcsub bcmul bcdiv bcmod bcdivmod bcpowmod bcpow bcsqrt bccomp bcscale bcfloor bcceil bcround ctype_alnum ctype_alpha ' +
-    'ctype_cntrl ctype_digit ctype_lower ctype_graph ctype_print ctype_punct ctype_space ctype_upper ctype_xdigit strtotime date idate gmdate mktime ' +
-    'gmmktime checkdate strftime gmstrftime time localtime getdate date_create date_create_immutable date_create_from_format ' +
-    'date_create_immutable_from_format date_parse date_parse_from_format date_get_last_errors date_format date_modify date_add date_sub ' +
-    'date_timezone_get date_timezone_set date_offset_get date_diff date_time_set date_date_set date_isodate_set date_timestamp_set date_timestamp_get ' +
-    'timezone_open timezone_name_get timezone_name_from_abbr timezone_offset_get timezone_transitions_get timezone_location_get ' +
-    'timezone_identifiers_list timezone_abbreviations_list timezone_version_get date_interval_create_from_date_string date_interval_format ' +
-    'date_default_timezone_set date_default_timezone_get date_sunrise date_sunset date_sun_info DateTime DateTimeImmutable DateTimeZone DateInterval ' +
-    'DatePeriod DateError DateObjectError DateRangeError DateException DateInvalidTimeZoneException DateInvalidOperationException ' +
-    'DateMalformedStringException DateMalformedIntervalStringException DateMalformedPeriodStringException hash hash_file hash_hmac hash_hmac_file ' +
-    'hash_init hash_update hash_update_stream hash_update_file hash_final hash_copy hash_algos hash_hmac_algos hash_pbkdf2 hash_equals hash_hkdf ' +
-    'mhash_get_block_size mhash_get_hash_name mhash_keygen_s2k mhash_count mhash iconv_strlen iconv_substr iconv_strpos iconv_strrpos ' +
-    'iconv_mime_encode iconv_mime_decode iconv_mime_decode_headers iconv iconv_set_encoding iconv_get_encoding json_encode json_decode json_validate ' +
-    'json_last_error json_last_error_msg JsonException preg_match preg_match_all preg_replace preg_filter preg_replace_callback ' +
-    'preg_replace_callback_array preg_split preg_quote preg_grep preg_last_error preg_last_error_msg lcg_value mt_srand srand rand mt_rand ' +
-    'mt_getrandmax getrandmax random_bytes random_int class_implements class_parents class_uses spl_autoload spl_autoload_call spl_autoload_extensions ' +
-    'spl_autoload_functions spl_autoload_register spl_autoload_unregister spl_classes spl_object_hash spl_object_id iterator_apply iterator_count ' +
-    'iterator_to_array LogicException BadFunctionCallException BadMethodCallException DomainException InvalidArgumentException LengthException ' +
-    'OutOfRangeException RuntimeException OutOfBoundsException OverflowException RangeException UnderflowException UnexpectedValueException ' +
-    'RecursiveIteratorIterator IteratorIterator CallbackFilterIterator RecursiveCallbackFilterIterator ParentIterator LimitIterator CachingIterator ' +
-    'RecursiveCachingIterator NoRewindIterator AppendIterator InfiniteIterator RegexIterator RecursiveRegexIterator EmptyIterator ' +
-    'RecursiveTreeIterator ArrayObject ArrayIterator RecursiveArrayIterator SplFileInfo DirectoryIterator FilesystemIterator ' +
-    'RecursiveDirectoryIterator GlobIterator SplFileObject SplTempFileObject SplDoublyLinkedList SplQueue SplStack SplMinHeap SplMaxHeap ' +
-    'SplPriorityQueue SplFixedArray SplObjectStorage MultipleIterator session_name session_module_name session_save_path session_id session_create_id ' +
-    'session_regenerate_id session_decode session_encode session_destroy session_unset session_gc session_get_cookie_params session_write_close ' +
-    'session_abort session_reset session_status session_register_shutdown session_commit session_set_save_handler session_cache_limiter ' +
-    'session_cache_expire session_set_cookie_params session_start SessionHandler token_get_all token_name PhpToken ob_gzhandler zlib_get_coding_type ' +
-    'gzfile gzopen readgzfile zlib_encode zlib_decode gzdeflate gzencode gzcompress gzinflate gzdecode gzuncompress gzwrite gzputs gzrewind gzclose ' +
-    'gzeof gzgetc gzpassthru gzseek gztell gzread gzgets deflate_init deflate_add inflate_init inflate_add inflate_get_status inflate_get_read_len ' +
-    'InflateContext DeflateContext libxml_set_streams_context libxml_use_internal_errors libxml_get_last_error libxml_get_errors libxml_clear_errors ' +
-    'libxml_disable_entity_loader libxml_set_external_entity_loader libxml_get_external_entity_loader LibXMLError dom_import_simplexml ' +
-    'Dom\import_simplexml DOMException DOMImplementation DOMNode DOMNameSpaceNode DOMDocumentFragment DOMDocument DOMNodeList DOMNamedNodeMap ' +
+    'FiberError stdClass bcadd bcsub bcmul bcdiv bcmod bcdivmod bcpowmod bcpow bcsqrt bccomp bcscale bcfloor bcceil bcround cal_days_in_month ' +
+    'cal_from_jd cal_info cal_to_jd easter_date easter_days frenchtojd gregoriantojd jddayofweek jdmonthname jdtofrench jdtogregorian jdtojewish ' +
+    'jdtojulian jdtounix jewishtojd juliantojd unixtojd ctype_alnum ctype_alpha ctype_cntrl ctype_digit ctype_lower ctype_graph ctype_print ' +
+    'ctype_punct ctype_space ctype_upper ctype_xdigit strtotime date idate gmdate mktime gmmktime checkdate strftime gmstrftime time localtime getdate ' +
+    'date_create date_create_immutable date_create_from_format date_create_immutable_from_format date_parse date_parse_from_format ' +
+    'date_get_last_errors date_format date_modify date_add date_sub date_timezone_get date_timezone_set date_offset_get date_diff date_time_set ' +
+    'date_date_set date_isodate_set date_timestamp_set date_timestamp_get timezone_open timezone_name_get timezone_name_from_abbr timezone_offset_get ' +
+    'timezone_transitions_get timezone_location_get timezone_identifiers_list timezone_abbreviations_list timezone_version_get ' +
+    'date_interval_create_from_date_string date_interval_format date_default_timezone_set date_default_timezone_get date_sunrise date_sunset ' +
+    'date_sun_info DateTime DateTimeImmutable DateTimeZone DateInterval DatePeriod DateError DateObjectError DateRangeError DateException ' +
+    'DateInvalidTimeZoneException DateInvalidOperationException DateMalformedStringException DateMalformedIntervalStringException ' +
+    'DateMalformedPeriodStringException hash hash_file hash_hmac hash_hmac_file hash_init hash_update hash_update_stream hash_update_file hash_final ' +
+    'hash_copy hash_algos hash_hmac_algos hash_pbkdf2 hash_equals hash_hkdf mhash_get_block_size mhash_get_hash_name mhash_keygen_s2k mhash_count ' +
+    'mhash iconv_strlen iconv_substr iconv_strpos iconv_strrpos iconv_mime_encode iconv_mime_decode iconv_mime_decode_headers iconv iconv_set_encoding ' +
+    'iconv_get_encoding json_encode json_decode json_validate json_last_error json_last_error_msg JsonException preg_match preg_match_all preg_replace ' +
+    'preg_filter preg_replace_callback preg_replace_callback_array preg_split preg_quote preg_grep preg_last_error preg_last_error_msg lcg_value ' +
+    'mt_srand srand rand mt_rand mt_getrandmax getrandmax random_bytes random_int readline readline_info readline_add_history readline_clear_history ' +
+    'readline_list_history readline_read_history readline_write_history readline_completion_function ReflectionException Reflection ReflectionFunction ' +
+    'ReflectionGenerator ReflectionParameter ReflectionNamedType ReflectionUnionType ReflectionIntersectionType ReflectionMethod ReflectionClass ' +
+    'ReflectionObject ReflectionProperty ReflectionClassConstant ReflectionExtension ReflectionZendExtension ReflectionEnum ReflectionEnumUnitCase ' +
+    'ReflectionEnumBackedCase ReflectionFiber ReflectionConstant class_implements class_parents class_uses spl_autoload spl_autoload_call ' +
+    'spl_autoload_extensions spl_autoload_functions spl_autoload_register spl_autoload_unregister spl_classes spl_object_hash spl_object_id ' +
+    'iterator_apply iterator_count iterator_to_array LogicException BadFunctionCallException BadMethodCallException DomainException ' +
+    'InvalidArgumentException LengthException OutOfRangeException RuntimeException OutOfBoundsException OverflowException RangeException ' +
+    'UnderflowException UnexpectedValueException RecursiveIteratorIterator IteratorIterator CallbackFilterIterator RecursiveCallbackFilterIterator ' +
+    'ParentIterator LimitIterator CachingIterator RecursiveCachingIterator NoRewindIterator AppendIterator InfiniteIterator RegexIterator ' +
+    'RecursiveRegexIterator EmptyIterator RecursiveTreeIterator ArrayObject ArrayIterator RecursiveArrayIterator SplFileInfo DirectoryIterator ' +
+    'FilesystemIterator RecursiveDirectoryIterator GlobIterator SplFileObject SplTempFileObject SplDoublyLinkedList SplQueue SplStack SplMinHeap ' +
+    'SplMaxHeap SplPriorityQueue SplFixedArray SplObjectStorage MultipleIterator session_name session_module_name session_save_path session_id ' +
+    'session_create_id session_regenerate_id session_decode session_encode session_destroy session_unset session_gc session_get_cookie_params ' +
+    'session_write_close session_abort session_reset session_status session_register_shutdown session_commit session_set_save_handler ' +
+    'session_cache_limiter session_cache_expire session_set_cookie_params session_start SessionHandler token_get_all token_name PhpToken ob_gzhandler ' +
+    'zlib_get_coding_type gzfile gzopen readgzfile zlib_encode zlib_decode gzdeflate gzencode gzcompress gzinflate gzdecode gzuncompress gzwrite ' +
+    'gzputs gzrewind gzclose gzeof gzgetc gzpassthru gzseek gztell gzread gzgets deflate_init deflate_add inflate_init inflate_add inflate_get_status ' +
+    'inflate_get_read_len InflateContext DeflateContext libxml_set_streams_context libxml_use_internal_errors libxml_get_last_error libxml_get_errors ' +
+    'libxml_clear_errors libxml_disable_entity_loader libxml_set_external_entity_loader libxml_get_external_entity_loader LibXMLError ' +
+    'dom_import_simplexml DOMException DOMImplementation DOMNode DOMNameSpaceNode DOMDocumentFragment DOMDocument DOMNodeList DOMNamedNodeMap ' +
     'DOMCharacterData DOMAttr DOMElement DOMText DOMComment DOMCdataSection DOMDocumentType DOMNotation DOMEntity DOMEntityReference ' +
     'DOMProcessingInstruction DOMXPath filter_has_var filter_input filter_var filter_input_array filter_var_array filter_list filter_id set_time_limit ' +
     'header_register_callback ob_start ob_flush ob_clean ob_end_flush ob_end_clean ob_get_flush ob_get_clean ob_get_contents ob_get_level ' +
@@ -210,17 +215,17 @@ const BUILT_IN = {
     'mb_decode_mimeheader mb_convert_kana mb_convert_variables mb_encode_numericentity mb_decode_numericentity mb_send_mail mb_get_info ' +
     'mb_check_encoding mb_scrub mb_ord mb_chr mb_str_pad mb_regex_encoding mb_ereg mb_eregi mb_ereg_replace mb_eregi_replace mb_ereg_replace_callback ' +
     'mb_split mb_ereg_match mb_ereg_search mb_ereg_search_pos mb_ereg_search_regs mb_ereg_search_init mb_ereg_search_getregs mb_ereg_search_getpos ' +
-    'mb_ereg_search_setpos mb_regex_set_options SQLite3Exception SQLite3 zip_open zip_close zip_read zip_entry_open zip_entry_close zip_entry_read ' +
-    'zip_entry_name zip_entry_compressedsize zip_entry_filesize zip_entry_compressionmethod ZipArchive gmp_init gmp_import gmp_export gmp_intval ' +
-    'gmp_strval gmp_add gmp_sub gmp_mul gmp_div_qr gmp_div_q gmp_div_r gmp_div gmp_mod gmp_divexact gmp_neg gmp_abs gmp_fact gmp_sqrt gmp_sqrtrem ' +
-    'gmp_root gmp_rootrem gmp_pow gmp_powm gmp_perfect_square gmp_perfect_power gmp_prob_prime gmp_gcd gmp_gcdext gmp_lcm gmp_invert gmp_jacobi ' +
-    'gmp_legendre gmp_kronecker gmp_cmp gmp_sign gmp_random_seed gmp_random_bits gmp_random_range gmp_and gmp_or gmp_com gmp_xor gmp_setbit gmp_clrbit ' +
-    'gmp_testbit gmp_scan0 gmp_scan1 gmp_popcount gmp_hamdist gmp_nextprime gmp_binomial GMP sodium_crypto_aead_aes256gcm_is_available ' +
-    'sodium_crypto_aead_aes256gcm_decrypt sodium_crypto_aead_aes256gcm_encrypt sodium_crypto_aead_aes256gcm_keygen ' +
-    'sodium_crypto_aead_aegis128l_decrypt sodium_crypto_aead_aegis128l_encrypt sodium_crypto_aead_aegis128l_keygen sodium_crypto_aead_aegis256_decrypt ' +
-    'sodium_crypto_aead_aegis256_encrypt sodium_crypto_aead_aegis256_keygen sodium_crypto_aead_chacha20poly1305_decrypt ' +
-    'sodium_crypto_aead_chacha20poly1305_encrypt sodium_crypto_aead_chacha20poly1305_keygen sodium_crypto_aead_chacha20poly1305_ietf_decrypt ' +
-    'sodium_crypto_aead_chacha20poly1305_ietf_encrypt sodium_crypto_aead_chacha20poly1305_ietf_keygen ' +
+    'mb_ereg_search_setpos mb_regex_set_options PharException Phar PharData PharFileInfo SQLite3Exception SQLite3 zip_open zip_close zip_read ' +
+    'zip_entry_open zip_entry_close zip_entry_read zip_entry_name zip_entry_compressedsize zip_entry_filesize zip_entry_compressionmethod ZipArchive ' +
+    'gmp_init gmp_import gmp_export gmp_intval gmp_strval gmp_add gmp_sub gmp_mul gmp_div_qr gmp_div_q gmp_div_r gmp_div gmp_mod gmp_divexact gmp_neg ' +
+    'gmp_abs gmp_fact gmp_sqrt gmp_sqrtrem gmp_root gmp_rootrem gmp_pow gmp_powm gmp_perfect_square gmp_perfect_power gmp_prob_prime gmp_gcd ' +
+    'gmp_gcdext gmp_lcm gmp_invert gmp_jacobi gmp_legendre gmp_kronecker gmp_cmp gmp_sign gmp_random_seed gmp_random_bits gmp_random_range gmp_and ' +
+    'gmp_or gmp_com gmp_xor gmp_setbit gmp_clrbit gmp_testbit gmp_scan0 gmp_scan1 gmp_popcount gmp_hamdist gmp_nextprime gmp_binomial GMP ' +
+    'sodium_crypto_aead_aes256gcm_is_available sodium_crypto_aead_aes256gcm_decrypt sodium_crypto_aead_aes256gcm_encrypt ' +
+    'sodium_crypto_aead_aes256gcm_keygen sodium_crypto_aead_aegis128l_decrypt sodium_crypto_aead_aegis128l_encrypt sodium_crypto_aead_aegis128l_keygen ' +
+    'sodium_crypto_aead_aegis256_decrypt sodium_crypto_aead_aegis256_encrypt sodium_crypto_aead_aegis256_keygen ' +
+    'sodium_crypto_aead_chacha20poly1305_decrypt sodium_crypto_aead_chacha20poly1305_encrypt sodium_crypto_aead_chacha20poly1305_keygen ' +
+    'sodium_crypto_aead_chacha20poly1305_ietf_decrypt sodium_crypto_aead_chacha20poly1305_ietf_encrypt sodium_crypto_aead_chacha20poly1305_ietf_keygen ' +
     'sodium_crypto_aead_xchacha20poly1305_ietf_decrypt sodium_crypto_aead_xchacha20poly1305_ietf_keygen ' +
     'sodium_crypto_aead_xchacha20poly1305_ietf_encrypt sodium_crypto_auth sodium_crypto_auth_keygen sodium_crypto_auth_verify sodium_crypto_box ' +
     'sodium_crypto_box_keypair sodium_crypto_box_seed_keypair sodium_crypto_box_keypair_from_secretkey_and_publickey sodium_crypto_box_open ' +
@@ -258,11 +263,25 @@ const BUILT_IN = {
     'imagecolortransparent imageinterlace imagepolygon imageopenpolygon imagefilledpolygon imagefontwidth imagefontheight imagechar imagecharup ' +
     'imagestring imagestringup imagecopy imagecopymerge imagecopymergegray imagecopyresized imagesx imagesy imagesetclip imagegetclip imageftbbox ' +
     'imagefttext imagettfbbox imagettftext imagefilter imageconvolution imageflip imageantialias imagecrop imagecropauto imagescale imageaffine ' +
-    'imageaffinematrixget imageaffinematrixconcat imagegetinterpolation imagesetinterpolation imageresolution GdImage GdFont ReflectionClass ' +
-    'ReflectionException ReflectionFunction ReflectionMethod ReflectionNamedType ReflectionObject ReflectionProperty apache_request_headers ' +
-    'apache_response_headers getallheaders fastcgi_finish_request opcache_compile_file opcache_get_status opcache_invalidate opcache_reset apcu_add ' +
-    'apcu_cache_info apcu_cas apcu_clear_cache apcu_dec apcu_delete apcu_enabled apcu_entry apcu_exists apcu_fetch apcu_inc apcu_key_info ' +
-    'apcu_sma_info apcu_store'
+    'imageaffinematrixget imageaffinematrixconcat imagegetinterpolation imagesetinterpolation imageresolution GdImage GdFont mysqli_affected_rows ' +
+    'mysqli_autocommit mysqli_begin_transaction mysqli_change_user mysqli_character_set_name mysqli_close mysqli_commit mysqli_connect ' +
+    'mysqli_connect_errno mysqli_connect_error mysqli_data_seek mysqli_dump_debug_info mysqli_debug mysqli_errno mysqli_error mysqli_error_list ' +
+    'mysqli_stmt_execute mysqli_execute mysqli_execute_query mysqli_fetch_field mysqli_fetch_fields mysqli_fetch_field_direct mysqli_fetch_lengths ' +
+    'mysqli_fetch_all mysqli_fetch_array mysqli_fetch_assoc mysqli_fetch_object mysqli_fetch_row mysqli_fetch_column mysqli_field_count ' +
+    'mysqli_field_seek mysqli_field_tell mysqli_free_result mysqli_get_connection_stats mysqli_get_client_stats mysqli_get_charset ' +
+    'mysqli_get_client_info mysqli_get_client_version mysqli_get_links_stats mysqli_get_host_info mysqli_get_proto_info mysqli_get_server_info ' +
+    'mysqli_get_server_version mysqli_get_warnings mysqli_init mysqli_info mysqli_insert_id mysqli_kill mysqli_more_results mysqli_multi_query ' +
+    'mysqli_next_result mysqli_num_fields mysqli_num_rows mysqli_options mysqli_set_opt mysqli_ping mysqli_poll mysqli_prepare mysqli_report ' +
+    'mysqli_query mysqli_real_connect mysqli_real_escape_string mysqli_escape_string mysqli_real_query mysqli_reap_async_query ' +
+    'mysqli_release_savepoint mysqli_rollback mysqli_savepoint mysqli_select_db mysqli_set_charset mysqli_stmt_affected_rows mysqli_stmt_attr_get ' +
+    'mysqli_stmt_attr_set mysqli_stmt_bind_param mysqli_stmt_bind_result mysqli_stmt_close mysqli_stmt_data_seek mysqli_stmt_errno mysqli_stmt_error ' +
+    'mysqli_stmt_error_list mysqli_stmt_fetch mysqli_stmt_field_count mysqli_stmt_free_result mysqli_stmt_get_result mysqli_stmt_get_warnings ' +
+    'mysqli_stmt_init mysqli_stmt_insert_id mysqli_stmt_more_results mysqli_stmt_next_result mysqli_stmt_num_rows mysqli_stmt_param_count ' +
+    'mysqli_stmt_prepare mysqli_stmt_reset mysqli_stmt_result_metadata mysqli_stmt_send_long_data mysqli_stmt_store_result mysqli_stmt_sqlstate ' +
+    'mysqli_sqlstate mysqli_ssl_set mysqli_stat mysqli_store_result mysqli_thread_id mysqli_thread_safe mysqli_use_result mysqli_warning_count ' +
+    'mysqli_refresh mysqli_sql_exception mysqli_driver mysqli mysqli_result mysqli_stmt apache_request_headers apache_response_headers getallheaders ' +
+    'fastcgi_finish_request opcache_compile_file opcache_get_status opcache_invalidate opcache_reset apcu_add apcu_cache_info apcu_cas ' +
+    'apcu_clear_cache apcu_dec apcu_delete apcu_enabled apcu_entry apcu_exists apcu_fetch apcu_inc apcu_key_info apcu_sma_info apcu_store'
   ).toLowerCase()),
 };
 
