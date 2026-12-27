@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import * as fast from './roadmap-check-fast.mts';
 import { drawn as windowRows } from './roadmap-window.mts';
 
 const require = createRequire(import.meta.url);
@@ -37,11 +38,7 @@ type Card = { status?: string; line?: string; by?: string; words?: string; heavy
 const cardFile = (id: string, c: Card) =>
   `---\nid: ${id}\nphase: f1\nstatus: ${c.status ?? 'в работе'}\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: []\nhuman: без человека\ncreated: 2020-01-01 09:00\n${c.line === '' ? '' : `check_run: ${c.line ?? LINE}\n`}${c.by ? `check_by: ${c.by}\n` : ''}${c.heavy ? 'check_heavy: да\n' : ''}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${id}.txt\`.\nКак проверить: ${c.words ? `\`${c.words}\`` : 'the command'}.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
 
-const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-const until = async (what: () => unknown, ms = 20000) => {
-  for (const end = Date.now() + ms; Date.now() < end; await rest(25)) if (await what()) return true;
-  return !!(await what());
-};
+const { rest, until } = fast;
 const STAMP = /^\d{4}-\d\d-\d\d \d\d:\d\d$/;
 
 const open: { stop: () => void; dir: string }[] = [];
@@ -50,8 +47,7 @@ beforeEach(() => {
   // The checker agent comes after the check; here it is a program that does not exist, so no real agent is started.
   vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe'));
   // The program looks at these every few seconds; here it looks often, so a test waits for what happens and not for the clock.
-  for (const [k, ms] of Object.entries({ CRED_POLL: 300, TELL_RETRY: 500, LOAD_POLL: 500, CLOSE: 1500 }))
-    vi.stubEnv(`KERMACH_${k}_MS`, String(ms));
+  for (const [k, ms] of Object.entries({ ...fast.CLOCKS, KERMACH_CLOSE_MS: '1500' })) vi.stubEnv(k, ms);
   vi.stubEnv('KERMACH_CHECK_QUEUE', QUEUE);
   Object.assign((globalThis as any).__kermachGraderHealth ?? {}, { limit: null, last: null, broken: null });
 });
@@ -68,9 +64,12 @@ afterEach(async () => {
     });
   }
   vi.unstubAllEnvs();
+  fast.powershell(false);
 });
+let slowAgain = () => {};
 afterAll(async () => {
   await rest(1000);
+  slowAgain();
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
 beforeAll(() => {
@@ -78,6 +77,7 @@ beforeAll(() => {
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ lang: 'en' }));
   require('../../dist/main/settings.js').load(data);
   fs.rmSync(data, { recursive: true, force: true });
+  slowAgain = fast.quicken();
 });
 
 function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = {}) {
@@ -96,7 +96,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
   );
   for (const [id, c] of Object.entries(cards)) fs.writeFileSync(path.join(root, `${id}.md`), cardFile(id, c));
   // The same files have the same print, so a second run without "Repeat" would not happen.
-  execFileSync('git', ['init', '-q'], { cwd: project });
+  fast.gitInit(project);
   for (const line of [LINE, GONE])
     allow.approve(data, project, { id: 't0', check_run: line }, { line, pattern: line, at: '2020-01-01 09:00' });
   let bag: any = { stall: { pollSec: 0.04, firstSec: 0.04, gatherSec: 0.04 } };
@@ -122,24 +122,42 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
     state: (id = 't1'): Promise<any> => api.handle('checkState', id),
     snapshot: (): Promise<any> => api.handle('board'),
     open: async () => {
-      api = require('../../plugins/roadmap/main.js')({
-        id: 'roadmap',
-        project: { id: 'p1', name: 'shop', path: project },
-        dataDir: data,
-        log: (m: string) => log.push(m),
-        settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
-        send: () => true,
-        readTab: async () => ({ text: '' }),
-        writeTab: async () => ({ ok: true }),
-        terminals: async () => ({ tabs: structuredClone(tabs), waiting: [] }),
-        onState: () => () => {},
-        openTab: async () => ({ error: 'no tab' }),
-        showTab: async () => ({ ok: true }),
-        notify: () => {},
-      });
-      await api.handle('board');
-      await rest(600);
+      const w = await fast.opened<any>(() =>
+        require('../../plugins/roadmap/main.js')({
+          id: 'roadmap',
+          project: { id: 'p1', name: 'shop', path: project },
+          dataDir: data,
+          log: (m: string) => log.push(m),
+          settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
+          send: () => true,
+          readTab: async () => ({ text: '' }),
+          writeTab: async () => ({ ok: true }),
+          terminals: async () => ({ tabs: structuredClone(tabs), waiting: [] }),
+          onState: () => () => {},
+          openTab: async () => ({ error: 'no tab' }),
+          showTab: async () => ({ ok: true }),
+          notify: () => {},
+        }),
+      );
+      api = w.api;
+      await w.ready;
+      await p.still();
     },
+    /** Waits until nothing goes on any more; a command that is held goes on. */
+    still: (ms?: number) =>
+      fast.settled(
+        () => [
+          ...[log, tabs].map((l) => l.length),
+          p.runs(),
+          ...[root, path.join(data, 'check-results')].flatMap((d) =>
+            (fs.existsSync(d) ? fs.readdirSync(d) : []).map((f) => {
+              const st = fs.statSync(path.join(d, f), { throwIfNoEntry: false });
+              return [f, st?.mtimeMs, st?.size];
+            }),
+          ),
+        ],
+        { ms, held: fs.existsSync(path.join(dir, 'hold')) },
+      ),
     /** "Done" written into the file, past the program. */
     edit: (id = 't1') =>
       fs.writeFileSync(
@@ -171,6 +189,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
             KERMACH_PIPE: guard.mintPipe('test'),
             KERMACH_DATA: path.join(dir, 'data'),
             KERMACH_CHECK_QUEUE: QUEUE,
+            ...fast.helperEnv(),
             APPDATA: path.join(dir, 'appdata'),
             KERMACH_CARD: id,
           }),
@@ -222,6 +241,7 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
   });
 
   it('"Repeat" runs the command on the same files once more, and a green one makes the card done', async () => {
+    fast.powershell(true);
     const p = start();
     await p.open();
     p.edit();
@@ -230,7 +250,7 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     p.code(0);
     expect((await p.handle('checkAgain', 't1')).error).toBeUndefined();
     await until(async () => (await p.state()).result?.st === 'passed');
-    await rest(300);
+    await p.still();
     expect([p.runs(), p.status()]).toEqual([2, 'готово']);
     const s = await p.state();
     expect([s.result.st, !!s.again]).toEqual(['passed', false]);
@@ -258,10 +278,10 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     expect((await p.handle('checkAgain', 't1')).error).toBeTruthy();
     // The agent asks something of its own: the old red answer must not turn its question into a check.
     p.put('ждёт ответа');
-    await rest(600);
+    await p.still();
     expect(!!(await p.state()).again).toBe(false);
     expect((await p.handle('checkAgain', 't1')).error).toBeTruthy();
-    await rest(600);
+    await p.still();
     expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 1]);
   });
 
@@ -274,10 +294,10 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     // The person has answered, the agent is at work again and then asks something of its own.
     p.put('в работе');
     await until(async () => (await p.snapshot()).cards[0].status === 'в работе');
-    await rest(600);
+    await p.still();
     p.put('ждёт ответа');
     await until(async () => (await p.snapshot()).cards[0].status === 'ждёт ответа');
-    await rest(600);
+    await p.still();
     const row = rowOf(await p.snapshot(), 't1');
     expect([row.why, row.act, row.chk]).toEqual(['question', 'answer', undefined]);
     const s = await p.state();
@@ -504,7 +524,7 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     const p = start();
     await p.open();
     expect((await p.handle('update', 't1', { status: 'готово' })).error).toBeUndefined();
-    await rest(500);
+    await p.still();
     expect((await p.state()).person).toMatch(STAMP);
     expect((await p.snapshot()).cards[0].chk).toBe('person');
   });
@@ -826,7 +846,7 @@ describe('a check on credits', { timeout: 60000 }, () => {
     if (got) rule.ran(p.data, p.project, 't1', LINE, got, { root: c.copy, job: id });
     credits.patchHead(file, { status: 'не прошло', result, closed: board.stamp() });
     await until(async () => (await p.snapshot()).cards[0].status === 'ждёт ответа');
-    await rest(300);
+    await p.still();
     return { p, c, id, head: () => credits.get(p.project, id).head };
   }
   const RED = { st: 'failed', code: 3, out: 'the end of red', why: '' };
@@ -886,9 +906,9 @@ describe('a check on credits', { timeout: 60000 }, () => {
     // Taken back into work and done here, it is again a card without a command of its own: nothing is asked about it.
     p.put('в работе');
     await until(async () => (await p.snapshot()).cards[0].status === 'в работе');
-    await rest(600);
+    await p.still();
     expect(await p.close()).toBe(0);
-    await rest(600);
+    await p.still();
     expect([p.status(), p.runs()]).toEqual(['готово', 0]);
   });
 
@@ -921,7 +941,7 @@ describe('a check on credits', { timeout: 60000 }, () => {
     rule.ran(p.data, p.project, 't1', LINE, { st: 'passed', code: 0, out: 'fine', why: '' }, from);
     credits.patchHead(file, { status: 'прошло', result: 'прошло: проверка прошла', closed: board.stamp() });
     await until(async () => (await p.snapshot()).cards[0].status === 'готово');
-    await rest(300);
+    await p.still();
     expect((await p.snapshot()).cards[0].chk).toBe('passed');
     expect((await p.state()).result).toMatchObject({ st: 'passed', out: 'fine' });
   });
@@ -934,6 +954,7 @@ describe('a check on credits', { timeout: 60000 }, () => {
   });
 
   it('"Repeat" checks the work in the copy, and a green one makes the job passed: it can be accepted', async () => {
+    fast.powershell(true);
     const { p, c, head } = await onCredits(RED);
     c.says(0);
     expect((await p.handle('checkAgain', 't1')).error).toBeUndefined();
@@ -969,7 +990,7 @@ describe('a check on credits', { timeout: 60000 }, () => {
     fs.rmSync(c.copy, { recursive: true, force: true, maxRetries: 5 });
     expect((await asked).error).toBeUndefined();
     await until(() => p.status() === 'ждёт ответа');
-    await rest(600);
+    await p.still();
     expect([head().status, p.status(), p.runs()]).toEqual(['не прошло', 'ждёт ответа', 0]);
     expect(!!(await p.state()).again).toBe(false);
   });

@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import * as fast from './roadmap-check-fast.mts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -43,12 +44,7 @@ const cardFile = (id: string, c: Card) =>
 const phaseFile = (id: string, status = 'идёт') =>
   `---\nid: ${id}\nstatus: ${status}\n---\n# Phase ${id}\nЦель: a phase.\nПризнаки готовности:\n- [ ] one\n`;
 
-const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-/** Waits for what a process of its own brings about: how long that takes says nothing of the program. */
-const until = async (what: () => unknown, ms = 30000) => {
-  for (const end = Date.now() + ms; Date.now() < end; await rest(25)) if (await what()) return true;
-  return !!(await what());
-};
+const { rest, until } = fast;
 
 const open: { stop: () => void; dir: string }[] = [];
 const dirs: string[] = [];
@@ -56,15 +52,13 @@ beforeEach(() => {
   vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe'));
   // The program looks at these every few seconds; here it looks often, so a test waits for what happens and not for the clock.
   for (const [k, ms] of Object.entries({
-    CRED_POLL: 300,
-    TELL_RETRY: 500,
-    LOAD_POLL: 500,
-    CLOSE: 1500,
-    WRITE_RETRY: 1500,
+    ...fast.CLOCKS,
+    KERMACH_CLOSE_MS: '1500',
+    KERMACH_WRITE_RETRY_MS: '150',
+    T1419_RETRY_MS: '30',
   }))
-    vi.stubEnv(`KERMACH_${k}_MS`, String(ms));
+    vi.stubEnv(k, ms);
   vi.stubEnv('KERMACH_CHECK_QUEUE', QUEUE);
-  vi.stubEnv('T1419_RETRY_MS', '300');
   // The process remembers over all projects that the checker agent cannot start: not from one test to the next.
   const health = (globalThis as any).__kermachGraderHealth;
   if (health) Object.assign(health, { limit: null, last: null, broken: null });
@@ -83,10 +77,13 @@ afterEach(async () => {
     });
   }
   vi.unstubAllEnvs();
+  fast.powershell(false);
 });
+let slowAgain = () => {};
 // A check that ended as the window was closed still writes its result, into a folder that is gone by then.
 afterAll(async () => {
   await rest(1000);
+  slowAgain();
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
 beforeAll(() => {
@@ -94,6 +91,7 @@ beforeAll(() => {
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ lang: 'en' }));
   require('../../dist/main/settings.js').load(data);
   fs.rmSync(data, { recursive: true, force: true });
+  slowAgain = fast.quicken();
 });
 
 type Opt = {
@@ -125,7 +123,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
   for (const [id, st] of Object.entries(o.phases ?? { f1: 'идёт' }))
     fs.writeFileSync(path.join(root, `${id}.md`), phaseFile(id, st));
   for (const [id, c] of Object.entries(cards)) fs.writeFileSync(path.join(root, `${id}.md`), cardFile(id, c));
-  if (o.git) execFileSync('git', ['init', '-q'], { cwd: project });
+  if (o.git) fast.gitInit(project);
   const allowed = o.allowed ?? LINE;
   if (o.approved !== false)
     allow.approve(
@@ -165,6 +163,8 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
       showTab: async () => ({ ok: true }),
       notify: (n: any) => notes.push(String(n.text)),
     });
+  /** What all commands have said so far. */
+  let heard = '';
   let api: any = null;
   open.push({ stop: () => api?.stop('test'), dir });
   const file = (id: string) => path.join(root, `${id}.md`);
@@ -218,10 +218,27 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
     /** The report of the phase: the window offers it with the acceptance. */
     report: async (id = 'f1') => ((await api.handle('board')).reports ?? {})[id],
     open: async (at = project) => {
-      api = make(at);
-      await api.handle('board');
-      await rest(600);
+      const w = await fast.opened<any>(() => make(at));
+      api = w.api;
+      await w.ready;
+      await p.still();
     },
+    /** Waits until nothing goes on any more; a command that is held goes on. */
+    still: (ms?: number) =>
+      fast.settled(
+        () => [
+          ...[log, notes, tabs].map((l) => l.length),
+          sent.at(-1),
+          p.runs(),
+          ...[root, path.join(data, 'check-results')].flatMap((d) =>
+            (fs.existsSync(d) ? fs.readdirSync(d) : []).map((f) => {
+              const st = fs.statSync(path.join(d, f), { throwIfNoEntry: false });
+              return [f, st?.mtimeMs, st?.size];
+            }),
+          ),
+        ],
+        { ms, held: ['hold', 'judging', path.join('shop', FLAG)].some((f) => fs.existsSync(path.join(dir, f))) },
+      ),
     shut: () => api.stop('test'),
     /** The launch record of a card, as the window keeps it. */
     record: (id: string, rec: Record<string, unknown>) => {
@@ -231,8 +248,10 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
       const r = await api.handle('run', id, {});
       expect(r.error).toBeUndefined();
       await until(() => p.status(id) === 'в работе');
-      await rest(300);
+      await p.still();
     },
+    /** A command has said that its check waits, or a check goes that should not: its start takes longer than any pause here. */
+    waitsOr: (what: () => unknown) => until(() => /проверка (тяжёлая и )?ждёт/.test(heard) || what()),
     /** kermach roadmap accept fN */
     accept: (...more: string[]) => p.acceptFrom('', ...more),
     /** The same from the tab of the agent of a card. */
@@ -252,13 +271,17 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
             KERMACH_PIPE: pipe,
             KERMACH_DATA: path.join(dir, 'data'),
             KERMACH_CHECK_QUEUE: QUEUE,
+            ...fast.helperEnv(),
             APPDATA: path.join(dir, 'appdata'),
             ...(card ? { KERMACH_CARD: card } : {}),
           }),
         });
         let out = '';
-        c.stdout.on('data', (d) => (out += d));
-        c.stderr.on('data', (d) => (out += d));
+        for (const s of [c.stdout, c.stderr])
+          s.on('data', (d) => {
+            out += d;
+            heard += d;
+          });
         c.on('close', (code) => done({ code: code ?? -1, out }));
       }),
     /** A copy of the project (a work tree) with all that lies in the project now. */
@@ -348,7 +371,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     p.put('готово');
     await until(() => p.head('check_result'));
     expect(p.head('check_result')).toMatch(/^прошла — \d{4}-/);
-    await rest(1000);
+    await p.still();
     expect(await p.said()).toMatchObject({ st: 'passed' });
     expect(await p.report()).toBeTruthy();
     const r = await p.accept();
@@ -363,7 +386,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     const p = start({ t1: {}, t2: { phase: 'f2' } }, { code: 0, phases: { f1: 'идёт', f2: 'идёт' } });
     await p.open();
     p.put('готово');
-    await rest(1500);
+    await p.still(250);
     expect(p.runs(), 'an agent is at work').toBe(0);
     expect(await p.said()).toMatchObject({ st: 'busy', ids: ['t2'] });
     const r = await p.accept();
@@ -380,9 +403,9 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     await p.open();
     await p.launch();
     p.put('готово');
-    await rest(1500);
+    await p.still(250);
     await p.handle('sync');
-    await rest(500);
+    await p.still();
     expect(p.runs(), 'the tab is at work').toBe(0);
     p.tabs[0].state = 'done';
     await p.handle('sync');
@@ -396,13 +419,13 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     await p.launch();
     p.silent(true);
     p.put('готово');
-    await rest(2500);
+    await p.still(250);
     expect([p.runs(), p.head('check_result')], 'the tab is at work').toEqual([0, '']);
     expect(await p.said()).toEqual({ st: 'blind', line: LINE });
     expect(await p.report()).toBeUndefined();
     p.tabs[0].state = 'done';
     // It asks more than once, and it is not the board that makes it ask: nothing happens there, and nobody looks at it.
-    await rest(4000);
+    await p.still(250);
     expect(p.runs()).toBe(0);
     p.silent(false);
     await until(() => p.head('check_result'), 8000);
@@ -455,7 +478,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     fs.writeFileSync(path.join(p.project, 't2.txt'), 'half\n');
     p.silent(true);
     p.hold(false);
-    await rest(2500);
+    await p.still(250);
     expect([await p.said(), p.head('check_result')]).toEqual([{ st: 'blind', line: LINE }, '']);
     const before = p.runs();
     p.code(0);
@@ -472,7 +495,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     p.tabs[0].state = 'done';
     p.put('готово');
     await p.handle('sync');
-    await rest(2500);
+    await p.still(250);
     expect(p.runs(), 'the checker is at work').toBe(0);
     expect(await p.said()).toMatchObject({ st: 'busy', ids: ['t1'] });
     p.judge(false);
@@ -501,7 +524,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     p.judge(true);
     await p.open();
     p.put('готово');
-    await rest(2500);
+    await p.still(250);
     expect(p.runs(), 'the checker is at work').toBe(0);
     expect(await p.said()).toMatchObject({ st: 'busy', ids: ['t1'] });
     p.judge(false);
@@ -526,12 +549,12 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     p.load(true);
     await p.open();
     p.put('готово');
-    await rest(1500);
+    await p.still(250);
     expect(p.runs(), 'the load flag is there').toBe(0);
     p.put('в работе', 't2');
     p.load(false);
     // Longer than the program takes to look at the flag again.
-    await rest(2500);
+    await p.still(250);
     expect(p.runs(), 'an agent is at work').toBe(0);
     p.put('готово', 't2');
     await until(() => p.head('check_result', 'f2'));
@@ -549,9 +572,9 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     await until(() => p.runs() === 1);
     p.put('в работе', 't2');
     fs.writeFileSync(path.join(p.project, 't2.txt'), 'half\n');
-    await rest(500);
+    await p.still();
     p.hold(false);
-    await rest(1500);
+    await p.still(250);
     expect(p.head('check_result')).toBe('');
     expect(p.notes.join('\n')).not.toContain('f1');
     p.code(0);
@@ -573,9 +596,9 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     p.put('в работе', 't2');
     fs.writeFileSync(path.join(p.project, 't2.txt'), 'half\n');
     await p.handle('sync');
-    await rest(800);
+    await p.still();
     p.put('ждёт ответа', 't2');
-    await rest(800);
+    await p.still();
     p.hold(false);
     await until(() => p.head('check_result'));
     expect(p.runs(), 'the first answer may be about half of its work').toBe(2);
@@ -589,7 +612,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     );
     await p.open();
     await until(() => p.head('check_result') && p.head('check_result', 'f2'));
-    await rest(800);
+    await p.still();
     expect([p.runs(), p.head('check_result', 'f3')]).toEqual([1, '']);
     expect(p.head('check_result', 'f2')).toMatch(/^прошла/);
   });
@@ -601,7 +624,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     await until(() => p.notes.some((x) => x.includes('f1')));
     // The program writes into the file of the phase, and somebody into another card.
     p.add('t7', { status: 'в очереди', phase: '' });
-    await rest(1500);
+    await p.still(250);
     p.shut();
     await p.open();
     expect(p.runs()).toBe(1);
@@ -613,6 +636,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
   const red = { t1: { status: 'готово', closed: '2020-01-02 10:00' } };
 
   it('accept makes the check by itself while the window is closed, and again after the files were corrected', async () => {
+    fast.powershell(true);
     const p = start(red);
     const one = await p.accept();
     expect([one.code, p.runs()], one.out).toEqual([4, 1]);
@@ -624,6 +648,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
   });
 
   it('the button of the window makes it again, on the same files too', async () => {
+    fast.powershell(true);
     const p = start(red, { git: true });
     await p.open();
     await until(() => p.head('check_result'));
@@ -640,11 +665,11 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     await p.open();
     await until(() => p.head('check_result'));
     // The window has read the board after its own mark in the phase.
-    await rest(3000);
+    await p.still(250);
     p.code(0);
     p.silent(true);
     await p.handle('phaseCheck', 'f1');
-    await rest(1000);
+    await p.still();
     expect(p.runs()).toBe(1);
     p.silent(false);
     await until(() => p.head('check_result').startsWith('прошла'), 8000);
@@ -660,7 +685,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     await until(() => p.head('check_result'));
     p.put('в работе', 't2');
     // The window has got the board with this card.
-    await rest(3000);
+    await p.still(250);
     expect(p.sent.at(-1)!.f1).toMatchObject({ st: 'failed', code: 1 });
     p.sent.length = 0;
     await p.handle('phaseCheck', 'f1');
@@ -691,7 +716,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     await p.open();
     await until(() => p.head('check_result'));
     p.add('t9', {});
-    await rest(800);
+    await p.still();
     p.code(0);
     p.put('готово', 't9');
     await until(() => p.head('check_result').startsWith('прошла'));
@@ -700,6 +725,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
   });
 
   it('the person may accept without the check, and it is said', async () => {
+    fast.powershell(true);
     const p = start(red);
     await p.open();
     await until(() => p.head('check_result'));
@@ -736,7 +762,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     expect((await p.accept('f1', '--without-check')).code).toBe(0);
     expect(await p.report()).toBeTruthy();
     p.put('в работе');
-    await rest(800);
+    await p.still();
     p.put('готово');
     await until(() => p.runs() === 2);
     await until(async () => (await p.said())?.st === 'failed');
@@ -754,7 +780,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     p.put('готово');
     await p.open();
     await until(() => p.runs() === 2);
-    await rest(500);
+    await p.still();
     expect((await p.handle('accept', 'f1')).text).toBeUndefined();
     expect(await p.report()).toBeUndefined();
   });
@@ -768,7 +794,7 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     p.put('готово', 't2');
     await until(() => p.runs() === 2);
     // The window has got the board with the check that goes.
-    await rest(3000);
+    await p.still(250);
     p.sent.length = 0;
     await p.handle('phaseCheck', 'f1');
     await until(() => p.sent.length, 5000);
@@ -877,7 +903,7 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
     await p.open();
     await until(() => p.head('check_result', 't1'));
     expect(p.head('check_result', 't1')).toMatch(/^не прошла/);
-    await rest(1000);
+    await p.still();
     expect(p.runs()).toBe(0);
     expect(p.head('check_result')).toBe('');
   });
@@ -1036,7 +1062,7 @@ describe('the project is a copy (a work tree)', { timeout: 60000 }, () => {
     await p.handle('sync');
     await until(async () => (await p.said()).st === 'ask', 10000);
     p.hold(false);
-    await rest(1000);
+    await p.still();
     expect([(await p.said()).st, c.head()], 'the check was called off').toEqual(['ask', '']);
     expect((await p.accept()).code, 'the consent is of the project').toBe(4);
     expect((await p.handle('checkAllow', 'passport', { line: LINE, pattern: LINE })).st).toBe('ok');
@@ -1084,7 +1110,7 @@ describe('the project is a copy (a work tree)', { timeout: 60000 }, () => {
     const c = p.copy();
     p.load(true);
     await p.open(c.at);
-    await rest(2000);
+    await p.still(250);
     expect([p.runs(), (await p.said()).st]).toEqual([0, 'load']);
     p.load(false);
     await until(() => c.head());
@@ -1096,7 +1122,8 @@ describe('the project is a copy (a work tree)', { timeout: 60000 }, () => {
     const c = p.copy();
     p.load(true);
     const r = p.cli(['accept', 'f1'], { cwd: c.at });
-    await rest(3000);
+    expect(await p.waitsOr(() => p.runs())).toBe(true);
+    await p.still(250);
     expect(p.runs()).toBe(0);
     p.load(false);
     expect([(await r).code, p.runs()], (await r).out).toEqual([4, 1]);
@@ -1174,7 +1201,8 @@ describe('what is not known, and two at once', { timeout: 60000 }, () => {
     p.hold(true);
     const both = [p.accept(), p.accept()];
     await until(() => p.runs() === 1);
-    await rest(2000);
+    expect(await p.waitsOr(() => p.runs() > 1)).toBe(true);
+    await p.still(250);
     p.hold(false);
     const [a, b] = await Promise.all(both);
     expect([a!.code, b!.code, p.runs()], a!.out + b!.out).toEqual([4, 4, 1]);
@@ -1187,7 +1215,8 @@ describe('what is not known, and two at once', { timeout: 60000 }, () => {
     await p.open();
     await until(() => p.runs() === 1);
     const cmd = p.accept();
-    await rest(2000);
+    expect(await p.waitsOr(() => p.runs() > 1)).toBe(true);
+    await p.still(250);
     p.hold(false);
     const r = await cmd;
     expect([r.code, p.runs()], r.out).toEqual([4, 1]);
@@ -1196,6 +1225,7 @@ describe('what is not known, and two at once', { timeout: 60000 }, () => {
 
 describe('the consent of the person', { timeout: 60000 }, () => {
   it('a command nobody has approved is not run, and after the consent the phase is checked', async () => {
+    fast.powershell(true);
     const p = start({ t1: {} }, { code: 0, approved: false });
     await p.open();
     p.put('готово');
@@ -1207,7 +1237,7 @@ describe('the consent of the person', { timeout: 60000 }, () => {
     expect(r.out).toContain(LINE);
     // The board is read again, and the window is opened anew: the person has been told already.
     p.add('t7', { status: 'в очереди', phase: '' });
-    await rest(1000);
+    await p.still();
     p.shut();
     await p.open();
     expect(p.notes.filter((x) => x.includes('f1'))).toHaveLength(1);
@@ -1229,9 +1259,9 @@ describe('the consent of the person', { timeout: 60000 }, () => {
     await p.handle('sync');
     await until(async () => (await p.said()).st === 'ask');
     // Time for the program to end the command; it would go on for as long as it is held.
-    await rest(1000);
+    await p.still();
     p.hold(false);
-    await rest(1500);
+    await p.still(250);
     expect([(await p.said()).st, p.head('check_result'), p.runs()]).toEqual(['ask', '', 1]);
     expect(await p.report()).toBeUndefined();
   });
@@ -1288,7 +1318,7 @@ describe('the consent of the person', { timeout: 60000 }, () => {
     p.put('готово');
     p.tabs[0].state = 'done';
     await p.handle('sync');
-    await rest(1500);
+    await p.still(250);
     expect(p.runs()).toBe(0);
     expect(await p.said()).toMatchObject({ st: 'ask' });
     expect(await p.report()).toBeUndefined();
@@ -1311,7 +1341,7 @@ describe('the consent of the person', { timeout: 60000 }, () => {
       p.passport('');
       p.put('готово');
     }
-    await rest(1000);
+    await p.still();
     expect(await p.said()).toMatchObject({ st: 'ask', was: LINE });
     expect(await p.report()).toBeUndefined();
     const r = await p.accept();
@@ -1338,7 +1368,7 @@ it('a board without the key goes as before', { timeout: 60000 }, async () => {
   const p = start({ t1: {} }, { line: '' });
   await p.open();
   p.put('готово');
-  await rest(1500);
+  await p.still(250);
   expect(await p.report()).toBeTruthy();
   expect(await p.said()).toBeUndefined();
   const r = await p.accept();

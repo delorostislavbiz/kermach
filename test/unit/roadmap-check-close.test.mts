@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import * as fast from './roadmap-check-fast.mts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -45,12 +46,9 @@ type Card = {
 const cardFile = (id: string, c: Card) =>
   `---\nid: ${id}\nphase: ${c.phase ?? 'f1'}\nstatus: ${c.status ?? 'в работе'}\nkind: ${c.kind ?? 'сделать'}\nagent: claude\nmodel: sonnet\ndepends: [${c.depends ?? ''}]\nhuman: без человека\n${c.created === '' ? '' : `created: ${c.created ?? '2020-01-01 09:00'}\n`}${c.head ?? ''}${c.line === '' ? '' : `check_run: ${c.line ?? LINE}\n`}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${c.files ?? `${id}.txt`}\`.\nКак проверить: ${c.check ?? 'the command'}.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
 
-const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-/** Waits for what a process of its own brings about: how long that takes says nothing of the program. */
-const until = async (what: () => unknown, ms = 30000) => {
-  for (const end = Date.now() + ms; Date.now() < end; await rest(25)) if (what()) return true;
-  return !!what();
-};
+const { rest, until } = fast;
+/** Git counts whole seconds: what comes after this is not of the same one. */
+const nextSecond = () => rest(1020 - (Date.now() % 1000));
 
 const open: { stop: () => void; dir: string }[] = [];
 const dirs: string[] = [];
@@ -58,8 +56,7 @@ const dirs: string[] = [];
 beforeEach(() => {
   vi.stubEnv('KERMACH_GRADER', path.join(import.meta.dirname, 'no-such-checker.exe'));
   // The program looks at these every few seconds; here it looks often, so a test waits for what happens and not for the clock.
-  for (const [k, ms] of Object.entries({ CRED_POLL: 300, TELL_RETRY: 500, LOAD_POLL: 500, CLOSE: 1500 }))
-    vi.stubEnv(`KERMACH_${k}_MS`, String(ms));
+  for (const [k, ms] of Object.entries({ ...fast.CLOCKS, KERMACH_CLOSE_MS: '300' })) vi.stubEnv(k, ms);
   vi.stubEnv('KERMACH_CHECK_QUEUE', QUEUE);
   // Two starts of it that fail stop the checker for the whole process: the next test begins anew.
   Object.assign((globalThis as any).__kermachGraderHealth ?? {}, { limit: null, last: null, broken: null });
@@ -79,10 +76,13 @@ afterEach(async () => {
   }
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  fast.powershell(false);
 });
+let slowAgain = () => {};
 // A check that ended as the window was closed still writes its result, into a folder that is gone by then.
 afterAll(async () => {
   await rest(1000);
+  slowAgain();
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
 });
 beforeAll(() => {
@@ -90,6 +90,7 @@ beforeAll(() => {
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ lang: 'en' }));
   require('../../dist/main/settings.js').load(data);
   fs.rmSync(data, { recursive: true, force: true });
+  slowAgain = fast.quicken();
 });
 
 function start(
@@ -107,7 +108,7 @@ function start(
   fs.writeFileSync(path.join(dir, 'code'), String(o.code ?? 1));
   fs.writeFileSync(path.join(root, 'f1.md'), o.phase ?? PHASE);
   for (const [id, c] of Object.entries(cards)) fs.writeFileSync(path.join(root, `${id}.md`), cardFile(id, c));
-  if (o.git) execFileSync('git', ['init', '-q'], { cwd: project });
+  if (o.git) fast.gitInit(project);
   if (o.approved !== false)
     allow.approve(data, project, { id: 't0', check_run: LINE }, { line: LINE, pattern: LINE, at: '2020-01-01 09:00' });
   let bag: any = { stall: { pollSec: 0.04, firstSec: 0.04, gatherSec: 0.04 } };
@@ -183,10 +184,26 @@ function start(
     handle: (...a: any[]): Promise<any> => api.handle(...a),
     /** The window is opened and has read the board. */
     open: async () => {
-      api = make();
-      await api.handle('board');
-      await rest(600);
+      const w = await fast.opened(make);
+      api = w.api;
+      await w.ready;
+      await p.still();
     },
+    /** Waits until nothing goes on any more; a command that is held goes on. */
+    still: (ms?: number) =>
+      fast.settled(
+        () => [
+          ...[log, typed, notes, sent, tabs].map((l) => l.length),
+          p.runs(),
+          ...[root, path.join(data, 'check-results')].flatMap((d) =>
+            (fs.existsSync(d) ? fs.readdirSync(d) : []).map((f) => {
+              const st = fs.statSync(path.join(d, f), { throwIfNoEntry: false });
+              return [f, st?.mtimeMs, st?.size];
+            }),
+          ),
+        ],
+        { ms, held: fs.existsSync(path.join(dir, 'hold')) },
+      ),
     shut: () => api.stop('test'),
     /** The launches as the program keeps them on the disk: close reads them there. */
     save: () => fs.writeFileSync(path.join(data, 'run-state.json'), JSON.stringify(bag)),
@@ -205,7 +222,7 @@ function start(
       const r = await api.handle('run', id, {});
       expect(r.error).toBeUndefined();
       await until(() => p.status(id) === 'в работе');
-      await rest(300);
+      await p.still();
     },
     close: (id = 't1', card = 't1', cwd = project) => {
       p.save();
@@ -230,6 +247,7 @@ function start(
             KERMACH_PIPE: guard.mintPipe('test'),
             KERMACH_DATA: path.join(dir, 'data'),
             KERMACH_CHECK_QUEUE: QUEUE,
+            ...fast.helperEnv(),
             APPDATA: path.join(dir, 'appdata'),
             ...(card ? { KERMACH_CARD: card } : {}),
           }),
@@ -285,9 +303,11 @@ const WAYS: [way: string, cards: Record<string, Card>, done: (p: Plugin) => Prom
 describe('"done" and the check command of the card', { timeout: 60000 }, () => {
   describe.each(WAYS)('%s', (_way, cards, done) => {
     it('a red check does not leave the card done', async () => {
+      fast.powershell(true);
       const p = start(cards);
       await done(p);
       await until(() => p.runs() > 0 && p.status() !== 'готово');
+      await p.still();
       expect(p.status(), 'the card is left done').not.toBe('готово');
       expect(p.runs(), 'the command was run').toBe(1);
       expect(p.head('check_result')).toMatch(/^не прошла, код 1 — \d{4}-\d\d-\d\d \d\d:\d\d$/);
@@ -296,7 +316,7 @@ describe('"done" and the check command of the card', { timeout: 60000 }, () => {
       const p = start(cards, { code: 0 });
       await done(p);
       await until(() => p.head('check_result'));
-      await rest(700);
+      await p.still();
       expect(p.status()).toBe('готово');
       expect(p.runs()).toBe(1);
       expect(p.head('check_result')).toMatch(/^прошла — \d{4}-/);
@@ -307,7 +327,7 @@ describe('"done" and the check command of the card', { timeout: 60000 }, () => {
     const p = start();
     await p.open();
     expect((await p.handle('update', 't1', { status: 'готово' })).error).toBeUndefined();
-    await rest(1000);
+    await p.still();
     expect((await p.handle('board')).cards[0].grading, 'nothing is being checked').toBeFalsy();
     expect(p.status()).toBe('готово');
     expect(p.head('check_result')).toMatch(/^закрыто человеком без проверки — \d{4}-/);
@@ -322,7 +342,7 @@ describe('"done" and the check command of the card', { timeout: 60000 }, () => {
     expect((await p.close()).code).toBe(0);
     await p.open();
     p.edit('t2');
-    await rest(1000);
+    await p.still();
     expect([p.status('t1'), p.status('t2')]).toEqual(['готово', 'готово']);
     expect(p.runs()).toBe(0);
     expect(p.text('t1') + p.text('t2')).not.toContain('check_result');
@@ -466,7 +486,7 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     await p.launch();
     fs.writeFileSync(p.file('t1'), spoil(p.text()));
     // The window sees the card without its command before "done" comes.
-    await rest(1000);
+    await p.still();
     p.edit();
     await until(() => p.status() === 'ждёт ответа');
     expect(p.status()).toBe('ждёт ответа');
@@ -482,7 +502,7 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     const p = start({ t1: {} }, { code: 0 });
     await p.open();
     fs.writeFileSync(p.file('t1'), p.text().replace(`check_run: ${LINE}\n`, ''));
-    await rest(800);
+    await p.still();
     await done(p);
     await until(() => p.status() === 'ждёт ответа');
     expect(p.status()).toBe('ждёт ответа');
@@ -491,7 +511,7 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     );
     expect(p.log.join('\n')).not.toContain('команда проверки прошла');
     expect((await p.handle('update', 't1', { status: 'готово' })).error).toBeUndefined();
-    await rest(800);
+    await p.still();
     expect(p.status(), 'the person may close it').toBe('готово');
   });
 
@@ -500,13 +520,13 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     await p.open();
     await p.launch();
     fs.writeFileSync(p.file('t1'), p.text().replace(`check_run: ${LINE}\n`, ''));
-    await rest(800);
+    await p.still();
     expect((await p.close()).code).toBe(4);
     expect(p.status()).toBe('ждёт ответа');
     expect((await p.handle('checkAllow', 't1', { line: '', pattern: '' })).st).toBe('none');
     const r = await p.close();
     expect(r.code, r.out).toBe(0);
-    await rest(800);
+    await p.still();
     expect([p.status(), p.runs()]).toEqual(['готово', 0]);
   });
 
@@ -514,11 +534,11 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     const p = start({ t1: { status: 'в очереди' } });
     await p.open();
     fs.writeFileSync(p.file('t1'), p.text().replace(`check_run: ${LINE}\n`, ''));
-    await rest(800);
+    await p.still();
     p.put('в работе');
-    await rest(800);
+    await p.still();
     p.edit();
-    await rest(1500);
+    await p.still();
     expect([p.status(), p.runs()]).toEqual(['готово', 0]);
     expect(p.log.join('\n')).not.toContain('команда проверки прошла');
   });
@@ -534,6 +554,7 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
   });
 
   it('a command nobody has approved is not run, and after the consent the card is checked and done', async () => {
+    fast.powershell(true);
     const p = start({ t1: {} }, { code: 0, approved: false });
     await p.open();
     p.edit();
@@ -556,7 +577,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     expect(r.code, r.out).toBe(0);
     // The window looks at the board again: with nothing left to judge it does not watch it by itself.
     await p.handle('board');
-    await rest(1500);
+    await p.still();
     expect(p.status()).toBe('готово');
     expect(p.runs()).toBe(1);
     expect((await p.handle('board')).cards[0].grading).toBeFalsy();
@@ -572,7 +593,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     expect((await p.handle('board')).cards[0].grading).toBeFalsy();
     p.hold(false);
     expect((await again).code).toBe(0);
-    await rest(800);
+    await p.still();
     expect([p.status(), p.runs()]).toEqual(['готово', 2]);
   });
 
@@ -580,7 +601,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     const p = start({ t1: {} }, { code: 0 });
     await p.open();
     expect((await p.close()).code).toBe(0);
-    await rest(600);
+    await p.still();
     fs.writeFileSync(
       p.file('t1'),
       p
@@ -588,7 +609,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
         .replace(/^closed: .*\n/m, '')
         .replace(/^status: .*$/m, 'status: в работе'),
     );
-    await rest(1500);
+    await p.still();
     p.code(1);
     p.edit('t1', ' (2)');
     await until(() => p.status() !== 'готово');
@@ -599,7 +620,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     const p = start({ t1: { line: '' } });
     await p.open();
     fs.writeFileSync(p.file('t2'), cardFile('t2', {}));
-    await rest(1500);
+    await p.still();
     p.edit('t2');
     await until(() => p.status('t2') !== 'готово');
     expect(p.status('t2')).not.toBe('готово');
@@ -633,7 +654,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     await p.open();
     p.put('в работе', 't1');
     p.put('в работе', 't2');
-    await rest(500);
+    await p.still();
     p.hold(true);
     p.edit('t1');
     await until(() => p.runs() === 1);
@@ -654,7 +675,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     expect(await p.handle('checkState', 't1')).toMatchObject({ st: 'new', line: 'node other.cjs' });
     // The agent has another one in mind. It has another length: of two texts of one size written in one moment the board knows the first.
     fs.writeFileSync(p.file('t1'), p.text().replace('node other.cjs', 'node the-third.cjs'));
-    await rest(500);
+    await p.still();
     expect((await p.handle('update', 't1', { check_run: 'node the-third.cjs', complexity: '' })).error).toBeUndefined();
     expect(await p.handle('checkState', 't1')).toMatchObject({ st: 'changed', was: 'node other.cjs' });
   });
@@ -677,7 +698,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     const p = start({ t1: { status: 'готово' } }, { approved: false });
     const was = p.text();
     await p.open();
-    await rest(1000);
+    await p.still();
     expect(p.text()).toBe(was);
     expect(p.runs()).toBe(0);
   });
@@ -690,7 +711,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     expect(w.error).toBeUndefined();
     p.edit('t1');
     await until(() => p.status('t1') !== 'готово');
-    await rest(500);
+    await p.still();
     expect(p.status('t2')).toBe('в очереди');
     expect(p.tabs).toEqual([]);
   });
@@ -700,7 +721,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     await p.open();
     await p.launch();
     for (let i = 0; i < 3; i++) await p.close();
-    await rest(1500);
+    await p.still();
     expect(p.status()).toBe('ждёт ответа');
     p.edit();
     await until(() => p.runs() === 4);
@@ -722,13 +743,14 @@ describe('the window and the others', { timeout: 60000 }, () => {
       );
       await until(() => p.status() !== 'готово');
       expect(p.status()).toBe(want);
-      await rest(300);
+      await p.still();
     }
     expect(p.runs()).toBe(3);
     expect(p.typed.filter((x) => x.text.includes('t1:'))).toHaveLength(2);
   });
 
   it('close in a copy of the project checks the files of the copy, by the consent for the project', async () => {
+    fast.powershell(true);
     const p = start({ t1: {} }, { git: true });
     const copy = path.join(path.dirname(p.project), 'copy');
     const git = (...a: string[]) =>
@@ -742,7 +764,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     fs.writeFileSync(path.join(copy, 'check.cjs'), CHECK.replace(/process\.exit.*/, 'process.exit(0);'));
     const r = await p.close('t1', 't1', copy);
     expect(r.code, r.out).toBe(0);
-    await rest(1500);
+    await p.still();
     expect(p.status(), 'the window does not check the project instead').toBe('готово');
     expect(p.runs()).toBe(2);
   });
@@ -827,7 +849,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     await p.launch('t2');
     p.edit('t1');
     await until(() => p.runs() === 1);
-    await rest(500);
+    await p.still();
     expect(p.runs()).toBe(1);
     expect(p.typed).toEqual([]);
     expect((await p.handle('board')).cards.find((c: any) => c.id === 't1').grading).toBe(true);
@@ -865,7 +887,7 @@ describe('red checks in a row', { timeout: 60000 }, () => {
       p.put('готово');
       await until(() => p.status() !== 'готово');
       expect(p.status()).toBe(want);
-      await rest(300);
+      await p.still();
     }
     expect(p.runs()).toBe(3);
     expect(p.said()).toContain('раз 1 из 3');
@@ -877,7 +899,7 @@ describe('red checks in a row', { timeout: 60000 }, () => {
     await p.open();
     await p.launch();
     await p.close();
-    await rest(300);
+    await p.still();
     p.put('готово');
     await until(() => p.status() !== 'готово');
     expect(p.kept().fails).toBe(2);
@@ -891,7 +913,7 @@ describe('red checks in a row', { timeout: 60000 }, () => {
     p.edit();
     // Without git the files have no print, so the second window runs the command again.
     await until(() => p.kept().fails === 1);
-    await rest(300);
+    await p.still();
     expect(p.status()).toBe('готово');
     p.shut();
     p.daemon.lost = false;
@@ -972,7 +994,7 @@ describe('a card that close has returned', { timeout: 60000 }, () => {
     await p.launch();
     const r = await p.close();
     expect(r.code).toBe(4);
-    await rest(1000);
+    await p.still();
     expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 0]);
     expect((await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE })).st).toBe('ok');
     await until(() => p.head('check_result').startsWith('прошла'));
@@ -988,7 +1010,7 @@ describe('a card that close has returned', { timeout: 60000 }, () => {
     await p.open();
     await p.close('t1', 't1');
     await p.close('t2', 't2');
-    await rest(500);
+    await p.still();
     expect([p.status('t1'), p.status('t2')]).toEqual(['ждёт ответа', 'ждёт ответа']);
     await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE });
     await until(() => ['t1', 't2'].every((id) => p.head('check_result', id).startsWith('прошла')));
@@ -1001,10 +1023,10 @@ describe('a card that close has returned', { timeout: 60000 }, () => {
     fs.writeFileSync(path.join(copy, 'check.cjs'), GREEN_CHECK);
     await p.open();
     expect((await p.close('t1', 't1', copy)).code).toBe(4);
-    await rest(500);
+    await p.still();
     await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE });
     await until(() => p.head('check_result').startsWith('прошла') || p.runs() > 0);
-    await rest(500);
+    await p.still();
     expect(p.head('check_result')).toMatch(/^прошла/);
     expect(p.status()).toBe('готово');
   });
@@ -1021,7 +1043,7 @@ describe('the word of the person', { timeout: 60000 }, () => {
     const r = await p.close();
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain('уже закрыл человек');
-    await rest(1000);
+    await p.still();
     expect([p.status(), p.head('check_result'), p.runs()]).toEqual(['готово', said, 0]);
     expect(p.text(), 'the report of the agent is kept').toContain('the line is there');
   });
@@ -1038,7 +1060,7 @@ describe('the word of the person', { timeout: 60000 }, () => {
     const r = await closing;
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain('уже закрыл человек');
-    await rest(800);
+    await p.still();
     expect(p.status()).toBe('готово');
     expect(p.head('check_result')).toMatch(/^закрыто человеком без проверки/);
   });
@@ -1048,13 +1070,13 @@ describe('the word of the person', { timeout: 60000 }, () => {
     await p.open();
     await p.launch();
     await p.handle('update', 't1', { status: 'готово' });
-    await rest(600);
+    await p.still();
     const done = p.text().replace(/^closed: .*$/m, 'closed: 2030-01-01 10:00');
     fs.writeFileSync(p.file('t1'), done);
-    await rest(1500);
+    await p.still();
     expect([p.status(), p.runs()]).toEqual(['готово', 0]);
     p.put('в работе');
-    await rest(1000);
+    await p.still();
     p.put('готово');
     await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
@@ -1099,7 +1121,7 @@ describe('the word of the person', { timeout: 60000 }, () => {
     await until(() => p.runs() === 1);
     expect((await p.handle('update', 't1', { status: 'готово' })).error).toBeUndefined();
     p.hold(false);
-    await rest(1500);
+    await p.still();
     expect(p.status()).toBe('готово');
     expect(p.head('check_result')).toMatch(/^закрыто человеком без проверки/);
     expect((await p.handle('board')).cards[0].grading).toBeFalsy();
@@ -1119,7 +1141,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
   /** The window reads the board as it is now. */
   const seen = async (p: Plugin) => {
     await p.handle('board');
-    await rest(400);
+    await p.still();
   };
   const cardsOf = (git: (...a: string[]) => string) => git('status', '--short', '--', '.kermach/roadmap');
   const commit = (git: (...a: string[]) => string, name: string) => {
@@ -1128,11 +1150,9 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
   };
   /** The project under git with the cards in work, on the branch "old" too. */
   const begin = (cards: Record<string, Card> = { t1: {} }, o: { code?: number } = {}) => {
-    const p = start(cards, { git: true, ...o });
-    const git = gitOf(p);
-    commit(git, 'one');
-    git('branch', 'old');
-    return { p, git };
+    const p = start(cards, o);
+    fast.gitCommitted(p.project, 'old');
+    return { p, git: gitOf(p) };
   };
   const byPerson = async (p: Plugin, more: Record<string, string> = {}) => {
     expect((await p.handle('update', 't1', { status: 'готово', ...more })).error).toBeUndefined();
@@ -1184,7 +1204,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     const was = p.text();
     await trip(git, p);
     await seen(p);
-    await rest(1200);
+    await p.still();
     expect([p.status(), p.runs()]).toEqual(['готово', 0]);
     expect(p.text()).toBe(was);
     expect(p.kept().ok).toMatchObject({ by: 'person' });
@@ -1205,7 +1225,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
       git('checkout', '-q', '-');
       await seen(p);
     }
-    await rest(800);
+    await p.still();
     expect([p.text(), p.runs(), cardsOf(git)]).toEqual([was, 0, '']);
   });
 
@@ -1224,7 +1244,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     await seen(p);
     own('checkout', '-q', '-');
     await seen(p);
-    await rest(800);
+    await p.still();
     expect([/^status: (.*?)\r?$/m.exec(p.text())![1], p.runs()]).toEqual(['готово', 0]);
   });
 
@@ -1241,7 +1261,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     git('stash', '-q', '-u');
     git('checkout', '-q', '-');
     await p.open();
-    await rest(1200);
+    await p.still();
     expect([p.text(), p.runs()]).toEqual([was, 1]);
   });
 
@@ -1258,7 +1278,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
       git('checkout', '-q', '-');
       await seen(p);
     }
-    await rest(800);
+    await p.still();
     expect([p.status(), p.runs(), cardsOf(git)]).toEqual(['готово', 0, '']);
   });
 
@@ -1275,7 +1295,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     await seen(p);
     git('checkout', '-q', '-');
     await seen(p);
-    await rest(1200);
+    await p.still();
     expect(IDS.map((id) => p.status(id))).toEqual(['готово', 'готово', 'готово']);
     expect([p.runs(), cardsOf(git)]).toEqual([runs, '']);
   });
@@ -1336,7 +1356,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
         p.edit();
         await p.open();
         await until(() => p.runs() === 1 && p.status() !== 'готово');
-        await rest(300);
+        await p.still();
         commit(git, 'three');
         git('checkout', '-q', '-');
       },
@@ -1379,7 +1399,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
       const was = p.text();
       await trip(git, p);
       await seen(p);
-      await rest(1200);
+      await p.still();
       expect([p.text(), p.runs()]).toEqual([was, runs]);
       expect(p.kept().ok).toMatchObject({ by: 'person', closed: '2026-12-01 10:00' });
     },
@@ -1591,12 +1611,14 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     git('checkout', '-q', '-');
     expect(p.text()).toBe(was);
     await seen(p);
-    await rest(1500);
+    await p.still();
     expect([p.text(), p.runs(), cardsOf(git)]).toEqual([was, runs, '']);
     expect(p.kept().ok).toMatchObject({ by });
   });
 
   it('it stays when git has written the card and not yet moved to its branch', async () => {
+    // Longer than the window is looked at below.
+    vi.stubEnv('KERMACH_GIT_READY_MS', '300');
     const { p, git } = begin();
     await p.open();
     await byPerson(p);
@@ -1611,7 +1633,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     await seen(p);
     expect(rule.held(p.data, p.project, board.oneCard(p.project, 't1')), 'not done until git is there').toBe(true);
     git('checkout', '-q', main);
-    await rest(1500);
+    await p.still();
     expect([p.text(), p.runs(), cardsOf(git)]).toEqual([was, 0, '']);
   });
 
@@ -1649,7 +1671,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
   const unnamed = async (p: Plugin) => {
     p.put('готово');
     await until(() => p.head('check_result') && p.kept().ok);
-    await rest(300);
+    await p.still();
   };
   it('a "done" without "closed" stays through another branch', async () => {
     const { p, git } = begin({ t1: {} }, { code: 0 });
@@ -1664,7 +1686,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
       git('checkout', '-q', '-');
       await seen(p);
     }
-    await rest(1200);
+    await p.still();
     expect([p.text(), p.runs(), cardsOf(git)]).toEqual([was, 1, '']);
   });
 
@@ -1768,7 +1790,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     const stash = beside(p, git);
     p.code(1);
     // Git counts whole seconds: the commit is not of the second of the stash.
-    await rest(1100);
+    await nextSecond();
     await inWork(p);
     p.work('another try');
     await seen(p);
@@ -1792,12 +1814,12 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     git('-C', at, 'add', 'more.txt');
     git('-C', at, 'commit', '-q', '-m', 'ahead');
     // Git counts whole seconds.
-    await rest(1100);
+    await nextSecond();
     await inWork(p);
     await seen(p);
     fs.copyFileSync(p.file('t1'), path.join(at, path.relative(p.project, p.file('t1'))));
     git('-C', at, 'stash', '-q');
-    await rest(1100);
+    await nextSecond();
     git('merge', '-q', '--ff-only', 'ahead');
     await seen(p);
     const runs = p.runs();
@@ -1819,7 +1841,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     p.work('other work');
     commit(git, 'three');
     await seen(p);
-    await rest(1500);
+    await p.still();
     expect([p.text(), p.runs(), cardsOf(git)]).toEqual([was, 0, '']);
     expect(p.kept().ok).toMatchObject({ by: 'person' });
   });
@@ -1830,7 +1852,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     report(p);
     git('stash', '-q');
     // Git counts whole seconds.
-    await rest(1100);
+    await nextSecond();
     await byPerson(p, { closed: DAY });
     await seen(p);
     commit(git, 'two');
@@ -1899,12 +1921,12 @@ describe('why the check is red', { timeout: 60000 }, () => {
     const { out } = await p.close();
     expect(out).toContain('нет файла, который называет команда');
     expect(out).not.toMatch(/код -?\d/);
-    await rest(300);
+    await p.still();
     p.edit();
     await until(() => p.status() !== 'готово');
     expect(p.said()).toContain('нет файла, который называет команда');
     expect(p.said()).not.toMatch(/код -?\d/);
-    await rest(300);
+    await p.still();
     p.edit();
     await until(() => p.status() === 'ждёт ответа');
     expect(p.log.join('\n')).toMatch(/ждёт ответа: .*3 раза подряд \(.*нет файла, который называет команда/);
@@ -1947,7 +1969,7 @@ describe('why the check is red', { timeout: 60000 }, () => {
       await p.launch();
       await done(p);
       await until(() => p.status() === 'ждёт ответа');
-      await rest(700);
+      await p.still();
       expect(p.status()).toBe('ждёт ответа');
       expect(p.head('check_result')).toMatch(/^не проверено: на компьютере нет программы/);
       expect(p.kept().fails ?? 0).toBe(0);
@@ -1979,7 +2001,7 @@ describe('why the check is red', { timeout: 60000 }, () => {
       p.edit();
       await until(() => p.status() !== 'готово');
       expect(p.status()).toBe(want);
-      await rest(300);
+      await p.still();
     }
     expect(p.said()).toContain('не уложилась в 10 мин');
     expect(p.said()).not.toContain('-1');
@@ -2023,7 +2045,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     p.hold(true);
     p.edit();
     await until(() => p.runs() === 1);
-    await rest(1000);
+    await p.still();
     expect(p.log.filter((l) => l.includes(CHECKER))).toEqual([]);
     p.hold(false);
     await until(() => p.log.some((l) => l.includes(CHECKER)));
@@ -2041,7 +2063,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     let w = await p.handle('wave', 'f1', 'all', []);
     if (w.error) w = await p.handle('waveForce', 'f1');
     expect(w.error).toBeUndefined();
-    await rest(1000);
+    await p.still();
     expect(p.tabs).toEqual([]);
     p.hold(false);
     await until(() => p.tabs.length === 1);
@@ -2073,7 +2095,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     p.edit();
     await until(() => p.runs() === 1);
     await p.handle('board');
-    await rest(4000);
+    await rest(1000);
     expect(p.sent.filter((x) => x.type === 'runClose')).toEqual([]);
   });
 
@@ -2086,7 +2108,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     p.edit();
     await until(() => p.runs() === 1);
     expect((await p.handle('board')).reports).toEqual({});
-    await rest(1000);
+    await p.still();
     expect(fs.existsSync(report), 'while the command goes on').toBe(false);
     const { text } = await p.handle('accept', 'f1');
     expect(text).toContain('карт готово 0 из 1');
@@ -2095,7 +2117,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     expect(text).not.toContain('все карты готовы, ждёт приёмки');
     p.hold(false);
     await until(() => p.status() !== 'готово');
-    await rest(1000);
+    await p.still();
     expect(fs.existsSync(report), 'after a red check').toBe(false);
     p.code(0);
     p.work('corrected');
@@ -2155,7 +2177,7 @@ describe('what is run, where and when', { timeout: 60000 }, () => {
     fs.writeFileSync(flag, '');
     p.edit();
     await until(() => p.log.some((l) => l.includes('проверка тяжёлая и ждёт')));
-    await rest(500);
+    await p.still();
     expect(p.runs()).toBe(0);
     fs.rmSync(flag);
     await until(() => p.head('check_result'));

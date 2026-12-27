@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import * as fast from './roadmap-check-fast.mts';
 
 const require = createRequire(import.meta.url);
 const cp: typeof import('node:child_process') = require('node:child_process');
@@ -14,12 +15,17 @@ const MODULE = path.join(import.meta.dirname, '..', '..', 'plugins', 'roadmap', 
 const WIN = process.platform === 'win32';
 const FLAG = 'СТОП-НАГРУЗКА.txt';
 
-/** say: a text and a code. span: when it began and ended. tree: a chain of three, the last one lives on, and how the others end. */
+/** say: a text and a code. span: when it began and ended; held: it ends when a file is there. tree: a chain of three, the last one lives on, and how the others end. */
 const DUMMY = `
 const { spawn } = require('child_process'); const fs = require('fs');
 const [mode, ...a] = process.argv.slice(2);
 if (mode === 'say') { console.log(a[0]); process.exitCode = Number(a[1]); }
 if (mode === 'span') { fs.appendFileSync(a[0], 'start ' + a[1] + '\\n'); setTimeout(() => fs.appendFileSync(a[0], 'end ' + a[1] + '\\n'), Number(a[2])); }
+if (mode === 'held') {
+  fs.appendFileSync(a[0], 'start ' + a[1] + '\\n');
+  while (!fs.existsSync(a[2])) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  fs.appendFileSync(a[0], 'end ' + a[1] + '\\n');
+}
 if (mode === 'tree') {
   const [how, file, left = '2'] = a; const n = Number(left);
   fs.appendFileSync(file, process.pid + '\\n');
@@ -65,7 +71,8 @@ let turn = '';
 
 /** What the test does with the helper of Windows as it starts. */
 let onHelper: ((h: any) => void) | null = null;
-const isHelper = (c: import('node:child_process').ChildProcess) => /powershell\.exe$/i.test(c.spawnfile);
+const isHelper = (c: import('node:child_process').ChildProcess) =>
+  /(powershell|[\\/]helper-\w+)\.exe$/i.test(c.spawnfile);
 
 const alive = (pid: number) => {
   try {
@@ -89,7 +96,9 @@ const sweep = () => {
 const gone = (list: number[]) => expect.poll(() => list.filter(alive), { timeout: 5000 }).toEqual([]);
 const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n') : []);
 
+let slowAgain = () => {};
 beforeAll(() => {
+  slowAgain = fast.quicken();
   const spawn = cp.spawn as (...a: any[]) => any;
   vi.spyOn(cp, 'spawn').mockImplementation(((file: string, args: string[], o: object) => {
     const agent = Array.isArray(args) && String(args[0]).endsWith('credits-tab.js');
@@ -113,6 +122,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   onHelper = null;
+  fast.powershell(false);
   for (const s of stops.splice(0)) s();
   const left = () => started.filter((c) => c.exitCode === null && c.signalCode === null).map((c) => c.spawnfile);
   try {
@@ -126,6 +136,7 @@ afterEach(async () => {
 // What such a test has left without a parent ends by itself in a minute, and holds its folder until then.
 afterAll(async () => {
   vi.restoreAllMocks();
+  slowAgain();
   for (const end = Date.now() + 70000; sweep().length && Date.now() < end;)
     await new Promise((ok) => setTimeout(ok, 500));
   expect(dirs).toEqual([]);
@@ -143,24 +154,35 @@ const other = (cmd: string, o: Record<string, unknown> = {}, own = false) => {
       JSON.stringify({ cmd, cwd: dir, ...(own ? {} : { turn }), ...o }),
       ...(own ? [`-${path.basename(dir)}`] : []),
     ],
-    { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true },
+    { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true, env: { ...process.env, ...fast.helperEnv() } },
   );
   let out = '';
   c.stdout!.on('data', (d) => (out += d));
   return { pid: c.pid!, end: new Promise<any>((res) => c.on('close', () => res(out ? JSON.parse(out) : null))) };
 };
 
-/** A wait of a minute or more ends after five seconds; the answer is the list of such waits. */
-const tenMinutesGoFast = () => {
+/** A wait of a minute or more is over as soon as this is so; the answer is the list of such waits. */
+const longWaitsEnd = (when: () => boolean, onWait?: () => void) => {
   const real = globalThis.setTimeout;
   const long: number[] = [];
   const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms = 0, ...a: any[]) => {
-    if (ms >= 60000) long.push(ms);
-    return real(fn, ms >= 60000 ? 5000 : ms, ...a);
+    if (ms < 60000) return real(fn, ms, ...a);
+    long.push(ms);
+    onWait?.();
+    const t = setInterval(() => {
+      if (!when()) return;
+      clearInterval(t);
+      fn();
+    }, 20);
+    return t;
   }) as any);
   stops.push(() => spy.mockRestore());
   return long;
 };
+/** All three processes of the tree have started. */
+const treeStands = (at = dir) => lines(path.join(at, 'pids.txt')).length === 3;
+/** Lets the command "held" go. */
+const letGo = () => fs.writeFileSync(path.join(dir, 'go'), '');
 
 describe('the outcome of a check', { timeout: 30000 }, () => {
   it.each([
@@ -339,8 +361,11 @@ describe('the tree of a check', { timeout: 40000 }, () => {
     ['a chain of processes', 'chain'],
     ['a process whose parent has left', 'broken'],
   ])('is gone when the time is out: %s', async (_name, how) => {
-    const r = await check(`node dummy.cjs tree ${how} pids.txt`, { ms: 5000 });
-    expect(r.st).toBe('timeout');
+    // With the helper as the program starts it.
+    fast.powershell(true);
+    const long = longWaitsEnd(treeStands);
+    const r = await check(`node dummy.cjs tree ${how} pids.txt`, { ms: 90000 });
+    expect([r.st, long]).toEqual(['timeout', [90000]]);
     const tree = lines(path.join(dir, 'pids.txt')).map(Number);
     expect(tree).toHaveLength(3);
     await gone(tree);
@@ -350,6 +375,7 @@ describe('the tree of a check', { timeout: 40000 }, () => {
     ['left behind', 'left'],
     ['left behind with the output in its hands', 'holds'],
   ])('is gone when the command has ended: %s', async (_name, how) => {
+    fast.powershell(true);
     const r = await check(`node dummy.cjs tree ${how} pids.txt`, { ms: 20000 });
     expect(r).toMatchObject({ st: 'passed', code: 0 });
     const tree = lines(path.join(dir, 'pids.txt')).map(Number);
@@ -358,7 +384,7 @@ describe('the tree of a check', { timeout: 40000 }, () => {
   });
 
   it('is gone after ten minutes when no other time is given', async () => {
-    const long = tenMinutesGoFast();
+    const long = longWaitsEnd(treeStands);
     const r = await check('node dummy.cjs tree chain pids.txt');
     expect([r.st, long]).toEqual(['timeout', [600000]]);
     const tree = lines(path.join(dir, 'pids.txt')).map(Number);
@@ -404,6 +430,7 @@ describe.runIf(WIN)('a check that has lost its helper', { timeout: 40000 }, () =
     ['at once', 0],
     ['later than the end of the command', 500],
   ])('is not "passed" when the end of the helper is heard %s', async (_name, late) => {
+    fast.powershell(true);
     onHelper = (h) => {
       const { onexit } = h._handle;
       if (late) h._handle.onexit = (...a: unknown[]) => setTimeout(() => onexit(...a), late);
@@ -495,19 +522,20 @@ describe('the queue of checks', { timeout: 40000 }, () => {
   };
 
   it('is one for all processes of this computer', async () => {
-    const all = ['a', 'b', 'c'].map((n) => other(`node dummy.cjs span spans.txt ${n} 600`));
+    const all = ['a', 'b', 'c'].map((n) => other(`node dummy.cjs span spans.txt ${n} 300`));
     for (const o of all) expect(await o.end).toMatchObject({ st: 'passed' });
     apart(3);
   });
 
   it('is the same one for all processes when nobody names it', async () => {
-    const all = ['a', 'b', 'c'].map((n) => other(`node dummy.cjs span spans.txt ${n} 600`, {}, true));
+    fast.powershell(true);
+    const all = ['a', 'b', 'c'].map((n) => other(`node dummy.cjs span spans.txt ${n} 300`, {}, true));
     for (const o of all) expect(await o.end).toMatchObject({ st: 'passed' });
     apart(3);
   });
 
   it('has the name the environment gives, so that files of tests do not wait for each other', async () => {
-    const a = check('node dummy.cjs span spans.txt a 600');
+    const a = check('node dummy.cjs span spans.txt a 300');
     vi.stubEnv('KERMACH_CHECK_QUEUE', turn);
     try {
       const waits: string[] = [];
@@ -520,16 +548,24 @@ describe('the queue of checks', { timeout: 40000 }, () => {
   });
 
   it('keeps the order inside a process', async () => {
-    await Promise.all(['a', 'b', 'c'].map((n) => check(`node dummy.cjs span spans.txt ${n} 200`)));
+    await Promise.all(['a', 'b', 'c'].map((n) => check(`node dummy.cjs span spans.txt ${n} 100`)));
     expect(apart(3)).toEqual(['a', 'b', 'c']);
   });
 
   it('counts the time of a check from its own start', async () => {
+    /** What had been written when each limit began to run. */
+    const seen: string[][] = [];
+    const long = longWaitsEnd(
+      () => false,
+      () => seen.push(lines(path.join(dir, 'spans.txt'))),
+    );
     const r = await Promise.all([
-      check('node dummy.cjs span spans.txt a 4000'),
-      check('node dummy.cjs span spans.txt b 200', { ms: 3500 }),
+      check('node dummy.cjs span spans.txt a 300', { ms: 80000 }),
+      check('node dummy.cjs span spans.txt b 100', { ms: 90000 }),
     ]);
     expect(r.map((x) => x.st)).toEqual(['passed', 'passed']);
+    expect(long).toEqual([80000, 90000]);
+    expect(seen[1]).toEqual(['start a', 'end a']);
   });
 
   it('goes on when the process with the check has been ended, and its tree is gone', async () => {
@@ -555,7 +591,7 @@ describe('the queue of checks', { timeout: 40000 }, () => {
 
   it('asks right before the start whether the command may still go', async () => {
     let may = '';
-    const a = check('node dummy.cjs span spans.txt a 500');
+    const a = check('node dummy.cjs span spans.txt a 200');
     const b = check('node dummy.cjs span spans.txt b 100', { may: () => may });
     may = 'the consent is taken back';
     expect(await a).toMatchObject({ st: 'passed' });
@@ -583,11 +619,12 @@ describe('the queue of checks', { timeout: 40000 }, () => {
   it('looks at the load flag again when a heavy check has got its place, and gives the place back', async () => {
     const flag = path.join(dir, FLAG);
     const o = { flag, pollMs: 50 };
-    const first = check('node dummy.cjs span spans.txt a 1500');
+    const first = check('node dummy.cjs held spans.txt a go');
     const heavy = check('node dummy.cjs span spans.txt heavy 100', { ...o, heavy: true });
     const light = check('node dummy.cjs span spans.txt light 100', o);
     await expect.poll(() => lines(path.join(dir, 'spans.txt')), { timeout: 10000 }).toEqual(['start a']);
     fs.writeFileSync(flag, '');
+    letGo();
     await Promise.all([first, light]);
     fs.rmSync(flag);
     await heavy;
@@ -694,6 +731,7 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     });
 
     it('goes in the copy with the consent, and the agent may run it too', async () => {
+      fast.powershell(true);
       const b = board({ t1: card('node test/ok.cjs') });
       const job = await b.send('t1');
       await b.allow('t1');
@@ -765,7 +803,7 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
 
   it('leaves the result for the window, about the files of the copy', async () => {
     const b = board({ t1: { run: 'node test/ok.cjs' } });
-    cp.execFileSync('git', ['init', '-q'], { cwd: b.copy });
+    fast.gitInit(b.copy);
     const job = await b.send('t1');
     await b.allow('t1');
     expect((await b.run(job)).status).toBe('прошло');
@@ -822,11 +860,12 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     const b = board({ t1: { run: 'node test/ok.cjs' } });
     await b.allow('t1');
     const job = await b.send('t1');
-    const other = check('node dummy.cjs span spans.txt a 3000');
+    const other = check('node dummy.cjs held spans.txt a go');
     await expect.poll(() => lines(path.join(dir, 'spans.txt')), { timeout: 10000 }).toEqual(['start a']);
     const run = b.run(job);
     await expect.poll(() => b.log(job), { timeout: 10000 }).toContain('проверка ждёт');
     expect(b.ran()).toEqual([]);
+    letGo();
     await other;
     expect(await run).toMatchObject({ status: 'прошло' });
   });
@@ -842,11 +881,12 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     const b = board({ t1: { run: 'node test/ok.cjs' } });
     await b.allow('t1', 'node {files}');
     const job = await b.send('t1');
-    const other = check('node dummy.cjs span spans.txt a 3000');
+    const other = check('node dummy.cjs held spans.txt a go');
     await expect.poll(() => lines(path.join(dir, 'spans.txt')), { timeout: 10000 }).toEqual(['start a']);
     const run = b.run(job);
     await expect.poll(() => b.log(job), { timeout: 10000 }).toContain('проверка ждёт');
     await act(b);
+    letGo();
     await other;
     const r = await run;
     expect(b.ran()).toEqual([]);
@@ -895,10 +935,12 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     const job = await b.send('t1');
     const checkRun = require(MODULE);
     const { run } = checkRun;
-    const spy = vi.spyOn(checkRun, 'run').mockImplementation(((o: object) => run({ ...o, turn, ms: 5000 })) as any);
+    const spy = vi.spyOn(checkRun, 'run').mockImplementation(((o: object) => run({ ...o, turn })) as any);
     stops.push(() => spy.mockRestore());
+    const long = longWaitsEnd(() => treeStands(b.copy));
     const r = await b.run(job, { turn: undefined });
     expect(spy.mock.calls.map(([o]: any[]) => [o.turn, o.ms])).toEqual([[undefined, undefined]]);
+    expect(long).toContain(600000);
     expect(r).toMatchObject({ status: 'не прошло' });
     expect(r.result).toMatch(/^не прошло: проверка не уложилась в 10 мин.*node dummy\.cjs tree chain/);
     expect(b.head(job)).toMatchObject({ status: 'не прошло', result: r.result });
@@ -912,6 +954,9 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
     await b.allow('t1');
     const job = await b.send('t1');
     fs.writeFileSync(path.join(b.project, FLAG), '');
+    // The program looks at the flag every few seconds.
+    vi.stubEnv('KERMACH_LOAD_POLL_MS', '50');
+    stops.push(() => vi.stubEnv('KERMACH_LOAD_POLL_MS', undefined));
     const run = b.run(job);
     await expect.poll(() => b.log(job), { timeout: 10000 }).toContain(FLAG);
     expect(b.ran()).toEqual([]);
