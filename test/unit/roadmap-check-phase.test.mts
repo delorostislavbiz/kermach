@@ -776,6 +776,42 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     await until(() => p.runs() === 3);
     expect(p.runs()).toBe(3);
   });
+
+  it('the button during a check is kept by the check itself, also if nobody reads the board again', async () => {
+    const p = start({ ...red, t2: { phase: 'f2' } }, { phases: { f1: 'идёт', f2: 'идёт' } });
+    const w = phaseWatch.watch({
+      dataDir: p.data,
+      project: p.project,
+      retryMs: 200,
+      tellMs: 200,
+      log: () => {},
+      stopped: () => false,
+      changed: () => {},
+      read: async () => board.read(p.project),
+      held: () => false,
+      recs: () => ({}),
+      terminals: async () => ({ tabs: [] }),
+      tell: () => {},
+    });
+    const idle = () => until(() => w.sig()[0] === null);
+    try {
+      p.put('ждёт ответа', 't2');
+      w.pass(board.read(p.project));
+      await until(() => p.head('check_result'));
+      await idle();
+      p.hold(true);
+      p.put('готово', 't2');
+      w.pass(board.read(p.project));
+      await until(() => p.runs() === 2);
+      w.check('f1');
+      p.hold(false);
+      await until(() => p.runs() === 3, 8000);
+      expect(p.runs()).toBe(3);
+      await idle();
+    } finally {
+      w.stop();
+    }
+  });
 });
 
 describe('only a check that has passed opens the acceptance', { timeout: 60000 }, () => {
@@ -1207,6 +1243,27 @@ describe('the consent of the person', { timeout: 60000 }, () => {
     expect((await p.handle('checkState', 'passport')).why).toBe(why);
   });
 
+  it('the same for a command that took the place of an approved one', async () => {
+    const line = `${LINE} && ${LINE}`;
+    const p = start({ t1: {} });
+    await p.open();
+    expect((await p.handle('checkAllow', 'passport', { line: LINE, pattern: LINE })).st).toBe('ok');
+    p.passport(line);
+    expect(await p.handle('checkState', 'passport')).toMatchObject({ st: 'changed', was: LINE, why: 'sign' });
+    p.put('готово');
+    await until(() => p.notes.some((x) => x.includes('f1')));
+    const told = p.notes.find((x) => x.includes('f1'))!;
+    const r = await p.accept();
+    expect([r.code, p.runs()], r.out).toEqual([4, 0]);
+    for (const text of [told, r.out]) {
+      expect(text).toContain('ерепишите ключ check_all');
+      expect(text).not.toMatch(/прочита(?:ть|йте) команду/);
+    }
+    expect(await p.said()).toEqual({ st: 'ask', line, was: LINE, bad: true });
+    // What the texts say is so: there is no way to approve it.
+    expect((await p.handle('checkAllow', 'passport', { line, pattern: line })).error).toBe('sign');
+  });
+
   it.each([
     ['changed', 'node --version'],
     ['taken out', ''],
@@ -1475,10 +1532,13 @@ describe('the window', () => {
     const { refusal, message } = require('../../plugins/roadmap/check-phase.js');
     const bad = { st: 'ask', v: { st: 'bad', line: 'a && b', pattern: '', why: 'sign', what: '&' } };
     const o = { busy: [], judged: [], same: false, blind: false, agent: false };
-    for (const lang of ['', 'uk', 'en', 'de']) {
-      const m = message(bad, ['f1'], lang);
-      for (const text of [refusal(bad, 'f1', lang, o), m.text, m.human]) expect(text, lang).toContain('check_all');
-    }
+    const changed = { st: 'ask', v: { ...bad.v, st: 'changed', was: LINE } };
+    for (const lang of ['', 'uk', 'en', 'de'])
+      for (const w of [bad, changed]) {
+        const m = message(w, ['f1'], lang);
+        for (const text of [refusal(w, 'f1', lang, o), m.text, m.human])
+          expect(text, `${lang} ${w.v.st}`).toContain('check_all');
+      }
   });
 
   it('the board says it under the name of the phase, and a passed check says nothing', () => {

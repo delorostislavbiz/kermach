@@ -853,6 +853,8 @@ describe('the form of a command that is never run', () => {
     const w = form();
     await w.show({ line: 'npm test & del', folder: '/work/shop', pattern: '', why: 'sign', what: '&', ...s });
     expect(w.text()).toContain('Знак &amp; в команде запрещён');
+    expect(w.text(), 'it does not ask for a consent that nobody can give').not.toContain('согласия');
+    if (s.was) expect(w.text()).toContain('Было');
     expect(w.box.innerHTML).not.toMatch(/<button|<input/);
   });
 });
