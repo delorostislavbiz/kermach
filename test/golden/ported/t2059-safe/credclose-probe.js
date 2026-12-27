@@ -41,6 +41,8 @@ if (process.argv[2] === 'child') {
   require.cache[credFile] = /** @type {any} */ ({ id: credFile, filename: credFile, loaded: true, exports: credStub, children: [], paths: [] });
   const hostFile = require.resolve(path.join(SRC, 'plugins', 'roadmap', 'codemap', 'host.js'));
   require.cache[hostFile] = /** @type {any} */ ({ id: hostFile, filename: hostFile, loaded: true, exports: { setLog() {}, mapFile() { return ''; }, watch() { return () => {}; } } });
+  // The job was sent from this computer.
+  require(path.join(SRC, 'plugins', 'credits', 'origin.js')).accept(PROJ, root, job, 0);
   const board = require(path.join(SRC, 'plugins', 'roadmap', 'board.js'));
   const make = require(path.join(SRC, 'plugins', 'roadmap', 'main.js'));
 

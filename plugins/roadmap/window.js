@@ -803,7 +803,8 @@ function roadmapSetup(host) {
     const txt = j.status === 'в очереди' ? T('cr.queued', 'credits · queued')
       : j.status === 'идёт' ? T('cr.going', 'credits · running · {cost}', { cost: money(j.cost) })
         : j.status === 'не прошло' ? T('cr.failed', 'credits · failed: {why}', { why: String(j.result || '').slice(0, 80) })
-          : T('cr.passed', 'credits · passed · {cost}', { cost: money(j.cost) });
+          : j.wait ? T('cr.held', 'credits · waits for you')
+            : T('cr.passed', 'credits · passed · {cost}', { cost: money(j.cost) });
     const cls = j.status === 'идёт' ? ' run' : j.status === 'не прошло' ? ' bad' : '';
     return `<span class="crb${cls}" data-crb="${esc(j.id)}" title="${esc(T('cr.badgeTitle', 'Task {id} of the «Credits» plugin — open in the panel', { id: j.id }))}">${esc(txt)}</span>`;
   };
@@ -1358,7 +1359,7 @@ function roadmapSetup(host) {
       + `<textarea data-k="${f.key}" rows="1" spellcheck="false"${f.mono ? ' class="mono"' : ''}${f.hint ? ` data-hint="${f.key}"` : ''}></textarea>${ext(f.key)}</div></div>`;
     return `<div class="ctop"><div class="cbar"><span class="back" data-act="back"></span><span class="crumb"></span><span class="grow"></span><span class="saved"></span>`
       + `<span class="cbtns"><button type="button" class="btn" data-act="prompt"></button><button type="button" class="btn" data-act="show" hidden></button><button type="button" class="btn" data-act="run"></button><button type="button" class="btn" data-act="credits" hidden></button><button type="button" class="btn" data-act="toCredits" hidden></button><button type="button" class="btn pri" data-act="save"></button></span></div>`
-      + '<div class="crform" hidden></div><div class="notes"></div></div>'
+      + '<div class="crform" hidden></div><div class="crform crheld" hidden></div><div class="notes"></div></div>'
       + '<div class="box cbox"><div class="chead"><span class="num"></span><span class="ttl"></span></div>'
       + '<div class="pills"><label class="pill st"><span class="si"></span><select data-k="status"></select></label><span class="pill wait" hidden></span>'
       + `<span class="pill dep"></span><span class="pill rdep"></span></div>${ext('status')}`
@@ -1555,6 +1556,41 @@ function roadmapSetup(host) {
       tc.title = busy ? T('cr.cardBusy', 'The card is already on credits: task {id}', { id: j.id }) : T('cr.cardTitle', 'Put the card into the «Credits» plugin queue as an «agent» task: claude works on API credits in its own copy of the project, without a tab');
       if (tc.hidden) /** @type {HTMLElement} */ (cardEl.querySelector('.crform')).hidden = true;
     }
+    paintHeld(c);
+  };
+  /** A job that says "passed" but was not sent from this computer, or is another one now: why the card waits, and "Continue". @param {any} c */
+  const paintHeld = (c) => {
+    const f = /** @type {HTMLElement} */ (cardEl.querySelector('.crheld'));
+    const j = c && last && last.creditJobs ? last.creditJobs[c.id] : null;
+    const w = j ? j.wait : null;
+    f.hidden = !w;
+    if (!w) { f.dataset.seen = ''; return; }
+    const title = T('cr.heldTitle', 'The credits job {id} waits for you', { id: j.id });
+    // The title too: the language may have changed.
+    if (f.dataset.seen === w.seen && f.dataset.title === title) return;
+    const other = !!f.dataset.seen && f.dataset.seen !== w.seen && f.dataset.job === j.id;
+    f.dataset.title = title;
+    f.dataset.seen = w.seen;
+    f.dataset.job = j.id;
+    const row = (/** @type {string} */ name, /** @type {string} */ v) => `<div class="tx">${esc(name)}: ${esc(v || '—')}</div>`;
+    f.innerHTML = `<b>${esc(title)}</b>`
+      + `<div class="tx">${esc(T('cr.heldText', 'The job says “passed”, but Kermach has no record that it was sent and finished on this computer, or its file has changed since. A job sent before the update looks the same. Look through the job. If it is yours, press “Continue”: the checker will look at the copy of the project, and its remarks will go to a rework paid by your credits.'))}</div>`
+      + row(T('cr.heldCopy', 'Copy of the project'), w.copy) + row(T('cr.budget', 'Cap, $'), w.budget) + row(T('cr.heldCheck', 'Check command'), w.check)
+      + `<div class="err"${other ? '' : ' hidden'}>${other ? esc(T('creditsStale', 'The job {job} has changed while the card was open. Look through it once more', { job: j.id })) : ''}</div><div class="row"><button type="button" class="btn pri" data-act="crHeldGo">${esc(T('cr.heldGo', 'Continue'))}</button><button type="button" class="btn" data-act="crHeldShow">${esc(T('cr.heldShow', 'Show the job'))}</button></div>`;
+  };
+  const heldGo = async () => {
+    if (!cur) return;
+    const id = cur.id;
+    const f = /** @type {HTMLElement} */ (cardEl.querySelector('.crheld'));
+    const go = /** @type {HTMLButtonElement} */ (f.querySelector('[data-act="crHeldGo"]'));
+    go.disabled = true;
+    const r = await api('creditsGo', id, f.dataset.job || '', f.dataset.seen || '');
+    if (!cur || cur.id !== id) return;
+    go.disabled = false;
+    const err = /** @type {HTMLElement} */ (f.querySelector('.err'));
+    err.textContent = (r && r.error) || '';
+    err.hidden = !(r && r.error);
+    if (r && !r.error) f.hidden = true;
   };
   /** Model and effort for the "To credits" forms: the value "model|effort". */
   const crEffName = (/** @type {string} */ e) => ({ низкое: T('eff.low', 'low'), среднее: T('eff.mid', 'medium'), высокое: T('eff.high', 'high') })[/** @type {'низкое'} */ (e)] || e;
@@ -3321,6 +3357,8 @@ function roadmapSetup(host) {
     if (act && act.dataset.act === 'toCredits') { crFormOpen(); return; }
     if (act && act.dataset.act === 'crGo') { crFormGo(); return; }
     if (act && act.dataset.act === 'crNo') { /** @type {HTMLElement} */ (cardEl.querySelector('.crform')).hidden = true; return; }
+    if (act && act.dataset.act === 'crHeldGo') { heldGo(); return; }
+    if (act && act.dataset.act === 'crHeldShow') { openCredits(/** @type {HTMLElement} */ (cardEl.querySelector('.crheld')).dataset.job || ''); return; }
     if (act && act.dataset.act === 'show') { showRun(); return; }
     if (act && act.dataset.act === 'unpick') { unpick(); return; }
     if (act && act.dataset.act === 'answer') { answerCard(); return; }

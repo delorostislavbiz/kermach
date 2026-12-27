@@ -4794,6 +4794,10 @@ module.exports = (ctx) => {
       let j = null;
       try { j = cs ? cs.get(project, jid) : null; } catch (e) { ctx.log(`${id}: задание ${jid} не читается: ${why(e)}`); }
       if (!cs || !j) { toHuman(`${line}; задания ${jid} нет`, `проверяющий нашёл недоделки, а задания ${jid} на кредитах нет — ${rem(200)}${where}.`, 'notab'); return true; }
+      if (!credOurs(cs, j)) {
+        toHuman(`${line}; доработка на кредитах ждёт человека`, tr('roadmap.creditsNotOurs', 'The checker found unfinished work, but the rework of the credits job {job} has not started: Kermach has no record that this job was sent and finished on this computer, or its file has changed since. Look through the job, then press “Continue” in the card. Remarks: {rem}', { job: jid, rem: `${rem(200)}${where}` }), 'notab');
+        return true;
+      }
       // t1842: the remainder formula is one for the panel bridge and the checker (credits redoLeft).
       const { cap, spent, left } = cs.redoLeft(j);
       if (left < CRED_REDO_MIN) {
@@ -5621,6 +5625,30 @@ module.exports = (ctx) => {
     }
     return out;
   };
+  /** The jobs that were sent from this computer. */
+  const credOrigin = () => require('../credits/origin');
+  /** The job was sent from here and passed here, and its file is the same. @param {any} cs @param {any} j @returns {boolean} */
+  const credOurs = (cs, j) => credOrigin().passed(project, credData, j, cs.redoLeft(j).spent);
+  /**
+   * A job that says "passed" but is not credOurs: the card waits for "Continue"; null for any other. seen is what the person sees: it comes back with the press.
+   * @param {any} c @param {any} j
+   */
+  const credWait = (c, j) => {
+    const cs = credStore();
+    if (!cs || !c || !j || j.head.status !== 'прошло' || !['в работе', 'ждёт ответа'].includes(c.status)) return null;
+    const run = runsOf()[c.id];
+    if ((run && run.sid) || credOurs(cs, j)) return null;
+    return { seen: credOrigin().seenOf(j), copy: j.head.copy || '', budget: j.head.budget || '', check: j.head.check || '' };
+  };
+  /** A job for a card, and what is kept of it; without the second there is no job. @param {any} cs @param {string} dir @param {any} f @returns {string} */
+  const credAdd = (cs, dir, f) => {
+    const jid = cs.add(dir, f);
+    try { credOrigin().send(dir, credData, cs.get(dir, jid)); } catch (e) {
+      try { fs.rmSync(path.join(cs.root(dir), `${jid}.md`), { force: true }); } catch { /* it runs only by hand, and its card will wait */ }
+      throw new Error(tr('roadmap.creditsNotKept', '{id} was not put on credits: Kermach could not write its record in the data folder — {why}', { id: f.card, why: why(e) }));
+    }
+    return jid;
+  };
   /** The remainder and queue for the plate and the phase window. */
   const credBar = () => {
     const cs = credStore();
@@ -5649,7 +5677,7 @@ module.exports = (ctx) => {
     const effort = String(o.effort || s.effort);
     let jid;
     try {
-      jid = cs.add(project, { title: `${id}: ${c.title}`.slice(0, 200), body: credBody(c), kind: 'агент', model, effort, budget,
+      jid = credAdd(cs, project, { title: `${id}: ${c.title}`.slice(0, 200), body: credBody(c), kind: 'агент', model, effort, budget,
         files: grader.pathsOf(c.fields.files).join(', '), check: credCheck(c) || undefined, card: id });
     } catch (e) { return { error: why(e) }; }
     try { writeStatus(id, 'в работе'); } catch (e) { ctx.log(`${id}: статус «в работе» после «На кредиты» не записан: ${why(e)}`); }
@@ -5802,6 +5830,8 @@ module.exports = (ctx) => {
     }
     credRetryWake();
   };
+  /** The jobs about which the journal says that they wait for the person. @type {Set<string>} */
+  const credHeld = new Set();
   /** The runner is dead longer than this after the "going" write: it crashed (d815). */
   const CRED_DEAD_MS = 20000;
   let credSyncing = false;
@@ -5878,6 +5908,13 @@ module.exports = (ctx) => {
         const r0 = runsOf()[cid];
         // t1547: a record with redo is a rework by the checker remarks; its result is the next "done" and the next check round.
         if (r0 && r0.credits === j.id && !r0.redo) { credSeen.add(k); continue; }
+        // Nothing of the job is touched before this, not even its copy.
+        if (!credOurs(credStore(), j)) {
+          credFail.delete(k);
+          if (!credHeld.has(k)) ctx.log(`${cid}: задание ${j.id} «прошло», но записи о нём на этом компьютере нет или файл изменился — карта ждёт «Продолжить»`);
+          credHeld.add(k);
+          continue;
+        }
         const again = r0 && r0.credits === j.id && r0.grade ? { grade: { st: 'work', round: Number(r0.grade.round) || 1 } } : {};
         const base = h.copy && fs.existsSync(h.copy) ? await credBase(h.copy) : '';
         const started = Date.parse(String(h.created || '').replace(' ', 'T')) || Date.now() - 1000;
@@ -5915,6 +5952,26 @@ module.exports = (ctx) => {
       if (credAgain && !stopped) { credAgain = false; setImmediate(() => creditsSync().catch((e) => ctx.log(`кредиты: ${why(e)}`))); }
     }
     if (moved) sync();
+  };
+  /** "Continue" in a card whose job waits (credWait): it goes on as a job that was sent from here. @param {string} id @param {string} jid @param {string} seen */
+  const creditsGo = async (id, jid, seen) => {
+    const j = credJobs()[id];
+    const c = board.read(project).cards.find((x) => x.id === id);
+    const w = credWait(c, j);
+    if (!c || !w || j.id !== jid || w.seen !== seen) {
+      void sendSnapshot();
+      return { error: tr('roadmap.creditsStale', 'The job {job} has changed while the card was open. Look through it once more', { job: jid }) };
+    }
+    try {
+      credOrigin().accept(project, credData, j, credStore().redoLeft(j).spent);
+      // The former launch record is of what the person did not see.
+      if (runsOf()[id] && !patchRuns({ [id]: null })) return { error: REFUSED };
+      if (c.status !== 'в работе') writeStatus(id, 'в работе');
+    } catch (e) { return { error: why(e) }; }
+    for (const k of [...credSeen]) if (k.startsWith(`${jid} `)) credSeen.delete(k);
+    ctx.log(`${id}: нажато «Продолжить» — задание ${jid}, копия ${w.copy || '—'}, потолок $${w.budget || '0'}`);
+    await creditsSync();
+    return { ok: true };
   };
   /** The task sign: number, state, cost, runner. */
   let credJobSig = '';
@@ -6072,7 +6129,7 @@ module.exports = (ctx) => {
     /** @type {Record<string, any>} */
     const cj = {};
     const cs = credStore();
-    for (const [cid, j] of Object.entries(credJobs())) cj[cid] = { id: j.id, status: j.head.status, cost: j.head.cost || '', result: j.head.result || '', running: j.head.status === 'идёт' && !!cs && cs.alive(j.head.pid) };
+    for (const [cid, j] of Object.entries(credJobs())) cj[cid] = { id: j.id, status: j.head.status, cost: j.head.cost || '', result: j.head.result || '', running: j.head.status === 'идёт' && !!cs && cs.alive(j.head.pid), wait: credWait(b.cards.find((x) => x.id === cid), j) };
     /** @type {any} */ (b).creditJobs = cj;
     /** @type {any} */ (b).creditsBar = credBar();
     credJobSig = credSigNow();
@@ -6502,6 +6559,7 @@ module.exports = (ctx) => {
       // t1358: { credits: true } is "Run on credits" and kermach roadmap run --credits.
       // t1522: "To credits" at a card and "Phase to credits…" at a phase.
       if (cmd === 'creditsSend') { const o = args[1] && typeof args[1] === 'object' ? args[1] : {}; const r = creditsSend(String(args[0] || ''), { model: o.model, effort: o.effort, budget: o.budget }); if (!('error' in r)) { credPollOn(); sendIfChanged(); } return r; }
+      if (cmd === 'creditsGo') return creditsGo(String(args[0] || ''), String(args[1] || ''), String(args[2] || ''));
       if (cmd === 'creditsPlan') return creditsPlan(String(args[0] || ''));
       if (cmd === 'creditsPhase') { const r = creditsPhase(String(args[0] || ''), args[1]); if (r.sent.length) { credPollOn(); sendIfChanged(); } return r; }
       if (cmd === 'run') return run(String(args[0] || ''), { bg: !!(args[1] && args[1].bg === true), from: fromOf(args[1]), ...(args[1] && args[1].credits === true ? { credits: true } : {}) });

@@ -790,10 +790,11 @@ async function run(dir, id, opt) {
   const mine = h.pid === String(process.pid);
   if (!mine && running(h)) throw new Error(busyText(id, h));
   const redo = opt.redo ? redoPending(j) : null;
-  if (opt.redo) {
+  const other = opt.dataDir ? origin.refusal(dir, opt.dataDir, j) : '';
+  if (opt.redo || other) {
     // The bridge already wrote "running" with its own pid and checked the state before that (redoAdd); here we check the copy, the conversation, the remarks.
-    const why = !redo ? `${id}: замечаний для доработки нет — kermach credits redo ${id} "что поправить"`
-      : !h.copy || !fs.existsSync(h.copy) ? `${id}: копии задания нет — дорабатывать нечего` : !h.session ? `${id}: разговора прошлого запуска нет` : '';
+    const why = other || (!redo ? `${id}: замечаний для доработки нет — kermach credits redo ${id} "что поправить"`
+      : !h.copy || !fs.existsSync(h.copy) ? `${id}: копии задания нет — дорабатывать нечего` : !h.session ? `${id}: разговора прошлого запуска нет` : '');
     if (why) {
       if (mine) patch(j.file, { status: 'не прошло', result: oneLine(`не прошло: ${why}`), pid: '', pid_at: '', closed: stamp() });
       // t1842: claude did not start, so the block is closed with price 0; otherwise the next rework would consider it interrupted and count the ceiling.
@@ -835,6 +836,8 @@ async function run(dir, id, opt) {
   const crypto = require('crypto');
   // A rework continues the previous conversation: the agent remembers what it did and sees its own changes in the copy.
   const session = redo ? h.session : crypto.randomUUID();
+  const unkept = origin.ran(dir, opt.dataDir, id, { copy, session, ok: false });
+  if (unkept) log(unkept);
   patch(j.file, { status: 'идёт', result: '', need: '', copy, branch, session, pid: String(process.pid), pid_at: selfStart(), decision: '', closed: '' });
   log(`\n=== ${stamp()} ${redo ? `доработка ${redo.n}` : 'запуск'} ${id} · ${h.model || 'модель по умолчанию'}${h.effort ? ` · усилие ${h.effort}` : ''} · копия ${copy} (${branch}) · разговор ${session}${redo ? ' (продолжение)' : ''}`);
   if (redo) log(`замечания: ${oneLine(redo.text)}`);
@@ -891,8 +894,13 @@ async function run(dir, id, opt) {
     if (ck.code === 0) { status = 'прошло'; result = `прошло: проверка прошла (${h.check})`; } else result = `не прошло: проверка не прошла, код ${ck.code}${last ? ` — ${last}` : ''}`;
   } else { status = 'прошло'; result = `прошло: проверки нет, агент закончил — ${res.text || ''}`; }
   result = oneLine(result);
+  // Before the file: the window looks at the file, and "passed" there is worth something only with this.
+  const lost = origin.ran(dir, opt.dataDir, id, { ok: status === 'прошло' });
+  if (lost) log(lost);
   patch(j.file, { status, result, need: need.join(' ; '), cost, pid: '', pid_at: '', closed: stamp() });
   if (redo) { try { redoFinish(j, status, result, runCost, cost); } catch (e) { log(`итог доработки в задание не дописан: ${e instanceof Error ? e.message : e}`); } }
+  // After the block: the price here is never ahead of the file.
+  if (redo) origin.ran(dir, opt.dataDir, id, {}, runCost);
   log(`итог: ${status} — ${result} · цена запуска $${runCost}, всего по заданию $${cost}`);
   return { id, status, result, cost, need, copy, session, ...(redo ? { redo: redo.n } : {}) };
 }
@@ -970,7 +978,9 @@ async function retry(dir, id, opt) {
   const need = list(j.head.need, ';');
   if (!need.length) throw new Error(`${id}: разрешение не требовалось — запустите заново: kermach credits run ${id}`);
   const allow = [...new Set([...list(j.head.allow, ';'), ...need])];
+  const same = !origin.changed(dir, opt.dataDir, j);
   patch(j.file, { allow: `[${allowLine(allow)}]`, need: '' });
+  if (same) origin.renew(dir, opt.dataDir, get(dir, id));
   return { added: need, ...(await run(dir, id, opt)) };
 }
 
@@ -982,6 +992,7 @@ async function retry(dir, id, opt) {
 // "Use up the remainder" (t1521): the topup flag of the project (settings.js, kept in the data folder), a timer in make() every three minutes while the project window is open.
 
 const { read: settings, save: saveSettings, former } = require('./settings.js');
+const origin = require('./origin.js');
 const LOG_TAIL = 64 * 1024;
 
 /** Credit grants from <data>\credits\grants.json (t1521); empty if missing or corrupt. @param {string} dataDir */
@@ -1533,6 +1544,7 @@ function make(ctx) {
     /** "Run" and "Run again"; after a failed or crashed rework, its repeat (t1842). @param {string} id */
     async run(id) {
       const j = await idleJob(dir, ref(id));
+      origin.renew(dir, dataDir, j);
       const again = redoAgain(j, 'нажато «Запустить заново»');
       if (again) return again;
       return { pid: start(j, 'нажато «Запустить»') };
@@ -1545,6 +1557,7 @@ function make(ctx) {
       const j = get(dir, ref(id));
       // t1842: the run ceiling is the rest of the job's rework ceiling, as for a rework from the reviewer's remarks.
       const r = redoAdd(dir, j.id, String(text || ''), { left: true, dataDir });
+      origin.renew(dir, dataDir, j);
       return { n: r.n, budget: r.budget, pid: start(get(dir, j.id), 'нажато «Доработать»', 'redo') };
     },
     /** "Allow and repeat": the need commands go into allow at once (the file changes before the run), then an ordinary run. @param {string} id */
@@ -1557,6 +1570,7 @@ function make(ctx) {
       if (!need.length) throw new Error(`${j.id}: разрешение не требовалось`);
       const allow = [...new Set([...list(j.head.allow, ';'), ...need])];
       patch(j.file, { allow: `[${allowLine(allow)}]`, need: '' });
+      origin.renew(dir, dataDir, get(dir, j.id));
       // t1842: if a rework failed, the repeat continues it: the same conversation, the same remarks, the rest of the ceiling.
       const again = redoAgain(get(dir, j.id), 'нажато «Разрешить и повторить»');
       if (again) return { added: need, ...again };

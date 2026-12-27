@@ -230,20 +230,41 @@ describe('a job that was sent from this computer', { timeout: 90_000 }, () => {
     },
   );
 
-  it('may be changed by the person before it runs', async () => {
-    const p = newProject();
-    send(p);
+  /** `kermach credits …` in the folder of the project. */
+  const cli = (p: Project, ...a: string[]) => {
     const env = guard.scrub(process.env);
     for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
     const own = { KERMACH_PIPE: guard.mintPipe('test'), KERMACH_DATA: p.data, APPDATA: path.join(work, 'appdata') };
-    const r = spawnSync(process.execPath, [CLI, 'credits', 'edit', 'c1', '--model', 'opus'], {
+    const r = spawnSync(process.execPath, [CLI, 'credits', ...a], {
       cwd: p.dir,
       env: guard.childOptions({ ...env, ...own }),
       encoding: 'utf8',
       windowsHide: true,
     });
     expect([r.status, r.stderr]).toEqual([0, '']);
-    expect((await run(p)).status).toBe('прошло');
+  };
+
+  it.each([
+    [
+      'changed before it runs',
+      async (p: Project) => {
+        cli(p, 'edit', 'c1', '--model', 'opus');
+        await run(p);
+      },
+    ],
+    [
+      'run once more with one more command',
+      async (p: Project) => {
+        credits.patchHead(jobFile(p), { status: 'не прошло', need: 'npm test' });
+        await credits.retry(p.dir, 'c1', { dataDir: p.data });
+      },
+    ],
+    ['marked as done', async (p: Project) => cli(p, 'done', 'c1', '--result', 'ok')],
+  ])('may be %s by the person', async (_what, act) => {
+    const p = newProject();
+    send(p);
+    await act(p);
+    expect(head(p).status).toBe('прошло');
     openWindow(p);
     await until(() => lines(CHECKED).length === 1);
   });
@@ -310,6 +331,22 @@ describe('the file of a job that was sent from here is another one now', { timeo
     credits.patchHead(jobFile(p), ch);
     await openAndLook(p);
     nothingStarted(p);
+  });
+
+  it('a paid rework is gone from it: the card waits', async () => {
+    const p = await sentAndDone();
+    openWindow(p);
+    await until(() => reworks.length === 1);
+    await until(() => statusOf(p) === 'в работе');
+    opened.pop().stop('test');
+    expect((await run(p, true)).status).toBe('прошло');
+    fs.writeFileSync(jobFile(p), fs.readFileSync(jobFile(p), 'utf8').split('## Доработка')[0] as string);
+    await openAndLook(p);
+    expect({ status: statusOf(p), checked: lines(CHECKED).length, reworks }).toEqual({
+      status: 'в работе',
+      checked: 1,
+      reworks: [3],
+    });
   });
 
   it.each([

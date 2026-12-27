@@ -170,6 +170,7 @@ A plugin is a folder with `plugin.json` (`name`, `window`, optional `main`, `ena
 All in `%APPDATA%\Kermach` (or portable `data\` beside the exe), JSON files written ad hoc:
 `settings.json`, `projects.json`, `sessions.json` (daemon), `tabs/<id>.json`, `tabs/<id>.layout.json`,
 `windows.json`, `telegram.json`, `hooks-settings.json`, `claude-rate-limits.json`, `credits/journal.jsonl`, `credits/projects/<sha1>.json`,
+`credits/sent/<sha1>/cN.json`,
 `plugins-data/<id>/…`, logs in `logs/`. Per-project data in `<project>/.kermach/` — notably
 `.kermach/roadmap/` (markdown cards with a header format, `FORMAT.md`), which agents edit directly and
 Kermach **polls** for changes.

@@ -6,6 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const store = require('./main');
 const request = require('./request');
+const origin = require('./origin.js');
 
 const HELP = `kermach credits — задания на кредитах API: файлы .kermach\\credits\\cN.md, одно задание на файл. Окно Kermach и «Роадмап» не нужны.
 Папка проекта — первая от текущей папки вверх, где есть .kermach. Чужие проекты команда не видит.
@@ -248,13 +249,21 @@ async function main(argv) {
       const { o, pos } = flags(rest, ['result', 'cost'], ['failed']);
       const id = ref(pos);
       if (!o.result || !o.result.trim()) die(`credits done: нужен итог, например kermach credits done ${id} --result "проверка прошла"`, 1);
-      const r = store.done(dir, id, { result: o.result, failed: !!o.failed, cost: o.cost });
+      const dataDir = require('../../daemon/protocol').DATA_DIR;
+      const lost = origin.ran(dir, dataDir, id, { ok: !o.failed });
+      if (lost) process.stderr.write(`kermach: ${id}: ${lost}\n`);
+      /** @type {{ id: string, status: string }} */
+      let r;
+      try { r = store.done(dir, id, { result: o.result, failed: !!o.failed, cost: o.cost }); } catch (e) { origin.ran(dir, dataDir, id, { ok: false }); throw e; }
       process.stdout.write(`${r.id}: ${r.status}\n`);
     } else if (cmd === 'edit') {
       const { o, pos, allow } = flags(rest, [...store.EDITABLE]);
       const id = ref(pos);
       if (!Object.keys(o).length && !allow) die(`credits edit: что поменять? Например kermach credits edit ${id} --kind запрос. Справка — kermach credits --help`, 1);
+      const dataDir = require('../../daemon/protocol').DATA_DIR;
+      const same = !origin.changed(dir, dataDir, store.get(dir, id));
       const ch = store.edit(dir, id, o, allow);
+      if (same) origin.renew(dir, dataDir, store.get(dir, id));
       process.stdout.write(ch.length ? `${id}: поменял ${ch.join(', ')}\n` : `${id}: всё уже так, файл не трогал\n`);
     } else if (cmd === 'fetch') {
       // t1519: fetch the batch answers (Batch API) of one job or of all sent ones.
