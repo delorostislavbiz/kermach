@@ -727,7 +727,8 @@ require('net')
       const daemonLog = path.join(DATA, 'logs', 'daemon.log');
       const lines = fs.existsSync(daemonLog) ? fs.readFileSync(daemonLog, 'utf8').trimEnd().split(/\r?\n/) : [];
       console.log(`     the end of daemon.log (${lines.length} lines in all):`);
-      for (const line of lines.slice(-40)) console.log(`     ${line}`);
+      // A daemon names the cause once, at its start, and then writes a line for each refusal: up to 50 for one client.
+      for (const line of lines.slice(-200)) console.log(`     ${line}`);
     }
     check(
       `${W}: it works on the pipe and the folder of the test`,
