@@ -37,10 +37,10 @@ const FRESH_MS = 20;
 
 /**
  * @typedef {{ line: string, print: string, st: 'passed' | 'failed', code: number, out: string, at: string }} Last
- * @typedef {{ open?: string, since?: number, fails?: number, red?: string, near?: string, last?: Last, ok?: import('./check-past.js').Ok, past?: import('./check-past.js').Past[], stop?: { at: number, text: string, by: string }, consent?: boolean, root?: string }} Rec
+ * @typedef {{ open?: string, since?: number, fails?: number, red?: string, near?: string, last?: Last, ok?: import('./check-past.js').Ok, past?: import('./check-past.js').Past[], back?: import('./check-past.js').Back[], stop?: { at: number, text: string, by: string }, consent?: boolean, root?: string }} Rec
  * open: the card was seen here not done, with this command (the last one it had since it left the queue), so its "done" is for us to judge; since: the launch of the agent that fails belongs to;
  * red: the "done" that was counted and still stands in the file, the card has not been returned yet; near: the "done" whose red check had a neighbour at work and was not counted, "+" once the card has left it; last: the last answer of the command and the files it was about;
- * ok: which "done" is accepted, and by whom ("program", "none": there is no command, "person"); past: the "done" that were accepted and are not in the file now (check-past.js); stop: close has given the card to the person;
+ * ok: which "done" is accepted, and by whom ("program", "none": there is no command, "person"); past: the "done" that were accepted and are not in the file now, back: the ones whose card was taken back into work (check-past.js); stop: close has given the card to the person;
  * consent: the card waits only because nobody has approved the command; root: the "done" is to be judged in this copy of the project: close was called there, or the person repeats the check that went there.
  * @typedef {{ key: string, st: string, at: string, code?: number, out?: string, why?: string, skip?: string }} PhaseRec
  * The check of the whole project for a phase: key is the command and the "done" it was about; st: passed, failed, timeout, start (the command did not start) or wait (there was none yet); skip: the person accepts these "done" without it.
@@ -172,9 +172,10 @@ function textOf(file) {
 /** The records of one project from two files, b is the later one. What the person has decided stays, whatever was written later. @param {Store} a @param {Store} b @returns {Store} */
 function together(a, b) {
   const cards = { ...a.cards, ...b.cards };
-  for (const [id, { ok, past }] of Object.entries(a.cards)) {
+  for (const [id, { ok, past, back }] of Object.entries(a.cards)) {
     if (ok && ok.by === 'person' && !cards[id].ok) cards[id] = { ...cards[id], ok };
     if (past && !cards[id].past) cards[id] = { ...cards[id], past };
+    if (back && !cards[id].back) cards[id] = { ...cards[id], back };
   }
   const out = { ...a, ...b, project: a.project, since: a.since && b.since ? Math.min(a.since, b.since) : a.since || b.since, cards };
   if (a.shown) out.shown = { ...a.shown, ...b.shown };
@@ -318,6 +319,12 @@ function unaccept(dataDir, project, id, red = false) {
 /** Asks git about the accepted "done" that are not in their files any more: whether they are over. @param {string} dataDir @param {string} project */
 const sure = (dataDir, project) => checkPast.sure({ read: () => read(dataDir, project), change: (fn) => change(dataDir, project, (s) => fn(s.cards)) }, project);
 
+/** The same, and first whether the "done" that is in the card now is one of before: the card was taken back into work on another branch only. @param {string} dataDir @param {string} project @param {Card | null} c */
+function returned(dataDir, project, c) {
+  if (c && c.status === 'готово' && checkPast.due(read(dataDir, project, true).cards[c.id], c)) patch(dataDir, project, c.id, (r) => checkPast.here(r, c));
+  return sure(dataDir, project);
+}
+
 /** The person has closed the card without the check, and it is still done. @param {string} dataDir @param {string} project @param {Card} c */
 function byPerson(dataDir, project, c) {
   const ok = c.status === 'готово' && checkPast.okOf(read(dataDir, project, true).cards[c.id], c);
@@ -346,6 +353,8 @@ function look(dataDir, project, b, launched) {
   const ch = {};
   /** @type {any[]} */
   const out = [];
+  const dir = board.root(project), lang = board.boardLang(project);
+  const nowOf = (/** @type {any} */ c) => checkPast.nowOf(project, c.id, { file: c.file, lang });
   for (const c of b.cards) {
     const r = s.cards[c.id];
     if (!r && !c.check_run) continue;
@@ -355,9 +364,9 @@ function look(dataDir, project, b, launched) {
       // close writes its record (stop) before the status.
       const waits = c.status === 'ждёт ответа' || !!(r && r.stop);
       // It has left the "done" that was counted: the next one is another one, even with the same "closed".
-      if (!r || r.open !== open || r.ok || (r.past || []).some((x) => x.closed === (c.closed || '')) || r.red || (r.near && r.near !== '+') || (!waits && r.consent) || (!r.consent && r.root)) {
+      if (!r || r.open !== open || r.ok || (r.past || []).some((x) => x.closed === (c.closed || '')) || (r.back && checkPast.again(r, c, board.mtimeOf(path.join(dir, c.file)))) || r.red || (r.near && r.near !== '+') || (!waits && r.consent) || (!r.consent && r.root)) {
         ch[c.id] = (x) => {
-          const now = x.ok || x.past ? checkPast.nowOf(project, c.id) : null;
+          const now = x.ok || x.past || x.back ? nowOf(c) : null;
           // It may be done again by now, and then the next look sees it.
           const { red: _r, near, consent, root, ...rest } = now && now.card && !(now.card.status === 'готово' && accepted(x, now.card)) ? checkPast.away(x, now) : x;
           return { ...rest, open, ...(near ? { near: '+' } : {}), ...(waits && consent ? { consent, ...(root ? { root } : {}) } : {}) };
@@ -368,10 +377,12 @@ function look(dataDir, project, b, launched) {
     const ok = checkPast.okOf(r, c);
     if (ok) {
       // It has come back with its branch.
-      if (ok !== (r && r.ok)) ch[c.id] = ({ red: _r, near: _n, consent: _c, root: _p, ...x }) => checkPast.put({ ...x, open: c.check_run || '' }, ok, () => checkPast.nowOf(project, c.id));
+      if (ok !== (r && r.ok)) ch[c.id] = ({ red: _r, near: _n, consent: _c, root: _p, ...x }) => checkPast.put({ ...x, open: c.check_run || '' }, ok, () => nowOf(c));
       continue;
     }
-    if (r && r.open !== undefined) { out.push(c); continue; }
+    // Perhaps git has brought it back: it is asked before the command runs.
+    if (checkPast.due(r, c)) ch[c.id] = (x) => ({ ...checkPast.here(x, c), open: x.open === undefined ? c.check_run || '' : x.open });
+    if (r && (r.open !== undefined || ch[c.id])) { out.push(c); continue; }
     // Made while nobody looked at the board: its command is judged if the person has approved it, else it is one of a foreign board.
     const mine = launched(c.id) || (s.since > 0 && Date.parse(String(c.created || '').replace(' ', 'T')) >= s.since - 60000 && checkAllow.verdict(dataDir, project, c).st === 'ok');
     if (mine) { ch[c.id] = (x) => ({ ...x, open: c.check_run }); out.push(c); }
@@ -379,7 +390,10 @@ function look(dataDir, project, b, launched) {
   if (!b.errors.length) {
     const ids = new Set(b.cards.map((c) => c.id));
     // Another branch may be without the card: of its record only what was accepted stays, the number may go to a new card.
-    for (const [id, r] of Object.entries(s.cards)) if (!ids.has(id)) { if (!r.ok && !r.past) ch[id] = null; else if (Object.keys(r).length > (r.past ? 1 : 0)) ch[id] = (x) => { const { past } = checkPast.away(x, { card: null, blobs: [] }); return { ...(past ? { past } : {}) }; }; }
+    for (const [id, r] of Object.entries(s.cards)) if (!ids.has(id)) {
+      if (!r.ok && !r.past && !r.back) ch[id] = null;
+      else if (Object.keys(r).some((k) => k !== 'past' && k !== 'back')) ch[id] = (x) => { const { past, back } = checkPast.away(x, { card: null, blobs: [] }); return { ...(past ? { past } : {}), ...(back ? { back } : {}) }; };
+    }
   }
   if (Object.keys(ch).length || (!s.since && b.cards.length)) try { change(dataDir, project, (now) => Object.fromEntries(Object.entries(ch).map(([id, fn]) => [id, fn && fn(now.cards[id] || {})]))); } catch { /* kept in memory */ }
   forgetShown(dataDir, project, b);
@@ -402,8 +416,8 @@ function forgetShown(dataDir, project, b) {
 const markOf = (c) => c.closed || '-';
 
 /** This "done" is accepted. @param {string} dataDir @param {string} project @param {{ id: string, check_run?: string }} c @param {string} closed @param {string} by */
-const accept = (dataDir, project, c, closed, by) => (!c.check_run && !read(dataDir, project, true).cards[c.id]) || patch(dataDir, project, c.id, ({ last, open, since, ok, past }) => checkPast.put({
-  open: open === undefined ? c.check_run || '' : open, ...(since ? { since } : {}), ...(last && last.st === 'passed' ? { last } : {}), ...(ok ? { ok } : {}), ...(past ? { past } : {}),
+const accept = (dataDir, project, c, closed, by) => (!c.check_run && !read(dataDir, project, true).cards[c.id]) || patch(dataDir, project, c.id, ({ last, open, since, ok, past, back }) => checkPast.put({
+  open: open === undefined ? c.check_run || '' : open, ...(since ? { since } : {}), ...(last && last.st === 'passed' ? { last } : {}), ...(ok ? { ok } : {}), ...(past ? { past } : {}), ...(back ? { back } : {}),
 }, { by, line: c.check_run || '', closed: closed || '', at: board.stamp() }, () => checkPast.nowOf(project, c.id)));
 
 /**
@@ -496,7 +510,7 @@ function waiting(v, lang) {
  */
 async function settle(o) {
   const { dataDir, project, card, root = project, launched = 0, lang = '' } = o;
-  await sure(dataDir, project);
+  await returned(dataDir, project, card);
   // close may have accepted it a moment ago.
   if (card.status === 'готово' && accepted(read(dataDir, project, true).cards[card.id], card)) return { st: 'green', by: 'kept', line: card.check_run, head: '', same: true };
   let v = checkAllow.verdict(dataDir, project, card, root);
@@ -599,6 +613,7 @@ async function close(o) {
     const c = board.oneCard(project, card.id);
     return c && byPerson(dataDir, project, c) ? { ok: true, note: say('decided', lang, { id: card.id }), head: '', by: 'person', closed: c.closed } : null;
   };
+  await returned(dataDir, project, board.oneCard(project, card.id));
   const before = decided();
   if (before) return before;
   const copy = projectKey.same(o.root, project) ? '' : o.root;

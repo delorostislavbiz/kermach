@@ -3,10 +3,13 @@
 /**
  * A "done" that was accepted (ok in the records of check-close.js) and is no longer in the file of the card. Git may have taken it away: another
  * branch, a stash; it comes back with the same text, and the decision about it still holds. Or somebody has taken the card back into work, and
- * then the next "done" is another one, even with the old "closed". The record keeps such decisions in the list past, the older first.
+ * then the next "done" is another one, even with the old "closed". The record keeps such decisions in the lists past and back, the older first.
  * What tells the two apart is the text the file got instead. Its names as git names a text (blobs) are kept at once, and sure() asks git for them:
  * a text git has in store was put there by git. A text it does not know was written by a hand, perhaps into the card of another branch, before
  * the program saw that one. Then the last commit tells: if the "done" is not in it, but git has it elsewhere, git has taken it away (moved).
+ * A card taken back into work on one branch is still done on the others. Such a decision goes into the list back and does not count. When the
+ * card is "done" with the same "closed" again, git is asked where that has come from (home): the decision counts again if HEAD was at another
+ * text of the card since then and is at the old "done" now.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -15,17 +18,26 @@ const { execFile } = require('child_process');
 const { fullGit } = require('../../dist/main/find-program');
 const board = require('./board.js');
 
-/** So many decisions of one card are kept: one for a branch. */
+/** So many decisions of one card are kept in a list: one for a branch. */
 const MAX = 20;
 /** The file may have changed while git was asked. */
 const ROUNDS = 3;
 /** Git goes through all of its commits: in a very big project it is not waited for longer, ms. */
 const HISTORY_MS = 10000;
+/** So many last moves of HEAD are looked at. */
+const MOVES = 1000;
+/** Git writes the files first and moves HEAD after them: it is asked so many times, ms apart, and up to HOLDS times while it holds its index. */
+const TIMES = 5, PAUSE_MS = 300, HOLDS = 100;
+/** So many texts or folders go in one question. */
+const PART = 200;
+/** The folder of the board as git writes it. */
+const DIR = board.DIR.split(path.sep).join('/');
 
 /**
  * @typedef {{ by: string, line: string, closed: string, at: string }} Ok
  * @typedef {Ok & { blobs?: string[] }} Past blobs: git has not been asked yet, and the decision does not count until then
- * @typedef {{ ok?: Ok, past?: Past[] }} Kept
+ * @typedef {Ok & { left: number, head?: string, moves?: number, here?: boolean }} Back left: when the card was last seen in work with the same "closed", ms; head: the commit git was at then, '' if there is none; moves: how many moves of HEAD git knew of; here: a "done" with the same "closed" is in the file, and git is to be asked
+ * @typedef {{ ok?: Ok, past?: Past[], back?: Back[] }} Kept
  * @typedef {{ card: any, blobs: string[] }} Now the card as it is on the disk; null if there is none or it cannot be read
  */
 
@@ -41,9 +53,17 @@ function namesOf(text) {
   return (lf.length === text.length ? [text] : [text, lf]).flatMap((t) => ['sha1', 'sha256'].map((kind) => crypto.createHash(kind).update(`blob ${t.length}\0`).update(t).digest('hex')));
 }
 
-/** @param {string} project @param {string} id @returns {Now} */
-function nowOf(project, id) {
+/** @param {string} project @param {string} id @param {{ file: string, lang: string }} [at] from a board that was just read: without it the whole folder is looked through for the file of the card @returns {Now} */
+function nowOf(project, id, at) {
   try {
+    if (at) {
+      const full = path.join(board.root(project), at.file);
+      const st = fs.lstatSync(full, { throwIfNoEntry: false });
+      if (st && st.isFile() && st.size <= board.MAX_SIZE) {
+        const text = fs.readFileSync(full);
+        return { card: board.cardOf(at.file, text.toString('utf8'), at.lang), blobs: namesOf(text) };
+      }
+    }
     const { file } = board.oneCard(project, id) || {};
     if (!file) return { card: null, blobs: [] };
     // The card is read after its text: a "done" that has come back meanwhile is seen.
@@ -52,32 +72,64 @@ function nowOf(project, id) {
   } catch { return { card: null, blobs: [] }; }
 }
 
+/** The files of the cards by their numbers: the number in a name may have zeros before it. The folder is looked through once for all of them. @param {string} project @returns {(id: string) => string} */
+function filesOf(project) {
+  /** @type {Map<string, string>} */
+  const files = new Map();
+  try { for (const n of fs.readdirSync(board.root(project))) { const m = /^t(\d+)\.md$/.exec(n); if (m) files.set(`t${Number(m[1])}`, n); } } catch { /* no board */ }
+  return (id) => files.get(id) || `${id}.md`;
+}
+
+/** The same for many cards at once. @param {string} project @returns {(id: string) => Now} */
+function reader(project) {
+  const fileOf = filesOf(project), lang = board.boardLang(project);
+  return (id) => nowOf(project, id, { file: fileOf(id), lang });
+}
+
+const alike = (/** @type {Ok} */ a, /** @type {Ok} */ b) => a.closed === b.closed && a.line === b.line && a.by === b.by;
+/** @param {Ok} x @returns {Ok} */
+const bare = ({ by, line, closed, at }) => ({ by, line, closed, at });
+/** @param {Past[]} past @param {Back[]} back @returns {{ past?: Past[], back?: Back[] }} */
+const lists = (past, back) => ({ ...(past.length ? { past: past.slice(-MAX) } : {}), ...(back.length ? { back: back.slice(-MAX) } : {}) });
+
 /**
  * The record when what was accepted is not in the card any more. The same "closed" in a card that is not done: it was taken back into work, and
- * the decision is over. A card that is gone has no text to ask git about, and its file can only come back whole.
+ * the decision does not count. A card that is gone has no text to ask git about, and its file can only come back whole.
  * @template {Kept} R @param {R} r @param {Now} now @returns {R}
  */
 function away(r, now) {
-  const { ok, past, ...rest } = r;
-  const c = now.card;
+  const { ok, past = [], back = [], ...rest } = r;
+  const c = now.card, left = Date.now();
   const over = (/** @type {Ok} */ x) => !!c && c.status !== 'готово' && x.closed === (c.closed || '');
-  const list = (past || []).filter((x) => !over(x) && !(ok && x.closed === ok.closed && x.line === ok.line && x.by === ok.by));
-  if (ok && !over(ok)) list.push(c ? { ...ok, blobs: now.blobs } : ok);
-  return /** @type {R} */ ({ ...rest, ...(list.length ? { past: list.slice(-MAX) } : {}) });
+  /** @type {Past[]} */
+  const all = past.filter((x) => !(ok && alike(x, ok)));
+  if (ok) all.push(c ? { ...ok, blobs: now.blobs } : ok);
+  const gone = all.filter(over).map((x) => ({ ...bare(x), left }));
+  const kept = back.filter((x) => !all.some((y) => alike(x, y))).map((x) => (over(x) ? { ...bare(x), left } : x));
+  return /** @type {R} */ ({ ...rest, ...lists(all.filter((x) => !over(x)), [...kept, ...gone]) });
 }
+
+/** The card is in work with the "closed" of a decision in back, and that is newer than what is kept of it. @param {Kept} r @param {{ closed?: string }} c @param {number} [at] when its file was written */
+const again = (r, c, at = 0) => (r.back || []).some((x) => x.closed === (c.closed || '') && (!!x.here || (at > x.left && at <= Date.now())));
+
+/** The "done" in the card may be one of back, and git has not been asked. @param {Kept | undefined} r @param {{ closed?: string, check_run?: string }} c */
+const due = (r, c) => !!r && (r.back || []).some((x) => !x.here && fits(x, c));
+
+/** Git is to be asked about it. @template {Kept} R @param {R} r @param {{ closed?: string, check_run?: string }} c @returns {R} */
+const here = (r, c) => ({ ...r, ...(r.back ? { back: r.back.map((x) => (fits(x, c) ? { ...x, here: true } : x)) } : {}) });
 
 /** The record with a decision about the "done" that stands in the card now; the one before it goes into the list. @template {Kept} R @param {R} r @param {Ok} ok @param {() => Now} now @returns {R} */
 function put(r, ok, now) {
-  const { past, ...rest } = r.ok && r.ok.closed !== ok.closed ? away(r, now()) : r;
-  const list = (past || []).filter((x) => x.closed !== ok.closed);
-  return /** @type {R} */ ({ ...rest, ok: { by: ok.by, line: ok.line, closed: ok.closed, at: ok.at }, ...(list.length ? { past: list } : {}) });
+  const { past = [], back = [], ...rest } = r.ok && r.ok.closed !== ok.closed ? away(r, now()) : r;
+  const other = (/** @type {Ok} */ x) => x.closed !== ok.closed;
+  return /** @type {R} */ ({ ...rest, ok: bare(ok), ...lists(past.filter(other), back.filter(other)) });
 }
 
 /** The record without any decision about this "done". @template {Kept} R @param {R} r @param {string} closed @returns {R} */
 function drop(r, closed) {
-  const { ok, past, ...rest } = r;
-  const list = (past || []).filter((x) => x.closed !== closed);
-  return /** @type {R} */ ({ ...rest, ...(ok && ok.closed !== closed ? { ok } : {}), ...(list.length ? { past: list } : {}) });
+  const { ok, past = [], back = [], ...rest } = r;
+  const other = (/** @type {Ok} */ x) => x.closed !== closed;
+  return /** @type {R} */ ({ ...rest, ...(ok && other(ok) ? { ok } : {}), ...lists(past.filter(other), back.filter(other)) });
 }
 
 /** What git answers; nothing if there is no git here or no such thing in it, null if it has not answered. @param {string} project @param {string[]} args @param {string[]} lines what it is asked about @param {number} [timeout] @returns {Promise<Buffer | null>} */
@@ -91,29 +143,57 @@ const ask = (project, args, lines, timeout = 30000) => new Promise((resolve) => 
   if (c.stdin) { c.stdin.on('error', () => { /* its end says it */ }); c.stdin.end(lines.map((l) => `${l}\n`).join('')); }
 });
 
+/** The full name of each of the texts; '' for what git does not have, null if it has not answered. @param {string} project @param {string[]} names @returns {Promise<string[] | null>} */
+async function fullNames(project, names) {
+  const so = names.length ? await ask(project, ['cat-file', '--batch-check=%(objectname)'], names) : Buffer.alloc(0);
+  if (!so) return null;
+  // One line for each, "<name> missing" too.
+  const lines = String(so).split('\n').map((l) => l.trim());
+  return names.map((_, i) => (/^[0-9a-f]{40,}$/.test(lines[i] || '') ? lines[i] : ''));
+}
+
 /** Which of the texts git has in store, null if it has not answered. @param {string} project @param {string[]} names @returns {Promise<Set<string> | null>} */
 async function known(project, names) {
-  const so = await ask(project, ['cat-file', '--batch-check=%(objectname)'], names);
-  return so && new Set(String(so).split('\n').map((l) => l.trim()).filter((l) => !l.includes(' ')));
+  const full = await fullNames(project, names);
+  return full && new Set(full.filter(Boolean));
+}
+
+/** What git has under these names, texts and folders, by the full names; null if it has not answered. @param {string} project @param {string[]} names @returns {Promise<Map<string, Buffer> | null>} */
+async function thingsOf(project, names) {
+  /** @type {Map<string, Buffer>} */
+  const out = new Map();
+  for (let i = 0; i < names.length; i += PART) {
+    const so = await ask(project, ['cat-file', '--batch'], names.slice(i, i + PART));
+    if (!so) return null;
+    for (let at = 0; at < so.length;) {
+      const end = so.indexOf(10, at);
+      // "<name> blob <size>", the text and an end of line; of what git does not have, "<name> missing".
+      const m = /^(\S+) (?:blob|tree) (\d+)$/.exec(so.toString('latin1', at, end));
+      at = end + 1;
+      if (!m) continue;
+      out.set(m[1], so.subarray(at, at + Number(m[2])));
+      at += Number(m[2]) + 1;
+    }
+  }
+  return out;
+}
+
+/** The files of a folder as git keeps it: "<mode> <name>", a zero and the bytes of the name of the text. @param {Buffer} tree @param {number} size of a name, bytes @returns {Map<string, string>} */
+function filesIn(tree, size) {
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  for (let at = 0; at < tree.length;) {
+    const end = tree.indexOf(0, at);
+    out.set(tree.toString('utf8', tree.indexOf(32, at) + 1, end), tree.toString('hex', end + 1, end + 1 + size));
+    at = end + 1 + size;
+  }
+  return out;
 }
 
 /** The time of "closed" in each of the texts git has under these names; null if it has not answered. @param {string} project @param {string[]} names @returns {Promise<string[] | null>} */
 async function closedIn(project, names) {
-  const so = await ask(project, ['cat-file', '--batch'], names);
-  if (!so) return null;
-  /** @type {string[]} */
-  const out = [];
-  for (let at = 0; at < so.length;) {
-    const end = so.indexOf(10, at);
-    // "<name> blob <size>", the text and an end of line; of what git does not have, "<name> missing".
-    const size = / blob (\d+)$/.exec(so.toString('latin1', at, end));
-    at = end + 1;
-    if (!size) continue;
-    const { head } = board.parse(so.toString('utf8', at, at + Number(size[1])));
-    out.push(((head || []).find((h) => h.key === 'closed') || { value: '' }).value);
-    at += Number(size[1]) + 1;
-  }
-  return out;
+  const texts = await thingsOf(project, names);
+  return texts && [...texts.values()].map((t) => ((board.parse(String(t)).head || []).find((h) => h.key === 'closed') || { value: '' }).value);
 }
 
 /**
@@ -123,10 +203,7 @@ async function closedIn(project, names) {
  */
 async function moved(project, id, closed) {
   if (!closed) return false;
-  let name = `${id}.md`;
-  // The number in the name may have zeros before it.
-  try { name = (board.oneCard(project, id) || {}).file || name; } catch { /* two files of one number, or no board */ }
-  const file = `${board.DIR.replace(/\\/g, '/')}/${name}`;
+  const file = `${DIR}/${filesOf(project)(id)}`;
   const last = await closedIn(project, [`HEAD:./${file}`]);
   if (!last) return null;
   if (last.includes(closed)) return false;
@@ -138,19 +215,111 @@ async function moved(project, id, closed) {
   return !texts || texts.includes(closed);
 }
 
+/** Where HEAD or the stash was, the last first; at: the second it moved there. @param {string} project @param {string} ref @returns {Promise<{ name: string, at: number }[] | null>} */
+async function movesOf(project, ref) {
+  const so = await ask(project, ['log', '-g', '--date=unix', '--format=%H %gd', ref, '--'], [], HISTORY_MS);
+  return so && [...String(so).matchAll(/^([0-9a-f]{40,}) .*@\{(\d+)\}$/gm)].map((m) => ({ name: m[1], at: Number(m[2]) }));
+}
+
+/**
+ * Whether git has brought each of these "done" back. HEAD is at it now; since the card was seen without it, HEAD was at another text of the card or
+ * a stash has taken that text; and no commit has touched the card between the "done" of before and the one of now. A hand that writes "done" moves
+ * no HEAD, and what it commits touches the card. null: git has not answered; 'other': the last commit does not have this "done".
+ * @param {string} project @param {{ id: string, x: Back }[]} list @returns {Promise<(boolean | 'other' | null)[]>}
+ */
+async function homeNow(project, list) {
+  const none = list.map(() => null);
+  const [all, stash] = await Promise.all([movesOf(project, 'HEAD'), movesOf(project, 'refs/stash')]);
+  if (!all || !stash) return none;
+  const head = all.slice(0, MOVES);
+  const fileOf = filesOf(project);
+  const files = list.map(({ id }) => fileOf(id));
+  // The board of each commit, and what texts the cards have there.
+  const commits = [...new Set([...head, ...stash].map((m) => m.name))];
+  const trees = await fullNames(project, commits.map((c) => `${c}:./${DIR}`));
+  const boards = trees && await thingsOf(project, [...new Set(trees.filter(Boolean))]);
+  if (!trees || !boards) return none;
+  const cardsOf = new Map([...boards].map(([name, tree]) => [name, filesIn(tree, name.length / 2)]));
+  const at = new Map(commits.map((c, i) => [c, cardsOf.get(trees[i])]));
+  const texts = await thingsOf(project, [...new Set(files.flatMap((f) => [...cardsOf.values()].map((b) => b.get(f) || '')).filter(Boolean))]);
+  if (!texts) return none;
+  const lang = board.boardLang(project);
+  /** The files of the board that are in the commits between such a commit and the one of now. @type {Map<string, Set<string> | null>} */
+  const touched = new Map();
+  /** @type {(boolean | 'other' | null)[]} */
+  const out = [];
+  for (const [n, { x }] of list.entries()) {
+    /** @type {Map<string, boolean>} */
+    const seen = new Map();
+    const isDone = (/** @type {{ name: string }} */ m) => {
+      const blob = (at.get(m.name) || new Map()).get(files[n]) || '';
+      if (!seen.has(blob)) {
+        const c = blob ? board.cardOf(files[n], String(texts.get(blob) || ''), lang) : null;
+        seen.set(blob, !!c && c.status === 'готово' && fits(x, c));
+      }
+      return !!seen.get(blob);
+    };
+    const inHead = head.map(isDone);
+    if (!inHead[0]) { out.push('other'); continue; }
+    /** Where HEAD was when the card was seen in work. Git forgets old moves, so there may be more after it than the numbers say. */
+    const then = head.findIndex((m, i) => i >= all.length - (x.moves || 0) && m.name === x.head);
+    // Without it the time tells. Git counts whole seconds: a move of that very second may be before or after.
+    const since = Math.floor(x.left / 1000);
+    const after = (/** @type {{ at: number }} */ m) => m.at >= since;
+    const last = then >= 0 ? then : head.filter(after).length;
+    /** The last move to the "done" that is not later than that. @param {number} from */
+    const before = (from) => head.findIndex((m, i) => i >= from && (then >= 0 ? i >= then : m.at <= since) && inHead[i]);
+    const elsewhere = head.findIndex((_, i) => i <= last && !inHead[i] && before(i + 1) >= 0);
+    const from = elsewhere >= 0 ? before(elsewhere + 1) : stash.some((m) => after(m) && !isDone(m)) ? before(0) : -1;
+    if (from < 0) { out.push(false); continue; }
+    const was = head[from].name;
+    if (!touched.has(was)) {
+      const l = await ask(project, ['log', '--format=', '--name-only', '--no-renames', '--relative', head[0].name, `^${was}`, '--', DIR], [], HISTORY_MS);
+      touched.set(was, l && new Set(String(l).split('\n')));
+    }
+    const t = touched.get(was);
+    out.push(t ? !t.has(`${DIR}/${files[n]}`) : null);
+  }
+  return out;
+}
+
+/** The answer when git is ready with its files. @param {string} project @param {{ id: string, x: Back }[]} list @returns {Promise<(boolean | null)[]>} */
+async function home(project, list) {
+  for (let i = 1; ; i++) {
+    const got = await homeNow(project, list);
+    const others = list.filter((_, n) => got[n] === 'other');
+    // The "done" is in the file and not in the last commit. A text git does not know was written by a hand, else git may be on its way there.
+    const read = reader(project);
+    const has = others.length && i < HOLDS ? await known(project, others.flatMap(({ id }) => read(id).blobs)) : null;
+    let wait = !!has && has.size > 0;
+    if (wait && i >= TIMES) {
+      const lock = String(await ask(project, ['rev-parse', '--git-path', 'index.lock'], []) || '').trim();
+      wait = !!lock && fs.existsSync(path.resolve(project, lock));
+    }
+    if (!wait) return got.map((g) => (g === 'other' ? false : g));
+    await new Promise((ok) => { setTimeout(ok, PAUSE_MS); });
+  }
+}
+
 /** The questions to git that go now. @type {Map<string, Promise<void>>} */
 const asking = new Map();
 
 /**
- * Asks git about the decisions that wait for it: the ones it confirms count from now on, the others are over.
+ * Asks git about the decisions that wait for it: the ones it confirms count from now on. The others do not: they go into back, and out of there
+ * when a hand has written their "done".
  * @param {{ read: () => { cards: Record<string, Kept> }, change: (fn: (cards: Record<string, Kept>) => Record<string, Kept>) => void }} store @param {string} project
  */
 function sure(store, project) {
-  const waiting = () => Object.entries(store.read().cards).filter(([, r]) => (r.past || []).some((x) => x.blobs));
+  const asks = (/** @type {Kept} */ r) => (r.past || []).some((x) => x.blobs) || (r.back || []).some((x) => x.here || x.head === undefined);
+  const waiting = () => Object.entries(store.read().cards).filter(([, r]) => asks(r));
   const round = async () => {
     for (let left = ROUNDS; left > 0; left--) {
-      const names = [...new Set(waiting().flatMap(([, r]) => (r.past || []).flatMap((x) => x.blobs || [])))];
-      const has = waiting().length ? await known(project, names) : null;
+      const list = waiting();
+      if (!list.length) return;
+      const start = Date.now();
+      const at = list.some(([, r]) => (r.back || []).some((x) => x.head === undefined)) ? await movesOf(project, 'HEAD') : null;
+      const names = [...new Set(list.flatMap(([, r]) => (r.past || []).flatMap((x) => x.blobs || [])))];
+      const has = await known(project, names);
       if (!has) return;
       const asked = new Set(names);
       /** What git says of the "done" whose card has a text it does not know. @type {Map<string, boolean | null>} */
@@ -162,10 +331,18 @@ function sure(store, project) {
           gone.set(nameOf(id, x), await moved(project, id, x.closed));
         }
       }
-      store.change((cards) => Object.fromEntries(Object.entries(cards).filter(([, r]) => (r.past || []).some((x) => x.blobs)).map(([id, r]) => {
-        const { past = [], ...rest } = r;
+      const homes = waiting().flatMap(([id, r]) => (r.back || []).filter((x) => x.here).map((x) => ({ id, x })));
+      const came = homes.length ? await home(project, homes) : [];
+      /** @param {string} id @param {Back} x @returns {boolean | null | undefined} */
+      const cameOf = (id, x) => (x.here ? came[homes.findIndex((h) => h.id === id && h.x.left === x.left && alike(h.x, x))] : null);
+      const readNow = reader(project);
+      store.change((cards) => Object.fromEntries(Object.entries(cards).filter(([, r]) => asks(r)).map(([id, r]) => {
+        const { past = [], back = [], ...rest } = r;
         /** @type {Now | undefined} */
-        let now;
+        let read;
+        const now = () => read || (read = readNow(id));
+        /** @type {Back[]} */
+        const over = [];
         const list = past.flatMap((x) => {
           // Written while git was asked: it is for the next round.
           if (!x.blobs || (x.blobs.length && !x.blobs.some((b) => asked.has(b)))) return [x];
@@ -173,12 +350,24 @@ function sure(store, project) {
           const byGit = blobs.some((b) => has.has(b)) || gone.get(nameOf(id, x));
           if (byGit) return [ok];
           if (byGit === null) return [x];
-          now = now || nowOf(project, id);
+          const { card, blobs: text } = now();
           // The file has another text by now: perhaps git was not ready with it, or the "done" is back and git has the text of before only now.
-          if (left === 1 || !now.card || now.blobs[0] === blobs[0]) return [];
-          return fits(ok, now.card) ? [x] : now.card.status !== 'готово' ? [{ ...ok, blobs: now.blobs }] : [];
+          if (left > 1 && card && text[0] !== blobs[0]) {
+            if (fits(ok, card)) return [x];
+            if (card.status !== 'готово') return [{ ...ok, blobs: text }];
+          }
+          over.push({ ...ok, left: Date.now() });
+          return [];
         });
-        return [id, { ...rest, ...(list.length ? { past: list } : {}) }];
+        const others = back.flatMap((x) => {
+          const yes = cameOf(id, x);
+          if (yes === null || yes === undefined) return [at && x.head === undefined && x.left <= start ? { ...x, head: at.length ? at[0].name : '', moves: at.length } : x];
+          if (yes) { list.push(bare(x)); return []; }
+          const { card } = now();
+          // If the card has left it once more while git was asked, that was not about this "done".
+          return card && card.status === 'готово' && fits(x, card) ? [] : [{ ...bare(x), left: x.left, head: x.head || '', moves: x.moves || 0 }];
+        });
+        return [id, { ...rest, ...lists(list, [...others, ...over]) }];
       })));
     }
   };
@@ -191,4 +380,4 @@ function sure(store, project) {
   return job;
 }
 
-module.exports = { fits, okOf, nowOf, away, put, drop, sure };
+module.exports = { fits, okOf, nowOf, away, again, due, here, put, drop, sure };
