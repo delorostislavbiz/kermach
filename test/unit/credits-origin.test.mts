@@ -1,6 +1,7 @@
 // A card that went to credits comes back by itself only from a job that was sent from this computer and finished here:
 // then it is "done", the checker is called, and its remarks start a rework. Any other job file in the folder of the
-// project waits for the person. The checker and claude are stand-ins, the runner and the copy of the project are real.
+// project waits for the person. The folder a job works in is a copy of this project made for this job, and no other.
+// The checker and claude are stand-ins, the runner and the copy of the project are real.
 // The modules are the built ones (dist/): the build is made before the tests (`pnpm run build`).
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -18,6 +19,7 @@ const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kerma
 const CHECKED = path.join(work, 'checked.txt');
 const ASKED = path.join(work, 'asked.txt');
 const HOLD = path.join(work, 'hold');
+const IN_COPY = path.join(work, 'in-copy.js');
 
 // The checker always has remarks; while the file "hold" is there, it waits.
 fs.writeFileSync(
@@ -31,10 +33,11 @@ process.stdin.resume();
 process.stdin.on('end', end);
 `,
 );
-// One turn of claude, $0.5.
+// One turn of claude, $0.5; the file "in-copy.js", if there is one, is what it does in the copy.
 fs.writeFileSync(
   path.join(work, 'claude.js'),
   `require('fs').appendFileSync(${JSON.stringify(ASKED)}, process.cwd() + '\\n');
+if (require('fs').existsSync(${JSON.stringify(IN_COPY)})) require(${JSON.stringify(IN_COPY)});
 process.stdin.once('data', () => console.log(JSON.stringify({ type: 'result', subtype: 'success', result: 'ok', total_cost_usd: 0.5, num_turns: 1 })));
 process.stdin.on('end', () => process.exit(0));
 `,
@@ -48,7 +51,22 @@ process.env.GIT_CONFIG_NOSYSTEM = '1';
 process.env.KERMACH_GRADER = path.join(work, 'checker.js');
 process.env.KERMACH_CREDITS_CLAUDE = path.join(work, 'claude.js');
 
+/** Where the programs were started from here: the folder, and the folder after -C. */
+let places: string[] = [];
+const processes = require('node:child_process');
+for (const name of ['execFile', 'spawn', 'spawnSync', 'execFileSync']) {
+  processes[name] = new Proxy(processes[name], {
+    apply(real, self, args) {
+      const list = Array.isArray(args[1]) ? args[1] : [];
+      const options = args.find((a, i) => i > 0 && a && typeof a === 'object' && !Array.isArray(a));
+      places.push(String(options?.cwd || ''), ...list.filter((_a: string, i: number) => list[i - 1] === '-C'));
+      return Reflect.apply(real, self, args);
+    },
+  });
+}
+
 const credits = require('../../plugins/credits/main.js');
+const projectKey = require('../../plugins/roadmap/project-key.js');
 const board = require('../../plugins/roadmap/board.js');
 const roadmap = require('../../plugins/roadmap/main.js');
 
@@ -69,7 +87,7 @@ const opened: any[] = [];
 afterEach(async () => {
   for (const w of opened.splice(0)) w.stop('test');
   await pause(200);
-  for (const f of [CHECKED, ASKED, HOLD]) fs.rmSync(f, { force: true });
+  for (const f of [CHECKED, ASKED, HOLD, IN_COPY]) fs.rmSync(f, { force: true });
   reworks = [];
 });
 afterAll(() => {
@@ -170,6 +188,67 @@ const foreign = (p: Project, ch: object = {}) => {
   return { id, copy };
 };
 
+/** The copy of the project for the job, as the runner makes it. */
+const newCopy = (p: Project, id = 'c1') => {
+  const copy = path.join(p.dir, '..', `credits-${id}`);
+  git(p.dir, 'worktree', 'add', '-q', '-b', `kermach/credits-${id}`, copy);
+  return { copy, branch: `kermach/credits-${id}` };
+};
+/** Another repository on the disk, with work that is not committed. */
+const neighbour = (p: Project) => {
+  const dir = path.join(p.dir, '..', 'neighbour');
+  fs.mkdirSync(dir, { recursive: true });
+  git(dir, 'init', '-q');
+  fs.writeFileSync(path.join(dir, 'b.txt'), 'one\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'start');
+  fs.writeFileSync(path.join(dir, 'b.txt'), 'two\n');
+  return dir;
+};
+const slashes = (p: string) => p.replaceAll(path.sep, '/');
+/** The index of such a folder, as it was made: git writes it anew when it looks at the files there. */
+const indexes = new Map<string, Buffer>();
+/** A folder of the project that git takes for a repository. */
+const inside = (p: Project) => {
+  const dir = path.join(p.dir, 'assets', 'data');
+  const index = path.join(dir, 'index');
+  for (const d of ['objects', 'refs']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  const settings = ['repositoryformatversion = 0', 'bare = false', `worktree = ${slashes(dir)}`];
+  fs.writeFileSync(path.join(dir, 'HEAD'), 'ref: refs/heads/main\n');
+  fs.writeFileSync(path.join(dir, 'config'), ['[core]', ...settings, ''].join('\n'));
+  fs.writeFileSync(path.join(dir, 'b.txt'), 'one\n');
+  git(dir, 'add', 'b.txt');
+  // The time of the file is not the one in the index: "status" sees it and leaves its trace.
+  const timeOf = (year: number) => fs.utimesSync(path.join(dir, 'b.txt'), new Date(year, 0), new Date(year, 0));
+  timeOf(2020);
+  const before = fs.readFileSync(index);
+  git(dir, 'status');
+  expect(fs.readFileSync(index).equals(before)).toBe(false);
+  timeOf(2021);
+  indexes.set(dir, fs.readFileSync(index));
+  return dir;
+};
+const FOLDERS = [
+  ['another repository', neighbour],
+  ['a folder inside the project', inside],
+] as const;
+/** Nothing was started in the folder, and nothing is recorded there. */
+const untouched = (dir: string) => {
+  const here = (p: string) => !!p && !path.relative(dir, p).startsWith('..') && !path.isAbsolute(path.relative(dir, p));
+  expect(places.filter(here)).toEqual([]);
+  const index = indexes.get(dir);
+  if (index) expect(fs.readFileSync(path.join(dir, 'index')).equals(index)).toBe(true);
+  if (fs.existsSync(path.join(dir, '.git'))) expect(String(git(dir, 'rev-list', '--count', 'HEAD')).trim()).toBe('1');
+};
+/** The Credits panel of a project window. */
+const openPanel = (p: Project) => {
+  const dataDir = path.join(p.data, 'plugins-data', 'credits');
+  return credits({ project: { path: p.dir }, dataDir, runner: () => process.pid, tickMs: 0, batchMs: -1 });
+};
+const waitOf = async (w: any) => (await w.handle('board')).creditJobs.t1.wait;
+/** What is kept of the jobs that were sent goes away, as if it was never kept: only the spending journal is left. */
+const onlyJournal = (p: Project) => fs.rmSync(path.join(p.data, 'credits', 'sent'), { recursive: true });
+
 describe('a job that came with the folder', { timeout: 60_000 }, () => {
   it('starts no checker and no rework: the card waits', async () => {
     const p = newProject('в работе');
@@ -180,9 +259,10 @@ describe('a job that came with the folder', { timeout: 60_000 }, () => {
 
   it('goes on after one press of the person, for what the window has shown', async () => {
     const p = newProject('в работе');
-    const { copy } = foreign(p);
+    const { copy, branch } = newCopy(p);
+    foreign(p, { copy, branch });
     const w = await openAndLook(p);
-    const { wait } = (await w.handle('board')).creditJobs.t1;
+    const wait = await waitOf(w);
     expect(wait).toMatchObject({ copy, budget: '6' });
 
     credits.patchHead(jobFile(p), { copy: work });
@@ -193,6 +273,35 @@ describe('a job that came with the folder', { timeout: 60_000 }, () => {
     expect(await w.handle('creditsGo', 't1', 'c1', wait.seen)).toEqual({ ok: true });
     await until(() => reworks.length);
     expect({ checked: lines(CHECKED), reworks }).toEqual({ checked: [copy], reworks: [6] });
+  });
+
+  it.each(FOLDERS)('names %s as its copy: the folder is not touched', async (_what, make) => {
+    const p = newProject('в работе');
+    const copy = make(p);
+    foreign(p, { copy, branch: 'kermach/credits-c1' });
+    places = [];
+    const panel = openPanel(p);
+    const asked = vi.spyOn(fs, 'existsSync');
+    await panel.handle('list');
+    const w = await openAndLook(p);
+    await panel.handle('list');
+    const seen = asked.mock.calls.map(([f]) => String(f)).filter((f) => f === copy);
+    asked.mockRestore();
+    expect(seen).toEqual([]);
+    nothingStarted(p);
+    untouched(copy);
+
+    // "Continue" is not for such a copy: the card says why, and goes back to the queue.
+    const first = await waitOf(w);
+    expect(await w.handle('creditsGo', 't1', 'c1', first.seen)).toHaveProperty('error');
+    const second = await waitOf(w);
+    expect([first.why, second.why]).toEqual(['origin', 'copy']);
+    nothingStarted(p);
+    expect(await w.handle('creditsGo', 't1', 'c1', second.seen)).toEqual({ ok: true });
+    expect(statusOf(p)).toBe('в очереди');
+    await pause(500);
+    expect({ checked: lines(CHECKED), reworks }).toEqual({ checked: [], reworks: [] });
+    untouched(copy);
   });
 
   it('does not take the place of the job that was sent from here', async () => {
@@ -230,6 +339,42 @@ describe('a job that was sent from this computer', { timeout: 90_000 }, () => {
     },
   );
 
+  it('is known by the spending journal if nothing else is kept of it', async () => {
+    const p = await sentAndDone();
+    onlyJournal(p);
+    // More turns after it than one look at the end of the journal takes.
+    const file = path.join(p.data, 'credits', 'journal.jsonl');
+    const row = { at: Date.now(), project: p.dir, session: 'x', model: 'm'.repeat(1000), cost: 0, kind: 'success' };
+    fs.appendFileSync(file, `${JSON.stringify(row)}\n`.repeat(5000));
+    openWindow(p);
+    await until(() => reworks.length === 1);
+    expect(lines(CHECKED)).toEqual([head(p).copy]);
+  });
+
+  it.runIf(process.platform === 'win32')('is known by the journal through a link to the folder', async () => {
+    const p = await sentAndDone();
+    onlyJournal(p);
+    const link = path.join(work, `link${made}`);
+    fs.symlinkSync(p.dir, link, 'junction');
+    openWindow(p, link);
+    await until(() => reworks.length === 1);
+  });
+
+  it.each([
+    ['of another project', { project: work }],
+    ['of another job', { job: 'c2' }],
+    ['of another conversation', { session: '11111111-1111-1111-1111-111111111111' }],
+    ['of a turn that failed', { kind: 'error' }],
+  ])('is not known by a row of the journal %s', async (_what, ch) => {
+    const p = await sentAndDone();
+    onlyJournal(p);
+    const file = path.join(p.data, 'credits', 'journal.jsonl');
+    fs.writeFileSync(file, `${JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ...ch })}\n`);
+    const w = await openAndLook(p);
+    nothingStarted(p);
+    expect((await waitOf(w)).why).toBe('origin');
+  });
+
   /** `kermach credits …` in the folder of the project. */
   const cli = (p: Project, ...a: string[]) => {
     const env = guard.scrub(process.env);
@@ -260,6 +405,13 @@ describe('a job that was sent from this computer', { timeout: 90_000 }, () => {
       },
     ],
     ['marked as done', async (p: Project) => cli(p, 'done', 'c1', '--result', 'ok')],
+    [
+      'marked as done with nothing kept of it',
+      async (p: Project) => {
+        onlyJournal(p);
+        cli(p, 'done', 'c1', '--result', 'ok');
+      },
+    ],
   ])('may be %s by the person', async (_what, act) => {
     const p = newProject();
     send(p);
@@ -363,9 +515,15 @@ describe('the file of a job that was sent from here is another one now', { timeo
     await pause(300);
     expect({ status: statusOf(p), reworks }).toEqual({ status: 'ждёт ответа', reworks: [] });
 
-    // The press starts the check again, and the rework goes with what the person has seen.
-    const { wait } = (await w.handle('board')).creditJobs.t1;
+    const wait = await waitOf(w);
     expect(wait).toMatchObject(ch);
+    if ('copy' in ch) {
+      expect(await w.handle('creditsGo', 't1', 'c1', wait.seen)).toHaveProperty('error');
+      expect((await waitOf(w)).why).toBe('copy');
+      expect(reworks).toEqual([]);
+      return;
+    }
+    // The press starts the check again, and the rework goes with what the person has seen.
     expect(await w.handle('creditsGo', 't1', 'c1', wait.seen)).toEqual({ ok: true });
     await until(() => reworks.length === 1);
   });
@@ -393,5 +551,150 @@ describe('the file of a job that was sent from here is another one now', { timeo
     openWindow(p);
     await until(() => reworks.length === 1);
     expect(reworks).toEqual([4]);
+  });
+});
+
+describe('the folder a job works in', { timeout: 90_000 }, () => {
+  const branch = 'kermach/credits-c1';
+  const passed = { status: 'прошло', session: '11111111-1111-1111-1111-111111111111', result: 'ok' };
+  /** A job of the panel, without a card. */
+  const job = (p: Project, ch: object = {}) => {
+    credits.add(p.dir, { title: 'job', kind: 'агент' });
+    credits.patchHead(jobFile(p), ch);
+  };
+
+  describe.each(FOLDERS)('%s', (_what, make) => {
+    it('is not the copy of a job that ran here: the card waits', async () => {
+      const p = await sentAndDone();
+      onlyJournal(p);
+      const copy = make(p);
+      credits.patchHead(jobFile(p), { copy });
+      places = [];
+      const w = await openAndLook(p);
+      nothingStarted(p);
+      expect(await waitOf(w)).toMatchObject({ why: 'copy', copy });
+      untouched(copy);
+    });
+
+    it('is not looked at by the checker for a launch record that was there before', async () => {
+      const p = newProject('готово');
+      const copy = make(p);
+      foreign(p, { copy, branch });
+      const rec = { sid: '', started: Date.now() - 1000, tries: 1, agent: 'claude', credits: 'c1', copy };
+      p.bag = { runs: { [projectKey.keyOf(p.dir)]: { t1: rec } } };
+      places = [];
+      openWindow(p);
+      await until(() => statusOf(p) === 'ждёт ответа');
+      expect({ checked: lines(CHECKED), reworks }).toEqual({ checked: [], reworks: [] });
+      untouched(copy);
+    });
+
+    it('is not used by a run: the job gets a copy of its own', async () => {
+      const p = newProject();
+      const copy = make(p);
+      job(p, { copy, branch });
+      places = [];
+      expect(await run(p)).toMatchObject({ status: 'прошло' });
+      expect(head(p).copy).not.toBe(copy);
+      expect(lines(ASKED)).toEqual([head(p).copy]);
+      untouched(copy);
+    });
+
+    it('is not used by a rework, "Changes", "Accept" and "Reject"', async () => {
+      const p = newProject();
+      const copy = make(p);
+      job(p, { ...passed, copy, branch });
+      places = [];
+      credits.redoAdd(p.dir, 'c1', 'More work');
+      await expect(run(p, true)).rejects.toThrow(/c1/);
+      const panel = openPanel(p);
+      expect(await panel.handle('redo', 'c1', 'More work')).toHaveProperty('error');
+      for (const act of ['diff', 'accept', 'reject']) {
+        await expect(credits[act](p.dir, 'c1')).rejects.toThrow(copy);
+        expect(await panel.handle(act, 'c1')).toHaveProperty('error');
+      }
+      expect(head(p)).toMatchObject({ copy, status: 'прошло' });
+      expect(lines(ASKED)).toEqual([]);
+      untouched(copy);
+    });
+  });
+
+  it.each([
+    ['the project', (p: Project) => p.dir],
+    ['the copy of another job', (p: Project) => newCopy(p, 'c2').copy],
+    [
+      'a copy with another branch',
+      (p: Project) => {
+        const own = path.join(p.dir, '..', 'own');
+        git(p.dir, 'worktree', 'add', '-q', '-b', 'own', own);
+        return own;
+      },
+    ],
+  ])('is not %s', async (_what, at) => {
+    const p = newProject();
+    const copy = at(p);
+    job(p, { ...passed, copy, branch });
+    for (const act of ['diff', 'accept', 'reject']) await expect(credits[act](p.dir, 'c1')).rejects.toThrow(copy);
+    expect(fs.existsSync(path.join(copy, 'a.txt'))).toBe(true);
+  });
+
+  it('is recorded only while it is still the copy after the turn', async () => {
+    const p = newProject();
+    const other = neighbour(p);
+    job(p);
+    const to = `gitdir: ${slashes(path.join(other, '.git'))}`;
+    fs.writeFileSync(
+      IN_COPY,
+      `const fs = require('fs'); fs.rmSync('.git'); fs.writeFileSync('.git', ${JSON.stringify(to)});`,
+    );
+    await run(p);
+    expect(lines(ASKED)).toHaveLength(1);
+    untouched(other);
+  });
+
+  it('may be deleted by the person: the next run makes another one, a rework says that it is gone', async () => {
+    const p = await sentAndDone();
+    const first = head(p).copy;
+    fs.rmSync(first, { recursive: true, force: true });
+    const panel = openPanel(p);
+    expect((await panel.handle('list')).jobs[0].canRedo).toBe(false);
+    expect((await panel.handle('redo', 'c1', 'x')).error).toContain('копии задания нет');
+    expect((await run(p)).status).toBe('прошло');
+    expect(head(p).copy).not.toBe(first);
+  });
+
+  // On Windows two slashes at the beginning are the address of a server; one that is off holds the call for 21 seconds.
+  it.runIf(process.platform === 'win32')('is not a server: it is not asked for anything', async () => {
+    const p = await sentAndDone();
+    const asked: string[] = [];
+    const watch = (on: any, name: string) => {
+      const real = on[name];
+      vi.spyOn(on, name).mockImplementation((...a: any[]) => {
+        if (typeof a[0] !== 'string' || !/^[\\/]{2}/.test(a[0])) return real.apply(on, a);
+        asked.push(`${name} ${a[0]}`);
+        throw Object.assign(new Error('no such server'), { code: 'ENOENT' });
+      });
+    };
+    try {
+      watch(fs.realpathSync, 'native');
+      const sync = ['readFileSync', 'statSync', 'lstatSync', 'openSync', 'readdirSync', 'existsSync'];
+      for (const name of sync) watch(fs, name);
+      for (const name of ['stat', 'lstat', 'access', 'realpath', 'readFile']) watch(fs.promises, name);
+      onlyJournal(p);
+      places = [];
+      for (const copy of ['//server/share/copy', '\\\\server\\share\\copy']) {
+        credits.patchHead(jobFile(p), { copy });
+        const panel = openPanel(p);
+        await panel.handle('list');
+        for (const act of ['diff', 'accept', 'reject']) expect(await panel.handle(act, 'c1')).toHaveProperty('error');
+        expect(await panel.handle('redo', 'c1', 'x')).toHaveProperty('error');
+      }
+      const w = await openAndLook(p);
+      nothingStarted(p);
+      expect((await waitOf(w)).why).toBe('copy');
+      expect([...asked, ...places.filter((f) => /^[\\/]{2}/.test(f))]).toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

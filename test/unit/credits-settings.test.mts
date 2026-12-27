@@ -112,7 +112,18 @@ describe('what the person switches on in the window', () => {
     expect(fs.existsSync(settingsFile(dir))).toBe(false);
   });
 
-  it('is of this project only', async () => {
+  it('"Use up the balance" is off in a folder that is new on this computer', async () => {
+    const [dir, data] = [newProject(), newData()];
+    await openWindow(dir, data).call('topup', true);
+    const copied = path.join(work, `project-${++made}`);
+    fs.cpSync(dir, copied, { recursive: true });
+    const { started, call } = openWindow(copied, data);
+    expect((await call('list')).settings.topup).toBe(false);
+    expect((await call('topupTick')).act).toBe('off');
+    expect(started).toEqual([]);
+  });
+
+  it('"Use up the balance" is of this project only', async () => {
     const data = newData();
     await openWindow(newProject(), data).call('topup', true);
     const other = openWindow(newProject(), data);
