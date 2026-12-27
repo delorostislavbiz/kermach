@@ -734,12 +734,12 @@ describe('kermach code top', { timeout: 120000 }, () => {
   };
 
   it('a class with one name in many files: the steps are not the calls times the classes', () => {
-    const project = (same: number) =>
+    const project = (same: number, dir: string) =>
       Array.from({ length: 1000 }, (_, i) => {
         const k = i < same ? 'Box' : `K${i}`;
         const run = i < same ? 'run' : `run${i}`;
         return {
-          file: `src/f${i}.js`,
+          file: `${dir}/f${i}.js`,
           lang: 'js',
           imports: [],
           symbols: [
@@ -749,15 +749,18 @@ describe('kermach code top', { timeout: 120000 }, () => {
           calls: Array.from({ length: 50 }, (__, c) => ['run', c + 10, '', 'Box']),
         };
       });
-    const ix = links.index({ head: {}, files: project(500) });
-    const read = readsOf(ix, ['Box', 'run']);
-    const got = ix.top(() => false);
-    // 50000 calls and 500 classes of one name: a few reads for a call, and not 500 of them.
-    expect(read.n).toBeGreaterThan(500);
-    expect(read.n).toBeLessThan(20 * 50000);
-    expect(got.several).toBe(0);
-    expect(ix.top().several).toBe(25000);
-    expect(got.symbols).toEqual([]);
+    // Calls of the program and calls of the tests: the candidates of the latter are not filtered by the folder.
+    for (const dir of ['src', 'test']) {
+      const ix = links.index({ head: {}, files: project(500, dir) });
+      const read = readsOf(ix, ['Box', 'run']);
+      const got = ix.top(() => false);
+      // 50000 calls and 500 classes of one name: a few reads for a call, and not 500 of them.
+      expect(read.n, dir).toBeGreaterThan(500);
+      expect(read.n, dir).toBeLessThan(20 * 50000);
+      expect(got.several, dir).toBe(0);
+      expect(ix.top().several, dir).toBe(25000);
+      expect(got.symbols, dir).toEqual([]);
+    }
   });
 
   it('a function with one name inside a function of many files: the calls do not keep a list each', () => {
@@ -908,7 +911,8 @@ describe('kermach code top', { timeout: 120000 }, () => {
 
   it('classes of the browser and rarer functions of Python are of the language too', async () => {
     const js = ['URL', 'WebSocket', 'ResizeObserver', 'AbortController', 'Buffer', 'Uint8Array', 'RangeError'];
-    const py = ['eval', 'exec', 'ord', 'chr', 'pow', 'frozenset', 'ValueError'];
+    js.push('reportError', 'getSelection', 'scrollTo', 'createImageBitmap', 'ImageData', 'ErrorEvent');
+    const py = ['eval', 'exec', 'ord', 'chr', 'pow', 'frozenset', 'ValueError', 'ResourceWarning', 'ExceptionGroup'];
     const a = top(
       await mapped('built-in-more', {
         ...exactPair,
@@ -920,6 +924,53 @@ describe('kermach code top', { timeout: 120000 }, () => {
     );
     expect(a.functions.total).toBe(1 + js.length + py.length);
     expect(a.out).not.toContain('зато из большего');
+  });
+
+  it('PHP: functions declared for an older version of the language take no place above the list', async () => {
+    const guarded = (n: string) => `if (!function_exists('${n}')) {\n    function ${n}($x) {}\n}\n`;
+    const names = ['str_contains', 'mb_substr', 'array_key_first', 'sodium_crypto_secretbox', 'MB_StrLen'];
+    const classes = ['Exception', 'DateTimeImmutable'];
+    const a = top(
+      await mapped('built-in-php-compat', {
+        ...exactPair,
+        'inc/compat.php': `<?php\n${names.map(guarded).join('')}`,
+        ...Object.fromEntries(classes.map((n) => [`src/${n}.php`, `<?php\nnamespace Shop;\nclass ${n} {}\n`])),
+        // Its own names look like those of the language, and are not.
+        'inc/core.php': '<?php\nfunction shop_price($x) {}\nfunction array_get($x) {}\nfunction str_slug($x) {}\n',
+        ...many(
+          12,
+          (i) => `p${i}.php`,
+          `<?php\nnamespace Shop;\n${names.map((n) => `${n}(1);\n`).join('')}${classes.map((n) => `new ${n}(1);\n`).join('')}`,
+        ),
+        ...many(10, (i) => `s${i}.php`, '<?php\nshop_price(1);\n'),
+        ...many(8, (i) => `t${i}.php`, '<?php\narray_get(1);\n'),
+        ...many(6, (i) => `v${i}.php`, '<?php\nstr_slug(1);\n'),
+      }),
+    );
+    expect(lineAbove(a, 'первая функция')).toBe(
+      'по имени, зато из большего числа файлов, чем первая функция в списке: inc/core.php:2 shop_price (10), inc/core.php:3 array_get (8), inc/core.php:4 str_slug (6)',
+    );
+    expect(lineAbove(a, 'первый файл')).toBe(
+      'по имени, зато из большего числа файлов, чем первый файл в списке: inc/core.php (24)',
+    );
+    // The list itself has them all.
+    expect(a.functions.total).toBe(1 + names.length + classes.length + 3);
+  });
+
+  it('a file with exact links, a name of its own and a name of the language: only the last is not counted', async () => {
+    const a = top(
+      await mapped('built-in-mixed', {
+        ...exactPair,
+        'src/http.js': 'function fetch(u) {}\nfunction tick() {}\nmodule.exports = { fetch, tick };\n',
+        'src/c.js': "const { fetch } = require('./http');\nfetch(1);\n",
+        ...many(6, (i) => `js/t${i}.js`, 'tick(1);\n'),
+        ...many(4, (i) => `js/p${i}.js`, 'fetch(1);\n'),
+      }),
+    );
+    expect(a.files.rows).toContain('src/http.js — из файлов 1, мест 1, ещё из файлов 10 возможно');
+    expect(lineAbove(a, 'первый файл')).toBe(
+      'по имени, зато из большего числа файлов, чем первый файл в списке: src/http.js (1 и ещё 6)',
+    );
   });
 
   it('the functions of the language are those of the language of the call', async () => {
@@ -1026,12 +1077,108 @@ describe('kermach code top', { timeout: 120000 }, () => {
         'four/web.json': config({ extends: ['./other', './base'] }),
         'four/own.json': config({ extends: './other', compilerOptions: paths('app/*') }),
         'four/u.ts': use('b/a', 'app/a', 'o/a'),
-        // The end of a key after the star.
+        // The end of a key after the star. In 'lib/api' the end and the beginning are one and the same sign.
         'five/tsconfig.json': config({ compilerOptions: paths('lib/*/api') }),
-        'five/u.ts': use('lib/x/api', 'lib/x/other'),
+        'five/u.ts': use('lib/x/api', 'lib/x/other', 'lib/api'),
       }),
     );
     expect(aboveLists(a)).toContain(unseen(1 + 0 + 1 + 2 + 1));
+  });
+
+  it('a config with a mark of UTF-8, a part named by its folder, a key with types and with code', async () => {
+    const paths = (key: string, ...to: string[]) => JSON.stringify({ compilerOptions: { paths: { [key]: to } } });
+    const use = (spec: string) => `import { a } from '${spec}';\na();\n`;
+    const cases: Record<string, [Files, string]> = {
+      mark: [{ 'tsconfig.json': `\uFEFF${paths('app/*', './src/*')}` }, 'app/a'],
+      folder: [
+        {
+          'tsconfig.json': JSON.stringify({ references: [{ path: './app' }] }),
+          'app/tsconfig.json': paths('app/*', './src/*'),
+        },
+        'app/a',
+      ],
+      types: [{ 'tsconfig.json': paths('lib', './node_modules/@types/lib', './src/lib') }, 'lib'],
+    };
+    for (const [name, [files, spec]] of Object.entries(cases)) {
+      const a = top(await mapped(`alias-${name}`, { ...exactPair, ...files, 'src/u.ts': use(spec) }));
+      expect(aboveLists(a), name).toContain(unseen(1));
+    }
+  });
+
+  it('an import from the folder of baseUrl is told, a package is not', async () => {
+    const use = (...specs: string[]) => specs.map((s) => `import { a } from '${s}';\na();\n`).join('');
+    const config = (json: object) => JSON.stringify(json);
+    const code = 'export function a() {}\n';
+    const a = top(
+      await mapped('alias-base', {
+        ...exactPair,
+        'one/jsconfig.json': config({ compilerOptions: { baseUrl: './src' } }),
+        'one/src/lib/db.js': code,
+        'one/src/ui/index.tsx': code,
+        'one/src/react.txt': '',
+        ...many(3, (i) => `one/src/u${i}.js`, use('lib/db', 'ui', 'react', 'lib/none', './lib/db')),
+        // The folder is counted from the config where it is written. A script is named as it will be after the build.
+        'two/app/tsconfig.json': config({ extends: '../base.json' }),
+        'two/base.json': config({ compilerOptions: { baseUrl: '.' } }),
+        'two/shared/x.ts': code,
+        'two/app/shared/y.ts': code,
+        'two/app/u.ts': use('shared/x.js', 'shared/y'),
+        // Without baseUrl such a name is a package.
+        'three/tsconfig.json': config({ compilerOptions: { baseUrl: 5 } }),
+        'three/lib/db.ts': code,
+        'three/u.ts': use('lib/db'),
+      }),
+    );
+    expect(aboveLists(a)).toContain(unseen(3 * 2 + 1));
+  });
+
+  it('a big config with a string or a comment that has no end does not hold the answer', async () => {
+    const alias = '"compilerOptions": { "paths": { "x": ["./src/x.ts"] } }';
+    const files: Files = { ...exactPair };
+    const add = (dir: string, text: string) => {
+      files[`${dir}/tsconfig.json`] = text;
+      files[`${dir}/u.ts`] = "import { a } from 'x';\na();\n";
+    };
+    add('test/string', `{"a":"${'\\"'.repeat(300000)}`);
+    add('test/comment', `{ ${'/* '.repeat(300000)}`);
+    // Bigger than any file of the map: it is not read.
+    add('test/big', `{ ${alias}, "a": "${'x'.repeat(1024 * 1024)}" }`);
+    // As big as a file of the map may be: it is.
+    add('test/less', `{ ${alias}, "a": "${'\\"'.repeat(500000)}" }`);
+    const a = top(await mapped('alias-slow', files));
+    expect(a.files.rows).toEqual(['src/pair.js — из файлов 2, мест 2']);
+    expect(aboveLists(a)).toContain(unseen(1));
+  });
+
+  it('a config that names a network folder does not send there', async () => {
+    const other = ['//host.invalid/share/app', '\\\\host.invalid\\share\\app', '/elsewhere/app'];
+    const root = await mapped('alias-network', {
+      'tsconfig.json': JSON.stringify({
+        extends: other,
+        references: [...other, 'app'].map((p) => ({ path: p })),
+      }),
+      'app/tsconfig.json': JSON.stringify({ compilerOptions: { paths: { x: ['./x.ts'] } } }),
+      'u.ts': "import { a } from 'x';\na();\n",
+    });
+    const aliases = require('../../plugins/roadmap/codemap/aliases.js');
+    const { statSync, readFileSync } = fs;
+    const asked: string[] = [];
+    const inside = (p: unknown) => {
+      asked.push(String(p));
+      const rel = path.relative(root, String(p));
+      if (path.isAbsolute(rel) || rel.startsWith('..')) throw new Error('outside');
+    };
+    try {
+      Object.assign(fs, {
+        statSync: (...args: Parameters<typeof statSync>) => (inside(args[0]), statSync(...args)),
+        readFileSync: (...args: Parameters<typeof readFileSync>) => (inside(args[0]), readFileSync(...args)),
+      });
+      expect(aliases.count(cm.readMap(mapFile(root)).files, root)).toBe(1);
+    } finally {
+      Object.assign(fs, { statSync, readFileSync });
+    }
+    expect(asked).toContain(path.join(root, 'app', 'tsconfig.json'));
+    expect(asked.filter((p) => !p.startsWith(root))).toEqual([]);
   });
 
   it('a config with mistakes or with a circle does not take the answer away', async () => {
@@ -1134,6 +1281,11 @@ describe('kermach code top', { timeout: 120000 }, () => {
     const long = (x: string) => [`${x}-${'long-'.repeat(12)}1`, `${x}-${'long-'.repeat(12)}2`];
     const eight = top(await mapped('long-eight', project(every(long('a'), long('b'), long('c')))), '--short');
     expect([eight.files.rows.length, eight.files.total, eight.functions.total, eight.total]).toEqual([8, 8, 8, 16]);
+    // Each row still tells which file it is about: the end of each of the three folders is there.
+    for (const { rows } of [eight.files, eight.functions])
+      expect(new Set(rows).size, rows.join('\n')).toBe(rows.length);
+    const full = top(path.join(work, 'long-eight'));
+    for (const { rows } of [full.files, full.functions]) expect(new Set(rows).size, rows.join('\n')).toBe(rows.length);
   });
 
   it('--short: an exact row and a "maybe" row of one line are two rows', async () => {
@@ -1157,6 +1309,9 @@ describe('kermach code top', { timeout: 120000 }, () => {
       'const f = memo(…)',
       'jquery',
       'vite',
+      'baseUrl',
+      '@org/tsconfig',
+      'str_contains',
     ])
       expect(out).toContain(x);
   });
