@@ -184,7 +184,7 @@ const run = async () => {
     check('the page is up', !!(await until("document.documentElement.hasAttribute('data-ready')")));
     const themes = require(path.join(require('../app-entry.cjs').appEntry(ROOT).mainDir, 'ui-themes.js'));
     const look = (v) => js(`probe.look(${JSON.stringify(v)})`);
-    await look(themes.termius(null));
+    await look(themes.look({ ui: 'termius', appearance: 'dark', systemDark: false }));
     wc.focus();
     const [vw, vh] = await js('[innerWidth, innerHeight]');
     // The animations of the CSS move the list while it grows: the places below are those of the end.
@@ -573,7 +573,7 @@ const run = async () => {
     // Pictures: beside the list of today, in a dialog.
     if (SHOTS) {
       for (const [name, value] of [
-        ['termius', themes.termius(null)],
+        ['termius', themes.look({ ui: 'termius', appearance: 'dark', systemDark: false })],
         ['light', themes.look({ ui: 'kermach', appearance: 'light', systemDark: false })],
       ]) {
         await look(value);

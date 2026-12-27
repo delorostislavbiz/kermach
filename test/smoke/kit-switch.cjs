@@ -164,7 +164,7 @@ const run = async () => {
     check('the page is up', !!(await until("document.documentElement.hasAttribute('data-ready')")));
     const themes = require(path.join(require('../app-entry.cjs').appEntry(ROOT).mainDir, 'ui-themes.js'));
     const look = (v) => js(`probe.look(${JSON.stringify(v)})`);
-    await look(themes.termius(null));
+    await look(themes.look({ ui: 'termius', appearance: 'dark', systemDark: false }));
     wc.focus();
     await wc.insertCSS('* { animation: none !important; transition: none !important }');
 
@@ -248,6 +248,17 @@ const run = async () => {
           onIt(() => key('Enter', [mod])),
           agreed(1),
         );
+      // The switch listens on the whole window: Enter anywhere else is not its business.
+      for (const [sel, want] of host === 'page'
+        ? [['#term', { keys: 1, term: ['keydown Enter', 'keypress Enter', 'input'] }]]
+        : [
+            ['#words', { said: ['host entered'] }],
+            ['#keep', { said: ['host kept'] }],
+          ])
+        await both(`Enter in ${sel}, beside the switch (${host})`, at(), async () => (await put(sel), key('Enter')), {
+          focus: sel.slice(1),
+          ...want,
+        });
     }
 
     // From outside.
@@ -422,7 +433,7 @@ const run = async () => {
       return image.toBitmap();
     };
     for (const [name, value] of [
-      ['termius', themes.termius(null)],
+      ['termius', themes.look({ ui: 'termius', appearance: 'dark', systemDark: false })],
       ['light', themes.look({ ui: 'kermach', appearance: 'light', systemDark: false })],
     ]) {
       await look(value);

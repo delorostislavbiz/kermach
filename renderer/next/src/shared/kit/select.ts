@@ -8,6 +8,8 @@
 //   that dialog. The keys are heard before the dialog's instead (`Listen`).
 // - Kept from the list of the browser: Esc leaves the value, Enter and Tab choose, the chosen option again says nothing,
 //   '' is a value like the others, a value that is not there shows nothing. The kit gives the other keys and the roles.
+// - Not as in the list of the browser: Tab in the open list chooses and stays on the button, a second one goes on. On the
+//   closed list the arrows open it and do not change the value; Home, End, PageUp, PageDown, Right and F4 do nothing.
 import { Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';

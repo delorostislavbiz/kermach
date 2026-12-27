@@ -149,7 +149,8 @@ describe('renderer/next: the dialogs on the kit', () => {
             [
               e.tag,
               // The kit adds a variable of its own to the style of the dialog.
-              ...LOOKED_AT.map((a) => `${a}=${(e.attrs?.[a] ?? '').replace(/;?--nested-dialogs:0/, '')}`),
+              // An attribute with no value (data-focus) is not one that is missing.
+              ...LOOKED_AT.map((a) => `${a}=${(e.attrs?.[a] ?? 'none').replace(/;?--nested-dialogs:0/, '')}`),
               Locator.textOf(e),
             ].join(' '),
           );

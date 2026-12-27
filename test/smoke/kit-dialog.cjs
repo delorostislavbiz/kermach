@@ -189,7 +189,7 @@ const run = async () => {
     check('the page is up', !!(await until("document.documentElement.hasAttribute('data-ready')")));
     const themes = require(path.join(require('../app-entry.cjs').appEntry(ROOT).mainDir, 'ui-themes.js'));
     const look = (v) => js(`probe.look(${JSON.stringify(v)})`);
-    await look(themes.termius(null));
+    await look(themes.look({ ui: 'termius', appearance: 'dark', systemDark: false }));
     wc.focus();
     await wc.insertCSS('* { animation: none !important; transition: none !important }');
     const before = await rest();
@@ -726,7 +726,7 @@ const run = async () => {
       return image.toBitmap();
     };
     for (const [name, value] of [
-      ['termius', themes.termius(null)],
+      ['termius', themes.look({ ui: 'termius', appearance: 'dark', systemDark: false })],
       ['light', themes.look({ ui: 'kermach', appearance: 'light', systemDark: false })],
     ]) {
       await shut();
