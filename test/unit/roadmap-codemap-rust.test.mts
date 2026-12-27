@@ -2153,7 +2153,7 @@ fn x() {
   });
 
   // Where a name may come more ways than one, all that may be meant are "maybe", and none of them is one nobody calls.
-  // A line says at its end in what files the declarations lie that it names, and `?` is "maybe".
+  // A line says at its end in what files the declarations lie that it names, and `?` is "maybe". Of several in one file each has its line: main:2.
   it.each<[string, string, Record<string, string>]>([
     [
       'a name that is not pub, behind a star in a function',
@@ -2437,6 +2437,217 @@ fn x() {
       },
     ],
     [
+      'a variable under #[cfg]',
+      'path',
+      {
+        main: `fn path() -> u32 { 1 }
+fn main() {
+    #[cfg(windows)]
+    let path = 5;
+    #[cfg(not(windows))]
+    let path = 6;
+    go(path); //= main?
+    println!("{}", path); //= main?
+    go(Foo { path }); //= main?
+    { go(path); } //= main?
+    fn inner() { go(path); } //= main
+}
+fn pair() {
+    #[cfg(windows)]
+    let (size, path) = two();
+    go(path); //= main?
+}
+fn one() {
+    #[cfg(windows)]
+    let path = || 5;
+    path(); //= main?
+}
+fn always() {
+    let path = 5;
+    #[cfg(windows)]
+    let path = 6;
+    go(path);
+}
+fn given(path: u32) {
+    #[cfg(windows)]
+    let path = 6;
+    go(path);
+}
+mod tests {
+    use super::*;
+    fn t() {
+        #[cfg(windows)]
+        let path = 5;
+        assert_eq!(read(path), 1); //= main?
+    }
+}
+fn no() { go(path); } //= main
+`,
+      },
+    ],
+    [
+      'a parameter under #[cfg]',
+      'path',
+      {
+        main: `fn path() -> u32 { 1 }
+fn some(#[cfg(windows)] path: u32) { go(path); } //= main?
+fn given(#[allow(unused)] path: u32) { go(path); }
+`,
+      },
+    ],
+    [
+      'a variable under #[cfg] in the text of a macro',
+      'path',
+      {
+        main: `fn path() -> u32 { 1 }
+run! {
+    #[cfg(windows)]
+    #[allow(unused)]
+    let path = 5;
+    go(path); //= main?
+}
+run! {
+    #[allow(unused)]
+    let path = 5;
+    go(path);
+}
+run! {
+    fn some(#[cfg(windows)] path: u32) { go(path); } //= main?
+    fn given(path: u32) { go(path); }
+}
+`,
+      },
+    ],
+    [
+      'a use line of a function, and a function under #[cfg] in a block of it',
+      'open',
+      {
+        main: `mod b;
+fn main() {
+    use b::open;
+    {
+        #[cfg(windows)]
+        fn open() {}
+        open(); //= main? b?
+    }
+    open(); //= b
+}
+`,
+        b: 'pub fn open() {}\n',
+      },
+    ],
+    [
+      'a use line of what is not in the map, and a function under #[cfg] in a block',
+      'open',
+      {
+        main: `fn main() {
+    use gone::open;
+    {
+        #[cfg(windows)]
+        fn open() {}
+        open(); //= main?
+    }
+}
+`,
+      },
+    ],
+    [
+      'a star in an inner function, and a function in another block',
+      'helper',
+      {
+        main: `mod b;
+fn helper() {}
+fn main() {
+    {
+        fn helper() {}
+        helper(); //= main:5
+    }
+    fn inner() {
+        use b::*;
+        helper(); //= main:2? main:5?
+        other();
+    }
+    struct T;
+    impl T {
+        fn go() { use b::*; helper(); } //= main:2? main:5?
+    }
+    fn plain() { helper(); } //= main:2
+    helper(); //= main:2
+}
+`,
+        b: 'pub fn other() {}\n',
+      },
+    ],
+    [
+      'a star in an inner function, a use line in the block around it and a function around both',
+      'f',
+      {
+        main: `mod b;
+mod c;
+fn main() {
+    fn f() {}
+    {
+        use c::f;
+        fn inner() {
+            use b::*;
+            f(); //= main? c?
+        }
+        f(); //= c
+    }
+    f(); //= main
+}
+`,
+        b: 'pub fn other() {}\n',
+        c: 'pub fn f() {}\n',
+      },
+    ],
+    [
+      'a function under #[cfg] in an inner function, and one in another block',
+      'helper',
+      {
+        main: `fn helper() {}
+fn main() {
+    { fn helper() {} }
+    fn inner() {
+        #[cfg(windows)]
+        fn helper() {}
+        helper(); //= main:1? main:3? main:6?
+    }
+}
+`,
+      },
+    ],
+    [
+      'a module inside a function, and a function in a block there',
+      'f',
+      {
+        main: `fn main() {
+    mod kit {
+        pub fn f() {}
+        pub fn go() {
+            { fn f() {} }
+            f(); //= main:3? main:5?
+        }
+    }
+}
+`,
+      },
+    ],
+    [
+      'a star in a method: a method of the same type is not called without a receiver',
+      'helper',
+      {
+        main: `mod b;
+fn helper() {}
+impl T {
+    fn helper() {}
+    fn go() { use b::*; helper(); } //= main:2
+}
+`,
+        b: 'pub fn other() {}\n',
+      },
+    ],
+    [
       'the value of an attribute',
       'made',
       {
@@ -2470,8 +2681,13 @@ pub fn part() {
     const files = Object.fromEntries(Object.entries(texts).map(([file, text]) => [`src/${file}.rs`, text]));
     const r = await mapped(`unsure ${title.replace(/\W+/g, ' ').trim()}`, files);
     const got: Record<string, string[]> = {};
-    for (const [at, from] of Object.entries(calledFrom(r, name)))
-      got[at.replace(/^src\/|\.rs:\d+$/g, '')] = from.sort();
+    const all = Object.entries(calledFrom(r, name)).map(([at, from]) => ({
+      file: at.slice('src/'.length, at.indexOf('.rs:')),
+      line: at.split(':')[1],
+      from: from.sort(),
+    }));
+    for (const { file, line, from } of all)
+      got[all.filter((x) => x.file === file).length > 1 ? `${file}:${line}` : file] = from;
     const want: Record<string, string[]> = Object.fromEntries(Object.keys(got).map((file) => [file, []]));
     for (const [file, text] of Object.entries(files)) {
       text.split('\n').forEach((l, i) => {
