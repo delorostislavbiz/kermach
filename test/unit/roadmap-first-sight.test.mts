@@ -135,6 +135,7 @@ const KINDS: [string, Kind][] = [
   ['a phase switched off at a later date', { phase: 'solo-off: 2030-01-01 10:00\n', closed: '2030-01-01 09:59' }],
 ];
 
+// divergence: D-097 (the texts of the card)
 describe('the first sight of a project', { timeout: 60_000 }, () => {
   const cards = { t1: DONE, t2: DONE, t3: DONE };
 

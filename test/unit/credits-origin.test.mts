@@ -249,6 +249,7 @@ const waitOf = async (w: any) => (await w.handle('board')).creditJobs.t1.wait;
 /** What is kept of the jobs that were sent goes away, as if it was never kept: only the spending journal is left. */
 const onlyJournal = (p: Project) => fs.rmSync(path.join(p.data, 'credits', 'sent'), { recursive: true });
 
+// divergence: D-097 (the texts of the card)
 describe('a job that came with the folder', { timeout: 60_000 }, () => {
   it('starts no checker and no rework: the card waits', async () => {
     const p = newProject('в работе');
