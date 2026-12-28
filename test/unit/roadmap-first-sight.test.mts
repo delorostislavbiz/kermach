@@ -98,7 +98,7 @@ const update = (p: Project, id: string, status: string) =>
 const keyOf = (p: Project) => (process.platform === 'win32' ? path.resolve(p.dir).toLowerCase() : path.resolve(p.dir));
 
 /** The roadmap of a project window. The window asks for "sync" with its first list of tabs; quiet: it does not. */
-const openWindow = (p: Project, o: { quiet?: boolean; set?: (v: any) => any } = {}) => {
+const openWindow = (p: Project, o: { quiet?: boolean; set?: (v: any) => any; openTab?: () => any } = {}) => {
   const said: string[] = [];
   const w = roadmap({
     project: { path: p.dir, id: 'p' },
@@ -109,7 +109,7 @@ const openWindow = (p: Project, o: { quiet?: boolean; set?: (v: any) => any } = 
     settings: { get: () => p.bag, set: o.set ?? ((v: any) => (p.bag = v)) },
     terminals: async () => ({ tabs: [] }),
     onState: () => () => {},
-    openTab: async () => ({ error: 'no' }),
+    openTab: async () => (o.openTab ? o.openTab() : { error: 'no' }),
     readTab: async () => ({ text: '' }),
     writeTab: async () => ({ error: 'no' }),
     showTab: () => {},
@@ -212,6 +212,41 @@ describe('the first sight of a project', { timeout: 60_000 }, () => {
     await pause(1500);
     expect(checked()).toEqual([]);
     expect(await waits(w)).toEqual(['t1']);
+  });
+
+  it('a project without a board leaves nothing in the data folder', async () => {
+    const p = place();
+    fs.mkdirSync(p.dir);
+    const w = openWindow(p);
+    await pause(1000);
+    w.handle('sync');
+    await pause(500);
+    expect(p.bag).toEqual({});
+  });
+
+  it('the first launch is written together with the mark, so the next window does not take the project for a known one', async () => {
+    const p = cloneOf(newProject({}, { t1: DONE, t2: QUEUE }));
+    const writes: any[] = [];
+    const set = (v: any) => {
+      writes.push(v);
+      return (p.bag = v);
+    };
+    const w = openWindow(p, { quiet: true, set, openTab: () => ({ session: { sid: 's' } }) });
+    expect(await w.handle('run', 't2')).not.toHaveProperty('error');
+    await vi.waitFor(() => expect(writes.some((v) => v.runs?.[keyOf(p)])).toBe(true), {
+      timeout: 20_000,
+      interval: 20,
+    });
+    closeWindows();
+
+    // The window was closed right after that write. The phase gets its mode, and the next window looks at the board.
+    p.bag = writes.find((v) => v.runs?.[keyOf(p)]);
+    const phase = path.join(p.dir, '.kermach', 'roadmap', 'f1.md');
+    fs.writeFileSync(phase, fs.readFileSync(phase, 'utf8').replace('status: идёт\n', 'status: идёт\nsolo: да\n'));
+    const next = openWindow(p);
+    await pause(2000);
+    expect(checked()).toEqual([]);
+    expect(await waits(next)).toEqual(['t1']);
   });
 
   it('nothing is checked while what was seen cannot be written', async () => {
