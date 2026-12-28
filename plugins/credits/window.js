@@ -135,6 +135,9 @@ function creditsSetup(host) {
   /** Batches (t1367): the new batch form, the estimate before sending, and the batch whose "Cancel" awaits a second click. */
   let packOpen = false;
   /** @type {any} */ let est = null;
+  /** What was on in the project folder. @type {string[]} */ let former = [];
+  /** Main was told that the line about it was shown. */
+  let formerSaid = false;
   /** The wizard (t1368): the step, the source, the recipes, the board cards and filter, the checked cards, the input of the last estimate. */
   let packStep = 1;
   let packSrc = 'files';
@@ -205,6 +208,17 @@ function creditsSetup(host) {
     row.title = T('rowTitle', 'Jobs on API credits: list, run, accept and reject');
   };
 
+  /** What was on in the project folder and is off now (settings.js, former): main names it until it was seen, and the line stays while this window lives. */
+  const formerHtml = () => {
+    if (data && data.former) former = data.former;
+    const set = (data && data.settings) || {};
+    const left = former.filter((k) => !set[k]);
+    if (!left.length) return '';
+    if (!formerSaid && !panel.hidden && panel.parentElement && document.visibilityState !== 'hidden') { formerSaid = true; api('formerSeen'); }
+    const what = left.map((k) => (k === 'topup' ? T('topupName', '“Use up the balance”') : T('batchAgentsName', '“Card agents may send batches”'))).join(', ');
+    return `<div class="res warn" data-former="${esc(left.join(' '))}">${esc(T('former', 'Was on in the project folder: {what}. These settings are now kept on this computer and are off. Switch them on again if you need them.', { what }))}</div>`;
+  };
+
   function render() {
     if (stopped) return;
     paintRow();
@@ -232,10 +246,10 @@ function creditsSetup(host) {
     }
     h += `<div class="cr-card"><label><input type="checkbox" data-act="topup"${topup ? ' checked' : ''}>${esc(T('topup', 'Use up the balance'))}</label>`
       + `<span class="l">${esc(T('topupNote', 'In the last 5 days before a grant expires, Kermach runs the queue itself until a $5 reserve is left. The load flag pauses it.'))}</span></div>`;
-    // t1675: the batchAgents flag in the project's settings.json; earlier it was set only by the command kermach batch allow on.
+    // t1675: the batchAgents flag of the project (settings.js); it is switched on only here.
     h += `<div class="cr-card"><label><input type="checkbox" data-act="batchAgents"${agentsPack ? ' checked' : ''}>${esc(T('batchAgents', 'Card agents may send batches'))}</label>`
       + `<span class="l">${esc(T('batchAgentsNote', 'A card agent sends a batch of requests itself with kermach batch new — paid from the API key. Off — only a person sends batches.'))}</span></div>`;
-    h += '</div>';
+    h += `</div>${formerHtml()}`;
     if (formOpen) {
       h += `<form class="cr-form" data-form="add"><input class="wide" name="title" placeholder="${esc(T('fTitle', 'What to do — one line'))}">`
         + `<textarea class="wide" name="text" placeholder="${esc(T('fText', 'Details (optional)'))}"></textarea>`
