@@ -351,6 +351,29 @@ describe('a job that was sent from this computer', { timeout: 90_000 }, () => {
     expect(lines(CHECKED)).toEqual([head(p).copy]);
   });
 
+  it('does not wait for the person while the journal is read for the first time', async () => {
+    const p = await sentAndDone();
+    onlyJournal(p);
+    let read = () => {};
+    const held = new Promise<void>((r) => (read = r));
+    const real = fs.createReadStream;
+    const spy = vi.spyOn(fs, 'createReadStream').mockImplementation(((...a: Parameters<typeof real>) =>
+      (async function* () {
+        await held;
+        yield* real(...a);
+      })()) as any);
+    try {
+      const w = openWindow(p);
+      await until(() => spy.mock.calls.length === 1);
+      expect(await waitOf(w)).toBeFalsy();
+      read();
+      await until(() => reworks.length === 1);
+    } finally {
+      read();
+      spy.mockRestore();
+    }
+  });
+
   it.runIf(process.platform === 'win32')('is known by the journal through a link to the folder', async () => {
     const p = await sentAndDone();
     onlyJournal(p);
@@ -540,6 +563,40 @@ describe('the file of a job that was sent from here is another one now', { timeo
     expect(lines(ASKED)).toEqual([]);
   });
 
+  // Such a job was not sent from a card: its run is what is kept of it.
+  it('a card, a ceiling and a check are written in a job of the panel that ran here: the card waits', async () => {
+    const p = newProject('в работе');
+    credits.add(p.dir, { title: 'job', kind: 'агент' });
+    expect((await run(p)).status).toBe('прошло');
+    const mark = path.join(work, `check${made}`);
+    const check = `node -e "fs.writeFileSync('${slashes(mark)}','')"`;
+    credits.patchHead(jobFile(p), { card: 't1', budget: '900', check });
+    const w = await openAndLook(p);
+    nothingStarted(p);
+    expect(await waitOf(w)).toMatchObject({ why: 'origin', budget: '900', check });
+    expect(fs.existsSync(mark)).toBe(false);
+  });
+
+  it('a job of the panel that was changed by hand runs again from the terminal and keeps its copy', async () => {
+    const p = newProject();
+    credits.add(p.dir, { title: 'job', kind: 'агент' });
+    const { copy } = await run(p);
+    fs.appendFileSync(jobFile(p), 'And one thing more\n');
+    expect((await openPanel(p).handle('list')).jobs[0].canRedo).toBe(true);
+    expect(await run(p)).toMatchObject({ status: 'прошло', copy });
+  });
+
+  it('a job of the panel that also ran at another computer runs here again, in a copy of its own', async () => {
+    const p = newProject();
+    credits.add(p.dir, { title: 'job', kind: 'агент' });
+    const first = (await run(p)).copy;
+    const there = path.join(work, 'there');
+    credits.patchHead(jobFile(p), { copy: there, session: '11111111-1111-1111-1111-111111111111' });
+    const again = await run(p);
+    expect(again.status).toBe('прошло');
+    expect([first, there]).not.toContain(again.copy);
+  });
+
   it('runs when the person presses "Run" on it', async () => {
     const p = newProject();
     send(p);
@@ -636,6 +693,35 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
     job(p, { ...passed, copy, branch });
     for (const act of ['diff', 'accept', 'reject']) await expect(credits[act](p.dir, 'c1')).rejects.toThrow(copy);
     expect(fs.existsSync(path.join(copy, 'a.txt'))).toBe(true);
+  });
+
+  // The project is opened in a copy of itself with such a branch: only that it is the project says no.
+  it('is not the project, also when the project is a copy with the branch of the job', async () => {
+    const p = newProject();
+    p.dir = newCopy(p).copy;
+    job(p, { ...passed, copy: p.dir, branch });
+    for (const act of ['diff', 'accept', 'reject']) await expect(credits[act](p.dir, 'c1')).rejects.toThrow(p.dir);
+    expect(fs.existsSync(path.join(p.dir, 'a.txt'))).toBe(true);
+  });
+
+  // So answers a disk in memory: the folder is there, and the system does not tell its real path.
+  it.runIf(process.platform === 'win32')('is known on a disk that does not tell real paths', async () => {
+    const no = () => Object.assign(new Error('no real path'), { code: 'EISDIR' });
+    const spies = [
+      vi.spyOn(fs.realpath, 'native').mockImplementation(((_p: string, back: (e: Error) => void) => back(no())) as any),
+      vi.spyOn(fs.realpathSync, 'native').mockImplementation(() => {
+        throw no();
+      }),
+    ];
+    try {
+      const p = await sentAndDone();
+      openWindow(p);
+      await until(() => reworks.length === 1);
+      expect(lines(CHECKED)).toEqual([head(p).copy]);
+      await credits.diff(p.dir, 'c1');
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
   });
 
   it('is recorded only while it is still the copy after the turn', async () => {
