@@ -209,8 +209,7 @@ const slashes = (p: string) => p.replaceAll(path.sep, '/');
 /** The index of such a folder, as it was made: git writes it anew when it looks at the files there. */
 const indexes = new Map<string, Buffer>();
 /** A folder of the project that git takes for a repository. */
-const inside = (p: Project) => {
-  const dir = path.join(p.dir, 'assets', 'data');
+const inside = (p: Project, dir = path.join(p.dir, 'assets', 'data')) => {
   const index = path.join(dir, 'index');
   for (const d of ['objects', 'refs']) fs.mkdirSync(path.join(dir, d), { recursive: true });
   const settings = ['repositoryformatversion = 0', 'bare = false', `worktree = ${slashes(dir)}`];
@@ -662,6 +661,77 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
     expect((await panel.handle('redo', 'c1', 'x')).error).toContain('копии задания нет');
     expect((await run(p)).status).toBe('прошло');
     expect(head(p).copy).not.toBe(first);
+  });
+
+  // The system may open another folder by such a path than the one its text says: the text goes no further than the question.
+  it.each([
+    ['known by the journal', false],
+    ['that the person lets go on', true],
+  ])('is used by the name git has for it, not as the file has it: a job %s', async (_what, press) => {
+    const p = await sentAndDone();
+    const { copy } = head(p);
+    if (!press) onlyJournal(p);
+    fs.mkdirSync(path.join(path.dirname(copy), 'x'));
+    const written = [path.dirname(copy), 'x', '..', path.basename(copy)].join(path.sep);
+    credits.patchHead(jobFile(p), { copy: written });
+    places = [];
+    if (press) {
+      const w = await openAndLook(p);
+      expect(await w.handle('creditsGo', 't1', 'c1', (await waitOf(w)).seen)).toEqual({ ok: true });
+    } else openWindow(p);
+    await until(() => reworks.length === 1);
+    await until(() => statusOf(p) === 'в работе');
+    opened.pop().stop('test');
+    await credits.diff(p.dir, 'c1');
+    expect((await run(p, true)).status).toBe('прошло');
+    expect(lines(CHECKED)).toEqual([copy]);
+    expect(places).toContain(copy);
+    expect(places.filter((f) => f.split(/[\\/]/).includes('..'))).toEqual([]);
+  });
+
+  // Claude keeps a conversation by the folder it was started in.
+  it('is the same for a rework as for the first run when the project is reached through a link', async () => {
+    const p = newProject();
+    const link = path.join(work, `link${made}`);
+    fs.symlinkSync(path.dirname(p.dir), link, 'junction');
+    p.dir = path.join(link, 'project');
+    job(p);
+    expect((await run(p)).status).toBe('прошло');
+    credits.redoAdd(p.dir, 'c1', 'More work');
+    expect((await run(p, true)).status).toBe('прошло');
+    const [first, second] = lines(ASKED);
+    expect(second).toBe(first);
+  });
+
+  // After a link ".." goes up from where the link leads, and in the text of the path from where the link lies.
+  it.skipIf(process.platform === 'win32')('is the one the system opens, not the one the text says', async () => {
+    const p = await sentAndDone();
+    const { copy } = head(p);
+    onlyJournal(p);
+    const [copies, name] = [path.basename(path.dirname(copy)), path.basename(copy)];
+    fs.mkdirSync(path.join(p.dir, 'assets', 'a', 'b'), { recursive: true });
+    fs.symlinkSync(path.join(p.dir, 'assets', 'a', 'b'), path.join(p.dir, 'link'));
+    const other = inside(p, path.join(p.dir, 'assets', copies, name));
+    const written = `${p.dir}/link/../../${copies}/${name}`;
+    expect([path.resolve(written), fs.realpathSync.native(written)]).toEqual([copy, other]);
+    credits.patchHead(jobFile(p), { copy: written });
+    places = [];
+    const w = await openAndLook(p);
+    nothingStarted(p);
+    expect((await waitOf(w)).why).toBe('copy');
+    for (const act of ['diff', 'accept', 'reject']) await expect(credits[act](p.dir, 'c1')).rejects.toThrow(written);
+    untouched(other);
+  });
+
+  it.skipIf(process.platform === 'win32').each([
+    ['a link and ".."', (p: Project) => `${p.dir}/link/../.git/worktrees/credits-c1`],
+    ['a space at the end', (p: Project) => `${p.dir}/.git/worktrees/credits-c1 `],
+  ])('has a file .git that is read as git reads it: %s', async (_what, to) => {
+    const p = await sentAndDone();
+    fs.mkdirSync(path.join(p.dir, 'assets', 'a'), { recursive: true });
+    fs.symlinkSync(path.join(p.dir, 'assets', 'a'), path.join(p.dir, 'link'));
+    fs.writeFileSync(path.join(head(p).copy, '.git'), `gitdir: ${to(p)}\n`);
+    await expect(credits.diff(p.dir, 'c1')).rejects.toThrow('не копия этого проекта');
   });
 
   // On Windows two slashes at the beginning are the address of a server; one that is off holds the call for 21 seconds.
