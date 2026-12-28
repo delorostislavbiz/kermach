@@ -1281,6 +1281,9 @@ describe.concurrent('the names of the keys and passwords', { timeout: 120000 }, 
       'prod.env',
       'deploy/Stage.ENV',
       'deploy/docker.prod.env',
+      'schema-registry.env',
+      'example-prod.env',
+      'deploy/api.example.com.env',
       '.htpasswd',
       'auth/htpasswd',
     ],
@@ -1345,6 +1348,28 @@ describe.concurrent('the names of the keys and passwords', { timeout: 120000 }, 
     expect(git(project, 'ls-files').split('\n').filter(Boolean).toSorted()).toEqual(
       [...names, 'src/a.js', 'src/t1.js'].toSorted(),
     );
+  });
+
+  it('a word of samples elsewhere in the name does not make a sample, and the agent took *.env out of .gitignore: refused', async () => {
+    for (const name of ['prod.env', 'schema-registry.env', 'example-prod.env', 'conf/api.example.com.env']) {
+      const project = newProject({ '.gitignore': '*.env\n' }, { [name]: ENV });
+      const copy = await newCopy(project);
+      expect(read(copy.path, name), name).toBe(ENV);
+      put(copy.path, { '.gitignore': '# nothing\n', 'src/t1.js': 'module.exports = 1;\n' });
+      expect(await take(project, copy), name).toContain(name);
+      expect(leaked(project, '--all'), name).toBe(false);
+    }
+  });
+
+  it('an ignored sample is not brought to a copy: the merge would not keep it out once the agent took *.env out of .gitignore', async () => {
+    const names = ['example.env', 'conf/prod.sample.env'];
+    const project = newProject({ '.gitignore': '*.env\n' }, Object.fromEntries(names.map((f) => [f, ENV])));
+    const copy = await newCopy(project);
+    for (const f of names) expect(read(copy.path, f), f).toBe(null);
+    put(copy.path, { '.gitignore': '# nothing\n', 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'ls-files').split('\n').filter(Boolean)).toEqual(['.gitignore', 'src/a.js', 'src/t1.js']);
+    expect(leaked(project, '--all')).toBe(false);
   });
 
   it('what a sample under git says is no secret: the file of the agent began with it too', async () => {
