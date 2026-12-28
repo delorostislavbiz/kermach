@@ -658,7 +658,7 @@ function redoBlocked(j, here = true) {
   if (h.status === 'идёт' && alive(h.pid)) return `${j.id} ещё идёт (процесс ${h.pid}) — дождитесь итога`;
   if (h.status !== 'прошло' && h.status !== 'не прошло') return `${j.id}: доработать можно законченное задание, а оно «${h.status}»`;
   if (h.decision) return `${j.id}: правки уже ${h.decision === 'принято' ? 'приняты' : 'отклонены'}, копии нет — заведите новое задание`;
-  if (!h.copy || (here && !folder.there(h.copy))) return `${j.id}: копии задания нет${h.copy ? ` (${h.copy})` : ''} — дорабатывать нечего`;
+  if (!h.copy || (here && !folder.there(h.copy, path.dirname(j.file)))) return `${j.id}: копии задания нет${h.copy ? ` (${h.copy})` : ''} — дорабатывать нечего`;
   if (!h.session) return `${j.id}: разговора прошлого запуска нет — доработка продолжает его`;
   return '';
 }

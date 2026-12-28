@@ -19,11 +19,16 @@ const realpath = (p) => new Promise((resolve, reject) => { fs.realpath.native(p,
  * @typedef {{ is: 'own', path: string, branch: string } | { is: 'gone' } | { is: 'other' } | { is: 'unknown', why: string }} Found
  */
 
-/** The address of a server: one that is off holds the call for 21 seconds. @param {string} p */
-const onServer = (p) => WIN && path.resolve(p).startsWith('\\\\');
+/** The share of a path on a server, \\server\share; '' for any other, \\?\ and \\.\ too. @param {string} p */
+const shareOf = (p) => (/^\\\\[^\\?.][^\\]*\\[^\\]+/.exec(path.resolve(p).toLowerCase()) || [''])[0];
+/**
+ * The address of a server that is not to be asked: one that is off holds the call for 21 seconds. The share the project itself lies on is asked anyway,
+ * also if the project is opened by the letter of a network drive. @param {string} p @param {string} dir the project, or a folder in it
+ */
+const onServer = (p, dir) => WIN && path.resolve(p).startsWith('\\\\') && !(shareOf(p) && [dir, projectKey.keyOf(dir)].some((d) => shareOf(d) === shareOf(p)));
 
-/** The folder is there; a server is not asked. For what is shown: it does not say whose the folder is. @param {string | undefined} copy */
-const there = (copy) => !!copy && path.isAbsolute(copy) && !onServer(copy) && fs.existsSync(copy);
+/** The folder is there; another server is not asked. For what is shown: it does not say whose the folder is. @param {string | undefined} copy @param {string} dir the project, or a folder in it */
+const there = (copy, dir) => !!copy && path.isAbsolute(copy) && !onServer(copy, dir) && fs.existsSync(copy);
 
 /** @param {string} dir @param {string[]} args @returns {Promise<{ out: string, why: string }>} */
 function git(dir, args) {
@@ -35,17 +40,17 @@ function git(dir, args) {
   });
 }
 
-/** Whether both are one folder on the disk; one that is not there is none. @param {string} a @param {string} b */
-async function same(a, b) {
-  if (onServer(a) || onServer(b)) return false;
+/** Whether both are one folder on the disk; one that is not there is none. @param {string} a @param {string} b @param {string} dir the project */
+async function same(a, b, dir) {
+  if (onServer(a, dir) || onServer(b, dir)) return false;
   try {
     const [x, y] = await Promise.all([realpath(a), realpath(b)]);
     return projectKey.asWritten(x) === projectKey.asWritten(y);
   } catch { return false; }
 }
 
-/** The file .git of the copy leads to the record of this copy in git of the project (common), and the record leads back. @param {string} copy @param {string} common */
-async function linked(copy, common) {
+/** The file .git of the copy leads to the record of this copy in git of the project (common), and the record leads back. @param {string} copy @param {string} common @param {string} dir the project */
+async function linked(copy, common, dir) {
   try {
     const file = path.join(copy, '.git');
     if (!(await fs.promises.lstat(file)).isFile()) return false;
@@ -53,10 +58,10 @@ async function linked(copy, common) {
     const [, to] = /^gitdir: (.+)[\r\n]*$/.exec(await fs.promises.readFile(file, 'utf8')) || [];
     if (!to) return false;
     const from = (/** @type {string} */ base, /** @type {string} */ p) => (path.isAbsolute(p) ? p : `${base}${path.sep}${p}`);
-    if (onServer(from(copy, to))) return false;
+    if (onServer(from(copy, to), dir)) return false;
     const own = await realpath(from(copy, to));
-    if (!await same(path.dirname(own), path.join(common, 'worktrees'))) return false;
-    return await same(from(own, (await fs.promises.readFile(path.join(own, 'gitdir'), 'utf8')).trim()), file);
+    if (!await same(path.dirname(own), path.join(common, 'worktrees'), dir)) return false;
+    return await same(from(own, (await fs.promises.readFile(path.join(own, 'gitdir'), 'utf8')).trim()), file, dir);
   } catch { return false; }
 }
 
@@ -66,7 +71,7 @@ async function linked(copy, common) {
  */
 async function find(dir, id, copy, branch) {
   if (!copy) return { is: 'gone' };
-  if (!path.isAbsolute(copy) || onServer(copy)) return { is: 'other' };
+  if (!path.isAbsolute(copy) || onServer(copy, dir)) return { is: 'other' };
   const [list, common] = await Promise.all([git(dir, ['worktree', 'list', '--porcelain']), git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir'])]);
   if (list.why || common.why) return { is: 'unknown', why: list.why || common.why };
   const name = `kermach/credits-${id}`;
@@ -75,9 +80,11 @@ async function find(dir, id, copy, branch) {
     const at = (/^worktree (.+?)\r?$/m.exec(block) || [])[1];
     const on = (/^branch refs\/heads\/(.+?)\r?$/m.exec(block) || [])[1] || '';
     if (!at || (on !== name && !(on.startsWith(`${name}-`) && /^\d+$/.test(on.slice(name.length + 1)))) || (branch && branch !== on)) continue;
-    const own = path.resolve(at);
-    if (!await same(own, copy) || await same(own, dir)) continue;
-    return await linked(own, common.out.trim()) ? { is: 'own', path: own, branch: on } : { is: 'other' };
+    let own = path.resolve(at);
+    if (!await same(own, copy, dir) || await same(own, dir, dir)) continue;
+    // For git a network drive is the address of its server, and cmd.exe does not start in one: the letter stays.
+    if (shareOf(own) && !shareOf(copy)) own = path.resolve(copy);
+    return await linked(own, common.out.trim(), dir) ? { is: 'own', path: own, branch: on } : { is: 'other' };
   }
   return await exists(copy) ? { is: 'other' } : { is: 'gone' };
 }
