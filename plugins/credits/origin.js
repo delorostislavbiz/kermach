@@ -81,7 +81,7 @@ function renew(dir, dataDir, j) {
 
 /**
  * A run of an agent job begins here, as the job is now. It is kept for a job without a card too: later its file may name one, with another ceiling and check.
- * The answer is why it was not kept. @param {string} dir @param {string} dataDir @param {Job & { file: string }} j @param {{ copy: string, session: string }} at @param {number} spent on reworks, by the file
+ * Not kept: the spending journal will answer for it, and the answer is why. @param {string} dir @param {string} dataDir @param {Job & { file: string }} j @param {{ copy: string, session: string }} at @param {number} spent on reworks, by the file
  */
 function begin(dir, dataDir, j, at, spent) {
   try {
@@ -115,7 +115,7 @@ function changed(dir, dataDir, j) {
 /** What was read of a spending journal: up to where, the beginning of a line, and the projects of every job and conversation. @typedef {{ size: number, rest: Buffer, turns: Map<string, Set<string>> }} Journal */
 /** @type {Map<string, Journal>} */
 const journals = new Map();
-/** The data folders whose journal was read to the end at least once. @type {Set<string>} */
+/** The data folders whose journal was read at least once, as far as the disk gave it. @type {Set<string>} */
 const readOnce = new Set();
 /** The journal is read by one at a time. */
 let reading = Promise.resolve();

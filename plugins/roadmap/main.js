@@ -5974,12 +5974,15 @@ module.exports = (ctx) => {
         // t1547: closed is to the minute; a rework in the same minute would give the same key: the rework number is in the key.
         const k = `${j.id} ${h.closed} ${credStore().redoBlocks(j.body).length}${h.status === 'идёт' ? ` ${h.pid}` : ''}`;
         keysNow.add(k);
-        // A card that waits for an answer after its job: the person sees if the folder of the job is not its copy.
-        if (c && c.status === 'ждёт ответа' && h.status === 'прошло' && h.copy && !credCopies.has(credOrigin().seenOf(j)) && credOurs(credStore(), j)) {
-          const at = await credFind(j.id, h.copy, h.branch);
-          if (stopped) return;
-          if (at.is !== 'unknown') credCopies.set(credOrigin().seenOf(j), at.is);
-          held = held || at.is === 'other';
+        // A card that waits for an answer after its job: the person sees why it does not go on. An open panel could have asked before the spending journal and git answered.
+        if (c && c.status === 'ждёт ответа' && h.status === 'прошло') {
+          if (h.copy && !credCopies.has(credOrigin().seenOf(j)) && credOurs(credStore(), j)) {
+            const at = await credFind(j.id, h.copy, h.branch);
+            if (stopped) return;
+            if (at.is !== 'unknown') credCopies.set(credOrigin().seenOf(j), at.is);
+          }
+          const w = credWait(c, j);
+          if (w && !credHeld.has(w.seen)) { held = true; credHeld.add(w.seen); }
         }
         // t2001: the card was moved out of "in work" (a person, "Run again"): a retry of the carry-over is no longer needed.
         if (!c || c.status !== 'в работе' || credSeen.has(k)) { credFail.delete(k); continue; }
