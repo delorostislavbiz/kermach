@@ -449,7 +449,7 @@ async function ownCopy(dir, j) {
 async function commitCopy(dir, id, copy, msg) {
   const at = await folder.find(dir, id, copy);
   if (at.is !== 'own') throw new Error(folder.refusal(id, copy, at) || `папки копии нет: ${copy}`);
-  const r = await worktree().saveCopy(copy, msg, { who: WHO, noVerify: true });
+  const r = await worktree().saveCopy(at.path, msg, { who: WHO, noVerify: true });
   if ('error' in r) throw new Error(`копия: ${r.error}`);
   return r.saved;
 }
@@ -826,7 +826,7 @@ async function run(dir, id, opt) {
   const wt = worktree();
   let copy = h.copy;
   let branch = h.branch;
-  if (at && at.is === 'own') branch = at.branch;
+  if (at && at.is === 'own') ({ path: copy, branch } = at);
   else {
     if (at && at.is === 'other') log(`${folder.refusal(id, copy, at)}; делаю новую копию`);
     // The copy's progress goes to the job journal too: a runner started from the panel has no output (stdio: ignore).
@@ -836,7 +836,9 @@ async function run(dir, id, opt) {
       let r = await wt.create(dir, { name: `credits-${id}`, log: step });
       for (let n = 2; 'error' in r && /already exists|уже есть/.test(r.error) && n < 20; n++) r = await wt.create(dir, { name: `credits-${id}-${n}`, log: step });
       if ('error' in r) throw new Error(`копия проекта не создана: ${r.error}`);
-      copy = r.path;
+      // By the name git has for it, as in a rework: claude keeps a conversation by its folder.
+      const at1 = await folder.find(dir, id, r.path, r.branch);
+      copy = at1.is === 'own' ? at1.path : r.path;
       branch = r.branch;
     } catch (e) {
       // The "running" header was written for us (the panel), so the result is "failed"; otherwise the line would hang as "running, but there is no process".

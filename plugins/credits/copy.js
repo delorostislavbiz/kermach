@@ -7,15 +7,14 @@
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { promisify } = require('util');
 const projectKey = require('../roadmap/project-key.js');
 
 const WIN = process.platform === 'win32';
-/** The long real path, off the main thread. */
-const realpath = promisify(fs.realpath.native);
+/** The long real path, off the main thread. Of the path as it is written: after a link ".." is another folder for the system than for path.resolve. @param {string} p @returns {Promise<string>} */
+const realpath = (p) => new Promise((resolve, reject) => { fs.realpath.native(p, (e, r) => (e ? reject(e) : resolve(r))); });
 
 /**
- * own: the copy, with its path and branch as git knows them; gone: there is no such folder; other: the folder is something else;
+ * own: the copy, with its path and branch as git knows them: from here on this path is used, not the one in the file; gone: there is no such folder; other: the folder is something else;
  * unknown: git gave no answer, and why.
  * @typedef {{ is: 'own', path: string, branch: string } | { is: 'gone' } | { is: 'other' } | { is: 'unknown', why: string }} Found
  */
@@ -36,9 +35,8 @@ function git(dir, args) {
   });
 }
 
-/** Whether both are one folder; one that is not there is compared as it is written. @param {string} a @param {string} b */
+/** Whether both are one folder on the disk; one that is not there is none. @param {string} a @param {string} b */
 async function same(a, b) {
-  if (projectKey.asWritten(a) === projectKey.asWritten(b)) return true;
   if (onServer(a) || onServer(b)) return false;
   try {
     const [x, y] = await Promise.all([realpath(a), realpath(b)]);
@@ -51,11 +49,14 @@ async function linked(copy, common) {
   try {
     const file = path.join(copy, '.git');
     if (!(await fs.promises.lstat(file)).isFile()) return false;
-    const [, to] = /^gitdir:\s*(.+?)\s*$/m.exec(await fs.promises.readFile(file, 'utf8')) || [];
-    const own = path.resolve(copy, to || '');
-    if (!to || !await same(path.dirname(own), path.join(common, 'worktrees'))) return false;
-    const back = path.resolve(own, (await fs.promises.readFile(path.join(own, 'gitdir'), 'utf8')).trim());
-    return await same(path.dirname(back), copy);
+    // As git reads it: only the ends of lines are cut off, and the path is the system's to open.
+    const [, to] = /^gitdir: (.+)[\r\n]*$/.exec(await fs.promises.readFile(file, 'utf8')) || [];
+    if (!to) return false;
+    const from = (/** @type {string} */ base, /** @type {string} */ p) => (path.isAbsolute(p) ? p : `${base}${path.sep}${p}`);
+    if (onServer(from(copy, to))) return false;
+    const own = await realpath(from(copy, to));
+    if (!await same(path.dirname(own), path.join(common, 'worktrees'))) return false;
+    return await same(from(own, (await fs.promises.readFile(path.join(own, 'gitdir'), 'utf8')).trim()), file);
   } catch { return false; }
 }
 
@@ -74,9 +75,9 @@ async function find(dir, id, copy, branch) {
     const at = (/^worktree (.+?)\r?$/m.exec(block) || [])[1];
     const on = (/^branch refs\/heads\/(.+?)\r?$/m.exec(block) || [])[1] || '';
     if (!at || (on !== name && !(on.startsWith(`${name}-`) && /^\d+$/.test(on.slice(name.length + 1)))) || (branch && branch !== on)) continue;
-    if (!await same(at, copy) || await same(at, dir)) continue;
-    if (!await exists(copy)) return { is: 'gone' };
-    return await linked(copy, common.out.trim()) ? { is: 'own', path: path.resolve(at), branch: on } : { is: 'other' };
+    const own = path.resolve(at);
+    if (!await same(own, copy) || await same(own, dir)) continue;
+    return await linked(own, common.out.trim()) ? { is: 'own', path: own, branch: on } : { is: 'other' };
   }
   return await exists(copy) ? { is: 'other' } : { is: 'gone' };
 }

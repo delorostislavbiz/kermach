@@ -4733,7 +4733,7 @@ module.exports = (ctx) => {
         if (stopped || !same()) return;
         const no = credNotCopy(String(run.credits || ''), String(run.copy), at);
         if (no) { toHuman(`не проверена: ${oneLine(no, 250)}`, no, 'build'); return; }
-        if (at.is === 'own') where = String(run.copy);
+        if (at.is === 'own') where = at.path;
       }
       const base = run.base || (same() || {}).base || await grader.baseAt(where, run.started);
       let text;
@@ -6036,14 +6036,15 @@ module.exports = (ctx) => {
           try { credOrigin().accept(project, credData, j, credStore().redoLeft(j).spent); } catch (e) { ctx.log(`${cid}: запись о задании ${j.id} не сохранена: ${why(e)}`); }
         }
         const again = r0 && r0.credits === j.id && r0.grade ? { grade: { st: 'work', round: Number(r0.grade.round) || 1 } } : {};
-        const base = at.is === 'own' ? await credBase(h.copy) : '';
+        const copy = at.is === 'own' ? at.path : h.copy;
+        const base = at.is === 'own' ? await credBase(at.path) : '';
         const started = Date.parse(String(h.created || '').replace(' ', 'T')) || Date.now() - 1000;
         const log = `${credStore().DIR.split(path.sep).join('/')}/${j.id}.log`;
         /** @type {ReturnType<typeof writeStatus>} */
         let w;
         try {
           w = writeStatus(cid, 'готово', {
-            done: `Сделано на кредитах, задание ${j.id}: ${oneLine(h.result, 600) || 'прошло'}. Правки — в копии ${h.copy || '—'} (ветка ${h.branch || '—'}); в проект их переносит «Принять» в панели «Кредиты».`,
+            done: `Сделано на кредитах, задание ${j.id}: ${oneLine(h.result, 600) || 'прошло'}. Правки — в копии ${copy || '—'} (ветка ${h.branch || '—'}); в проект их переносит «Принять» в панели «Кредиты».`,
             proof: `\`${log}\` — журнал задания с выводом «Как проверить»; цена $${h.cost || '0'}.`,
           });
         } catch (e) { credMiss(k, cid, j.id, `статус «готово» после ${j.id}`, e); continue; }
@@ -6051,7 +6052,7 @@ module.exports = (ctx) => {
         const tail = credWrote(k);
         moved = true;
         // t2010: the checker is led by the launch record. If the bag did not accept it (patchRuns is false, t1989): a retry (credRunMiss), not the line "next the checker" (in Russian).
-        const rec = { sid: '', started, tries: 1, agent: 'claude', credits: j.id, ...(h.copy ? { copy: h.copy } : {}), ...(base ? { base } : {}), ...again, ...w.own };
+        const rec = { sid: '', started, tries: 1, agent: 'claude', credits: j.id, ...(copy ? { copy } : {}), ...(base ? { base } : {}), ...again, ...w.own };
         credRunLater.delete(cid);
         let put0 = false;
         let err = REFUSED;
