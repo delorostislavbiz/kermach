@@ -69,9 +69,9 @@ const SERVICE = [
 ];
 /**
  * example.env, prod.sample.env, service-account.example.json, service-account.schema.json: ordinary files of a project.
- * In a name with .env the word is the last part before it: example-prod.env and schema-registry.env hold passwords.
+ * The word is the last part before the ending: example-prod.env, schema-registry.env and sample-app-firebase-adminsdk-1.json hold passwords.
  */
-const SAMPLE = [/(^|[-_.])(example|sample|template)\.env$/i, /(^|[-_.])(example|sample|template|schema)[-_.].*json$/i];
+const SAMPLE = [/(^|[-_.])(example|sample|template)\.(env|json)$/i, /(^|[-_.])schema\.json$/i];
 
 const nameIn = (list: RegExp[], f: string) => list.some((re) => re.test(f.slice(f.lastIndexOf('/') + 1)));
 
