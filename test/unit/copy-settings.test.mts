@@ -1294,6 +1294,9 @@ describe.concurrent('the names of the keys and passwords', { timeout: 120000 }, 
       'conf/my-service-account.json',
       'conf/my-app-firebase-adminsdk-ab1cd-0123456789.json',
       'conf/client_secret_1-a.apps.googleusercontent.com.json',
+      // The name begins with the name of the project the key is of.
+      'conf/sample-app-firebase-adminsdk-ab1cd-0123456789.json',
+      'conf/schema-registry-service-account.json',
     ],
   };
   for (const [say, names] of Object.entries(kinds))
