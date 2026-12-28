@@ -1078,9 +1078,12 @@ module.exports = (ctx) => {
    * @param {any} bag @returns {boolean}
    */
   const put = (bag) => {
-    const r = ctx.settings.set(bag);
+    // The first records of a project carry its first-sight mark: they do not make it a known one.
+    const mark = !sightSaved && [bag.runs, bag.past, bag.solo].some((x) => x && x[key]);
+    const r = ctx.settings.set(mark ? { ...bag, firstSight: { ...bag.firstSight, [key]: sight } } : bag);
     const why = r && typeof r.refused === 'string' ? r.refused : '';
     if (!why) {
+      if (mark) sightSaved = true;
       refusedUntil = 0;
       // t2080: the write passed again: the window line is removed.
       if (refusedSince) { refusedSince = 0; ctx.log('состояние карт снова записывается — строка в окне снята'); snapSoon(); }
@@ -4989,7 +4992,8 @@ module.exports = (ctx) => {
   live.add(sync);
   // A bridge without onState (a core before t276): the status goes only by sync calls from the window.
   repin(runsOf());
-  saveSight(sight);
+  // A project that is new here has its mark with the first look at the board or with the first launch (put).
+  if (sight.cards) saveSight(sight);
   if (typeof ctx.onState === 'function') ctx.onState((/** @type {any} */ m) => { if (m && m.state === 'working' && m.sid) workedAt.set(String(m.sid), Date.now()); sync(); });
 
   /**
