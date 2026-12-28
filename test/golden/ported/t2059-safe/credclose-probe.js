@@ -41,12 +41,12 @@ if (process.argv[2] === 'child') {
   require.cache[credFile] = /** @type {any} */ ({ id: credFile, filename: credFile, loaded: true, exports: credStub, children: [], paths: [] });
   const hostFile = require.resolve(path.join(SRC, 'plugins', 'roadmap', 'codemap', 'host.js'));
   require.cache[hostFile] = /** @type {any} */ ({ id: hostFile, filename: hostFile, loaded: true, exports: { setLog() {}, mapFile() { return ''; }, watch() { return () => {}; } } });
-  // The job was sent from this computer.
-  require(path.join(SRC, 'plugins', 'credits', 'origin.js')).accept(PROJ, root, job, 0);
   const board = require(path.join(SRC, 'plugins', 'roadmap', 'board.js'));
   const make = require(path.join(SRC, 'plugins', 'roadmap', 'main.js'));
 
   fs.mkdirSync(RM, { recursive: true });
+  // The job was sent from this computer. The folder is there by now: the name of a project is its real path, and on GitHub the temporary folder is written with a short name.
+  require(path.join(SRC, 'plugins', 'credits', 'origin.js')).accept(PROJ, root, job, 0);
   const dataDir = path.join(root, 'plugins-data', 'roadmap');
   fs.mkdirSync(dataDir, { recursive: true });
   const git = (...a) => cp.execFileSync('git', a, { cwd: PROJ, encoding: 'utf8', windowsHide: true });
