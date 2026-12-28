@@ -67,8 +67,11 @@ const SERVICE = [
   /^client_secrets?([-_.].+)?\.json$/i,
   /firebase-adminsdk.*\.json$/i,
 ];
-/** example.env, service-account.example.json, service-account.schema.json: ordinary files of a project. */
-const SAMPLE = /(^|[-_.])(example|sample|template|schema)[-_.]/i;
+/**
+ * example.env, prod.sample.env, service-account.example.json, service-account.schema.json: ordinary files of a project.
+ * In a name with .env the word is the last part before it: example-prod.env and schema-registry.env hold passwords.
+ */
+const SAMPLE = [/(^|[-_.])(example|sample|template)\.env$/i, /(^|[-_.])(example|sample|template|schema)[-_.].*json$/i];
 
 const nameIn = (list: RegExp[], f: string) => list.some((re) => re.test(f.slice(f.lastIndexOf('/') + 1)));
 
@@ -77,7 +80,10 @@ const isSettings = (f: string) => nameIn(SETTINGS, f) || nameIn(SERVICE, f);
 
 /** A settings file that may hold passwords: a sample (.env.example, .env.sample, .env.template, example.env) is not one. @param {string} f */
 const isSecret = (f: string) =>
-  (nameIn(SETTINGS, f) && !/\.(example|sample|template)$/i.test(f)) || (nameIn(SERVICE, f) && !nameIn([SAMPLE], f));
+  (nameIn(SETTINGS, f) && !/\.(example|sample|template)$/i.test(f)) || (nameIn(SERVICE, f) && !nameIn(SAMPLE, f));
+
+/** A settings file a copy gets. Not an ignored example.env: no program needs it, and the merge does not keep a sample out of the history. @param {string} f */
+const isBrought = (f: string) => nameIn(SETTINGS, f) || isSecret(f);
 
 /** @param {number} n bytes */
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} МБ`;
@@ -403,10 +409,10 @@ async function pickSettings(
   dir: string,
   all: string[],
 ): Promise<{ take: { f: string; marks: string[] }[]; skipped: string[]; total: number }> {
-  const skipped = all.filter((f) => !isSettings(f));
+  const skipped = all.filter((f) => !isBrought(f));
   const take: { f: string; marks: string[] }[] = [];
   let total = 0;
-  for (const f of all.filter(isSettings)) {
+  for (const f of all.filter(isBrought)) {
     try {
       const st = await fs.promises.stat(path.join(dir, f));
       if (!st.isFile() || st.size > MAX_COPY_BYTES || total + st.size > MAX_TOTAL_BYTES) {
