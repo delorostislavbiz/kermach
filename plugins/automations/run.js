@@ -925,11 +925,9 @@ const BATCH_UNKNOWN = 'отказ-пачка-неизвестно.txt';
 /** The due-time key: local time YYYY-MM-DD_HHMM. @param {Date} d */
 const slotKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
 
-/** A project's batch threshold: if the project's threshold ("Batches" settings) is stricter, it wins; the schedule threshold never rises above BATCH_CAP. @param {string} proj */
-function batchCap(proj) {
-  let cap = BATCH_CAP;
-  try { cap = Math.min(BATCH_CAP, Number(require('../credits/main').settings(proj).batchThreshold)); } catch {}
-  return cap >= 0 ? cap : BATCH_CAP;
+/** A project's batch threshold: if the project's threshold ("Batches" settings) is stricter, it wins; the schedule threshold never rises above BATCH_CAP. @param {string} proj @param {string} dataDir */
+function batchCap(proj, dataDir) {
+  return Math.min(BATCH_CAP, require('../credits/main').settings(proj, dataDir).batchThreshold);
 }
 
 /** The batch models with a known price, for the "no price for the model" refusal. */
@@ -942,11 +940,11 @@ function pricedModels() {
 /**
  * An estimate of one batch without calling the server (t2141): one place for the run, the window (app.js batchFull) and the kermach auto command (cli.js).
  * The answer is batch.estimate, the threshold cap and the input itself. An error is an exception with a reason.
- * @param {string} proj @param {any} cfg @param {import('./store').Say} [say]
+ * @param {string} proj @param {string} dataDir @param {any} cfg @param {import('./store').Say} [say]
  */
-function batchEstimate(proj, cfg, say) {
-  const cap = batchCap(proj);
-  const input = batchInput(proj, cfg, cap, say);
+function batchEstimate(proj, dataDir, cfg, say) {
+  const cap = batchCap(proj, dataDir);
+  const input = batchInput(proj, dataDir, cfg, cap, say);
   return { ...require('../credits/batch').estimate(proj, input), cap, input };
 }
 
@@ -956,9 +954,9 @@ const skippedText = (list, say) => list.map((s) => `${s.file} (${require('../cre
 /**
  * The "Batches" input from the batch field (t2134): the instruction is prompt or a built-in recipe, the model is cfg.model, the source is files and lines.
  * Reading pages and running code are never switched on: their price is not in this branch's "worst case" estimate. An error is an exception with a reason.
- * @param {string} proj @param {import('./store').Config & { batch: any }} cfg @param {number} cap @param {import('./store').Say} [say]
+ * @param {string} proj @param {string} dataDir @param {import('./store').Config & { batch: any }} cfg @param {number} cap @param {import('./store').Say} [say]
  */
-function batchInput(proj, cfg, cap, say = (_k, ru, v) => ru.replace('{id}', String(v && v.id))) {
+function batchInput(proj, dataDir, cfg, cap, say = (_k, ru, v) => ru.replace('{id}', String(v && v.id))) {
   const cr = require('../credits/main');
   const b = cfg.batch;
   /** @type {any} */
@@ -977,7 +975,7 @@ function batchInput(proj, cfg, cap, say = (_k, ru, v) => ru.replace('{id}', Stri
   if (Array.isArray(b.files) && b.files.length) x.files = b.files;
   if (Array.isArray(b.lines) && b.lines.length) x.lines = b.lines;
   x.threshold = cap;
-  const input = cr.packInput(proj, x);
+  const input = cr.packInput(proj, x, dataDir);
   input.fetch = false;
   input.code = false;
   delete input.allowSecret;
@@ -1039,7 +1037,7 @@ async function startBatch(o) {
   }
   /** @type {any} */
   let est;
-  try { est = batchEstimate(proj, cfg, say); } catch (e) { return refuse(say('auto.why.batchInput', 'the batch description could not be read: {msg}', { msg: e instanceof Error ? e.message : String(e) })); }
+  try { est = batchEstimate(proj, dataDir, cfg, say); } catch (e) { return refuse(say('auto.why.batchInput', 'the batch description could not be read: {msg}', { msg: e instanceof Error ? e.message : String(e) })); }
   const { cap, input } = est;
   const skipped = skippedText(est.skipped || [], say);
   if (!est.count) return refuse(say('auto.why.batchEmpty', 'the recipe found no file or line{skipped}', { skipped: skipped ? `; пропущены: ${skipped}` : '' }), { batch: { state: 'empty', slot } });

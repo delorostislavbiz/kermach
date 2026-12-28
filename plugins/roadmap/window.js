@@ -803,7 +803,8 @@ function roadmapSetup(host) {
     const txt = j.status === 'в очереди' ? T('cr.queued', 'credits · queued')
       : j.status === 'идёт' ? T('cr.going', 'credits · running · {cost}', { cost: money(j.cost) })
         : j.status === 'не прошло' ? T('cr.failed', 'credits · failed: {why}', { why: String(j.result || '').slice(0, 80) })
-          : T('cr.passed', 'credits · passed · {cost}', { cost: money(j.cost) });
+          : j.wait ? T('cr.held', 'credits · waits for you')
+            : T('cr.passed', 'credits · passed · {cost}', { cost: money(j.cost) });
     const cls = j.status === 'идёт' ? ' run' : j.status === 'не прошло' ? ' bad' : '';
     return `<span class="crb${cls}" data-crb="${esc(j.id)}" title="${esc(T('cr.badgeTitle', 'Task {id} of the «Credits» plugin — open in the panel', { id: j.id }))}">${esc(txt)}</span>`;
   };
@@ -1358,7 +1359,7 @@ function roadmapSetup(host) {
       + `<textarea data-k="${f.key}" rows="1" spellcheck="false"${f.mono ? ' class="mono"' : ''}${f.hint ? ` data-hint="${f.key}"` : ''}></textarea>${ext(f.key)}</div></div>`;
     return `<div class="ctop"><div class="cbar"><span class="back" data-act="back"></span><span class="crumb"></span><span class="grow"></span><span class="saved"></span>`
       + `<span class="cbtns"><button type="button" class="btn" data-act="prompt"></button><button type="button" class="btn" data-act="show" hidden></button><button type="button" class="btn" data-act="run"></button><button type="button" class="btn" data-act="credits" hidden></button><button type="button" class="btn" data-act="toCredits" hidden></button><button type="button" class="btn pri" data-act="save"></button></span></div>`
-      + '<div class="crform" hidden></div><div class="notes"></div></div>'
+      + '<div class="crform" hidden></div><div class="crform crheld" hidden></div><div class="crform first" hidden></div><div class="notes"></div></div>'
       + '<div class="box cbox"><div class="chead"><span class="num"></span><span class="ttl"></span></div>'
       + '<div class="pills"><label class="pill st"><span class="si"></span><select data-k="status"></select></label><span class="pill wait" hidden></span>'
       + `<span class="pill dep"></span><span class="pill rdep"></span></div>${ext('status')}`
@@ -1555,6 +1556,73 @@ function roadmapSetup(host) {
       tc.title = busy ? T('cr.cardBusy', 'The card is already on credits: task {id}', { id: j.id }) : T('cr.cardTitle', 'Put the card into the «Credits» plugin queue as an «agent» task: claude works on API credits in its own copy of the project, without a tab');
       if (tc.hidden) /** @type {HTMLElement} */ (cardEl.querySelector('.crform')).hidden = true;
     }
+    paintHeld(c);
+    paintFirst(c);
+  };
+  /** A card that was done before this computer saw the project: why it is not checked, and "Check". @param {any} c */
+  const paintFirst = (c) => {
+    const f = /** @type {HTMLElement} */ (cardEl.querySelector('.first'));
+    const on = !!(c && last && last.firstSight && last.firstSight[c.id]);
+    f.hidden = !on;
+    if (!on) { f.dataset.of = ''; return; }
+    const title = T('first.title', 'This card waits for a check');
+    // The title too: the language may have changed. An error under the button stays until then.
+    if (f.dataset.of === `${c.id} ${title}`) return;
+    f.dataset.of = `${c.id} ${title}`;
+    f.innerHTML = `<b>${esc(title)}</b>`
+      + `<div class="tx">${esc(T('first.text', 'It was already done when this project was first opened on this computer, so Kermach has not started the check by itself. Press “Check” if you want one: the checker is Claude, and it uses your limits.'))}</div>`
+      + `<div class="err" hidden></div><div class="row"><button type="button" class="btn pri" data-act="firstGo">${esc(T('first.go', 'Check'))}</button></div>`;
+  };
+  const firstGo = async () => {
+    if (!cur) return;
+    const id = cur.id;
+    const f = /** @type {HTMLElement} */ (cardEl.querySelector('.first'));
+    const go = /** @type {HTMLButtonElement} */ (f.querySelector('[data-act="firstGo"]'));
+    const err = /** @type {HTMLElement} */ (f.querySelector('.err'));
+    go.disabled = true;
+    const r = await api('firstCheck', id);
+    if (!cur || cur.id !== id) return;
+    go.disabled = false;
+    err.textContent = (r && r.error) || '';
+    err.hidden = !(r && r.error);
+    if (r && !r.error) f.hidden = true;
+  };
+  /** A job that says "passed" but does not go on by itself (credWait in main.js): why the card waits, and the button. @param {any} c */
+  const paintHeld = (c) => {
+    const f = /** @type {HTMLElement} */ (cardEl.querySelector('.crheld'));
+    const j = c && last && last.creditJobs ? last.creditJobs[c.id] : null;
+    const w = j ? j.wait : null;
+    f.hidden = !w;
+    if (!w) { f.dataset.seen = ''; return; }
+    const title = T('cr.heldTitle', 'The credits job {id} waits for you', { id: j.id });
+    // The title too: the language may have changed.
+    if (f.dataset.seen === w.seen && f.dataset.title === title) return;
+    // "why job": with the same job only the reason is another one.
+    const jobOf = (/** @type {string} */ seen) => seen.split(' ').pop();
+    const other = !!f.dataset.seen && jobOf(f.dataset.seen) !== jobOf(w.seen) && f.dataset.job === j.id;
+    f.dataset.title = title;
+    f.dataset.seen = w.seen;
+    f.dataset.job = j.id;
+    const row = (/** @type {string} */ name, /** @type {string} */ v) => `<div class="tx">${esc(name)}: ${esc(v || '—')}</div>`;
+    f.innerHTML = `<b>${esc(title)}</b>`
+      + `<div class="tx">${esc(w.why === 'copy' ? T('cr.heldOther', 'The folder in the job is not a copy of this project made for this job. Kermach does nothing with it: no check, no rework. Press “Back to the queue”: the card can then be started anew. The job and the folder stay as they are.')
+        : T('cr.heldText', 'The job says “passed”, but Kermach has no record that it was sent and finished on this computer, or its file has changed since. Look through the job. If it is yours, press “Continue”: the checker will look at the copy of the project, and its remarks will go to a rework paid by your credits.'))}</div>`
+      + row(w.why === 'copy' ? T('cr.heldFolder', 'Folder in the job') : T('cr.heldCopy', 'Copy of the project'), w.copy) + row(T('cr.budget', 'Cap, $'), w.budget) + row(T('cr.heldCheck', 'Check command'), w.check)
+      + `<div class="err"${other ? '' : ' hidden'}>${other ? esc(T('creditsStale', 'The job {job} has changed while the card was open. Look through it once more', { job: j.id })) : ''}</div><div class="row"><button type="button" class="btn pri" data-act="crHeldGo">${esc(w.why === 'copy' ? T('cr.heldBack', 'Back to the queue') : T('cr.heldGo', 'Continue'))}</button><button type="button" class="btn" data-act="crHeldShow">${esc(T('cr.heldShow', 'Show the job'))}</button></div>`;
+  };
+  const heldGo = async () => {
+    if (!cur) return;
+    const id = cur.id;
+    const f = /** @type {HTMLElement} */ (cardEl.querySelector('.crheld'));
+    const go = /** @type {HTMLButtonElement} */ (f.querySelector('[data-act="crHeldGo"]'));
+    go.disabled = true;
+    const r = await api('creditsGo', id, f.dataset.job || '', f.dataset.seen || '');
+    if (!cur || cur.id !== id) return;
+    go.disabled = false;
+    const err = /** @type {HTMLElement} */ (f.querySelector('.err'));
+    err.textContent = (r && r.error) || '';
+    err.hidden = !(r && r.error);
+    if (r && !r.error) f.hidden = true;
   };
   /** Model and effort for the "To credits" forms: the value "model|effort". */
   const crEffName = (/** @type {string} */ e) => ({ низкое: T('eff.low', 'low'), среднее: T('eff.mid', 'medium'), высокое: T('eff.high', 'high') })[/** @type {'низкое'} */ (e)] || e;
@@ -3321,6 +3389,9 @@ function roadmapSetup(host) {
     if (act && act.dataset.act === 'toCredits') { crFormOpen(); return; }
     if (act && act.dataset.act === 'crGo') { crFormGo(); return; }
     if (act && act.dataset.act === 'crNo') { /** @type {HTMLElement} */ (cardEl.querySelector('.crform')).hidden = true; return; }
+    if (act && act.dataset.act === 'firstGo') { firstGo(); return; }
+    if (act && act.dataset.act === 'crHeldGo') { heldGo(); return; }
+    if (act && act.dataset.act === 'crHeldShow') { openCredits(/** @type {HTMLElement} */ (cardEl.querySelector('.crheld')).dataset.job || ''); return; }
     if (act && act.dataset.act === 'show') { showRun(); return; }
     if (act && act.dataset.act === 'unpick') { unpick(); return; }
     if (act && act.dataset.act === 'answer') { answerCard(); return; }

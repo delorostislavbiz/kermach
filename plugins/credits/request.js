@@ -9,6 +9,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const origin = require('./origin.js');
 
 /** Job model aliases to API names. Anything else (claude-...) goes as it is. */
 const MODEL_ID = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' };
@@ -164,6 +165,7 @@ function finish(store, dir, j, msg, dataDir, batch) {
   // will record the spending itself; a journal line now would record the same spending twice. An ordinary request cannot be fetched a second time, so its spending is written anyway.
   /** @type {unknown} */
   let err = null;
+  origin.ran(dir, dataDir, j.id, { ok: !!text });
   try { store.patchHead(j.file, { status, result, cost: total, batch_id: '', closed: store.stamp() }); } catch (e) { err = e || new Error('шапка не записана'); }
   if (!err || !batch) {
     journal(dataDir, { at: Date.now(), project: dir, session: '', model, cost, kind: batch ? 'batch' : 'request', job: j.id,
@@ -238,6 +240,11 @@ async function askLocked(store, dir, id, opt) {
   const j = store.get(dir, id);
   const h = j.head;
   if (h.batch_id) return fetchLocked(store, dir, id, opt);
+  const other = origin.refusal(dir, opt.dataDir, j);
+  if (other) {
+    store.patchHead(j.file, { status: 'не прошло', result: `не прошло: ${other}`, closed: store.stamp() });
+    throw new Error(other);
+  }
   const batch = h.batch === 'да';
   const model = modelId(h.model);
   const params = { model, max_tokens: MAX_TOKENS, ...effortParam(model, h.effort), messages: [{ role: 'user', content: userText(dir, j, store.list) }] };
