@@ -768,4 +768,90 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
       vi.restoreAllMocks();
     }
   });
+
+  // The disk of this computer by its network name stands for a server; an account without that right skips it.
+  const share = `\\\\localhost\\${work[0]}$`;
+  const workThere = share + work.slice(2);
+  describe.runIf(process.platform === 'win32' && fs.existsSync(workThere))('a project on a server', () => {
+    const onShare = () => {
+      // For git a folder on a server is of somebody else; it is told about the folder of this test only.
+      git(work, 'config', '--global', 'safe.directory', `%(prefix)/${slashes(workThere)}/*`);
+      const p = newProject();
+      p.dir = share + p.dir.slice(2);
+      send(p);
+      return p;
+    };
+
+    it('has its copy beside it: the job goes on by itself, "Changes" and "Accept" work', async () => {
+      const p = onShare();
+      fs.writeFileSync(IN_COPY, "require('fs').writeFileSync('b.txt', 'two\\n');");
+      expect((await run(p)).status).toBe('прошло');
+      expect(head(p).copy.toLowerCase().startsWith(share.toLowerCase())).toBe(true);
+      expect((await openPanel(p).handle('list')).jobs[0].canRedo).toBe(true);
+      openWindow(p);
+      await until(() => reworks.length === 1);
+      await until(() => statusOf(p) === 'в работе');
+      opened.pop().stop('test');
+      expect(lines(CHECKED)).toHaveLength(1);
+      expect((await run(p, true)).status).toBe('прошло');
+      // The card came with the state of the project the copy was made of.
+      expect((await credits.diff(p.dir, 'c1', { stat: true })).files.map((f: any) => f.path)).toEqual([
+        '.kermach/roadmap/t1.md',
+        'b.txt',
+      ]);
+      expect(await credits.accept(p.dir, 'c1')).toMatchObject({ merged: ['b.txt'], removed: true });
+      expect(fs.existsSync(path.join(p.dir, 'b.txt'))).toBe(true);
+    });
+
+    it('has a copy that "Reject" takes away', async () => {
+      const p = onShare();
+      expect((await run(p)).status).toBe('прошло');
+      const { copy } = head(p);
+      expect(await credits.reject(p.dir, 'c1')).toMatchObject({ id: 'c1' });
+      expect(fs.existsSync(copy)).toBe(false);
+    });
+
+    it('asks no other server and no other share that the file of a job names', async () => {
+      const p = onShare();
+      expect((await run(p)).status).toBe('прошло');
+      const other = (f: unknown) =>
+        typeof f === 'string' &&
+        /^[\\/]{2}/.test(f) &&
+        !path.resolve(f).toLowerCase().startsWith(`${share.toLowerCase()}\\`);
+      const asked: string[] = [];
+      const watch = (on: any, name: string) => {
+        const real = on[name];
+        vi.spyOn(on, name).mockImplementation((...a: any[]) => {
+          if (!other(a[0])) return real.apply(on, a);
+          asked.push(`${name} ${a[0]}`);
+          throw Object.assign(new Error('no such server'), { code: 'ENOENT' });
+        });
+      };
+      try {
+        for (const on of [fs.realpathSync, fs.realpath]) watch(on, 'native');
+        for (const name of ['readFileSync', 'statSync', 'lstatSync', 'openSync', 'readdirSync', 'existsSync'])
+          watch(fs, name);
+        for (const name of ['stat', 'lstat', 'access', 'realpath', 'readFile']) watch(fs.promises, name);
+        places = [];
+        const names = [
+          '\\\\server\\share\\copy',
+          '//localhost/other/copy',
+          '\\\\?\\UNC\\server\\share\\copy',
+          '\\\\.\\x\\copy',
+        ];
+        for (const copy of names) {
+          credits.patchHead(jobFile(p), { copy });
+          const panel = openPanel(p);
+          await panel.handle('list');
+          for (const act of ['diff', 'accept', 'reject']) {
+            expect((await panel.handle(act, 'c1')).error).toContain('не копия этого проекта');
+          }
+          expect(await panel.handle('redo', 'c1', 'x')).toHaveProperty('error');
+        }
+        expect([...asked, ...places.filter(other)]).toEqual([]);
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+  });
 });
