@@ -126,11 +126,15 @@ const statusOf = (p: Project, id = 't1') => board.read(p.dir).cards.find((c: any
 /** The roadmap of a project window. */
 const openWindow = (p: Project, dir = p.dir) => {
   const log: string[] = [];
+  const boards: any[] = [];
   const w = roadmap({
     project: { path: dir, id: 'p' },
     dataDir: path.join(p.data, 'plugins-data', 'roadmap'),
     log: (m: string) => log.push(m),
-    send: () => true,
+    send: (channel: string, b: any) => {
+      if (channel === 'board') boards.push(b);
+      return true;
+    },
     notify: () => {},
     settings: { get: () => p.bag, set: (v: any) => (p.bag = v) },
     terminals: async () => ({ tabs: [] }),
@@ -142,7 +146,7 @@ const openWindow = (p: Project, dir = p.dir) => {
     agents: () => [],
   });
   opened.push(w);
-  return Object.assign(w, { log });
+  return Object.assign(w, { log, boards });
 };
 /**
  * A window that has looked at the jobs: the failed job of t2 is looked at after the job of t1, and its card is moved. Then
@@ -256,6 +260,17 @@ describe('a job that came with the folder', { timeout: 60_000 }, () => {
     await openAndLook(p);
     nothingStarted(p);
   });
+
+  it.each(['в работе', 'ждёт ответа'])(
+    'is shown as waiting in a panel that was open before the jobs were looked at, the card is "%s"',
+    async (status) => {
+      const p = newProject(status);
+      foreign(p);
+      const w = openWindow(p);
+      expect(await waitOf(w)).toBeFalsy();
+      await until(() => w.boards.some((b) => b.creditJobs.t1?.wait?.why === 'origin'));
+    },
+  );
 
   it('goes on after one press of the person, for what the window has shown', async () => {
     const p = newProject('в работе');
@@ -484,6 +499,14 @@ describe('a job that was sent from this computer', { timeout: 90_000 }, () => {
         .map((f) => path.basename(f))
         .sort(),
     ).toEqual(['c2.json', 'c3.json']);
+    // A job of the panel does the same when it runs.
+    fs.rmSync(jobFile(p, 'c3'));
+    const last = kept().find((f) => f.endsWith('c3.json')) as string;
+    const old = JSON.parse(fs.readFileSync(last, 'utf8'));
+    fs.writeFileSync(last, JSON.stringify({ ...old, at: old.at - 31 * 86_400_000 }));
+    const id = credits.add(p.dir, { title: 'job', kind: 'агент' });
+    expect((await credits.run(p.dir, id, { dataDir: p.data })).status).toBe('прошло');
+    expect(kept().map((f) => path.basename(f))).not.toContain('c3.json');
   });
 });
 
@@ -522,6 +545,21 @@ describe('the file of a job that was sent from here is another one now', { timeo
       checked: 1,
       reworks: [3],
     });
+  });
+
+  it('a paid rework that only the spending journal knew is gone after one more run: the card waits', async () => {
+    const p = await sentAndDone();
+    openWindow(p);
+    await until(() => reworks.length === 1);
+    await until(() => statusOf(p) === 'в работе');
+    opened.pop().stop('test');
+    expect((await run(p, true)).status).toBe('прошло');
+    onlyJournal(p);
+    expect((await run(p)).status).toBe('прошло');
+    fs.writeFileSync(jobFile(p), fs.readFileSync(jobFile(p), 'utf8').split('## Доработка')[0] as string);
+    const w = await openAndLook(p);
+    expect((await waitOf(w)).why).toBe('origin');
+    expect(reworks).toEqual([3]);
   });
 
   it.each([
@@ -575,6 +613,8 @@ describe('the file of a job that was sent from here is another one now', { timeo
     nothingStarted(p);
     expect(await waitOf(w)).toMatchObject({ why: 'origin', budget: '900', check });
     expect(fs.existsSync(mark)).toBe(false);
+    await expect(run(p)).rejects.toThrow(/c1/);
+    expect(lines(ASKED)).toHaveLength(1);
   });
 
   it('a job of the panel that was changed by hand runs again from the terminal and keeps its copy', async () => {
