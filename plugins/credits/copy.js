@@ -10,8 +10,15 @@ const path = require('path');
 const projectKey = require('../roadmap/project-key.js');
 
 const WIN = process.platform === 'win32';
-/** The long real path, off the main thread. Of the path as it is written: after a link ".." is another folder for the system than for path.resolve. @param {string} p @returns {Promise<string>} */
-const realpath = (p) => new Promise((resolve, reject) => { fs.realpath.native(p, (e, r) => (e ? reject(e) : resolve(r))); });
+/**
+ * The long real path, off the main thread. Of the path as it is written: after a link ".." is another folder for the system than for path.resolve.
+ * Some disks do not tell it (a disk in memory). Then on Windows node goes through the links itself: there ".." is taken away before a folder is opened, by the system too.
+ * @param {string} p @returns {Promise<string>}
+ */
+const realpath = (p) => new Promise((resolve, reject) => {
+  const back = (/** @type {Error | null} */ e, /** @type {string} */ r) => (e ? reject(e) : resolve(r));
+  fs.realpath.native(p, (e, r) => (e && WIN ? fs.realpath(p, back) : back(e, r)));
+});
 
 /**
  * own: the copy, with its path and branch as git knows them: from here on this path is used, not the one in the file; gone: there is no such folder; other: the folder is something else;

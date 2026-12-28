@@ -852,7 +852,7 @@ async function run(dir, id, opt) {
   const crypto = require('crypto');
   // A rework continues the previous conversation: the agent remembers what it did and sees its own changes in the copy.
   const session = redo ? h.session : crypto.randomUUID();
-  const unkept = origin.ran(dir, opt.dataDir, id, { copy, session, ok: false });
+  const unkept = origin.begin(dir, opt.dataDir, j, { copy, session }, redoLeft(j).spent);
   if (unkept) log(unkept);
   patch(j.file, { status: 'идёт', result: '', need: '', copy, branch, session, pid: String(process.pid), pid_at: selfStart(), decision: '', closed: '' });
   log(`\n=== ${stamp()} ${redo ? `доработка ${redo.n}` : 'запуск'} ${id} · ${h.model || 'модель по умолчанию'}${h.effort ? ` · усилие ${h.effort}` : ''} · копия ${copy} (${branch}) · разговор ${session}${redo ? ' (продолжение)' : ''}`);

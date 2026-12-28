@@ -1,10 +1,10 @@
 // @ts-check
 'use strict';
 /**
- * The jobs of Roadmap cards that were sent to credits from this computer: <data>/credits/sent/<project>/cN.json.
+ * The jobs of Roadmap cards that were sent to credits from this computer, and the agent jobs that were run here: <data>/credits/sent/<project>/cN.json.
  * The file .kermach/credits/cN.md lies in the folder of the project and may come or change with it (git pull). What goes on
  * by itself after a job (the card, the checker, the rework) goes on only for the job that is kept here, as it was sent and as it ended here.
- * A job of which nothing is kept here is known by the spending journal: credits-tab.js writes the project, the job and the conversation there at every turn.
+ * A job that ran before this was kept is known by the spending journal: credits-tab.js writes the project, the job and the conversation there at every turn.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -51,9 +51,14 @@ function write(dir, dataDir, j, ch) {
   put(dir, dataDir, { project: projectKey.keyOf(dir), job: j.id, card: j.head.card || '', mark: markOf(j), copy: '', session: '', spent: 0, ok: false, at: Date.now(), ...ch });
 }
 
-/** A card was sent from here. What is kept of jobs whose files are long gone is dropped. @param {string} dir @param {string} dataDir @param {Job & { file: string }} j */
+/** A card was sent from here. @param {string} dir @param {string} dataDir @param {Job & { file: string }} j */
 function send(dir, dataDir, j) {
   write(dir, dataDir, j);
+  tidy(dir, dataDir, j);
+}
+
+/** What is kept of jobs whose files are long gone is dropped. @param {string} dir @param {string} dataDir @param {{ file: string }} j */
+function tidy(dir, dataDir, j) {
   try {
     const folder = folderOf(dir, dataDir);
     const there = new Set(fs.readdirSync(path.dirname(j.file)));
@@ -75,7 +80,20 @@ function renew(dir, dataDir, j) {
 }
 
 /**
- * A run began or ended here; nothing for a job that was not sent from here. Not kept: the card will wait for the person, and the answer is why.
+ * A run of an agent job begins here, as the job is now. It is kept for a job without a card too: later its file may name one, with another ceiling and check.
+ * The answer is why it was not kept. @param {string} dir @param {string} dataDir @param {Job & { file: string }} j @param {{ copy: string, session: string }} at @param {number} spent on reworks, by the file
+ */
+function begin(dir, dataDir, j, at, spent) {
+  try {
+    const r = kept(dir, dataDir, j.id);
+    write(dir, dataDir, j, { ...at, spent: r ? r.spent : spent });
+    if (!r) tidy(dir, dataDir, j);
+    return '';
+  } catch (e) { return `запись о запуске не сохранена: ${e instanceof Error ? e.message : e}`; }
+}
+
+/**
+ * A run ended here; nothing for a job of which nothing is kept. Not kept: the card will wait for the person, and the answer is why.
  * @param {string} dir @param {string} dataDir @param {string} id @param {Partial<Sent>} ch @param {number} [cost] of a rework that ended
  */
 function ran(dir, dataDir, id, ch, cost = 0) {
@@ -86,17 +104,19 @@ function ran(dir, dataDir, id, ch, cost = 0) {
   } catch (e) { return `запись о запуске не сохранена: ${e instanceof Error ? e.message : e}`; }
 }
 
-/** What is not as it was: '' nothing, or the job was not sent from here. After "Accept" and "Reject" there is no copy. @param {string} dir @param {string} dataDir @param {Job} j @returns {'' | 'job' | 'copy'} */
+/** What is not as it was: '' nothing, or nothing is kept of the job. Without a card nothing goes on by itself, and the person may change the file. After "Accept" and "Reject" there is no copy. @param {string} dir @param {string} dataDir @param {Job} j @returns {'' | 'job' | 'copy'} */
 function changed(dir, dataDir, j) {
   const r = kept(dir, dataDir, j.id);
   if (!r) return '';
-  if (r.mark !== markOf(j)) return 'job';
+  if (r.mark !== markOf(j) && (r.card || j.head.card)) return 'job';
   return j.head.copy && (j.head.copy !== r.copy || (j.head.session || '') !== r.session) ? 'copy' : '';
 }
 
 /** What was read of a spending journal: up to where, the beginning of a line, and the projects of every job and conversation. @typedef {{ size: number, rest: Buffer, turns: Map<string, Set<string>> }} Journal */
 /** @type {Map<string, Journal>} */
 const journals = new Map();
+/** The data folders whose journal was read to the end at least once. @type {Set<string>} */
+const readOnce = new Set();
 /** The journal is read by one at a time. */
 let reading = Promise.resolve();
 
@@ -133,12 +153,12 @@ function look(dataDir) {
       }
     } catch { /* the rest next time */ }
   };
-  reading = reading.then(next, next);
+  reading = reading.then(next, next).then(() => { readOnce.add(dataDir); });
   return reading;
 }
 
-/** Whether the journal was read at all: before that nobody knows. @param {string} dataDir */
-const looked = (dataDir) => journals.has(dataDir);
+/** Whether the journal was read: before that nobody knows. @param {string} dataDir */
+const looked = (dataDir) => readOnce.has(dataDir);
 
 /** By the spending journal (look): this conversation of the job had a turn of claude here, in this project, and it succeeded. @param {string} dir @param {string} dataDir @param {Job} j */
 function inJournal(dir, dataDir, j) {
@@ -160,12 +180,13 @@ function passed(dir, dataDir, j, spent) {
   return r.ok && j.head.status === 'прошло' && !changed(dir, dataDir, j) && spent > r.spent - 1e-4;
 }
 
-/** The refusal to run a job that is not as it was sent; '' for none. @param {string} dir @param {string} dataDir @param {Job} j */
+/** The refusal to run a job of a card that is not as it was sent; '' for none. @param {string} dir @param {string} dataDir @param {Job} j */
 function refusal(dir, dataDir, j) {
-  const what = changed(dir, dataDir, j);
+  const r = kept(dir, dataDir, j.id);
+  const what = r && (r.card || j.head.card) ? changed(dir, dataDir, j) : '';
   if (!what) return '';
   return what === 'job' ? `${j.id}: файл задания изменился после того, как карту отправили на кредиты. Посмотрите его и нажмите запуск в панели «Кредиты»`
     : `${j.id}: в файле задания другая копия проекта или другой разговор, не те, что были здесь. Отправьте карту на кредиты заново`;
 }
 
-module.exports = { send, accept, renew, ran, changed, refusal, look, looked, has, known, passed, seenOf };
+module.exports = { send, accept, renew, begin, ran, changed, refusal, look, looked, has, known, passed, seenOf };
