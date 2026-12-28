@@ -3222,12 +3222,12 @@ The install smoke of the next release updates from 1.3.0 too: `release-stable.ym
 | #444 | the installer smoke: no old key before a round of an old build, and the end of `daemon.log` when it fails (issue #443, closed) | `5c9478d` | 52130154432 | green |
 | #445 | settings files outside git do not get into the history of a project through a copy (D-091) | `184daff` | 52179431234 | green |
 | #446 | the notes of 1.4.0, the missing lines; the couple of hours move to the draft | `43ac27a` | none, only `.md` files | — |
-| #447 | credits and card checks: what is kept on this computer (D-097) | `7e5e168` | 52372727773 | green |
+| #447 | credits and card checks: what is kept on this computer (D-097) | `7e5e166` | 52372727773 | green |
 
 ## S10. The removal of the legacy pages (26.12.2026)
 
 **`main` has no legacy pages any more.** Each window always opens its new page. It is
-published with 1.4.0 (28.12.2026, tag `v1.4.0` on `7e5e168`; the runs on the tag, 52376308085 and 52376308315, are green). The way back to the old
+published with 1.4.0 (28.12.2026, tag `v1.4.0` on `7e5e166`; the runs on the tag, 52376308085 and 52376308315, are green). The way back to the old
 windows is 1.3.0. A fix of 1.3.x is made on `release/1.3.x` from the tag `v1.3.0` and cherry-picked to `main` (plan §5).
 
 - **Part A, #427** (merge `13610d8`): what the legacy pages answered and painted is recorded as data, in

@@ -470,7 +470,7 @@ and the short measurement had no 1.1.1 side (`docs/answers-05-s10.md` §6). The 
   `main` at any step; 1.3.0 also ships items 21–22.
 - **A fix of 1.3.x** is made on `release/1.3.x` from the tag `v1.3.0` and cherry-picked to `main` (the owners, 26.12.2026). From S10
   on, `main` has no legacy pages, so a fix of 1.3.x is not released from `main`.
-- **1.4.0 was published on 28.12.2026** (tag `v1.4.0` on `7e5e168`), so both removals of S10 are out. `main` is open for 1.5.0.
+- **1.4.0 was published on 28.12.2026** (tag `v1.4.0` on `7e5e166`), so both removals of S10 are out. `main` is open for 1.5.0.
 - **A fix of 1.4.0** is made on `release/1.4.x` from the tag `v1.4.0` (the owners, 28.12.2026).
 - **Every release's install smoke** updates from 1.0.9, 1.1.1, 1.2.0, 1.3.0 and 1.4.0. Once a release is published, it joins the
   `--from` list.
