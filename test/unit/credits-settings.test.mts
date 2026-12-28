@@ -279,26 +279,42 @@ describe('the panel', () => {
     vi.stubGlobal('window', {});
     const calls: string[] = [];
     let row: any;
+    let going = 0;
+    // The clock is not the real one, but the files are read for real: the answers are waited for.
+    const later = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      await vi.waitFor(() => expect(going).toBe(0), { timeout: 20_000, interval: 10 });
+      await vi.advanceTimersByTimeAsync(0);
+    };
     const stop = creditsSetup({
       side: { appendChild: (el: any) => (row = el), hidden: true },
       right: element(),
-      call: async (cmd: string, ...a: unknown[]) => (calls.push(cmd), main.call(cmd, ...a)),
+      call: async (cmd: string, ...a: unknown[]) => {
+        calls.push(cmd);
+        going++;
+        try {
+          return await main.call(cmd, ...a);
+        } finally {
+          going--;
+        }
+      },
     });
     const panel = all.find((el) => el.id === 'plugin-credits-panel');
     const line = () => /data-former="([^"]*)"/.exec(panel.innerHTML)?.[1];
     const seen = () => calls.filter((c) => c === 'formerSeen').length;
 
-    await vi.advanceTimersByTimeAsync(20_000);
+    await later(20_000);
+    expect(calls).toContain('list');
     expect(seen()).toBe(0);
     row.onclick();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await later(10_000);
     expect(line()).toBe('topup batchAgents');
     expect(seen()).toBe(1);
     await main.call('topup', true);
-    await vi.advanceTimersByTimeAsync(10_000);
+    await later(10_000);
     expect(line()).toBe('batchAgents');
     await main.call('batchAgents', true);
-    await vi.advanceTimersByTimeAsync(10_000);
+    await later(10_000);
     expect(line()).toBeUndefined();
     expect(seen()).toBe(1);
     stop();
