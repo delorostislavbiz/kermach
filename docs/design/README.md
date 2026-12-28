@@ -1,0 +1,114 @@
+# Design: the project window of 1.5.0
+
+The pattern for steps 10, 11 and 12 of [`docs/plan-1.5.0.md`](../plan-1.5.0.md). If a picture and the plan disagree, the plan wins.
+If the build has to differ from a picture, say so in the request, and we change the drawing. You do not need pen.dev for anything.
+
+| Picture | Step | What it shows |
+|---|---|---|
+| [`window-termius-dark.png`](pictures/window-termius-dark.png) | 10, 11 | The whole window, Termius Dark |
+| [`window-light.png`](pictures/window-light.png) | 10, 11 | The same, Light |
+| [`window-dark.png`](pictures/window-dark.png) | 10, 11 | The same, Dark |
+| [`list-of-tabs.png`](pictures/list-of-tabs.png) | 10 | Every kind of row, the signs, the marks, a row under the pointer and the keyboard, a narrow window |
+| [`bottom-line.png`](pictures/bottom-line.png) | 11 | All that the line can say, with much room and with little |
+| [`new-tab.png`](pictures/new-tab.png) | 12 | The menu, the two lists beside it, the keys |
+
+The pictures are one and a half times the real size. All names, numbers and words of agents in them are made up.
+
+## What is not exact in the pictures
+
+- **The font** is Inter. The program keeps its own list of fonts.
+- **A dashed square** with two letters stands for the icon of an agent, which the program has.
+- **The text in the terminal** is the agent's own. We do not draw it.
+- **The window's own buttons** stay as in 1.4.0, up to the very corner of the window.
+- **The frame of the project** stays as in 1.4.0.
+
+## Colours
+
+The drawing names a colour by its role. Take the variable, never a value from a picture: the values of the three themes do not change,
+and where they differ from the drawing by a shade, the variable is right.
+
+| In the drawing | In the program | Where |
+|---|---|---|
+| `$bg` | `--bg` | the window, the bottom line |
+| `$panel` | `--side` | the left panel, the line over the terminal |
+| `$terminal` | `--term` | the terminal |
+| `$card` | `--menu` | menus and hints |
+| `$selected` | `--selected` | the open row, a row under the pointer |
+| `$text`, `$muted` | `--text`, `--muted` | names; everything that is quiet |
+| `$line` | `--line-strong` | the borders of the panels, lines between groups |
+| `$field` | `--muted` | a line of 1 px around the open row, a menu, a button without a fill |
+| `$accent`, `$on-accent` | `--accent`, `--on-accent` | "New tab" |
+| `$focus` | `--focus` | the ring of the keyboard: 2 px, inside |
+| `$needs-reply`, `$working`, `$error` | `--warn`, `--ok`, `--danger` | signs and bars |
+| `$needs-reply-text` and the other two | the same, **in Light `--text`** | the words of a state, "Needs you" |
+
+In Light the colours of the states are too pale for words: 2.8 to 3.6 to 1 on the panel. So there the sign has the colour and the words
+have the colour of the text.
+
+**The tile of a project** (the header, "Projects", the small tile of a tab with a colour of its own), in both windows. `--p` is the
+project's colour:
+
+| Theme | Tile | Icon on it |
+|---|---|---|
+| Termius Dark, Dark | `oklch(from var(--p) calc(.30 + .22 * l) calc(c * .8) h)` | `color-mix(in oklab, var(--p) 35%, white)` |
+| Light | `oklch(from var(--p) calc(.72 + .14 * l) calc(c * .5) h)` | `color-mix(in oklab, var(--p) 35%, black)` |
+
+With it the icon has about 5 to 1 on the tile at the lowest, on all 30 colours. A picture that the person gave to the project stays as
+it is.
+
+## Sizes
+
+Text and what stands beside it is in `rem`; paddings, borders and corners are in px. Nothing that holds text has an exact height.
+
+| Part | Size |
+|---|---|
+| Left panel | 288 px wide, 240 px in a window narrower than 1,200 px; padding 12 px, corners 12 px, 14 px between groups |
+| "New tab", the button that hides the panel | 2.5rem high, corners 8 px; text 0.875rem, 600 |
+| Heading of a group | 0.8125rem, 600 |
+| Row | padding 8 px, corners 8 px, 10 px after the sign; sign 1.25rem, name 0.875rem, state and agent 0.8125rem, marks 0.875rem, own tile 1.125rem, cross 1.25rem |
+| Weight of a name | 600 in "Needs you" and for a finished tab that has not been opened; else 400 |
+| Row of "Projects" | tile 1.5rem, name 0.875rem, words 0.8125rem, in 600 when it needs the person |
+| Header | tile 2.25rem, name 1rem and 600, path 0.8125rem, sections 0.875rem |
+| Line over the terminal | at least 48 px high; sign 1.25rem, name 1rem and 600, state 0.8125rem, buttons 0.875rem |
+| Bottom line | at least 32 px high; text 0.8125rem, signs 1rem, bar 4rem by 0.375rem, 20 px between the parts |
+| Menu | 22rem wide, padding 6 px, corners 10 px; an item has corners of 6 px, an icon of 1.25rem, a name of 0.875rem in 600 and a line of 0.8125rem |
+
+## Signs and marks
+
+They are drawn after [Lucide](https://lucide.dev) (ISC licence): 24 by 24, lines of 2. These are its names.
+
+| What | Icon |
+|---|---|
+| Needs you | `message-square-warning`, filled, the mark cut out |
+| Stopped with an error, did not start | `octagon-x` |
+| Working | `loader-circle` |
+| Ready | `check` |
+| Finished | `power` |
+| Connecting | `loader-circle`, quiet |
+| No connection | `unplug` |
+| A plain terminal, a page, a document | `terminal`, `globe`, `file-text`; a page of a plugin keeps its own icon |
+| No permission prompts | `shield-off`, amber |
+| Warm-up; warm-up left out | `flame`; the same with an amber "!" |
+| Main tab, companion | `star`, `diamond` |
+| Nobody to tell | `triangle-alert`, amber |
+| Panel, headings, row | `panel-left`, `chevron-down`, `chevron-right`, `ellipsis`, `x` |
+| Bottom line | `git-branch`, `rotate-ccw` |
+| "New tab" | `bot`, `terminal`, `globe`, `files`, `messages-square`, `coins`, `shield-off`, `plus`; in "Another page" `file-plus`, `folder-open`, `book-text`, `layers`, `columns-2` |
+
+- **Take them with the Iconbuddy MCP:** `get_icon`, the collection `lucide`, the names above; all of them are there. The drawing goes
+  into `shared/icons-data.ts` or `shared/states.ts`, beside the other icons of the program. No icon font and no package.
+- **Not with `save_project_icon`:** it writes `iconbuddy.json` and a folder `.iconbuddy`, and the program keeps its icons in one place.
+- **In the Projects window** the same signs are 16 px, not smaller: below that the mark in the bubble cannot be read.
+- **Motion:** the ring of "working" turns in steps, as the icon of a page with an agent blinks today (`kTabBusy`), and stands still in a
+  hidden window and with reduced motion. The bubble does not blink: its group is on top.
+
+## The source
+
+`kermach.pen` is the file of [pen.dev](https://pen.dev). It has two pages:
+
+- **"1.5.0":** the boards above and their parts.
+- **"Kermach windows":** drafts of 25.12.2026 for later versions: the Projects window, the colour in the top bar, the question of an
+  agent as a card. Do not build from them.
+
+After a change: export the boards of the page "1.5.0" as PNG at 1.5, and take the line `"fileToken"` out of the end of the file. pen.dev
+writes it at each save, and nobody says what it opens, so it does not go into a public repository.
