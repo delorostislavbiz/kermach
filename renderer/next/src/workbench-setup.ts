@@ -17,8 +17,7 @@ if (!new URLSearchParams(location.search).has('bare')) {
   // Over the page and out of its layout; in a shadow root, so that the sheets of the program do not reach it.
   const host = document.createElement('div');
   host.setAttribute('data-workbench-theme', '');
-  host.style.cssText =
-    'all: initial; color-scheme: inherit; position: fixed; top: 4px; left: 50%; translate: -50%; z-index: 2147483000;';
+  host.style.cssText = 'all: initial; color-scheme: inherit; position: fixed; top: 4px; left: 50%; translate: -50%;';
   const nav = document.createElement('nav');
   nav.setAttribute('aria-label', 'Theme');
   // The colours of the system: they follow the color-scheme of the look.
@@ -38,12 +37,19 @@ if (!new URLSearchParams(location.search).has('bare')) {
   }
   host.attachShadow({ mode: 'open' }).append(nav);
   document.body.append(host);
-  // A dialog is in the top layer (shared/top-layer.css), and its cover would take the presses: once the page is drawn, the
-  // switch goes there after it.
+  // A menu or a dialog is in the top layer (shared/top-layer.css), and its cover takes the presses. The last one shown there
+  // is on top, so the switch is shown again after each of them, whenever it opens. The inspector does the same: neither
+  // answers to its own, and the switch not to the inspector, or the two would take turns for ever.
   host.popover = 'manual';
-  const drawn = new MutationObserver(() => {
-    drawn.disconnect();
-    host.showPopover();
-  });
-  drawn.observe(document, { attributes: true, subtree: true, attributeFilter: ['data-ready', 'data-workbench-ready'] });
+  host.showPopover();
+  const own = '[data-workbench-theme], [data-effect-ui-devtools], [data-effect-ui-devtools-highlight]';
+  document.addEventListener(
+    'toggle',
+    ({ target }) => {
+      if (!(target instanceof Element) || !target.matches(':popover-open') || target.matches(own)) return;
+      host.hidePopover();
+      host.showPopover();
+    },
+    { capture: true },
+  );
 }

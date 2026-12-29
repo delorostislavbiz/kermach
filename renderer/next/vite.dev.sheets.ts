@@ -18,9 +18,33 @@ const BUILT = path.join(RENDERER, 'dist');
 
 type Page = 'project' | 'projects';
 const PAGE_FILE: Record<Page, string> = { project: 'project.html', projects: 'projects.html' };
-/** The components of the projects window; any other Case (the project window, the shared dialogs) is drawn as on the project page. */
-const PROJECTS_WINDOW = new Set(['Projects', 'ProjectMenu', 'AddProject', 'NewProject']);
-const CASES = /^\/__workbench\/([^/?#]+)/;
+/**
+ * The components of the projects window, and the Cases of a shared one that only it opens: the icon of a project, which may
+ * be a picture. Any other Case (the project window, the shared dialogs) is drawn as on the project page.
+ */
+const PROJECTS_WINDOW = new Set([
+  'Projects',
+  'ProjectMenu',
+  'AddProject',
+  'NewProject',
+  'ColorIcon/project',
+  'ColorIcon/added',
+]);
+const CASES = /^\/__workbench\/([^/?#]+)(?:\/([^/?#]+))?/;
+/** The frames of the two pages: the only Cases that a page lays out as the root of its #app. */
+const FRAMES = new Set(['Project', 'Projects']);
+
+/**
+ * The elements of "Settings" around a section and around its footer (src/shared/settings/dialog.ts, src/shared/modal.ts), and
+ * those beside it that hold its place: the title, the list of the sections, the sections over the footer. They are empty.
+ */
+const inSettings = (name: string, root: string): string => {
+  const body =
+    name === 'SettingsFooter'
+      ? `<div class="set-wrap"></div>${root}`
+      : `<div class="set-wrap"><div class="set-nav"></div><div class="set-main">${root}</div></div>`;
+  return `<div class="dlg-back"><div class="dlg set" style="--w:780px"><div class="dlg-title"></div><div class="dlg-body">${body}</div></div></div>`;
+};
 
 /** The page without its comments: a comment may name a tag (projects.html names a `<style>`). */
 const uncommented = (html: string): string => html.replace(/<!--[\s\S]*?-->/g, '');
@@ -40,18 +64,20 @@ const linked = (spec: string): boolean => spec.endsWith('.css') && spec.startsWi
 
 /**
  * The page of a Case with the sheets of its page added at the end of the head, as that page has them: a legacy sheet as a
- * `<link>`, a sheet of the build as an `@import` of a `<style>`; then the page's own rules and its `<body>`.
+ * `<link>`, a sheet of the build as an `@import` of a `<style>`; then the page's own rules and its `<body>`. A section of
+ * "Settings" gets the dialog around it too: most of its rules ask for one, and alone it has the controls of the browser.
  * `?page=project|projects` picks the page. Any other page comes back as it is.
  */
 export const casesPage = (html: string, url: string): string => {
   const at = new URL(url, 'http://h');
-  const name = CASES.exec(at.pathname)?.[1];
-  if (name === undefined) return html;
+  const [, component, key = ''] = CASES.exec(at.pathname) ?? [];
+  if (component === undefined) return html;
+  const name = decodeURIComponent(component);
   const asked = at.searchParams.get('page');
   const page: Page =
     asked === 'project' || asked === 'projects'
       ? asked
-      : PROJECTS_WINDOW.has(decodeURIComponent(name))
+      : PROJECTS_WINDOW.has(name) || PROJECTS_WINDOW.has(`${name}/${decodeURIComponent(key)}`)
         ? 'projects'
         : 'project';
   const tags = pageSheets(page)
@@ -63,12 +89,16 @@ export const casesPage = (html: string, url: string): string => {
     .join('\n');
   const source = uncommented(fs.readFileSync(path.join(NEXT, PAGE_FILE[page]), 'utf8'));
   // The page's own rules after its sheets, as there. A Case is mounted into #root, not #app; its page is never marked
-  // ready, so the rule that hides a page until then is left out.
+  // ready, so the rule that hides a page until then is left out. The root of a frame has no box, as there; the root of any
+  // other Case keeps its own: a dialog stands in the middle of the window, the cards of a section have their distance.
   const rules = [...source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
     .map((m) => (m[1] ?? '').trim())
     .filter((s) => !/^(@import[^;]*;\s*)+$/.test(s))
     .map((s) =>
-      s.replace(/html:not\(\[data-ready\]\) body \{\s*visibility: hidden;\s*\}\s*/, '').replace(/#app\b/g, '#root'),
+      s
+        .replace(/html:not\(\[data-ready\]\) body \{\s*visibility: hidden;\s*\}\s*/, '')
+        .replace(/#app,\s*#app > \*/, FRAMES.has(name) ? '$&' : '#app')
+        .replace(/#app\b/g, '#root'),
     )
     .filter(Boolean)
     .map((s) => `<style>\n${s}\n</style>`)
@@ -76,7 +106,10 @@ export const casesPage = (html: string, url: string): string => {
   // Its <body> as the page's: the sheets ask for its class (projwin on the projects page). It is the one after the head: a
   // comment of the page's rules names the tag too, so the rules go in after it is in its place.
   const body = /<\/head>\s*(<body\b[^>]*>)/i.exec(source)?.[1] ?? '<body>';
-  return html.replace(/<body\b[^>]*>/i, body).replace(/<\/head>/i, `${tags}\n${rules}\n</head>`);
+  const placed = html.replace(/<div id="root"><\/div>/, (root) =>
+    name.startsWith('Settings') && name !== 'SettingsWindow' ? inSettings(name, root) : root,
+  );
+  return placed.replace(/<body\b[^>]*>/i, body).replace(/<\/head>/i, `${tags}\n${rules}\n</head>`);
 };
 
 /** The addresses a sheet asks for: `@import`s and `url()`s, not data, not another host, not a fragment. */
