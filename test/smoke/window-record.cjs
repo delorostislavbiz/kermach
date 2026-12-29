@@ -16,7 +16,8 @@ const DIR = path.join(__dirname, '..', 'fixtures', 'window-smoke');
  * In the page: the lines of the asked parts, from the top. A line is an element that says something: its state, its role and name
  * (in <>) for a reader of the screen, its tooltip in {}, its own words, what a field holds and what it takes. A choice of a list
  * says what it stands for, `"Opus" = opus`: the list holds that, not the word. "of password" is a field that hides what is
- * typed; "not spelled" and "not filled in" are what the browser is told not to do there; "by 0.5" is the step of a number. Of a
+ * typed; "not spelled" and "not filled in" are what the browser is told not to do there; "by 0.5" is the step of a number. A
+ * part that is inert is a drawing: what it stands for says it. Of a
  * part that is not on the screen only that is said.
  * The function goes to the page as text: it reads nothing from outside.
  * @param {string[]} parts @param {{ out?: string, focus?: boolean }} more `out`: what is told on its own
@@ -37,8 +38,7 @@ const read = (parts, { out = '', focus = false }) => {
   const lines = [];
   const walk = (el) => {
     if (out && el.matches(out)) return;
-    const list = el.closest('select') && el.localName !== 'select';
-    if (el.localName === 'svg' || (!list && getComputedStyle(el).display === 'none')) return;
+    if (el.localName === 'svg' || el.inert || getComputedStyle(el).display === 'none') return;
     if (el.matches('[role="separator"]')) lines.push('---');
     if (getComputedStyle(el).visibility === 'visible') {
       const words = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data);
@@ -52,8 +52,10 @@ const read = (parts, { out = '', focus = false }) => {
       if (el.ariaLabel) said.push(`<${el.ariaLabel}>`);
       if (el.title) said.push(`{${el.title}}`);
       if (words.join('').trim()) said.push(`"${words.join('').trim()}"`);
-      if (el.localName === 'option') said.push(`= ${el.value}`);
-      if (el.matches('input, select, textarea')) {
+      if (el.matches('.dlg-menu [role="option"]'))
+        said.push(`= ${el.dataset.id}${el.ariaSelected === 'true' ? ' chosen' : ''}`);
+      if (el.role === 'switch') said.push(el.ariaChecked === 'true' ? 'is on' : 'is off');
+      if (el.matches('input, textarea')) {
         if (/^(checkbox|radio)$/.test(el.type)) said.push(el.checked ? 'is on' : 'is off');
         else said.push(`(${el.placeholder || ''}) = ${el.value}`);
         if (/^(password|number|date|color)$/.test(el.type)) said.push(`of ${el.type}`);

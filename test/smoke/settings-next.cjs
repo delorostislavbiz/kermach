@@ -85,9 +85,12 @@ const READ = `['lang ' + document.documentElement.lang, ...${linesOf(['.dlg'], {
 /** What changes with any change of the page and of its place, at a small price: it is asked many times. */
 const MARKUP = `(() => {
   const at = (sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height] : []; };
-  const fields = [...document.querySelectorAll('input, select')].map((el) => el.value + el.checked);
+  const fields = [...document.querySelectorAll('input')].map((el) => el.value + el.checked);
   return [document.documentElement.outerHTML, fields, probe.calls.length, innerWidth, innerHeight, at('.dlg'), at('.set-main .set-h'), document.querySelector('.dlg-body')?.scrollTop].join();
 })()`;
+
+/** Whether the mouse is over the window. The layer of an open list covers all of it, and the mouse beside the list is away. */
+const HOVERED = `(() => { const el = [...document.querySelectorAll('.dlg :hover')].at(-1); return !!el && !el.matches('.dlg-menu-back'); })()`;
 
 /** How many presses the page has heard. */
 const HEARD = '(window.heard || 0)';
@@ -106,6 +109,9 @@ const TG_GROUP = {
   codeChanged: false,
   dupMin: 20,
 };
+/** The open list to choose from, and an option of it. */
+const LIST = '[role="listbox"]';
+const option = (value) => `[role="option"][data-id="${value}"]`;
 const WIDTH = 980;
 const HEIGHT = 700;
 
@@ -138,7 +144,7 @@ const sideOf = (w) => {
     for (let i = 0, same = 0; same < 6; i++) {
       if (i === 200) throw new Error('the page does not come to rest');
       await sleep(10);
-      const hovered = await js(`!!document.querySelector('.dlg :hover')`);
+      const hovered = await js(HOVERED);
       if (hovered) away(i);
       const now = await js(MARKUP);
       same = now === was && !hovered ? same + 1 : 0;
@@ -157,14 +163,32 @@ const sideOf = (w) => {
   const key = (keyCode) => {
     for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode });
   };
-  const press = async (sel) => {
+  /** A key as a keyboard makes it: with its letter. `times`: held down, with so many repeats. */
+  const typed = async (keyCode, times = 0) => {
+    const letter = { Enter: '\r', Space: ' ' }[keyCode] ?? (keyCode.length === 1 ? keyCode : '');
+    for (let i = 0; i <= times; i++) {
+      const modifiers = i ? ['isAutoRepeat'] : [];
+      wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+      if (letter) wc.sendInputEvent({ type: 'char', keyCode: letter, modifiers });
+      if (times) await sleep(30);
+    }
+    wc.sendInputEvent({ type: 'keyUp', keyCode });
+    await settle();
+  };
+  const centre = async (sel) => {
     const at = await js(`(() => { const el = document.querySelector(${JSON.stringify(sel)});
       if (!el) return null; el.scrollIntoView({ block: 'nearest' });
       const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     if (!at) throw new Error(`nothing to press: ${sel}`);
+    return at.map(Math.round);
+  };
+  const mouse = ([x, y], ...types) => {
+    for (const type of types) wc.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
+  };
+  const press = async (sel) => {
+    const at = await centre(sel);
     const was = await js(HEARD);
-    for (const type of ['mouseDown', 'mouseUp'])
-      wc.sendInputEvent({ type, x: Math.round(at[0]), y: Math.round(at[1]), button: 'left', clickCount: 1 });
+    mouse(at, 'mouseDown', 'mouseUp');
     await until(`the press comes to the page: ${sel}`, `${HEARD} > ${was}`);
   };
   /**
@@ -194,10 +218,12 @@ const sideOf = (w) => {
     if (text) await wc.insertText(text);
     else key('Delete');
   };
-  // The list of a <select> is a window of the system: its choice is made here as the browser reports it.
-  const choose = (sel, value) =>
-    js(`(() => { const s = document.querySelector(${JSON.stringify(sel)}); s.value = ${JSON.stringify(value)};
-      s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  /** A choice from a list, by two presses. */
+  const choose = async (sel, value) => {
+    await press(sel);
+    await until(`the list opens: ${sel}`, `!!document.querySelector('${LIST}')`);
+    await press(option(value));
+  };
   const open = async (settings, height = HEIGHT, serve = {}) => {
     w.setContentSize(WIDTH, height);
     await wc.loadURL(
@@ -230,13 +256,13 @@ const sideOf = (w) => {
     await sleep(100);
     fs.writeFileSync(path.join(SHOTS, file), (await wc.capturePage()).toPNG());
   };
-  return { js, read, calls, settle, key, press, wheelDown, type, choose, open, shot, until };
+  return { wc, js, read, calls, settle, key, typed, centre, mouse, press, wheelDown, type, choose, open, shot, until };
 };
 
 const nav = (p) => `.set-nav button[data-p="${p}"]`;
 const dir = (k) => `input.dir[data-k="${k}"]`;
-const plugin = (id) => `.plg input[data-id="${id}"]`;
-const LANG = '.sec.lng select';
+const plugin = (id) => `.plg [role="switch"][data-id="${id}"]`;
+const LANG = '.sec.lng [role="combobox"]';
 const view = (k) => `.bvw[data-k="${k}"]`;
 /** The steps: a name, and what is done. */
 const STEPS = [
@@ -253,6 +279,8 @@ const STEPS = [
   ['the font: an empty field is left', (s) => s.key('Tab')],
   ['a change of another window', (s) => s.js(`probe.put({ uiZoom: 90, termFont: 15 })`)],
   ['the frame of a project', (s) => s.press('.frm .seg button:last-child')],
+  ['the list "Theme"', async (s) => (await s.js(`document.querySelector('.tms').focus()`), s.typed('Space'))],
+  ['the list "Theme": Esc', (s) => s.key('Escape')],
   ['the theme Dark', (s) => s.choose('.tms', 'kermach:dark')],
   ['the theme Match system', (s) => s.choose('.tms', 'kermach:system')],
   ['"General"', (s) => s.press(nav('gen'))],
@@ -270,6 +298,8 @@ const STEPS = [
   ['a folder: Enter', async (s) => (await s.type(dir('inboxDir'), 'D:/in'), s.key('Enter'))],
   ['a folder: leaving the field after Enter', (s) => s.key('Tab')],
   ['a folder: "Choose…"', (s) => s.press('.pick[data-k="inboxDir"]')],
+  ['the list of the languages', (s) => s.press(LANG)],
+  ['the list of the languages: Esc', (s) => s.key('Escape')],
   ['the language: Ukrainian', (s) => s.choose(LANG, 'uk')],
   ['the language: Russian', (s) => s.choose(LANG, '')],
   ['the language: German', (s) => s.choose(LANG, 'de')],
@@ -277,7 +307,7 @@ const STEPS = [
   ['a plugin off', (s) => s.press(plugin('git'))],
   ['the frame off', (s) => s.press(plugin('frame'))],
   ['an own plugin on', (s) => s.press(plugin('build'))],
-  ['its main part', (s) => s.press('.pmain input')],
+  ['its main part', (s) => s.press('.pmain [role="switch"]')],
   ['"Browser" off: main asks', (s) => s.press(plugin('browser'))],
   ['"Browser" off: the person refuses', (s) => s.js('probe.answer(false)')],
   ['"Browser" off again', (s) => s.press(plugin('browser'))],
@@ -310,7 +340,7 @@ const STEPS = [
   ],
   ['an own size deleted', (s) => s.press('.bvwc .bvdel')],
   ['"Agents"', (s) => s.press(nav('agt'))],
-  ['an agent on', (s) => s.press('.arow input.k-switch')],
+  ['an agent on', (s) => s.press('.arow [role="switch"]')],
   ['the hook: not made yet', (s) => s.js(`probe.hook(null)`)],
   ['"Agents" again', (s) => s.press(nav('look')).then(() => s.press(nav('agt')))],
   ['the hook: check again, asked', (s) => s.press('.cxh .re')],
@@ -354,6 +384,8 @@ const STEPS = [
     async (s) => (await s.js(`probe.serve({ keyCheck: { ok: false, error: '401' } })`), s.press('.achk')),
   ],
   ['the limit: typed 8', async (s) => (await s.type('.abud', '8'), s.key('Tab'))],
+  ['the list of the models', (s) => s.press('.amod')],
+  ['the list of the models: Esc', (s) => s.key('Escape')],
   ['the model: Opus', (s) => s.choose('.amod', 'opus')],
   [
     'the key: a refusal of main',
@@ -497,14 +529,14 @@ const left = async (s) => {
   }
   return out.join('; ');
 };
-/** The states of main and the languages that the steps do not have. */
+/** The states of main and the languages that the steps do not have. `lists`: its lists are opened too. */
 const VIEWS = [
   // What main says of the key, the grants and Telegram: a key and a token are set; no plugin credits; an error of the key.
   { name: 'set', settings: {}, serve: { key: KEY_SET, tg: TG_SET } },
   { name: 'group', settings: {}, serve: { tg: TG_GROUP, grants: { grants: [], suggest: null } } },
   { name: 'no-credits', settings: {}, serve: { credits: false } },
-  { name: 'uk', settings: { lang: 'uk' } },
-  { name: 'ru', settings: { lang: '' } },
+  { name: 'uk', settings: { lang: 'uk' }, lists: true },
+  { name: 'ru', settings: { lang: '' }, lists: true },
   {
     name: 'opened-never-sleeps',
     settings: { sleepMin: 0, pluginSettings: { frame: { width: 3 } }, plugins: { browser: false } },
@@ -512,13 +544,19 @@ const VIEWS = [
 ];
 const look = async (s) => {
   const out = {};
-  for (const { name, settings, serve } of VIEWS) {
+  for (const { name, settings, serve, lists } of VIEWS) {
     await s.open(settings, HEIGHT, serve);
     for (const p of PANES) {
       await s.press(nav(p));
       await s.settle();
       out[`${name}, ${p}`] = await s.read();
       await s.shot(`${name}-${p}.png`);
+      const list = lists && { look: '.tms', api: '.amod' }[p];
+      if (!list) continue;
+      await s.press(list);
+      await s.settle();
+      out[`${name}, ${p}, the list`] = await s.read();
+      await s.typed('Escape');
     }
   }
   return out;
@@ -553,6 +591,218 @@ const low = async (s) => {
   return { out, higher };
 };
 
+/**
+ * The list to choose from and the switch (shared/select.ts, switch.ts) by a hand: both stand in a window that hears Esc and Enter
+ * before anything in it. With each Enter that it hears it writes the font of the terminal.
+ */
+const controls = async (s) => {
+  let had = 0;
+  /** What was asked of main since the last look, but the question of the sleep. */
+  const asked = async () => {
+    const all = await s.calls();
+    return all.slice(had, (had = all.length)).filter((c) => c !== SLEEP);
+  };
+  /** The control or the option that has the focus. */
+  const focus = () =>
+    s.js(`(() => { const a = document.activeElement; return a.role === 'option' ? 'option ' + a.dataset.id
+      : [a.role ?? a.localName, a.dataset.testid, a.dataset.id].filter(Boolean).join(' '); })()`);
+  const isOpen = () => s.js(`!!document.querySelector('${LIST}')`);
+  /** What was asked, whether a list is open, the focus. */
+  const now = async () => [await asked(), await isOpen(), await focus()];
+  const same = (name, got, want) =>
+    check(name, JSON.stringify(got) === JSON.stringify(want), `${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+  const put = (sel) => s.js(`document.querySelector(${JSON.stringify(sel)}).focus()`);
+  const set = (patch) => `settings:set [${JSON.stringify(patch)}]`;
+  const theme = (appearance) => set({ ui: 'kermach', appearance });
+  const BOX = 'combobox settings.theme';
+  /** "Theme" with "Match system", closed, with the focus. */
+  const start = async () => {
+    if (await isOpen()) await s.typed('Escape');
+    await s.js(`probe.put({ ui: 'kermach', appearance: 'system' })`);
+    await s.settle();
+    await put('.tms');
+    await asked();
+  };
+  const opened = async (by = 'Space') => (await start(), s.typed(by));
+
+  await s.open({});
+  for (const by of ['Down', 'Up', 'Enter', 'Space']) {
+    await opened(by);
+    same(`the list: ${by} opens it on the chosen option and changes nothing`, await now(), [
+      [],
+      true,
+      'option kermach:system',
+    ]);
+  }
+  const walk = [];
+  for (const k of ['Down', 'Down', 'End', 'Down', 'Home', 'Up', 't']) {
+    await s.typed(k);
+    walk.push((await focus()).slice(7));
+  }
+  same('the list: the arrows, Home, End and a letter go over the options', walk, [
+    'kermach:light',
+    'kermach:dark',
+    'termius',
+    'termius',
+    'kermach:system',
+    'kermach:system',
+    'termius',
+  ]);
+  await s.typed('Escape', 4);
+  same('the list: Esc, held down too, closes it alone and changes nothing', await now(), [[], false, BOX]);
+  check('… the window is there', await s.js(`!!document.querySelector('.dlg.set')`));
+  for (const [by, times] of [
+    ['Enter', 0],
+    ['Enter', 5],
+    ['Space', 0],
+    ['Tab', 0],
+  ]) {
+    await opened();
+    await s.typed('Down');
+    await s.typed(by, times);
+    same(`the list: ${by}${times ? ' held down' : ''} chooses the option, once`, await now(), [
+      [theme('light')],
+      false,
+      BOX,
+    ]);
+  }
+  await opened();
+  await s.typed('Enter');
+  same('the list: the chosen option again asks nothing', await now(), [[], false, BOX]);
+  await start();
+  await s.typed('d');
+  same('the list: a letter chooses on the closed one', await now(), [[theme('dark')], false, BOX]);
+
+  await start();
+  // Over the button "Close" of the window: the press closes the list and presses nothing.
+  const beside = await s.centre('.dlg .cancel.ok');
+  await s.press('.tms');
+  await s.settle();
+  s.mouse(beside, 'mouseDown', 'mouseUp');
+  await s.settle();
+  same('the list: a press beside it closes it alone', await now(), [[], false, BOX]);
+  await s.press('.tms');
+  await s.settle();
+  await s.press('.tms');
+  await s.settle();
+  same('the list: a press on its button closes it', await now(), [[], false, BOX]);
+  await s.press('.tms');
+  await s.settle();
+  const dark = await s.centre(option('kermach:dark'));
+  s.mouse(dark, 'mouseDown', 'mouseUp', 'mouseDown', 'mouseUp');
+  await s.settle();
+  same('the list: a double press on an option chooses it once', await now(), [[theme('dark')], false, BOX]);
+  await start();
+  s.mouse(await s.centre('.tms'), 'mouseDown');
+  // The kit takes a release at once for the press that opens the list.
+  await sleep(600);
+  s.mouse(dark, 'mouseMove', 'mouseUp');
+  await s.settle();
+  same('the list: pressed on the button and let go on an option', await now(), [[theme('dark')], false, BOX]);
+
+  // A pointer at rest where the list opens chooses nothing: the option of the keys does.
+  await start();
+  s.mouse(dark, 'mouseMove');
+  await s.until('the pointer is there', `!!document.elementFromPoint(${dark})?.matches(':hover')`);
+  s.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Down' });
+  await s.until('the list opens under the pointer', `!!document.querySelector('${LIST}')`);
+  for (let i = 0; i < 3; i++) await s.wc.capturePage(undefined, { stayHidden: true });
+  same('the list: it opens on the chosen option over a pointer at rest', await focus(), 'option kermach:system');
+  s.mouse([dark[0] + 3, dark[1]], 'mouseMove');
+  await s.until('the option of the pointer has the focus', `document.activeElement.dataset.id === 'kermach:dark'`);
+  await s.typed('Escape');
+
+  // The value '' is a choice like the others.
+  await s.press(nav('api'));
+  await s.choose('.amod', 'opus');
+  await s.settle();
+  await asked();
+  for (const k of ['Space', 'Home', 'Enter']) await s.typed(k);
+  same('the list of the models: "Same as a regular tab" is a choice', await now(), [
+    ['apikey:save [{"model":""}]'],
+    false,
+    'combobox settings.api-model',
+  ]);
+  await s.open({}, 480);
+  await s.press(nav('gen'));
+  await s.press(LANG);
+  await s.settle();
+  const [list, box] = await s.js(`['.dlg-menu', '${LANG}'].map((x) => document.querySelector(x).getBoundingClientRect())
+    .map((r) => [r.left, r.top, r.right, r.bottom])`);
+  check(
+    'the list: in a low window all of it is in sight, beside its button and no narrower',
+    list[0] >= 8 &&
+      list[1] >= 8 &&
+      list[2] <= WIDTH - 8 &&
+      list[3] <= 480 - 8 &&
+      (list[1] >= box[3] || list[3] <= box[1]) &&
+      list[2] - list[0] >= box[2] - box[0],
+    JSON.stringify([list, box]),
+  );
+
+  // The switch.
+  await s.open({});
+  await s.press(nav('gen'));
+  const SOUND = 'switch settings.sound';
+  const sound = (on) => set({ sound: on });
+  await put('[data-testid="settings.sound"]');
+  had = (await s.calls()).length;
+  await s.typed('Space', 5);
+  same('the switch: the space bar, held down, turns it once', await now(), [[sound(false)], false, SOUND]);
+  await s.typed('Enter');
+  same('the switch: Enter is for the window and does not turn it', await now(), [
+    [set({ termFont: 17 })],
+    false,
+    SOUND,
+  ]);
+  const at = await s.centre('.snd');
+  s.mouse(at, 'mouseDown', 'mouseUp');
+  s.mouse(at, 'mouseDown', 'mouseUp');
+  await s.settle();
+  same('the switch: two presses at once turn it there and back', (await now())[0], [sound(true), sound(false)]);
+  s.mouse(at, 'mouseDown');
+  s.mouse(beside, 'mouseMove', 'mouseUp');
+  await s.settle();
+  same('the switch: pressed and let go beside it', (await now())[0], []);
+  await put('[data-testid="settings.sound"]');
+  await s.typed('Tab');
+  same('the switch: Tab goes from one to the next', await focus(), 'switch settings.notify');
+  const ring = await s.js(`(() => { const got = getComputedStyle(document.activeElement.querySelector('.ntf'));
+    return [got.outlineStyle, got.outlineWidth, got.outlineColor === got.backgroundColor]; })()`);
+  same('… and its outline is seen, in the colour of the accent', ring, ['solid', '2px', true]);
+
+  // As Chromium tells a screen reader.
+  s.wc.debugger.attach('1.3');
+  await s.wc.debugger.sendCommand('Accessibility.enable');
+  /** The role, the name and the value of the switches and lists of a section. */
+  const reader = async (p) => {
+    await s.press(nav(p));
+    await s.settle();
+    const { nodes } = await s.wc.debugger.sendCommand('Accessibility.getFullAXTree');
+    return nodes
+      .filter((n) => !n.ignored && /^(switch|checkbox|combobox)$/i.test(n.role?.value))
+      .map((n) => {
+        const checked = n.properties.find((p) => p.name === 'checked')?.value.value;
+        return [n.role.value, n.name?.value, checked ?? n.value?.value].join(', ');
+      });
+  };
+  same('for a screen reader: "Agents"', await reader('agt'), ['switch, Gemini CLI, false', 'switch, Cursor, false']);
+  same('for a screen reader: "General"', await reader('gen'), [
+    'switch, Sound when an agent finishes or waits for a reply, false',
+    'switch, Pop-up notification when an agent finishes or waits for a reply, true',
+    'switch, Copy selected text at once, without Ctrl+C, true',
+    'switch, Never, false',
+    'combobox, Interface language, English',
+  ]);
+  await s.wc.debugger.sendCommand('Accessibility.disable');
+  s.wc.debugger.detach();
+
+  await put('[data-testid="settings.sound"]');
+  await asked();
+  await s.typed('Escape');
+  same('Esc on a switch closes the window', await asked(), ['update:cancel []']);
+};
+
 const run = async () => {
   const errors = [];
   try {
@@ -574,12 +824,15 @@ const run = async () => {
     const views = await look(page);
     const { out, higher } = await low(page);
     await page.open({});
-    const offered = await page.js(`[...document.querySelectorAll('.tms option')].map((o) => o.value)`);
-    await page.choose('.tms', 'termius');
+    await page.press('.tms');
+    await page.settle();
+    const offered = await page.js(`[...document.querySelectorAll('${LIST} [role="option"]')].map((o) => o.dataset.id)`);
+    await page.press(option('termius'));
     await page.settle();
     const chosen = await page.calls();
     const font = await stale(page);
     const fields = await left(page);
+    await controls(page);
 
     check('the list "Theme" has the three themes and "Match system"', offered.join() === THEMES.join(), offered.join());
     check(
