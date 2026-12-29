@@ -1,4 +1,4 @@
-// The menu "New tab" as `Case`s: docs/design/pictures/new-tab.png with its made-up names (plan 1.5.0 §4.5), so that the
+// The menu "New tab" as `Case`s: docs/design/pictures/new-tab.png with its made-up names, so that the
 // picture and the real menu can stand side by side. The items of Markdown, Prompts and Git are put in by the real
 // plugins/*/window.js, which the loader of the page runs as in the program.
 import { Effect, Layer } from 'effect';
