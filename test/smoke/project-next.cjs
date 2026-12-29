@@ -1161,6 +1161,30 @@ const run = async () => {
       s.name === path.basename(String(process.env.SMOKE_PROJECT)),
       JSON.stringify(s.name),
     );
+    // This run starts straight in the project, and the Projects window was never opened: the menu of the project still
+    // knows whether the change history can be turned on.
+    const history = await w.webContents.executeJavaScript(`(async () => {
+      const id = (await kermach.project.info()).id;
+      const can = await kermach.projects.canHistory(id).catch((e) => String(e));
+      const from = document.getElementById('sideName').getBoundingClientRect();
+      document.getElementById('sideName').dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: from.left + 4, clientY: from.top + 4 }),
+      );
+      let item = null;
+      for (let i = 0; i < 50 && !item; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        item = document.querySelector('.dlg-menu [data-id="history"]');
+      }
+      const seen = !!item && item.offsetWidth > 0;
+      if (item) item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 300));
+      return { can, seen, left: !!document.querySelector('.dlg-menu') };
+    })()`);
+    check(
+      'started with --project, the menu of the project has "Turn on change history"',
+      history.seen && !history.left && !!history.can && typeof history.can === 'object',
+      JSON.stringify(history),
+    );
     // The empty window and the menu "+" (request 9 of S7): the presses are events made in the page.
     const menu = async (js) => {
       await w.webContents.executeJavaScript(`${js}; 0`);

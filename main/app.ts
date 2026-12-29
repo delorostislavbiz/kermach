@@ -17,6 +17,7 @@ import * as projects from './projects.ts';
 import * as projectsWindow from './projects-window.ts';
 import * as dashboardWindow from './dashboard-window.ts';
 import * as projectWindow from './project-window.ts';
+import * as projectHistory from './project-history.ts';
 import * as terminals from './terminals.ts';
 import * as plugins from './plugins.ts';
 import * as pasteFiles from './paste-files.ts';
@@ -300,6 +301,7 @@ function start(asked: string) {
   // The Dashboard (t1402): one window for all pinned projects, with its button in the Projects window.
   dashboardWindow.register(ctx);
   rail(ctx);
+  projectHistory.register({ log, data: ctx.data, changed: projectsWindow.changed });
   // The Projects section in the project window header (t2108): bring the Projects window forward or open it.
   serveWindows('projects:window', (e) => {
     if (!sender.allowed(e, 'projects:window')) return sender.refused();
