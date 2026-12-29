@@ -28,9 +28,18 @@ const ROOT = path.join(__dirname, '..');
 const PARTS = [
   // The job `static`: about 250 s over the files.
   { name: 'quick', folders: ['test/unit/', 'test/domain/', 'test/main-domain/'], files: [] },
-  // The job `tests`, a runner for each. About 405 s: the scenarios take 305, their longest file 58.
-  { name: '1', folders: ['test/golden/scenarios/'], files: ['test/unit/roadmap-first-sight.test.mts'] },
-  // About 250 s, and credits-origin alone takes 217 of them.
+  // The job `tests`, a runner for each. About 590 s: the scenarios take 305, roadmap-copy 162 (copies of a project by real git).
+  {
+    name: '1',
+    folders: ['test/golden/scenarios/'],
+    files: [
+      'test/main-domain/copy-tab.test.mts',
+      'test/unit/roadmap-check-fields.test.mts',
+      'test/unit/roadmap-copy.test.mts',
+      'test/unit/roadmap-first-sight.test.mts',
+    ],
+  },
+  // About 430 s, and credits-origin alone takes 217 of them, pilot-copies 163.
   {
     name: '2',
     folders: [],
@@ -55,14 +64,33 @@ const PARTS = [
       'test/unit/main-entry.test.mts',
       'test/unit/perf-gate.test.mts',
       'test/unit/perf-term.test.mts',
+      'test/unit/pilot-copies.test.mts',
+      'test/unit/roadmap-find.test.mts',
+      'test/unit/roadmap-order.test.mts',
       'test/unit/smoke-legs.test.mts',
       'test/unit/smoke-tab-ends.test.mts',
       'test/unit/test-parts.test.mts',
       'test/unit/update-stop.test.mts',
     ],
   },
-  // About 205 s, one file.
-  { name: '3', folders: [], files: ['test/unit/copy-settings.test.mts'] },
+  // About 430 s: copy-settings alone takes 205 of them, the tests of the board with real git about 110.
+  // The tests of `kermach code` start the command, git and the map process, some of them
+  // through test/kermach-code.ts or the host of the map: about 95 s over the four files on a laptop. roadmap-tab-moved takes about 10 s.
+  {
+    name: '3',
+    folders: [],
+    files: [
+      'test/unit/copy-settings.test.mts',
+      'test/unit/roadmap-docs.test.mts',
+      'test/unit/roadmap-goal.test.mts',
+      'test/unit/roadmap-words.test.mts',
+      'test/unit/roadmap-code-cli.test.mts',
+      'test/unit/roadmap-codemap-rust.test.mts',
+      'test/unit/roadmap-codemap-skip.test.mts',
+      'test/unit/roadmap-codemap-web.test.mts',
+      'test/unit/roadmap-tab-moved.test.mts',
+    ],
+  },
 ];
 
 /** What vitest takes for a test file when the config names nothing (`configDefaults.include`). */

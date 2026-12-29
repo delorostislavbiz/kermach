@@ -2,7 +2,7 @@
 // renderer/project-page.js `openMenu`, `closeMenu`, `wireItem`, the items it makes and `refreshAgents`.
 // - The items are in the page even while the menu is closed: the style sheet hides #adds until it has the class `open`.
 //   The ids, the icons and the colours are those of the legacy page; the plugins and the sessions know the items by them.
-// - Opened from "+" or "+ New tab" it has every item; from "More ›" of the empty window it has the class `rest`, which
+// - Opened from "+ New tab" it has every item; from "More ›" of the empty window it has the class `rest`, which
 //   hides Claude, Codex and Terminal: they are buttons beside it (t360). A second press on the same button closes it.
 // - A press outside the menu and its button, a blur of the window, Esc and a choice close it. Esc gives the focus back to
 //   the terminal on the screen.
@@ -36,8 +36,8 @@ export const PlusButton = Schema.Struct({
 });
 export type PlusButton = typeof PlusButton.Type;
 
-/** Where the menu is open from: "+" of the strip, "+ New tab" of the left panel, "More ›" of the empty window. */
-export const PlusAt = Schema.NullOr(Schema.Literals(['plus', 'newTab', 'more']));
+/** Where the menu is open from: "+ New tab" of the left panel, "More ›" of the empty window. */
+export const PlusAt = Schema.NullOr(Schema.Literals(['newTab', 'more']));
 export type PlusAt = typeof PlusAt.Type;
 
 /** An agent of the system with an item (t183-B): found, turned on and not one of the built-in ones. */
@@ -155,7 +155,7 @@ export const PlusPlace = Mount.makeStream(
         const doc = menu.ownerDocument;
         let { at, agents } = first;
         const anchor = (): HTMLElement | null =>
-          at === 'plus' || at === 'newTab'
+          at === 'newTab'
             ? doc.getElementById(at)
             : at === 'more'
               ? doc.querySelector<HTMLElement>('#emptyBtns [data-for="more"]')

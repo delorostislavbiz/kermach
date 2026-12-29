@@ -39,9 +39,9 @@ const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
 const tools = (p) => {
   const { js } = p;
   const pane = (sid) => `#panes > .pane[data-sid="${sid}"]`;
-  const active = () => js("document.querySelector('#tabs .tab.on')?.dataset.sid || ''");
+  const active = () => js("document.querySelector('#list .term.on')?.dataset.sid || ''");
   const show = async (sid) => {
-    await until(() => p.press(`#tabs .tab[data-sid="${sid}"]`));
+    await until(() => p.press(`#list .term[data-sid="${sid}"]`));
     await until(async () => (await active()) === sid);
     await sleep(300);
   };
@@ -175,7 +175,7 @@ const layoutFile = () => {
   const name = fs.readdirSync(dir).find((n) => n.endsWith('.layout.json'));
   return name ? path.join(dir, name) : '';
 };
-/** A tab dragged in the list on the left with the mouse, to the far side of the tab `to`: the strip is hidden in every theme. */
+/** A tab dragged in the list on the left with the mouse, to the far side of the tab `to`. */
 const dragged = async (p, sid, to) => {
   const at = (x) => p.middle(`#list > [data-sid="${x}"]`);
   const from = await at(sid);
@@ -198,7 +198,7 @@ const dragged = async (p, sid, to) => {
   mouse('mouseUp', end);
 };
 
-// P35: a tab moved, which moves it in the strip too. The number of a terminal in the strip is its key in the file of the layout, and a part
+// P35: a tab moved in the list. The number of a terminal in the order of the person is its key in the file of the layout, and a part
 // that waits for its tab may find it by the new order.
 const order = async (p, d) => {
   const { js } = p;
@@ -214,7 +214,7 @@ const order = async (p, d) => {
     (await js('window.kermach.layout.get()')) &&
     js(`[...document.querySelectorAll('#panes > .pane.on')].map((x) => x.dataset.sid)`);
 
-  // The second part waits for the first terminal of the strip, which stands in the first part; with "two" before it, it is "two".
+  // The second part waits for the first terminal, which stands in the first part; with "two" before it, it is "two".
   const file = JSON.parse(fs.readFileSync(layoutFile(), 'utf8'));
   file.parts = [
     { sid: one, kind: 'shell', n: 0 },
@@ -273,14 +273,16 @@ const pressKey = async (p, key, ctrl = false) => {
   })()`);
   await sleep(500);
 };
-/** The strip as names: the titles given to the daemon, "page" for the site tab. */
+/** The list on the left as names: the titles given to the daemon, "page" for the site tab, which stands in the last group. */
 const stripNames = async (p, names) =>
-  (await p.js("[...document.querySelectorAll('#tabs .tab')].map((x) => x.dataset.sid)")).map((s) => names[s] || s);
-/** A tab made through the daemon once it stands in the strip. */
+  (await p.js("[...document.querySelectorAll('#list .term[data-sid]')].map((x) => x.dataset.sid)")).map(
+    (s) => names[s] || s,
+  );
+/** A tab made through the daemon once it stands in the list. */
 const arrived = async (p, d, name) => {
   const sid = await d.tab(name, 'shell');
   p.wc.send('term:changed');
-  await until(() => p.js(`!!document.querySelector('#tabs .tab[data-sid="${sid}"]')`));
+  await until(() => p.js(`!!document.querySelector('#list .term[data-sid="${sid}"]')`));
   await sleep(500);
   return sid;
 };
@@ -356,8 +358,8 @@ const step = async (p, d) => {
   const got = { ui: await p.js('document.documentElement.dataset.ui'), strip, down, up };
   seen('P36', got);
   check(
-    'P36: from "a" in the strip a, page, b Ctrl+PgDn goes to "b" and Ctrl+PgUp to the page, as the list on the left',
-    strip.join() === 'a,page,b' && down === 'b' && up === 'page',
+    'P36: from "a" in the list a, b, page Ctrl+PgDn goes to "b" and Ctrl+PgUp to the page',
+    strip.join() === 'a,b,page' && down === 'b' && up === 'page',
     JSON.stringify(got),
   );
 };
@@ -373,7 +375,7 @@ const hide = async (p, d) => {
   const names = { [a]: 'a', [page]: 'page', [b]: 'b', [c]: 'c' };
   const strip = await stripNames(p, names);
   await t.show(a);
-  await p.js(`document.querySelector('#tabs .tab[data-sid="${a}"]')
+  await p.js(`document.querySelector('#list .term[data-sid="${a}"]')
     .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
   const pressed = await until(() => p.press('.dlg-menu .item[data-id="hide"]'));
   await until(async () => !(await stripNames(p, names)).includes('a'));
@@ -381,8 +383,8 @@ const hide = async (p, d) => {
   const got = { strip, pressed: !!pressed, after: await stripNames(p, names), active: names[await t.active()] };
   seen('P19', got);
   check(
-    'P19: after "a" of a, page, b, c went to the background the strip is page, b, c and the page is open',
-    strip.join() === 'a,page,b,c' && got.after.join() === 'page,b,c' && got.active === 'page',
+    'P19: after "a" of a, b, c, page went to the background the list is b, c, page and the page, the next one of the person, is open',
+    strip.join() === 'a,b,c,page' && got.after.join() === 'b,c,page' && got.active === 'page',
     JSON.stringify(got),
   );
   // The choice of Ctrl+Tab is open when a tab goes to the background.
@@ -486,7 +488,7 @@ const outside = async (p, t, sid) => {
     await hit(`${t.pane(sid)} .xterm-screen`);
     await sleep(300);
     const before = await t.focused();
-    await js(`document.querySelector('#tabs .tab[data-sid="${sid}"]')
+    await js(`document.querySelector('#list .term[data-sid="${sid}"]')
       .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
     const open = await until(menu);
     await sleep(200);
@@ -539,7 +541,7 @@ const unsaved = async (p, t) => {
   const text = `TEXTAREA.mded in ${sid}`;
   const by = {
     menu: async () => {
-      await js(`document.querySelector('#tabs .tab[data-sid="${sid}"]')
+      await js(`document.querySelector('#list .term[data-sid="${sid}"]')
         .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
       await until(() => p.press('.dlg-menu .item[data-id="close"]'));
     },
@@ -572,7 +574,7 @@ const unsaved = async (p, t) => {
   await by.menu();
   await until(asked);
   await js("document.querySelector('.dlg-back button.drop').click()");
-  const left = await until(() => js(`!document.querySelector('#tabs .tab[data-sid="${sid}"]')`));
+  const left = await until(() => js(`!document.querySelector('#list .term[data-sid="${sid}"]')`));
   await sleep(500);
   const last = { left: !!left, active: await t.active(), focus: await t.focused() };
   seen('P18, not saved', last);
@@ -694,18 +696,18 @@ const more = async (p, d) => {
   }
 };
 
-// P14: the tooltip of the tab "Error" says why.
+// P14: the row of the tab "Error" says why, in its words.
 const error = async (p) => {
-  await until(() => p.js("!!document.querySelector('#tabs .tab')"));
+  await until(() => p.js("!!document.querySelector('#list .term[data-sid]')"));
   await sleep(1000);
   const got = await p.js(`({
-    tabs: [...document.querySelectorAll('#tabs .tab')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()),
-    tips: [...document.querySelectorAll('[title]')].map((x) => x.title).filter((x) => x.includes(${JSON.stringify(REFUSAL)})),
+    tabs: [...document.querySelectorAll('#list .term[data-sid]')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()),
+    seen: [...document.querySelectorAll('#list .term .st')].filter((x) => x.getClientRects().length > 0).map((x) => x.textContent),
   })`);
   seen('P14', got);
   check(
-    'P14: a tooltip of the tab "Error" holds the reason',
-    got.tabs.length === 1 && got.tips.length > 0,
+    'P14: the row of the tab "Error" says the reason',
+    got.tabs.length === 1 && got.seen.length === 1 && got.seen[0].includes(REFUSAL),
     JSON.stringify(got),
   );
 };

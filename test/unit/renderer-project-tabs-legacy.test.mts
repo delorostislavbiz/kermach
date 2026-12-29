@@ -17,6 +17,7 @@ import {
   reorderOf,
   shown,
   stepped,
+  strip,
   type Tabs,
   walkCancelled,
   walked,
@@ -72,7 +73,7 @@ function model(sids: readonly string[]) {
     else if (s[0] === 'walk') tabs = walked(tabs, s[1]);
     else if (s[0] === 'commit') tabs = walkEnded(tabs);
     else if (s[0] === 'cancel') tabs = walkCancelled(tabs);
-    else if (s[0] === 'step') tabs = stepped(tabs, s[1]);
+    else if (s[0] === 'step') tabs = stepped(tabs, s[1], strip(tabs));
     else if (s[0] === 'move') {
       tabs = moved(tabs, s[1], s[2]);
       if (tabs !== before) reorders.push([...reorderOf(tabs)]);

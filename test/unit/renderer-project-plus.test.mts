@@ -69,8 +69,8 @@ type Page = {
   /** What the mount of the plugins was last given. */
   readonly plugins: () => any;
   readonly questions: () => readonly string[];
-  /** The tooltips of the state "failed". */
-  readonly tips: () => readonly (string | undefined)[];
+  /** What the rows of the list say of a tab that did not start. */
+  readonly tips: () => readonly string[];
   readonly answer: (yes: boolean) => Effect.Effect<void>;
   readonly wait: (ms?: number) => Effect.Effect<void>;
 };
@@ -155,7 +155,9 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         plugins: () => mount('Plugins')?.mount.args,
         questions: () => all('dialog.root').map(Locator.textOf),
         tips: () =>
-          page.all(Locator.attr('data-state', 'failed')).map((e) => (e as TestHost.TestElement).attrs['title']),
+          (page.all(Locator.attr('data-state', 'failed')) as readonly TestHost.TestElement[])
+            .filter((el) => el.parent?._tag !== 'Element' || el.parent.attrs['id'] !== 'curTab')
+            .map(Locator.textOf),
         answer: (yes) =>
           Effect.suspend(() => {
             const [button] = all(yes ? 'dialog.ok' : 'dialog.cancel');
@@ -198,7 +200,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
           expect(hiddenOf('addCredits')).toBe(false);
           // History is asked when the menu opens, not before.
           expect(hiddenOf('addHistory')).toBe(true);
-          yield* page.press('plus');
+          yield* page.press('newTab');
           expect(page.args('projects:canHistory')).toEqual([['p1']]);
           expect(hiddenOf('addHistory')).toBe(false);
           expect(page.kids('adds').at(-1)?.id).toBe('addHistory');
@@ -246,7 +248,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
       Effect.gen(function* () {
         yield* page.measured();
         expect(page.kids('adds').find((e) => e.id === 'addAgents')?.hidden).toBe(false);
-        yield* page.press('plus');
+        yield* page.press('newTab');
         yield* page.press('addAgents');
         expect(page.byId('addsAgents')?.attrs['hidden']).toBeUndefined();
         expect(page.kids('addsAgents').map((e) => e.id)).toEqual([
@@ -286,7 +288,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         yield* page.measured();
         const reads = ['apikey:get', 'agents:list', 'agents:named', 'projects:canHistory'];
         expect(page.calls(...reads)).toEqual(['apikey:get', 'agents:list', 'agents:named']);
-        yield* page.press('plus');
+        yield* page.press('newTab');
         expect(page.calls(...reads).slice(3)).toEqual([
           'projects:canHistory',
           'apikey:get',
@@ -329,7 +331,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
     );
   });
 
-  it('N2: "+" and "+ New tab" open the menu, a second press closes it, the other one takes it; Esc, a press outside or a blur close it', async () => {
+  it('N2: "+ New tab" opens the menu, a second press closes it; Esc, a press outside or a blur close it', async () => {
     await open({}, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
@@ -337,20 +339,14 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         const tested = () => page.byId('adds')?.attrs['data-testid'];
         expect(cls('adds')).toEqual([]);
         expect(tested()).toBeUndefined();
-        yield* page.press('plus');
-        expect(cls('adds')).toEqual(['open']);
-        expect(tested()).toBe('project.plus');
-        expect(cls('plus')).toContain('open');
-        yield* page.press('plus');
-        expect(cls('adds')).toEqual([]);
-        expect(cls('plus')).not.toContain('open');
         yield* page.press('newTab');
         expect(cls('adds')).toEqual(['open']);
+        expect(tested()).toBe('project.plus');
         expect(cls('newTab')).toContain('open');
-        yield* page.press('plus');
-        expect(cls('adds')).toEqual(['open']);
+        yield* page.press('newTab');
+        expect(cls('adds')).toEqual([]);
         expect(cls('newTab')).not.toContain('open');
-        expect(cls('plus')).toContain('open');
+        yield* page.press('newTab');
         const shown = page.given('a').focus;
         yield* page.leaves('esc');
         expect(cls('adds')).toEqual([]);
@@ -371,7 +367,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
       Effect.gen(function* () {
         yield* page.measured();
         for (const id of ['addClaude', 'addClaudeBypass', 'addCredits', 'addCodex', 'addShell']) {
-          yield* page.press('plus');
+          yield* page.press('newTab');
           yield* page.press(id);
         }
         expect(page.args('term:create')).toEqual([
@@ -390,7 +386,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
       Effect.gen(function* () {
         yield* page.measured();
         const lists = page.args('term:list').length;
-        yield* page.press('plus');
+        yield* page.press('newTab');
         yield* page.press('addCodex');
         expect(page.panes()).toEqual([
           ['a', false],
@@ -406,7 +402,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
     await open({ 'term:create': () => ({ error: 'claude.exe not found' }) }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
-        yield* page.press('plus');
+        yield* page.press('newTab');
         yield* page.press('addClaude');
         const panes = page.panes();
         expect(panes).toHaveLength(2);
@@ -415,8 +411,8 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         expect(on).toBe(true);
         expect(page.given(sid ?? '')).toMatchObject({ failure: 'claude.exe not found', notice: '' });
         expect(page.byId('curTab')?.children.map(words).join('')).toContain('Error');
-        // P14: the reason stands in the tooltip of the state, in the strip and in the list (project-page.js:866-868).
-        expect(page.tips()).toEqual(['failed to start: claude.exe not found', 'failed to start: claude.exe not found']);
+        // P14: the reason stands in the words of the row.
+        expect(page.tips()).toEqual(['Did not start: claude.exe not found']);
         expect(page.args('term:log')).toContainEqual(['не открыл claude: claude.exe not found']);
         expect(page.args('term:attach').map(([s]) => s)).not.toContain(sid);
       }),
@@ -431,10 +427,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         expect(panes).toHaveLength(1);
         expect(panes[0]?.[1]).toBe(true);
         expect(page.given(panes[0]?.[0] ?? '')).toMatchObject({ failure: 'the daemon did not start' });
-        expect(page.tips()).toEqual([
-          'failed to start: the daemon did not start',
-          'failed to start: the daemon did not start',
-        ]);
+        expect(page.tips()).toEqual(['Did not start: the daemon did not start']);
         expect(page.byId('empty')?.attrs['hidden']).toBe('');
         expect(page.args('app:autostart')).toEqual([]);
       }),
@@ -563,7 +556,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
       (page) =>
         Effect.gen(function* () {
           yield* page.measured();
-          yield* page.press('plus');
+          yield* page.press('newTab');
           yield* page.press('addHistory');
           const [words] = page.questions();
           expect(words).toContain('Keep change history in “Shop”?');
@@ -579,7 +572,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
     await open({}, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
-        yield* page.press('plus');
+        yield* page.press('newTab');
         yield* page.press('addAgentsDlg');
         expect(page.questions()).toHaveLength(1);
         expect(page.byId('adds')?.attrs['class'] ?? '').toBe('');
@@ -597,7 +590,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
       Effect.gen(function* () {
         yield* page.measured();
         expect(page.args('term:list')[0]).toEqual([{ open: true, cols: 70, rows: 100 }]);
-        yield* page.press('plus');
+        yield* page.press('newTab');
         yield* page.press('addShell');
         expect(page.args('term:create')).toEqual([['shell', 70, 100, { human: true }]]);
         // `host.openTab` measures in the mount of the plugins, with the part the page gives it.

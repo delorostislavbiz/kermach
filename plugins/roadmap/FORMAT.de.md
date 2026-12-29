@@ -18,10 +18,13 @@ Alle Dateien liegen direkt in `.kermach\roadmap\`, ohne Unterordner.
 | `counter.json` | Nummernzähler | eine |
 
 Die Projektübersicht ist `.kermach\обзор.md`, neben dem Board-Ordner, nicht darin: was der Agent vor dem Erstellen der Roadmap über das Projekt herausgefunden hat, mit einer Quelle für jede Tatsache. Der Dateiname `обзор.md` bleibt russisch: das Programm sucht ihn unter diesem Namen. Das Programm selbst liest die Übersicht nicht.
+Das Ziel des Projekts ist `.kermach\goals\g<N>.md`, auch neben dem Board-Ordner: Abschnitt „Ziel des Projekts“. Im Board-Ordner ist eine solche Datei ein Fehler „falscher Name“.
 
 Namensregeln:
 - `<N>` — nur Ziffern. `t09.md` und `t9.md` sind dieselbe Nummer 9; zwei solche Dateien gleichzeitig sind ein Fehler in beiden.
 - Andere Namen im Ordner (`README.md`, `t12.bak`, `karte.md`, Unterordner) sind ein Fehler „falscher Name“.
+  Ausnahme sind `РЕШЕНО-БЕЗ-ВАС.md` und `ИТОГ-f<N>.md`, die Aufzeichnungen des Modus „Fließband“: sie sind kein Fehler, das Programm liest sie nicht.
+  Neue Dateien dieser Art kommen nicht hierher, sondern nach `.kermach\reports\`.
   Eine Datei mit Fehler zeigt und ändert das Programm nicht, die übrigen werden gelesen.
 - Namen mit einem Punkt am Anfang (`.t12.md.tmp`) oder mit `~` am Ende sind Hilfsdateien von Editoren, das Programm überspringt sie stillschweigend.
 - Eine Datei größer als 256 KB ist ein Fehler „zu groß“, das Programm liest sie nicht.
@@ -50,8 +53,7 @@ Der Buchstabe „ё“ in russischen Werten ist nicht nötig: „ждет отв
 Zeilenenden (LF oder CRLF) behält das Programm so, wie es sie vorgefunden hat.
 
 Manche Wörter liest das Programm nur auf Russisch — auf einem deutschen Board schreibe sie genau so, auf Russisch:
-- Werte von `effort` (`высокое` und die anderen aus der Kartentabelle), `advisor: да`, `draft: да`, `pick: человек`;
-- im Steckbrief `card_mcp: все` / `никаких`, `card_skills` und `card_check` — `да` / `нет`; im Eintrag `pattern: нет`;
+- Werte von `effort` (`высокое` und die anderen aus der Kartentabelle), `pick: человек`;
 - die Textzeilen `Текст ошибки:`, `Неверно (tN): …`, `Проверено человеком (…)`, der Titel „Правило работы: …“, die Muster-Zeilen `Правило:`, `Почему:`, `Когда не так:`;
 - die Abschnittsüberschriften `## Переносимый вывод`, `## Ответ человека (…)`, `## Вопрос`, die Zeile `Стек:` im Steckbrief.
 
@@ -79,6 +81,14 @@ Kopf:
 | `bug_phase` | die Karte repariert bereits Abgenommenes: in welcher Phase der Fehler abgenommen wurde, optional (t1637) | `f12`; die Phase ist unklar — kein Schlüssel. Ein falscher Wert ist eine Board-Anmerkung, die Karte wird trotzdem gelesen |
 | `bug_by` | wer den Fehler in bereits Abgenommenem gefunden hat, optional (t1637) | `Mensch`, `Live-Lauf`, `Review`. Ein falscher Wert ist eine Board-Anmerkung, die Karte wird trotzdem gelesen. Ein vor der Abnahme der Phase gefundener Fehler bekommt keine Markierung. Die Zählung ist die zweite Tabelle von `kermach roadmap stats` |
 | `tested` | Art der Prüfung: worauf die Arbeit geprüft wurde, schreibt `kermach roadmap close --tested` (t1642) | `echt`, `simuliert`, `nur Mensch`, mehrere durch Komma. Echt ist das, womit der Mensch arbeiten wird: der echte Agent, das Fenster, das Installationsprogramm, die Website oder der Server. Simuliert ist ein Ersatz-Agent, ein Platzhalter, ein Probe-Board. Bei `close` Pflicht außer für Review und Erkundung, auch mit `--no-file`: fehlt oder falscher Wert — Ablehnung, Code 1. Eine alte Karte ohne das Feld wird unverändert gelesen, die Abnahme schreibt „Art der Prüfung nicht angegeben"; ein falsches Wort in der Datei ist eine Board-Anmerkung. Den Sinn prüft der Prüfer, das Programm schaut nur auf das Feld |
+| `check_run` | der Befehl, der die Karte prüft, optional | eine Zeile, zum Beispiel `pnpm exec vp test run test/unit/cart.test.mts`. Ein enger Befehl: nur die Dateien dieser Karte. Das Programm zeigt den Befehl dem Kartenagenten in seiner Aufgabe und startet ihn selbst noch nicht: der Agent führt ihn aus und ändert ihn nicht. Eine Karte auf Guthaben ist die Ausnahme: dort startet das Programm den Befehl selbst, nach dem Agenten, wenn im Befehl keines der Zeichen `&`, `;`, `<`, `>`, `%`, `^`, `$`, kein Gravis und kein senkrechter Strich steht. Kein Schlüssel — die Prüfung steht nur in Worten in „Wie prüfen“ |
+| `check_by` | wer entscheidet, dass die Arbeit stimmt, optional | `Programm` — der Befehl aus `check_run` genügt; `Prüfer` — der Prüf-Agent; `Mensch`. Nach einem Gedankenstrich — der Grund, warum ein Befehl allein nicht reicht: `Mensch — das Aussehen der Seite beurteilen`. Ein falsches Wort ist eine Board-Anmerkung, die Karte wird trotzdem gelesen. Der Kartenagent sieht in seiner Aufgabe, wer prüft und warum |
+| `check_heavy` | die Prüfung belastet den Computer: ein Build, alle Tests, Fenster; optional | `ja` oder `nein`; kein Schlüssel — eine gewöhnliche Prüfung. Ein anderes Wort ist eine Board-Anmerkung, die Karte wird trotzdem gelesen |
+| `priority` | wie wichtig die Karte ist, optional | `hoch`, `normal` oder `niedrig`; kein Schlüssel — nicht genannt. Schreibt, wer die Karte erstellt. Das Programm liest es vorerst nur: die Reihenfolge einer Welle hängt nicht davon ab. Ein falsches Wort ist eine Board-Anmerkung, die Karte wird trotzdem gelesen |
+| `priority_why` | warum diese Wichtigkeit, optional | eine Zeile, zum Beispiel `ohne sie lässt sich die Bezahlung nicht prüfen` |
+| `complexity` | wie schwer die Karte ist, optional | `einfach` oder `komplex`; kein Schlüssel — nicht genannt. Schreibt, wer die Karte erstellt. Das Programm liest es vorerst nur: das Modell hängt nicht davon ab. Ein falsches Wort oder kein `complexity_why` ist eine Board-Anmerkung, die Karte wird trotzdem gelesen |
+| `complexity_why` | warum diese Schwierigkeit; Pflicht, wenn `complexity` da ist | eine Zeile, zum Beispiel `die Ursache des Hängers ist unbekannt` |
+| `goal` | die Bedingungen des Projektziels, die die Karte näher bringt, optional | Nummern der Bedingungen mit Komma: `c1, c3`; kein Schlüssel — keine genannt. Schreibt, wer die Karte erstellt, nach dem aktiven Ziel (Abschnitt über das Projektziel). Keine Nummer — eine Anmerkung des Boards, die Karte wird gelesen. Ob es die Bedingung gibt, prüft `kermach roadmap check` |
 | `draft` | Entwurf, optional (t1325) | `да` — eine Karte einer späteren Phase ohne „Wie prüfen“: die Wellen „Alle“ und „Unabhängige“ überspringen sie mit dem Grund „Entwurf“, „Ausgewählte“ startet sie; die Kartenzeile im Panel trägt das Zeichen „Entwurf“. Kein Schlüssel — eine gewöhnliche Karte. Unten — „Kartenentwurf“ |
 | `created` | wann angelegt | `2026-10-12 11:20` |
 | `closed` | wann geschlossen, optional | `2026-10-12 15:40`; setzt der Agent beim Schließen, das Fenster beim Wechsel des Status auf „fertig“. Kein Schlüssel — in den Prompt einer Nachbarkarte der Phase (Teil 5) kommt diese Karte nur, wenn sie später angelegt ist (`created`), und die Kartenzeile auf dem Board hat keine Zeit: die Dateizeit nach `git clone` ist falsch |
@@ -186,7 +196,7 @@ Das schützt vor einem Fehler des Agenten, nicht vor Täuschung. Der Agent läuf
 
 ### Kartenentwurf (t1325)
 Die Roadmap wird vorab vollständig geschrieben: die erste Phase als volle Karten, der Rest als Entwürfe. Ein Entwurf ist eine Karte mit `draft: да` im Kopf und `status: in Warteschlange`.
-Er hat Titel, „Was tun“, „Wozu“, „Dateien“; „Wie prüfen“ ist leer oder ein Strich. Einzelheiten und „Wie prüfen“ werden beim Abgleich nach der vorigen Phase ergänzt: nach dem, was man bei der Arbeit erfahren hat.
+Er hat Titel, „Was tun“, „Wozu“, „Dateien“; „Wie prüfen“ ist leer oder ein Strich. Einzelheiten und „Wie prüfen“ werden beim Abgleich nach der vorigen Phase ergänzt: nach dem, was man bei der Arbeit erfahren hat. Steht im Kopf des Steckbriefs `checks: ja`, ergänze auch `check_run` (den Prüfbefehl) oder `check_by` mit dem Grund, warum ein Befehl die Karte nicht prüfen kann.
 Ist das ergänzt, wird der Schlüssel `draft` aus dem Kopf entfernt, und die Karte wird gewöhnlich. Eine Welle nimmt sie erst danach: der Agent bekommt keine Karte ohne „Wie prüfen“.
 Warum ein Feld und kein Status. Ein Entwurf ist „in Warteschlange, aber nicht ausgeschrieben“. Einen neuen Status müsste man allen beibringen, die den Status lesen: der Kartenzählung der Phase, dem Phasenbericht, `kermach roadmap`, den Übersetzungen, der Bearbeitung im Fenster. Das Feld sehen nur die Welle und die Kartenzeile im Panel.
 
@@ -204,10 +214,13 @@ Was als Fehler gilt:
 - eine Review-Karte, in deren „Wie prüfen“ die Kriterien der Phase fehlen: ein Kriterium gilt als gefunden, wenn der Text mindestens die Hälfte seiner Wörter enthält;
 - `depends` auf eine Karte, die es auf dem Board nicht gibt;
 - ein Abhängigkeitsring: t1 wartet auf t2 und t2 wartet auf t1 (oder länger; eine Karte, die auf sich selbst wartet, ist auch ein Ring).
+- im Steckbrief steht `checks: ja`, und eine Karte einer Phase hat keinen Prüfbefehl (`check_run`) und keinen Grund, warum ein Befehl sie nicht prüfen kann (`check_by: Prüfer — …` oder `Mensch — …`; `Programm` verspricht einen Befehl). Entwurf und „fertige“ Karte zählen nicht.
 Gibt es Fehler, startet die Welle der Phase nicht: unter der Phase die Zeile „Welle nicht gestartet: die Roadmap-Prüfung hat Fehler gefunden“ mit der Liste.
 Mit ihnen starten darf nur ein Mensch, mit dem Knopf „trotzdem starten“ in derselben Zeile. `kermach roadmap wave fN` antwortet dann mit Code 4 und zählt die Fehler auf.
 Die Welle „Ausgewählte“ prüft nur die ausgewählten Karten: Review und Kriterien der Phase braucht sie nicht. Das Fortsetzen einer unterbrochenen Welle wird nicht geprüft: sie wurde schon gestartet.
 Sind die Karten korrigiert, verschwindet die Zeile beim nächsten Lesen des Boards von selbst.
+
+`kermach roadmap check` vergleicht außerdem die `goal`-Schlüssel mit dem aktiven Ziel. Fehler, Code 4: eine Karte, die nicht „fertig“ ist, nennt eine Bedingung, die das Ziel nicht hat; es gibt kein aktives Ziel; wenn das Projekt ein Ziel hat: im Schlüssel steht keine Nummer oder die Datei einer Karte wird nicht gelesen. Wird das Ziel nicht gelesen, sagt der Befehl das und nennt keine Bedingung fehlend. Hinweise, die den Code nicht ändern: eine fertige Karte dieses Ziels nennt eine Bedingung, die das Ziel nicht hat; eine Karte einer gestrichenen Bedingung und, ohne fN, eine offene Bedingung, die keine Karte dieses Ziels nennt. Die Hinweise zur Datei des aktiven Ziels zeigt der Befehl immer: in der Zeile einer Bedingung kann ein Schreibfehler sein. Nichts davon hält eine Welle auf oder steht als Zeile unter der Phase.
 
 ### Frischer Roadmap-Prüfer (t1438)
 Das Programm fängt Formfehler. Inhaltsfehler — eine Karte bewegt kein Kriterium der Phase, eine Prüfung misst nicht das Ziel — fängt ein frischer Agent: der Ersteller sieht seine eigenen Fehler schlecht.
@@ -317,8 +330,9 @@ card_skills: нет
 | `card_mcp` | `все` · `никаких` · Namen durch Komma: `playwright, context7` | MCP-Server des Kartenagenten. `никаких` — das claude-Flag `--strict-mcp-config`. Eine Liste — nur diese Server: das Programm schreibt ihre Datei selbst aus den Claude-Einstellungen (`.claude.json` und `.mcp.json` des Projekts) und übergibt sie an `--mcp-config`; die Datei wird gelöscht, wenn der Tab des Agenten beendet ist. Server aus Claude-Plugins und claude.ai-Konnektoren findet die Liste nicht — eine Karte mit ihnen startet nicht: für sie `все`. |
 | `card_skills` | `да` · `нет` | `нет` — Skills und „/“-Befehle aus: das claude-Flag `--disable-slash-commands`. |
 | `card_check` | `да` · `нет` | Kartenprüfer (t1330). `да` — eine Karte, die der Agent aus „Starten“ geschlossen hat, prüft ein eigenes `claude -p` (sonnet, niedrig, nur lesen): er sieht „Was tun“, „Wie prüfen“ und die Änderungen seit Beginn der Karte, das Gespräch des Agenten sieht er nicht. Das Ergebnis ist die Zeile `checked:` in der Karte. „Nacharbeit nötig“ — die Anmerkungen gehen in den Tab des Agenten, die Karte ist wieder „in Arbeit“, höchstens 3 Runden, nach der dritten — „wartet auf Antwort“. „Kriterien passen nicht“ — „wartet auf Antwort“. Karten der Art `Review` und `Recherche` ohne Befehl in „Wie prüfen“ werden nicht geprüft. |
+| `checks` | `ja` · `nein` | `ja` — jede volle Karte einer Phase hat `check_run` oder `check_by` mit dem Grund, warum ein Befehl sie nicht prüfen kann; sonst nennt die Roadmap-Prüfung das einen Fehler. Der Verfasser einer neuen Roadmap setzt den Schlüssel. Kein Schlüssel oder `nein` — das Board verlangt nichts. Ein falsches Wort ist eine Board-Anmerkung. |
 
-Die Werte dieser drei Schlüssel sind russisch, wie in der Tabelle: so liest sie das Programm.
+Die Werte stehen in der Tabelle auf Russisch; die Wörter der anderen Board-Sprachen werden auch gelesen: `alle`, `keine`, `ja`, `nein`.
 Kein Schlüssel — bei `card_mcp` `никаких` (seit t1753: MCP-Server gibt der Karte ihr Feld `mcp`), bei `card_skills` und `card_check` — `да`, wie vor t1322 (die Prüfung ist an). Server aus dem Feld `mcp` der Karte kommen zur Liste `card_mcp` hinzu; bei `все` ist das Feld nicht nötig. Ein falscher Wert wirkt nicht, Fenster und Protokoll der „Roadmap“ warnen davor.
 Subagenten sind dem Kartenagenten immer verboten, eine Einstellung dafür gibt es nicht: claude startet mit `--disallowedTools=Agent`.
 Die Flags gibt es nur bei claude; bei codex und anderen Agenten wirkt die Einstellung nicht, das Protokoll schreibt eine Zeile dazu.
@@ -362,11 +376,11 @@ Ein Abschnitt mit eigener Überschrift bleibt, wie er ist.
 | `stack` | wessen Code schuld ist: Theme, Plugin, Bibliothek | Liste `[woocommerce, woodmart@8.1]` oder leer: der Name in Kleinbuchstaben (a-z, Ziffern, `.` `-` `_` `/`, `@scope/` am Anfang), eine Version nach `@` nach Wunsch |
 | `from` | beim Muster-Eintrag: aus welchen Einträgen er gebildet ist | Liste `[d77, d97, d136]` |
 | `approved` | beim Muster-Eintrag: der Tag, an dem der Mensch ihn bestätigt hat | `2026-10-16` oder leer — wartet auf Bestätigung |
-| `pattern` | der Mensch hat „kein Muster“ gesagt: der Eintrag wird nicht mehr zum Bilden eines Musters angeboten | `нет` (auf Russisch) oder leer |
+| `pattern` | der Mensch hat „kein Muster“ gesagt: der Eintrag wird nicht mehr zum Bilden eines Musters angeboten | `nein` oder leer |
 | `for` | bei einer Vereinbarung: für wen sie ist (t1433) | `Agent` — eine Arbeitsregel des Kartenagenten; `Programm` — für Programm und Orchestrator (welches Modell gestartet wird, wie das Board geführt wird): wird dem Kartenagenten nicht gegeben; leer — dem Agenten |
 
 Pflicht sind `id` und `type`. Ein leerer Wert ist dasselbe wie kein Schlüssel: Einträge ohne die neuen Schlüssel werden gelesen wie bisher.
-Ein falscher Wert ist ein Dateifehler, wie bei einer Karte: `how` nicht aus der Liste, `until` oder `cancelled` kein echtes Datum `JJJJ-MM-TT`, in `repeats` und `wrong` nicht `t<Nummer>`, in `differs` und `from` nicht `d<Nummer>`, `approved` kein Datum, `pattern` nicht `нет`, `for` weder `Agent` noch `Programm`, `taken` nicht `t<Nummer>`.
+Ein falscher Wert ist ein Dateifehler, wie bei einer Karte: `how` nicht aus der Liste, `until` oder `cancelled` kein echtes Datum `JJJJ-MM-TT`, in `repeats` und `wrong` nicht `t<Nummer>`, in `differs` und `from` nicht `d<Nummer>`, `approved` kein Datum, `pattern` nicht `nein`, `for` weder `Agent` noch `Programm`, `taken` nicht `t<Nummer>`.
 Dem Kartenagenten gibt das Programm keinen Eintrag mit `cancelled`, keinen Eintrag `type: Notiz`, keine Vereinbarung mit `for: Programm` und keinen Eintrag, dessen `until` vor heute liegt; `until` mit dem heutigen Tag gilt noch.
 Eine Notiz ist ein Fund für den Menschen und die Hauptsitzung: sie wartet im Punkt „Notizen“ des Fensters „Roadmap“. Ihr Zustand steht im Kopf (t1628): neu — weder `taken` noch `cancelled`; übernommen — `taken: tN`; verworfen — `cancelled: Datum` und im Text die Zeile `Снята (Datum): Grund`, diese Wörter sind auf einem Board jeder Sprache russisch. Der Eintrag wird nicht gelöscht. Der Knopf „in Karte“ legt eine Karte im Eingang mit Titel und Text der Notiz an und schreibt ihre Nummer in `taken`; „verwerfen“ fragt nach dem Grund; mehrere angehakte Notizen ergeben eine Karte. Ohne Fenster tun dasselbe `kermach roadmap note take d1 d2` und `kermach roadmap note drop d1 --why "Grund"`; `kermach roadmap new t --from-note d1,d2` legt eine Karte an und markiert die Notizen in einem Befehl. Ein Kartenagent zeichnet eine Notiz nur auf; in den Kartenprompt und in `kermach roadmap notes` geht sie nicht. Notizen übernehmen und verwerfen und eine Karte aus einer Notiz anlegen ist Sache der Hauptsitzung (t1694): aus einem Tab mit `KERMACH_CARD` verweigern die Befehle `note take`, `note drop` und `new t --from-note` mit Code 5. Ausnahme ist eine Karte, der die Hauptsitzung die Erlaubnis `kermach roadmap note allow tN` gegeben hat (Schlüssel `notes: да` in der Kartentabelle oben; `--off` entfernt sie); in einem Stapel braucht jede Karte des Tabs die Erlaubnis.
 Ein Eintrag mit `wrong` (und der Zeile „Неверно (tN): …“) wird Agenten auch nicht gegeben, bis ein Mensch ihn angesehen hat: die Liste ist `kermach roadmap notes --wrong`. Ist der Eintrag richtig, leert der Mensch `wrong`, die Zeile „Неверно…“ bleibt als Geschichte; ist er falsch, setzt er `cancelled` (t836).
@@ -470,6 +484,79 @@ approved:
 Когда не так: das Fenster ist auf dem Bildschirm.
 ```
 
+## Ziel des Projekts — `.kermach\goals\g<N>.md`
+
+Zu welchem Ergebnis das Projekt führt und woran man erkennt, dass es erreicht ist. Die Datei liegt neben dem Board-Ordner, nicht darin; das Muster ist `samples-goals.de\g1.md` neben dieser Beschreibung.
+Kein Ziel — alles funktioniert wie bisher.
+
+Aktiv ist ein Ziel. Alte bleiben im selben Ordner mit `status: geschlossen`. Zwei aktive Ziele sind ein Fehler: das Programm nennt beide und wählt keines aus.
+Wird die Datei eines anderen Ziels nicht gelesen, wählt das Programm ebenfalls keines aus: auch jenes kann aktiv sein. Die Datei korrigieren. Eine Datei über 256 KB wird nicht gelesen, und das Programm schreibt keine solche.
+
+| Schlüssel | Was es ist | Werte |
+|---|---|---|
+| `id` | Nummer, gleich dem Dateinamen | `g1` |
+| `status` | Zustand des Ziels | `aktiv`, `geschlossen` |
+| `created` | wann angelegt | `2026-10-10 09:00` |
+| `closed` | wann geschlossen, optional; setzt das Programm | `2026-12-01 18:20` |
+
+Pflicht sind `id` und `status`. Eigene Schlüssel und Abschnitte behält das Programm.
+Inhalt: `# …` ist das Ziel in einer Zeile, danach die Abschnitte:
+
+| Abschnittsüberschrift | Schlüssel im Programm | Was darin steht |
+|---|---|---|
+| `## Ergebnis` | `result` | was am Ende herauskommt, als normaler Text |
+| `## Was nicht geopfert werden darf` | `keep` | was auf dem Weg zum Ziel heil bleiben muss |
+| `## Was wir nicht tun` | `avoid` | was nicht zum Projekt gehört |
+| `## Bedingungen` | `conditions` | die Liste der Bedingungen: sind alle erfüllt, ist das Ziel erreicht |
+
+Eine Bedingung besteht aus drei Zeilen:
+
+```
+- c1: Die Lieferung wird beim Wechsel der Stadt neu berechnet
+  Prüfung: Programm — npm test -- src/cart/city.test.ts
+  Zustand: offen
+```
+
+- Die Nummer `c<N>` ändert sich nicht und wird nicht erneut vergeben. Zwei Bedingungen mit einer Nummer sind ein Fehler, die Datei wird nicht gelesen.
+- `Prüfung:` — `Programm` und nach einem Gedankenstrich der Befehl in einer Zeile, ohne Anführungszeichen darum; oder `Mensch` und nach einem Gedankenstrich, was anzusehen ist. Das Programm liest den Befehl vorerst nur und startet ihn nicht.
+- `Zustand:` — `offen`; `erfüllt 2026-10-14 — wodurch bestätigt`; `gestrichen 2026-10-15 — der Grund`. Das Datum darf fehlen, aber was nach dem Gedankenstrich steht, ist bei `erfüllt` und `gestrichen` Pflicht. Beide Beschriftungen dürfen fett sein: `**Zustand:**` oder `**Zustand**:`; eine Änderung lässt sie so.
+- Eine unnötige Bedingung wird nicht gelöscht, sondern gestrichen. „Gestrichen“ zählt nicht als erfüllt: in „1 von 2 erfüllt“ sind keine gestrichenen enthalten, ihre Zahl steht getrennt.
+- Ist der Zustand unklar (unbekanntes Wort, `gestrichen` ohne Grund, keine Zeile), zählt die Bedingung als offen, und das Programm gibt einen Hinweis. Eine Bedingung unterhalb der Liste unter einer eigenen Überschrift `## …` zählt nicht als Bedingung, auch dazu gibt es einen Hinweis.
+- Eine Bedingung beginnt genau so: `- c2: `. Eine Zeile, die ihrem Anfang nur ähnlich sieht (`c2. …`, `c2) …`, `• c2: …`, `— c2: …`, `### c2: …`, `Bedingung (2): …`, `[v] c2: …`, `a) c2: …`, ein Listenpunkt ohne Nummer), zählt nicht als Bedingung, wird aber auch nicht zur Fortsetzung der Bedingung darüber: was unter ihr steht, gehört nicht zu dieser. Sie bleibt in der Datei, es gibt einen Hinweis dazu, und ihre Nummer `c2` bekommt keine neue Bedingung. Der Stand nennt solche Zeilen getrennt: „sehen aus wie Bedingungen, sind aber nicht gelesen: 1“.
+- Auch eine Zeile, die mit einem Gedankenstrich, einem Pfeil, einem anderen Zeichen, einer Zahl mit Punkt oder den Worten „Bedingung: …“ beginnt, ist ein Listenpunkt. Die Fortsetzung eines Textes nicht damit beginnen, sondern an die Zeile darüber anfügen. Steht unter einer Bedingung eine zweite Zeile `Prüfung:` oder `Zustand:`, gilt die Zeile mit normalem Text darüber als Anfang einer anderen Bedingung.
+- Eine Nummer ohne Doppelpunkt (`siehe c2`) ist normaler Text, `siehe c2: …` dagegen sieht wie eine Bedingung aus. Das gilt auch für das kyrillische „с“ mit Leerzeichen vor einer Zahl, wenn danach weder Doppelpunkt noch Punkt, Klammer oder Strich folgt: `с 2 …`.
+- Befehl und Zustand stehen in je einer Zeile. Der Text einer Bedingung und das, was ein Mensch ansehen soll, dürfen in den nächsten Zeilen weitergehen. Andere Zeilen direkt darunter liest das Programm nicht: es gibt einen Hinweis zur ersten und lässt sie beim Ändern an ihrer Stelle. Eine leere Zeile beendet die Bedingung: danach folgt freier Text, dazu gibt es keinen Hinweis. `Prüfung:` und `Zustand:` nach einer leeren Zeile sind ebenfalls freier Text.
+
+Das Ziel ändert und Bedingungen streicht der Mensch. Das Programm überwacht das vorerst nicht.
+Eine Karte nennt ihre Bedingungen mit dem Schlüssel `goal`. Jedes Ziel nummeriert ab `c1`, und der Schlüssel nennt das Ziel nicht. Darum rechnet die Prüfung eine fertige Karte zu dem Ziel, in dessen Zeit sie geschlossen wurde (`closed`, ohne ihn `created`). Zeigen die Daten das nicht, deckt die Karte keine Bedingung des aktiven Ziels; hat die Bedingung keine anderen Karten, nennt die Prüfung die Bedingung und diese Karte. Eine fertige Karte des aktiven Ziels mit einer Nummer, die das Ziel nicht hat, ist ein Hinweis, kein Fehler; die Nummern von Karten früherer Ziele werden nicht verglichen. Eine Karte, die nicht „fertig“ ist, zählt zum aktiven Ziel: nach einem Zielwechsel die Schlüssel solcher Karten prüfen.
+Das Ziel ansehen — `kermach roadmap goal`, ein anderes — `kermach roadmap goal g1`. Der Befehl liest nur, auch ein Kartenagent darf ihn aufrufen. Kein Ziel — der Befehl sagt es, Code 0; zwei aktive Ziele oder eine nicht gelesene Datei — Code 4. Kein Board, aber ein Ordner der Ziele — das Ziel wird trotzdem gelesen; weder Board noch Ordner der Ziele — Code 3. Liegt ein Projekt in einem anderen, gilt das nächste: der aktuelle Ordner oder der erste darüber, der ein Board oder einen Ordner der Ziele hat.
+
+## Liste der Dokumente — `.kermach\documents.jsonl`
+
+Berichte, Auswertungen und andere Dateien des Projekts, die man finden muss, ohne sich zu merken, wo sie liegen. Das Programm führt nur die Liste: die Dokumente selbst ändert, verschiebt und löscht es nicht. Keine Liste — alles läuft wie bisher.
+
+Ein Eintrag ist eine Zeile JSON. An die Liste wird nur angehängt; für jede Datei gilt der letzte Eintrag über sie. Eigene Schlüssel eines Eintrags übernimmt das Programm in den nächsten.
+
+| Schlüssel | Was es ist | Werte |
+|---|---|---|
+| `path` | die Datei vom Projektordner aus, mit `/`; Pflicht | `docs/report.md` |
+| `kind` | die Art, in beliebigen Worten | `Bericht`, `Auswertung` |
+| `date` | das Datum des Dokuments | `2026-10-14`; ohne `--date` der Tag der letzten Änderung der Datei beim Hinzufügen |
+| `link` | womit es verbunden ist: Karten, Phasen, Bedingungen des Ziels | `["t12", "f3", "c1"]` |
+| `old` | veraltet | `true`, `false` |
+
+```
+{"path":"docs/report.md","kind":"Bericht","date":"2026-10-14","link":["t12","c1"],"old":false}
+```
+
+- `kermach docs add Pfad [--kind Art] [--link t12,c1] [--date JJJJ-MM-TT]` — ein Dokument hinzufügen oder seinen Eintrag ändern: nur das Genannte ändert sich, ein leeres `--kind` oder `--link` leert das Feld. Die Nummern von Karte, Phase und Bedingung müssen existieren.
+- `kermach docs list` — alle Dokumente, die veralteten am Ende.
+- `kermach docs find "Wörter"` — Suche nach Wörtern im Dateinamen und im Text, bis zu 10. Wörter werden wie bei `kermach roadmap find` verglichen. Eine Datei, die kein Text oder größer als 1 MB ist, wird nur nach dem Namen gesucht, und das wird gesagt. Im Text einer Datei, die ganz oder stellenweise nicht in UTF-8 ist (zum Beispiel Windows-1251), werden Wörter, die nicht nur aus einfachen lateinischen Buchstaben und Ziffern bestehen, womöglich nicht gefunden, und auch das wird gesagt.
+- `kermach docs old Pfad` — als veraltet markieren, `--off` — die Markierung entfernen.
+
+Ein Dokument ist eine Datei im Projekt. Ein Pfad, der selbst oder über eine Verknüpfung aus dem Projekt hinausführt, wird nicht angenommen; eine Zeile der Liste mit einem solchen Pfad wird nicht gelesen. Fehlt die Datei, bleibt der Eintrag mit dem Vermerk „Datei fehlt“. Eine Zeile, die nicht gelesen wird, bleibt in der Datei, mit einem Hinweis dazu. Eine Liste über 1 MB wird nicht gelesen, und das Programm schreibt keine solche. Die Datei der Liste selbst lässt sich nicht als Dokument aufnehmen.
+Das Projekt ist der erste Ordner vom aktuellen aufwärts, der `.kermach` hat; ein Board ist nicht nötig.
+
 ## Board-Sprache — `lang:` im Steckbrief (t1429)
 
 Status, Arten, Feldbeschriftungen und Abschnitte des Steckbriefs kann man in einer von vier Sprachen schreiben: `ru`, `uk`, `en`, `de`.
@@ -485,8 +572,10 @@ Keine Zeile, kein Steckbrief oder ein unbekannter Wert — das Board ist russisc
 „Roadmap erstellen“ setzt `lang:` nach der Sprache des Kermach-Fensters, wenn der Agent den Steckbrief anlegt; Russisch braucht keine Zeile.
 
 Wie das Programm liest:
-- Werte im Kopf (`status`, `kind`, `human`, bei einer Phase `status` und `health`, bei einem Eintrag `type` und `how`) — in jeder der vier Sprachen. Hat der Agent auf einem deutschen Board `status: done` geschrieben, ist die Karte trotzdem „fertig“;
+- Werte im Kopf (`status`, `kind`, `human`, `check_by`, `check_heavy`, `priority`, `complexity`, bei einer Phase `status` und `health`, bei einem Eintrag `type` und `how`) — in jeder der vier Sprachen. Hat der Agent auf einem deutschen Board `status: done` geschrieben, ist die Karte trotzdem „fertig“;
+- „ja“ und „nein“ in den Schlüsseln `advisor`, `draft`, `solo`, `card_skills`, `card_check`, `pattern`, `global`, `checks`, „alle“ und „keine“ in `card_mcp` — auch in jeder der vier Sprachen. Ein Wechsel der Board-Sprache schreibt diese Zeilen nicht um: sie werden auf jedem Board gleich gelesen. Ältere Versionen des Programms verstehen darin nur die russischen Wörter;
 - Feldbeschriftungen von Karte und Phase (`Was tun:`) und Abschnittsüberschriften des Steckbriefs — auf Russisch und in der Board-Sprache. Eine Beschriftung einer anderen Sprache ist gewöhnlicher Text: die Zeile „Why: …“ in einer deutschen Karte wird nicht zum Feld „Wozu“;
+- das Ziel des Projekts (`.kermach\goals\`) — Wörter, Abschnittsüberschriften und Beschriftungen in jeder der vier Sprachen. Darum schreibt ein Wechsel der Board-Sprache die Zieldateien nicht um. Neue Zeilen schreibt das Programm in der Board-Sprache;
 - Groß- und Kleinschreibung, „ё“ und die Art des Apostrophs (`'`, `’`, `ʼ`) spielen keine Rolle.
 
 Wie das Programm schreibt: neue Werte im Kopf und neue Beschriftungen — in der Board-Sprache. Beschriftungen, die schon in der Datei stehen, ändert es nicht.
@@ -531,6 +620,27 @@ Wörter nach Sprachen:
 | `настоящая` | `справжня` | `real` | `echt` |
 | `подставная` | `підставна` | `fake` | `simuliert` |
 | `только человек` | `лише людина` | `human only` | `nur Mensch` |
+| `проверяющий` | `перевіряльник` | `checker` | `Prüfer` |
+| `да` | `так` | `yes` | `ja` |
+| `нет` | `ні` | `no` | `nein` |
+| `все` (`card_mcp`) | `все` | `all` | `alle` |
+| `никаких` (`card_mcp`) | `ніяких` | `none` | `keine` |
+| `высокая` | `висока` | `high` | `hoch` |
+| `обычная` | `звичайна` | `normal` | `normal` |
+| `низкая` | `низька` | `low` | `niedrig` |
+| `простая` | `проста` | `simple` | `einfach` |
+| `сложная` | `складна` | `complex` | `komplex` |
+| `действует` | `діє` | `active` | `aktiv` |
+| `закрыта` | `закрита` | `closed` | `geschlossen` |
+| `Результат` | `Результат` | `Result` | `Ergebnis` |
+| `Чем нельзя жертвовать` | `Чим не можна жертвувати` | `What must not be sacrificed` | `Was nicht geopfert werden darf` |
+| `Чего не делаем` | `Чого не робимо` | `What we do not do` | `Was wir nicht tun` |
+| `Условия` | `Умови` | `Conditions` | `Bedingungen` |
+| `Проверка` | `Перевірка` | `Check` | `Prüfung` |
+| `Состояние` | `Стан` | `State` | `Zustand` |
+| `открыто` | `відкрито` | `open` | `offen` |
+| `выполнено` | `виконано` | `done` | `erfüllt` |
+| `снято` | `знято` | `dropped` | `gestrichen` |
 | `Что сделать` | `Що зробити` | `What to do` | `Was tun` |
 | `Зачем` | `Навіщо` | `Why` | `Wozu` |
 | `Файлы` | `Файли` | `Files` | `Dateien` |
@@ -564,7 +674,7 @@ Aufgabenvorlagen nennen ein Board-Wort mit dem Platzhalter `{доска:<russisc
 Die Nummer ist im Projekt gemeinsam und wird vergeben, sobald die Karte erscheint, auch im Eingang. Beim Verschieben in eine Phase ändert sie sich nicht.
 
 Eine neue Karte oder ein neuer Eintrag — per Befehl im Kermach-Terminal: `kermach roadmap new t "Titel"` oder `kermach roadmap new d "Kern" --card t12`. Die Nummer vergibt das Programm: zwei Agenten zugleich nehmen nicht dieselbe Nummer.
-Felder der Karte — mit Flags: `--text` — „Was tun“, `--why` — „Wozu“, `--files` — „Dateien“, `--check` — „Wie prüfen“ (t1439). Die Prüfung gehört in `--check`, nicht in `--text`: sonst bleibt „Wie prüfen“ leer, und die Roadmap-Prüfung lässt die Welle nicht starten. Eine Karte in einer Phase ohne `--check` ist eine Anmerkung in der Ausgabe des Befehls. Eine Karte, die bereits Abgenommenes repariert — `--bug-phase fN --bug-by wer`: ein falscher Wert, eine Phase, die nicht auf dem Board ist, und `--bug-phase` ohne `--bug-by` werden mit Code 1 abgelehnt (t1637).
+Felder der Karte — mit Flags: `--text` — „Was tun“, `--why` — „Wozu“, `--files` — „Dateien“, `--check` — „Wie prüfen“ (t1439). Die Prüfung gehört in `--check`, nicht in `--text`: sonst bleibt „Wie prüfen“ leer, und die Roadmap-Prüfung lässt die Welle nicht starten. Eine Karte in einer Phase ohne `--check` ist eine Anmerkung in der Ausgabe des Befehls. Die Schlüssel `check_run`, `check_by` und `check_heavy` — mit `--check-run "Befehl"`, `--check-by "Mensch — Grund"` und `--check-heavy`; ein falsches Wort in `--check-by` wird mit Code 1 abgelehnt. Die Schlüssel `priority`, `priority_why`, `complexity` und `complexity_why` — mit den Flags `--priority hoch`, `--priority-why "Grund"`, `--complexity komplex` und `--complexity-why "Grund"`; ein falsches Wort und `--complexity` ohne `--complexity-why` werden mit Code 1 abgelehnt. Eine Karte, die bereits Abgenommenes repariert — `--bug-phase fN --bug-by wer`: ein falscher Wert, eine Phase, die nicht auf dem Board ist, und `--bug-phase` ohne `--bug-by` werden mit Code 1 abgelehnt (t1637). Der Schlüssel `goal` ist das Flag `--goal c1,c3`; eine Bedingung, die das Ziel nicht hat, keine Nummer oder kein aktives Ziel — Ablehnung, Code 1.
 
 Eine neue Karte von Hand:
 1. Finde die größte Nummer — in `counter.json` und unter den Dateien `t<N>.md`.

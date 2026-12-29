@@ -277,6 +277,22 @@ describe('replay: new keys of a dictionary (D-039)', () => {
     expect(on({ remove: { field: 'dict', keys: ['x'] } })).toThrow(/the baseline has not/);
     expect(on({ remove: { field: 'dict', keys: [] } })).toThrow(/a remove without/);
   });
+  it('a key with another text is red without its entry and green with it, and nothing else may differ (D-100)', () => {
+    const { insert: _i, ...at } = div;
+    const other = { ...at, id: 'D-100', change: { field: 'dict', keys: { a: '9' } } };
+    expect(diff(base, now({ a: '9', b: '2' }))).not.toBeNull();
+    expect(diff(base, now({ a: '9', b: '2' }), MOVED, [other])).toBeNull();
+    for (const words of [{ a: '1', b: '2' }, { a: '9', b: '3' }, { b: '2', a: '9' }, { b: '2' }] as Record<
+      string,
+      string
+    >[])
+      expect(diff(base, now(words), MOVED, [other]), JSON.stringify(words)).not.toBeNull();
+    const on = (d: object) => () => adjusted('s', base, MOVED, [{ ...other, ...d }]);
+    expect(on({ launch: 1 })).toThrow(/changes nothing/);
+    expect(on({ change: { field: 'dict', keys: { x: '9' } } })).toThrow(/the baseline has not/);
+    expect(on({ change: { field: 'dict', keys: { a: '1' } } })).toThrow(/has with that value/);
+    expect(on({ change: { field: 'dict', keys: {} } })).toThrow(/a change without/);
+  });
 });
 
 describe('replay: added records (D-025)', () => {
@@ -418,7 +434,7 @@ describe('replay: a drop of one journal line of a page', () => {
   });
 });
 
-describe('replay: the `list` that the plugin Limits asks for on its timer of 30 s (plugins/limits/window.js:514)', () => {
+describe('replay: the `list` that the plugin Limits asks for on its timer of 30 s (plugins/limits/window.js)', () => {
   const isNext = (win: string) => win.startsWith('project:');
   const limits = plugin('limits', 'get');
   const quiet = [launch(0), step('a'), limits, step('b')];

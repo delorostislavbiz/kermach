@@ -160,6 +160,8 @@ export const Plugins = Mount.makeStream(
       recent: Schema.Array(Schema.String),
       /** The agent shown last, '' none. */
       agent: Schema.String,
+      /** The agent of the tab on the screen, or the one that was open last (`host.openAgent()`). */
+      openAgent: Schema.Struct({ kind: Schema.String, name: Schema.String }),
       /** The page tabs with their places, how many tabs the strip has, and the asks for the focus of the tab on the screen. */
       pages: Schema.Array(
         Schema.Struct({
@@ -205,6 +207,7 @@ export const Plugins = Mount.makeStream(
             pages: pages.api,
             place: (id) => document.getElementById(id) as HTMLElement,
             terminals: () => now.terminals,
+            openAgent: () => now.openAgent,
             isActive: (sid) => now.active === sid,
             tr: () => translator(registry.get(langAtom)),
             openTab: openTabOf(
