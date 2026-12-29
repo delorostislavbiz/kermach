@@ -234,6 +234,8 @@ removed `daemon/daemon.js` from the app.
 - **Tests** (`test/`): scenarios on a real daemon and pty (`golden/scenarios`, harness `golden/harness.ts`), the
   maintainer's checks (`golden/ported`), unit tests (`unit`), app smoke (`smoke`; CI runs it in parallel legs, `smoke/legs.cjs`, and `pnpm run test:smoke` in
   one row). The scenarios run against both daemons.
+  `pnpm run test` runs the scenarios, `unit`, `domain` and `main-domain` in one row; CI runs the same files in parts
+  (`test/parts.cjs`) and checks them together (`test/suite.mts`, the job `suite`).
 - **The daemon** (`daemon/next/`, bundled to `dist/daemon-next.cjs`), the only one since the cutover (ADR 0005);
   `daemonEntry()` in `daemon/client.js` names the file. It was built beside legacy as a second daemon and chosen per
   channel until 11.12:
@@ -476,7 +478,13 @@ working tree `build/stale-build.cjs` says when `renderer/dist/` is missing or ol
 the installed app has no such check.
 
 **The workbench.** `pnpm run workbench` (`renderer/next/vite.dev.config.ts`) serves the screens over the fake bridge on
-loopback, with Effect UI's devtools and their MCP server. It is never built, and the app's windows never load it.
+loopback, with Effect UI's devtools and their MCP server. It is never built, and the app's windows never load it. Every `Case`
+(`/__workbench/<Component>/<key>`) and both pages are drawn in a theme of the program, Termius Dark unless the address says
+otherwise: `?theme=light` or `?theme=dark`, or the switch at the top of the page, which stays above an open menu or dialog.
+`?bare` takes away the switch and the inspector, for a picture. A section of "Settings" is drawn inside the dialog it has in
+the program, with the title and the list of the sections left empty (`vite.dev.sheets.ts`). The theme is that of
+`main/ui-themes.ts`, put on `<html>` by `renderer/next/src/workbench-setup.ts` and into the registry of a `Case` by `casePage`
+of `workbench-theme.ts`: a `Case` with a component that reads atoms takes its layer from there.
 
 **Checks.**
 - Unit and component tests `test/unit/renderer-*.test.mts`; `renderer-adapter-only.test.mts` holds the one reader of the

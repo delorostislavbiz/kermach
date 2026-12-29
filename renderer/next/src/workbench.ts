@@ -5,11 +5,13 @@ import { BrowserHost } from 'effect/ui/html';
 import { makeFake } from './adapter/fake.ts';
 import { start } from './mount.ts';
 import { ProjectsFrame } from './projects/frame.ts';
+import './workbench-setup.ts';
+import { LOOK } from './workbench-theme.ts';
 
 /** Fixture data: no user data. The projects page asks for no preferences (first-read.ts). */
 const fake = makeFake({
   'settings:first': () => ({
-    look: null,
+    look: LOOK,
     dict: null,
     version: '0.0.0-workbench',
     tabIcons: [],

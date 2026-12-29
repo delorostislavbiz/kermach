@@ -18,8 +18,8 @@ const folder = (git: boolean): Record<string, FakeHandler> => ({
   'projects:canHistory': () => git && { git },
 });
 export const ProjectMenuCases = Case.make(ProjectMenu, {
-  plain: { props, layer: pageOf(EMPTY, null, folder(false)) },
-  gitCopy: { props, layer: pageOf(EMPTY, null, folder(true)) },
+  plain: { props, layer: pageOf(EMPTY, undefined, folder(false)) },
+  gitCopy: { props, layer: pageOf(EMPTY, undefined, folder(true)) },
   old: { props, layer: pageOf(EMPTY, OLD, folder(true)) },
 });
 
@@ -31,7 +31,7 @@ const presets = {
     { name: 'Research', desc: 'Texts and sources', color: '#996633', icon: 'search', git: false, files: 2 },
   ],
 };
-const layer = pageOf(EMPTY, null, { 'projects:presets': () => presets });
+const layer = pageOf(EMPTY, undefined, { 'projects:presets': () => presets });
 export const AddProjectCases = Case.make(AddProject, {
   menu: { props: { how: How.cases.Menu.make(at) }, layer },
   create: { props: { how: How.cases.New.make({}) }, layer },

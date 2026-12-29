@@ -10,14 +10,14 @@
 //
 // It is the run itself that is counted, so nothing depends on the order of the files or on the workers. A run that
 // did not take every test file of test/unit and test/domain (one file, a folder, a name filter) says nothing about
-// the edges and is not checked. `KERMACH_NO_LIFE_EDGES=1` switches the ratchet off (a tool that runs the suite many
-// times with a broken source, like a mutation run).
+// the edges and is not checked. A part of the set, as CI runs it (test/parts.cjs), is not checked either: it leaves the files
+// it ran and the edges they took in a file, and test/suite.mts checks all the parts together. `KERMACH_NO_LIFE_EDGES=1`
+// switches the ratchet off (a tool that runs the suite many times with a broken source, like a mutation run).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { next } from '../daemon/next/core/life.ts';
-import { EVENTS, STAGES, edgeName } from './life-edges.ts';
+import { checkEdges, listed } from './life-edges.check.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -33,6 +33,10 @@ export default function setup(): (() => void) | void {
   const filtered = process.argv.some((a) => a === '-t' || a.startsWith('--testNamePattern') || a === '--changed');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-life-edges-'));
   process.env.KERMACH_LIFE_EDGES = dir;
+  // Taken out of the environment: a run that a test starts is not this part.
+  const { KERMACH_TEST_PART: part, KERMACH_TEST_PART_DATA: data } = process.env;
+  delete process.env.KERMACH_TEST_PART;
+  delete process.env.KERMACH_TEST_PART_DATA;
   return () => {
     const lines = fs
       .readdirSync(dir)
@@ -45,24 +49,20 @@ export default function setup(): (() => void) | void {
     const say = (text: string): void => console.log(`life edges: ${text}`);
     const missing = wanted.filter((f) => !ran.has(f));
     if (filtered) return say('not checked — the run has a name filter');
+    const passed = new Set(lines.filter((l) => l.startsWith('edge ')).map((l) => l.slice(5)));
+    if (part && data) {
+      const files = [...ran].map((f) => path.relative(path.dirname(HERE), f).split(path.sep).join('/'));
+      fs.mkdirSync(path.dirname(data), { recursive: true });
+      fs.writeFileSync(data, JSON.stringify({ part, files: files.sort(), edges: [...passed].sort() }, null, 1));
+      return say(`${passed.size} in the part ${part}, checked with the other parts (test/suite.mts)`);
+    }
     if (missing.length)
       return say(`not checked — ${missing.length} of ${wanted.length} unit and domain test files were not in the run`);
-    const passed = new Set(lines.filter((l) => l.startsWith('edge ')).map((l) => l.slice(5)));
-    const allow: Record<string, string> = JSON.parse(
-      fs.readFileSync(path.join(HERE, 'unit', 'core', 'life-edges.allow.json'), 'utf8'),
-    );
-    const legal = STAGES.flatMap((s) => EVENTS.filter((e) => !next(s, e).illegal).map((e) => edgeName(s, e)));
-    const unlisted = legal.filter((e) => !passed.has(e) && !(e in allow));
-    const stale = Object.keys(allow).filter((e) => passed.has(e));
-    const taken = legal.filter((e) => passed.has(e)).length;
-    say(`checked — ${taken} of ${legal.length} legal edges are passed by a test, ${Object.keys(allow).length} listed`);
-    if (!unlisted.length && !stale.length) return;
+    const { line, problems } = checkEdges(passed, listed());
+    say(line);
+    if (!problems.length) return;
     throw new Error(
-      [
-        'the ratchet of the life edges (test/life-edges.global.ts):',
-        ...unlisted.map((e) => `  no test passes the legal edge «${e}», and life-edges.allow.json does not name it`),
-        ...stale.map((e) => `  «${e}» is in life-edges.allow.json, and a test passes it now: remove its line`),
-      ].join('\n'),
+      ['the ratchet of the life edges (test/life-edges.global.ts):', ...problems.map((p) => `  ${p}`)].join('\n'),
     );
   };
 }

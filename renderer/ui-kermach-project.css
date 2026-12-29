@@ -200,7 +200,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #panes:not(.split) .pane > .xt
 /* Правая панель: сверху вкладки «Роадмап / Файлы / История / Git», «⋯», «развернуть», «закрыть». #rtabs лежит поверх места над панелями.
    Числа макета (PanelTabs, t2143): полоса 34, поля 6, снизу линия; вкладка 26, поля 8, шрифт 12 (--fs-btn минус .5); выбранная залита акцентом. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs:not([hidden]) { display: flex; position: fixed; z-index: 15; align-items: center; gap: 2px; box-sizing: border-box; height: 34px; padding: 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); border-radius: var(--corner, 11px) var(--corner, 11px) 0 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div { height: 26px; display: flex; align-items: center; padding: 0 8px; font-size: calc(var(--fs-btn, 12.5px) - .5px); color: var(--text); white-space: nowrap; cursor: default; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div { height: 26px; display: flex; align-items: center; padding: 0 8px; border-radius: var(--corner, 6px); font-size: calc(var(--fs-btn, 12.5px) - .5px); color: var(--text); white-space: nowrap; cursor: default; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div:hover { background: var(--selected); color: var(--text); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div.on, html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div.on:hover { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .sp { flex: 1; padding: 0; }
