@@ -444,6 +444,11 @@ const steps = async (p, d) => {
   check('a press on the limits for all agents', await hit('#plugin-limits .lpart'));
   await until(() => js(`${ITEMS}.length > 0`));
   await pick('Все агенты');
+  // The line is given its width here: the window is as wide as the screen of the computer lets it be.
+  const wide = (width) =>
+    js(`void Object.assign(document.getElementById('bottom').style, { width: '${width}px', minWidth: '${width}px' })`);
+  const ALL = 1600;
+  await wide(ALL);
   await work('all agents, by the choice in the menu', { names: 'Claude Codex', bars: 2, icons: 0, room: '0' });
   // Less room, step by step: what is seen at each of them.
   const STEPS = {
@@ -453,8 +458,8 @@ const steps = async (p, d) => {
     3: { bars: 0, names: '', icons: 2, cut: true, fits: true },
   };
   const met = [];
-  for (let width = 1200; width > 300 && !met.includes('3'); width -= 20) {
-    await js(`document.getElementById('bottom').style.width = '${width}px'`);
+  for (let width = ALL; width > 300 && !met.includes('3'); width -= 20) {
+    await wide(width);
     // The width is measured with the next picture, and a window that is not shown makes them slowly.
     await sleep(60);
     const got = await settled(
@@ -467,7 +472,7 @@ const steps = async (p, d) => {
     check(`the bottom line ${width} px wide, step ${got.room}`, !wrong.length, JSON.stringify(got));
   }
   check('the steps of less room, each in its turn', met.join(' ') === '0 1 2 3', met.join(' '));
-  await js("document.getElementById('bottom').style.width = ''");
+  await wide(ALL);
   await work('all of the room again', STEPS[0]);
 
   check('nothing went outside this computer', !outside.length, outside.join(' '));

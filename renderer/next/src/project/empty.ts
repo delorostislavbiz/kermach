@@ -42,6 +42,7 @@ export const empty = <M>(h: Html.H<M>, { tr, shown, choose, more, open }: EmptyP
                   .id('emptyMore')
                   .attrs({ 'data-for': 'more', 'aria-haspopup': 'menu', 'aria-expanded': open ? 'true' : 'false' })
                   .on('click', ({ clickCount }) => more(clickCount === 0))
+                  .on('keydown', ({ key }) => (key === 'ArrowDown' ? more(true) : undefined), { preventDefault: true })
                   .children(`${t('page.drugie', 'More')} ›`),
               ]
             : []),

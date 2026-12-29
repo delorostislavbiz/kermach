@@ -393,6 +393,9 @@ describe.concurrent('a settings file outside git and a copy of the project', { t
       const r = await worktree.remove(copy.path);
       const said = ('dirty' in r && r.dirty) || [];
       expect(said.join('\n').match(/[\w/]*\.env/g), f).toEqual([f]);
+      // Also in a folder that the preparation of the copy made.
+      const again = await worktree.remove(copy.path, { made: ['build'] });
+      expect((('dirty' in again && again.dirty) || []).join('\n').match(/[\w/]*\.env/g), f).toEqual([f]);
       expect(read(copy.path, f), f).toBe(ENV);
       put(project, { [f]: 'KEY=another\n' });
     }
@@ -407,6 +410,17 @@ describe.concurrent('a settings file outside git and a copy of the project', { t
     fs.rmSync(path.join(project, '.env'));
     expect(await worktree.remove(copy.path)).toMatchObject({ dirty: [expect.stringMatching(/: \.env$/)] });
     expect(read(copy.path, '.env')).toContain(PASSWORD);
+  });
+
+  it('... also in a folder that the preparation of the copy made', async () => {
+    const project = newProject({}, { 'build/.env': ENV });
+    const copy = await newCopy(project);
+    put(copy.path, { 'build/.env': `${ENV}PORT=1\n` });
+    fs.rmSync(path.join(project, 'build/.env'));
+    expect(await worktree.remove(copy.path, { made: ['build'] })).toMatchObject({
+      dirty: [expect.stringMatching(/: build\/\.env$/)],
+    });
+    expect(read(copy.path, 'build/.env')).toContain(PASSWORD);
   });
 
   it('... a file git ignores is named once', async () => {
@@ -1408,6 +1422,7 @@ describe.concurrent('kermach copy', { timeout: 120000 }, () => {
     expect(merged.status).toBe(4);
     expect(merged.err).toContain('.env');
     expect(merged.err).toContain('.gitignore');
+    expect(merged.err, 'the language of the command').toContain('в коммитах копии есть файлы настроек');
     expect(leaked(project, 'HEAD')).toBe(false);
   });
 

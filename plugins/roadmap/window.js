@@ -813,7 +813,7 @@ function roadmapSetup(host) {
     let meta = shownWord(c);
     let tone = '';
     // A draft of a far phase (t1325, the "draft" field set to yes): the "all" and "independent" waves do not take it until "How to check" is filled in on the check.
-    if (c.status !== 'готово' && String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да') meta += ` · ${T('draft', 'draft')}`;
+    if (c.status !== 'готово' && c.draft) meta += ` · ${T('draft', 'draft')}`;
     // The place in a wave (t687): "waits for a slot" before the start; "tab closed, card not done" and "not launched" after.
     const wi = wItems.get(c.id);
     if (wi && wi.st === 'closed' && c.status !== 'готово') { meta += ` · ${T('wave.closed', 'tab closed, card not done')}`; tone = ' warn'; }
@@ -994,6 +994,7 @@ function roadmapSetup(host) {
     /** @type {Record<string, string>} */
     const W = { noReview: T('check.noReview', 'phase {phase}: no review card', v), noCriteria: T('check.noCriteria', 'phase {phase}: no done criteria', v),
       noCheck: T('check.noCheck', '{id}: no “How to check”', v), noFiles: T('check.noFiles', '{id}: no “Files”', v),
+      noCheckRun: T('check.noCheckRun', '{id}: no check command (check_run) and no reason why a command cannot check it (check_by)', v),
       reviewCrit: T('check.reviewCrit', '{id} (review): “How to check” lacks {n} of {all} phase criteria', v),
       dependsGone: T('check.dependsGone', '{id}: depends on {dep}, but there is no such card', v), cycle: T('check.cycle', 'dependency cycle: {ring}', v) };
     return got(W, x.code) || String(x.reason || x.code);

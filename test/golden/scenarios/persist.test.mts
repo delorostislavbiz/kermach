@@ -83,6 +83,28 @@ describe(`sessions.json (${IMPL})`, { timeout: 90000 }, () => {
     expect(daemonLog()).not.toMatch(/необработанная ошибка|упал:/);
   });
 
+  // Only Windows refuses a rename over a file that is open. The frozen daemon writes the change with the next one (#354).
+  it.skipIf(process.platform !== 'win32' || IMPL === 'legacy')(
+    'the file is open in another program at the moment of the write: the change reaches it as soon as it is let go',
+    async () => {
+      const sid = sids()![0]!;
+      await sleep(1200);
+      const told = daemonLog().split(`не записал ${FILE}`).length;
+      const fd = fs.openSync(FILE, 'r');
+      try {
+        await c.request('update', { sid, meta: { n: 8 } });
+        // The write was tried: its temporary file waits.
+        expect(await waitFor(() => fs.existsSync(TMP), 5000)).toBe(true);
+        expect(readJson('sessions.json').sessions[0].meta.n).toBe(7);
+      } finally {
+        fs.closeSync(fd);
+      }
+      // No other change comes.
+      expect(await waitFor(() => readJson('sessions.json')?.sessions[0]?.meta?.n === 8, 5000)).toBe(true);
+      expect(daemonLog().split(`не записал ${FILE}`).length).toBe(told);
+    },
+  );
+
   it('a daemon that died leaves its list to the next one as sessions.previous.json; the next one starts clean', async () => {
     const before = readJson('sessions.json');
     const old = await c.request('list', {});

@@ -452,9 +452,14 @@ const steps = async (p, d) => {
   begun = Date.now();
   await start(tab.guest, 'held.txt');
   await lineAs(tab.sid, /Сохранить в/);
-  const [folder] = files(TEMP, 'kermach-dl-');
-  const inFolder = await until(() => fs.existsSync(path.join(TEMP, folder, 'held.txt')));
-  const holds = !!inFolder && (await hold(path.join(TEMP, folder, 'held.txt'), 1500));
+  // The folder of the download before can come back for a moment (temp-gone.js): the one with this file is meant.
+  const inFolder = await until(() =>
+    files(TEMP, 'kermach-dl-')
+      .map((n) => path.join(TEMP, n, 'held.txt'))
+      .find((f) => fs.existsSync(f)),
+  );
+  const found = kept();
+  const holds = !!inFolder && (await hold(inFolder, 1500));
   answered = Date.now();
   await answer(tab.sid, 'no');
   await lineAs(tab.sid, /отменена/);
@@ -462,7 +467,7 @@ const steps = async (p, d) => {
   check(
     'B10: the temporary folder goes even while another program holds the file for a moment',
     holds && temps() === 0,
-    JSON.stringify({ holds, temps: temps(), kept: kept(), log: wrote() }),
+    JSON.stringify({ holds, found, temps: temps(), kept: kept(), log: wrote() }),
   );
   leftBehind(begun, answered);
   await hush(tab.sid);

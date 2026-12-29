@@ -63,6 +63,8 @@ type Page = {
   /** An item of the menu. */
   readonly item: (id: string) => TestHost.TestElement | undefined;
   readonly press: (id: string) => Effect.Effect<void>;
+  /** A key on a button. */
+  readonly key: (id: string, name: string) => Effect.Effect<void>;
   /** The menu tells the page that a press outside or Esc closes it. */
   readonly leaves: (how: 'close' | 'esc') => Effect.Effect<void>;
   readonly panes: () => readonly (readonly [string | undefined, boolean])[];
@@ -141,6 +143,13 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
             if (!el) throw new Error(`no element ${id}`);
             // As a key presses it: a mouse opens the menu beside an item by resting on it.
             Locator.fire(el, 'click', { pointerType: '', clickCount: 0 });
+            return wait();
+          }),
+        key: (id, name) =>
+          Effect.suspend(() => {
+            const el = byId(id);
+            if (!el) throw new Error(`no element ${id}`);
+            Locator.fire(el, 'keydown', { key: name });
             return wait();
           }),
         leaves: (how) =>
@@ -574,6 +583,20 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         expect(page.byId('emptyMore')?.attrs['aria-expanded']).toBe('true');
       }),
     );
+  });
+
+  it('P27, P28: the down key opens the menu from "New tab" and from "More ›", another key does not', async () => {
+    for (const id of ['newTab', 'emptyMore'])
+      await open({ 'term:list': () => ({ sessions: [] }) }, (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          yield* page.key(id, 'ArrowRight');
+          expect([id, page.menu()]).toEqual([id, null]);
+          yield* page.key(id, 'ArrowDown');
+          expect([id, page.menu()?.includes('addAgentsDlg')]).toEqual([id, true]);
+          expect(page.byId(id)?.attrs['aria-expanded']).toBe('true');
+        }),
+      );
   });
 
   it('P27: with KERMACH_AUTOSTART an empty window opens that kind itself, and shows no buttons', async () => {
