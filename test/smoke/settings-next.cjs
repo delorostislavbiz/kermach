@@ -163,16 +163,16 @@ const sideOf = (w) => {
   const key = (keyCode) => {
     for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode });
   };
-  /** A key as a keyboard makes it: with its letter. `times`: held down, with so many repeats. */
-  const typed = async (keyCode, times = 0) => {
+  /** A key as a keyboard makes it: with its letter. `times`: held down, with so many repeats; `others`: the keys held with it. */
+  const typed = async (keyCode, times = 0, others = []) => {
     const letter = { Enter: '\r', Space: ' ' }[keyCode] ?? (keyCode.length === 1 ? keyCode : '');
     for (let i = 0; i <= times; i++) {
-      const modifiers = i ? ['isAutoRepeat'] : [];
+      const modifiers = i ? ['isAutoRepeat', ...others] : others;
       wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
       if (letter) wc.sendInputEvent({ type: 'char', keyCode: letter, modifiers });
       if (times) await sleep(30);
     }
-    wc.sendInputEvent({ type: 'keyUp', keyCode });
+    wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers: others });
     await settle();
   };
   const centre = async (sel) => {
@@ -635,12 +635,28 @@ const controls = async (s) => {
       'option kermach:system',
     ]);
   }
+  for (const [by, ...others] of [
+    ...['Left', 'Right', 'Home', 'End', 'PageUp', 'PageDown', 'F4'].map((k) => [k]),
+    ['Up', 'alt'],
+    ['Down', 'alt'],
+  ]) {
+    await start();
+    await s.typed(by, 0, others);
+    same(`the list: ${[...others, by].join('+')} does nothing on the closed one`, await now(), [[], false, BOX]);
+  }
+  await opened();
+  await s.typed('Down');
+  for (const by of ['PageUp', 'PageDown', 'Left', 'Right']) {
+    await s.typed(by);
+    same(`the list: ${by} does nothing on the open one`, await now(), [[], true, 'option kermach:light']);
+  }
+  await opened();
   const walk = [];
   for (const k of ['Down', 'Down', 'End', 'Down', 'Home', 'Up', 't']) {
     await s.typed(k);
     walk.push((await focus()).slice(7));
   }
-  same('the list: the arrows, Home, End and a letter go over the options', walk, [
+  same('the list: Up, Down, Home, End and a letter go over the options', walk, [
     'kermach:light',
     'kermach:dark',
     'termius',

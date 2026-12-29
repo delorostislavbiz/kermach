@@ -5,7 +5,7 @@
 // - It stands in a dialog and is no surface of its own (surface.ts): a surface closes the one before it, which would be that
 //   dialog. The keys are heard before the dialog's instead (`Listen`).
 // - Esc leaves the value, Enter, the space bar and Tab choose, the chosen option again says nothing. '' is a value like the
-//   others, a value that is not there shows nothing. A letter on the closed list chooses, the arrows open it (D-104).
+//   others, a value that is not there shows nothing. A letter on the closed list chooses, Up and Down open it (D-104).
 import { Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
