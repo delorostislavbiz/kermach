@@ -621,6 +621,21 @@ const run = async () => {
     await typed('Escape');
     await gone(DIALOG);
 
+    // Enter opens the question from a button and is still held: its repeats would press "Cancel", which has the focus.
+    await js(`document.getElementById('ask').focus()`);
+    await down('Enter');
+    await has(DIALOG);
+    for (let i = 0; i < 3; i++) await wc.capturePage();
+    await letGo('Enter', 4);
+    same(
+      'a question opened by Enter that is still held: the repeats answer nothing',
+      [await last(), await focusAt()],
+      ['menu:confirm', 'dialog.cancel'],
+    );
+    await typed('Enter');
+    await gone(DIALOG);
+    same('… and a new press of Enter answers it', await last(), 'confirm:false');
+
     const CROSS = '.dlg .x';
     for (const [id, name, how, answer] of [
       ['confirm', 'Esc', () => typed('Escape'), 'confirm:false'],
