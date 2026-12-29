@@ -73,9 +73,10 @@ export const casesPage = (html: string, url: string): string => {
     .filter(Boolean)
     .map((s) => `<style>\n${s}\n</style>`)
     .join('\n');
-  // Its <body> as the page's: the sheets ask for its class (projwin on the projects page).
-  const body = /<body\b[^>]*>/i.exec(source)?.[0] ?? '<body>';
-  return html.replace(/<\/head>/i, `${tags}\n${rules}\n</head>`).replace(/<body\b[^>]*>/i, body);
+  // Its <body> as the page's: the sheets ask for its class (projwin on the projects page). It is the one after the head: a
+  // comment of the page's rules names the tag too, so the rules go in after it is in its place.
+  const body = /<\/head>\s*(<body\b[^>]*>)/i.exec(source)?.[1] ?? '<body>';
+  return html.replace(/<body\b[^>]*>/i, body).replace(/<\/head>/i, `${tags}\n${rules}\n</head>`);
 };
 
 /** The addresses a sheet asks for: `@import`s and `url()`s, not data, not another host, not a fragment. */

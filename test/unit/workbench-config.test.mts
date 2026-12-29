@@ -5,6 +5,12 @@ import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { Effect } from 'effect';
+import { AtomRegistry } from 'effect/reactivity';
+import { makeFake } from '../../renderer/next/src/adapter/fake.ts';
+import { lookAtom } from '../../renderer/next/src/shared/look.ts';
+import { casePage, lookOf, themeOf } from '../../renderer/next/src/workbench-theme.ts';
+import { LOOKS } from './legacy-page.mts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const NEXT = path.join(ROOT, 'renderer', 'next');
@@ -24,7 +30,8 @@ describe('the workbench (plan §2.10)', () => {
     const cfg = read('vite.dev.config.ts');
     expect(cfg).toMatch(/host: '127\.0\.0\.1', port: 5174, strictPort: true/);
     expect(cfg).toMatch(/dispatch: false/);
-    expect(cfg).toMatch(/workbench: \{ cases: '\/src\/\*\*\/\*\.cases\.ts' \}/);
+    // The setup is the theme and its switch: without it a Case has no `data-ui`.
+    expect(cfg).toContain("workbench: { setup: '/src/workbench-setup.ts', cases: '/src/**/*.cases.ts' }");
   });
 
   it('is never built: the build has only the two pages and no devtools', () => {
@@ -39,6 +46,23 @@ describe('the workbench (plan §2.10)', () => {
     );
     for (const f of ['src/project.ts', 'src/projects.ts', 'src/mount.ts', 'src/frame.ts', 'src/first-read.ts'])
       expect(read(f), f).not.toMatch(/from '[^']*(workbench|fake|ui-devtools)[^']*'/);
+  });
+});
+
+describe('the theme of the workbench', () => {
+  it('is the one the address names, with the look main gives; Termius Dark without a name or with an unknown one', () => {
+    const of = (search: string) => lookOf(themeOf(search));
+    const main = Object.fromEntries(LOOKS);
+    expect(of('?theme=light')).toEqual(main['kermach light']);
+    expect(of('?bare&theme=dark')).toEqual(main['kermach dark']);
+    for (const search of ['', '?theme=termius', '?theme=studio', '?theme=toString'])
+      expect(of(search), search).toBeNull();
+  });
+
+  it('is in the registry of a Case too: what a component paints by value has the colours of the same theme', async () => {
+    const light = lookOf('light');
+    const read = Effect.map(AtomRegistry.AtomRegistry, (registry) => registry.get(lookAtom));
+    expect(await Effect.runPromise(read.pipe(Effect.provide(casePage(makeFake().layer, light))))).toEqual(light);
   });
 });
 
