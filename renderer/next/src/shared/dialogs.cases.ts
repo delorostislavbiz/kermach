@@ -8,8 +8,12 @@ import { Confirm } from './confirm.ts';
 import { Menu } from './menu.ts';
 import { Rename } from './rename.ts';
 
+/** The menu reads the look and the own icons of the page; the dialog of the look changes the settings. */
+const layer = casePage(makeFake().layer);
+
 export const MenuCases = Case.make(Menu, {
   all: {
+    layer,
     props: {
       x: 40,
       y: 40,
@@ -34,8 +38,6 @@ export const ConfirmCases = Case.make(Confirm, {
   plain: { props: { title: 'Restart?', text: 'Restart now?', ok: 'Restart' } },
 });
 const LOOK = { name: 'One', sub: 'D:/one', color: '#C87814', icon: 'cpu' };
-/** It changes the settings when a person adds an icon, so it needs the services of a page. */
-const layer = casePage(makeFake().layer);
 export const ColorIconCases = Case.make(ColorIcon, {
   tab: { props: LOOK, layer },
   project: { props: { ...LOOK, image: '' }, layer },

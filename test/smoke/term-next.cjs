@@ -76,7 +76,12 @@ const resizes = [];
 ipcMain.on('term:resize', (e, ...args) => resizes.push({ wc: e.sender.id, args }));
 /** What the pages sent to the programs of their tabs. */
 const writes = [];
-ipcMain.on('term:write', (_e, { data }) => writes.push(data));
+/** The tab each of them was for. */
+const wroteTo = [];
+ipcMain.on('term:write', (_e, { sid, data }) => {
+  writes.push(data);
+  wroteTo.push(sid);
+});
 /** The made-up clipboard: the texts of the next reads, how long a read takes, how many there were, what was written. */
 const clip = { next: [], ms: [], reads: 0, written: [] };
 /** The calls of the clipboard of Electron: there must be none. */
@@ -891,8 +896,8 @@ const run = async () => {
     check(
       'a folder has its menu; «Open in terminal» asks main for that folder, Esc asks nothing more; then the focus is in the terminal (X9)',
       folder.items === 'project,terminal,folder,copy' &&
-        // As on the legacy page: a menu hears only Esc and leaves the focus where it is.
-        folder.where === 'menu, terminal' &&
+        // The keys of an open menu are its own (divergence: D-099).
+        folder.where === 'menu, not the terminal' &&
         asked === JSON.stringify([['link:has', project]]) &&
         picked === JSON.stringify([['link:terminal', project]]) &&
         leftMenu === asked &&
@@ -1010,12 +1015,14 @@ const run = async () => {
       }),
     );
 
-    // The question takes the place of the menu. Its Enter is for «Cancel».
-    await onRow(project, CLICK);
-    await menuOpen();
+    // The question takes the place of the menu. Its Enter is for «Cancel». The paste is asked for before the menu is there: in
+    // an open menu Ctrl+V is not for the terminal (divergence: D-099).
     clip.next = ['three\nfour'];
+    clip.ms = [1500];
     await js(ctrlV);
-    await until(open, 40, 50);
+    await onRow(project, CLICK);
+    const underQuestion = await menuOpen();
+    await until(open, 60, 50);
     await sleep(300);
     const over = { menu: await js(ITEMS), where: await js(WHERE) };
     await js(enter);
@@ -1026,8 +1033,12 @@ const run = async () => {
     links.asked.length = 0;
     check(
       'a question that takes the place of a menu keeps the focus, and no program gets its Enter; then the focus is in the terminal (D-051)',
-      over.menu === '' && over.where === 'question 1' && noEnterInQuestion === '[]' && afterQuestion === 'terminal 0',
-      JSON.stringify({ over, noEnterInQuestion, afterQuestion }),
+      underQuestion === 'project,terminal,folder,copy' &&
+        over.menu === '' &&
+        over.where === 'question 1' &&
+        noEnterInQuestion === '[]' &&
+        afterQuestion === 'terminal 0',
+      JSON.stringify({ underQuestion, over, noEnterInQuestion, afterQuestion }),
     );
 
     // Main answers on the folder late: its menu takes the place of a question about a paste.
@@ -1056,6 +1067,127 @@ const run = async () => {
         atLast === 'terminal',
       JSON.stringify({ question, instead, noEnterInMenu, atLast }),
     );
+
+    // An open menu has the keys, and gives them back however it goes (divergence: D-099). The keys and the presses are those
+    // of the window: from the opening of the menu on, the program of the tab on the screen gets the letter typed after it.
+    {
+      wc.focus();
+      /** A key as a keyboard gives it: with its letter, and `repeats` more while it is held. */
+      const real = async (keyCode, repeats = 0) => {
+        const char = keyCode === 'Return' ? '\r' : keyCode === 'Space' ? ' ' : keyCode.length === 1 ? keyCode : '';
+        for (let i = 0; i <= repeats; i++) {
+          const modifiers = i ? ['isAutoRepeat'] : [];
+          wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+          if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
+          await sleep(40);
+        }
+        wc.sendInputEvent({ type: 'keyUp', keyCode });
+        await sleep(40);
+      };
+      /** A press in the middle of the element, or at a point from its corner. */
+      const press = async (sel, button = 'left', at = null) => {
+        const r = await js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();
+          return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
+        const zoom = wc.getZoomFactor();
+        const x = Math.round((r.x + (at ? at[0] : r.width / 2)) * zoom);
+        const y = Math.round((r.y + (at ? at[1] : r.height / 2)) * zoom);
+        for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button, clickCount: 1 });
+      };
+      const FOLDER = 'project,terminal,folder,copy';
+      const isFolder = async () => (await js(ITEMS)) === FOLDER;
+      /** Opens the menu of the folder, closes it by `how`, types a letter: what main was asked, and who got what. */
+      const typedAfter = async (how) => {
+        // The program writes on the screen too: the path is put there anew.
+        await put(`\r\n${project}\r\n`);
+        links.asked.length = 0;
+        const first = writes.length;
+        await onRow(project, CLICK);
+        await until(isFolder, 40, 50);
+        await sleep(100);
+        await how();
+        const gone = await menuGone();
+        await sleep(200);
+        await real('x');
+        await sleep(200);
+        from = writes.length;
+        // A program that asked to hear of the focus hears that it left and came back, as with a dialog: not a key.
+        const keys = writes.map((data, i) => ({ data, sid: wroteTo[i] })).slice(first);
+        const got = keys.filter(({ data }) => data !== '\x1b[I' && data !== '\x1b[O');
+        return {
+          gone,
+          where: await js(WHERE),
+          asked: links.asked.splice(0).filter(([ch]) => ch !== 'link:has'),
+          got: got.map(({ data }) => data),
+          to: got.map(({ sid }) => tabs.find((t) => t.sid === sid)?.name),
+        };
+      };
+      const same = (name, is, asked = [], to = 'one') =>
+        check(
+          `${name}, and the next letter goes to the program on the screen, alone (D-099)`,
+          JSON.stringify(is) === JSON.stringify({ gone: true, where: 'terminal 0', asked, got: ['x'], to: [to] }),
+          JSON.stringify(is),
+        );
+      const second = async () => {
+        await real('Down');
+        await real('Down');
+      };
+      const chosen = [['link:terminal', project]];
+      const reads = clip.reads;
+      for (const [name, how, asked] of [
+        ['Esc closes the menu', () => real('Escape')],
+        ['Esc held down closes the menu', () => real('Escape', 3)],
+        ['Tab closes the menu', () => real('Tab')],
+        ['a press outside closes the menu', () => press('#panes > .pane.on', 'left', [4, 4])],
+        ['a press on an item chooses it', () => press('.dlg-menu .item[data-id=terminal]'), chosen],
+        ['Enter chooses the item at the arrows', () => second().then(() => real('Return')), chosen],
+        ['Enter held down chooses it once', () => second().then(() => real('Return', 3)), chosen],
+        ['the space bar chooses it', () => second().then(() => real('Space')), chosen],
+        [
+          'letters, arrows and Ctrl+V stay in the open menu',
+          async () => {
+            for (const k of ['z', 'q', 'Down', 'Up', 'End', 'Home']) await real(k);
+            // An event of the page: a real press might go on to the clipboard of the person.
+            await js(ctrlV);
+            await sleep(200);
+            await real('Escape');
+          },
+        ],
+      ])
+        same(name, await typedAfter(how), asked);
+      check(
+        'Ctrl+V in an open menu does not read the clipboard (D-099)',
+        clip.reads === reads,
+        `${clip.reads - reads}`,
+      );
+
+      let before = '';
+      const replaced = await typedAfter(async () => {
+        await real('Escape');
+        await menuGone();
+        // Main answers on the folder late: its menu takes the place of the menu of a tab.
+        links.ms = [1200];
+        await onRow(project, CLICK);
+        await press(`#list > [data-sid="${sidOf('one')}"]`, 'right');
+        before = await menuOpen();
+        await until(isFolder, 60, 50);
+        await real('Down');
+        await real('Escape');
+      });
+      check('the menu of a tab was open first', !!before && before !== FOLDER, before);
+      same('another menu takes the place of the first and is closed', replaced);
+
+      const shownOther = await typedAfter(async () => {
+        wc.send('term:show', { sid: sidOf('two') });
+        await until(async () => (await onNow()) === sidOf('two'), 40, 50);
+        await sleep(200);
+        if (await js(ITEMS)) await real('Escape');
+      });
+      same('main shows another tab while the menu is open', shownOther, [], 'two');
+      // The letter does not stay on the line of that program: its next word would be glued to it.
+      await c.request('write', { sid: sidOf('two'), data: '\r' });
+      wc.send('term:show', { sid: sidOf('one') });
+      await until(async () => (await onNow()) === sidOf('one') && (await js(WHERE)) === 'terminal 0', 40, 50);
+    }
 
     check(
       'the clipboard of the person was not touched',
