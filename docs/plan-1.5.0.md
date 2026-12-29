@@ -277,6 +277,11 @@ Only when small. None of them holds the release.
    link).
 3. The reason why an agent did not start has a Russian «и» in the other three languages too: "no codex.exe и codex.cmd in PATH"
    (`main/find-program.ts:139`). With step 10, which shows the reason in the row.
+4. Automations of a project with a network path can hold the whole program for about 20 seconds when the server does not answer:
+   the path is read in the main process. Read it outside the main process, with a limit of time.
+5. After a restart of the program the tab of a card can come back under a new id. The board knows the tab by its id: when the
+   checker returns the card for rework, it does not find the tab and gives the card to the person, and the agent does not go on by
+   itself. Nothing is lost. 1.3.0 did the same. The board follows the tab to its new id.
 
 ## 10. Not in 1.5.0
 
