@@ -255,6 +255,30 @@ const run = async () => {
       await last(),
     );
     same('the menu: the page heard none of these keys', await js(`document.getElementById('area').dataset.keys`), '0');
+    await pointed();
+    mouse(420, 300, 'right');
+    await until(`document.querySelector('.dlg-menu')?.getBoundingClientRect().x === 420`);
+    same(
+      'the menu: a right click beside it opens it there, and there is one',
+      [
+        (await rect('.dlg-menu')).x,
+        (await rect('.dlg-menu')).y,
+        await js(`document.querySelectorAll('.dlg-menu').length`),
+      ],
+      [420, 300, 1],
+    );
+    await typed('Escape');
+    await gone('.dlg-menu');
+    await js(`(() => { const b = document.body.appendChild(document.createElement('button')); b.id = 'brief'; b.focus();
+      document.getElementById('area').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 220 })); })()`);
+    await has('.dlg-menu');
+    await js(`document.getElementById('brief').remove()`);
+    await typed('Escape');
+    check(
+      'the menu: what had the focus has gone meanwhile: the menu closes, the focus goes to nothing',
+      !!(await gone('.dlg-menu')) && (await chosen())[0] === 'body',
+      (await chosen())[0],
+    );
 
     // "Rename", opened by an item of the menu with one field of the model for both.
     await open('rename');
