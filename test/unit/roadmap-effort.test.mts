@@ -57,4 +57,37 @@ describe('the effort of a card', () => {
     expect(effortOf('щосили')).toBe('щосили');
     expect(agents.launchArgs('claude', '', 'щосили').skipped).toContain('щосили');
   });
+
+  // "high" and "hoch" are words of the effort and of the priority too: each key takes its own meaning.
+  it.each([
+    ['ru', 'высокое', 'высокая', 'сложная'],
+    ['uk', 'високе', 'висока', 'складна'],
+    ['en', 'high', 'high', 'complex'],
+    ['de', 'hoch', 'hoch', 'komplex'],
+  ])(
+    'stands beside the priority and the complexity on a board in %s',
+    (lang, effort, priority, complexity) => {
+      const project = path.join(work, `p${++n}`);
+      const root = path.join(project, '.kermach', 'roadmap');
+      const file = path.join(root, 't1.md');
+      fs.mkdirSync(root, { recursive: true });
+      fs.writeFileSync(path.join(root, 'passport.md'), `---\nlang: ${lang}\n---\n# P\n`);
+      fs.writeFileSync(
+        file,
+        `---\nid: t1\nstatus: в очереди\neffort: ${effort}\npriority: ${priority}\ncomplexity: ${complexity}\ncomplexity_why: why\ndepends: []\ncreated: 2026-11-30 10:00\n---\n# Card\n`,
+      );
+      const read = {
+        effort: 'высокое',
+        priority: 'высокая',
+        complexity: 'сложная',
+        complexity_why: 'why',
+      };
+      expect(board.read(project).cards[0]).toMatchObject(read);
+      board.update(project, 't1', { priority: 'высокая', complexity: 'сложная' });
+      expect(fs.readFileSync(file, 'utf8')).toContain(`\npriority: ${priority}\n`);
+      expect(fs.readFileSync(file, 'utf8')).toContain(`\ncomplexity: ${complexity}\n`);
+      board.update(project, 't1', { priority: 'низкая' });
+      expect(board.read(project).cards[0]).toMatchObject({ ...read, priority: 'низкая' });
+    },
+  );
 });
