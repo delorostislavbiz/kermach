@@ -342,6 +342,26 @@ const threadCode =
 const isHistory = (file) => /[\\/]history[\\/]scan\.js$/.test(file);
 // By hand only, to see what a slow runner gives: TRANSCRIPT_SLOW_HISTORY=<ms> holds the thread's lines about the watch back.
 const SLOW_HISTORY = Number(process.env.TRANSCRIPT_SLOW_HISTORY || 0);
+/**
+ * The programs that the threads run now, by thread, and when one of them began or ended last. A thread says it to main itself
+ * (main/exec-worker.ts: `kid`, `kidDone`). A thread that is stopped while its program runs makes main ask for the list of
+ * processes, so a step that stops one waits for the end first (drive.cjs `threadsIdle`).
+ * @type {Map<object, Set<number>>}
+ */
+const threadKids = new Map();
+let threadKidAt = 0;
+const watchThreadKids = (thread) => {
+  const kids = new Set();
+  threadKids.set(thread, kids);
+  thread.on('message', (m) => {
+    if (!m || typeof m !== 'object') return;
+    if ('kid' in m) kids.add(m.kid);
+    else if ('kidDone' in m) kids.delete(m.kidDone);
+    else return;
+    threadKidAt = Date.now();
+  });
+  thread.once('exit', () => threadKids.delete(thread));
+};
 /** How many times this launch has started that thread. */
 let historyStarts = 0;
 const slowCode = `{ const port = require('worker_threads').parentPort; const post = port.postMessage.bind(port);
@@ -372,6 +392,7 @@ port.postMessage = (m, t) => (m && /^слежение за/.test(m.log) ? void s
           eval: true,
         });
       }
+      watchThreadKids(this);
     }
   };
 }
@@ -1089,6 +1110,7 @@ const h = drive.helpers({
   diag,
   nextRecord,
   inFlight: (win, ch) => inFlight.get(`${win} ${ch}`) || 0,
+  threadsIdleFor: () => ([...threadKids.values()].some((kids) => kids.size) ? 0 : Date.now() - threadKidAt),
 });
 let stepOpen = false;
 let exitSnapped = false;
