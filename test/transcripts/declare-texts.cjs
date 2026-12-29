@@ -167,11 +167,12 @@ function unnamed(id) {
       .readFileSync(REGISTER, 'utf8')
       .split('\n')
       .find((l) => l.startsWith(`| ${id} |`)) || '';
-  const names = [...row.matchAll(/`([\w.-]+?)(\.\*)?`/g)].map((m) => ({ name: m[1], family: !!m[2] }));
+  // A family of keys: `a.b.*`, or `a.b*` when they begin alike.
+  const names = [...row.matchAll(/`([\w.-]+)(\*)?`/g)].map((m) => ({ name: m[1], family: !!m[2] }));
   return JSON.parse(fs.readFileSync(FILE, 'utf8'))
     .filter((/** @type {any} */ d) => d.id === id && (d.insert || d.change))
     .flatMap((/** @type {any} */ d) => Object.keys((d.insert || d.change).keys))
-    .filter((/** @type {string} */ k) => !names.some((n) => (n.family ? k.startsWith(`${n.name}.`) : k === n.name)));
+    .filter((/** @type {string} */ k) => !names.some((n) => (n.family ? k.startsWith(n.name) : k === n.name)));
 }
 
 module.exports = { declaredBy, declaring, entriesOf, rewritten, unnamed };
