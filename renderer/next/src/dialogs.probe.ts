@@ -8,6 +8,7 @@ import { makeFake } from './adapter/fake.ts';
 import { pageLayer } from './mount.ts';
 import { ColorIcon } from './shared/color-icon.ts';
 import { Confirm } from './shared/confirm.ts';
+import { rememberPresses } from './shared/give-back.ts';
 import { Menu } from './shared/menu.ts';
 import { Rename } from './shared/rename.ts';
 // The rules of projects.html that the dialogs lean on (box-sizing, .bbtn, [hidden]).
@@ -110,6 +111,8 @@ const fake = makeFake({
   'tabIcons:add': () => ({ id: ICON.id, list: [ICON] }),
   'tabIcons:remove': () => ({ list: [] }),
 });
+// As the shell of every page does (shared/shell.ts): a press on the area takes the focus before the menu comes.
+rememberPresses(document);
 const root = document.getElementById('app');
 if (root)
   Effect.runFork(

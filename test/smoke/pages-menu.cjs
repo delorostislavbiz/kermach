@@ -385,10 +385,10 @@ const run = async () => {
     /** What was asked since the last step. */
     const asked = () => calls.splice(0);
     const focus = () =>
-      // The kit gives the menu and its items ids of its own.
+      // The kit gives the menu, its items and the dialog ids of its own.
       js(`(() => { const a = document.activeElement, menu = a.closest('.dlg-menu');
         if (menu) return a === menu ? 'the menu' : 'the item ' + a.dataset.id;
-        return a.id || [a.localName, ...a.classList].join('.'); })()`);
+        return (!a.matches('.dlg') && a.id) || [a.localName, ...a.classList].join('.'); })()`);
     const shot = async (name) => {
       if (!SHOTS) return;
       // The first picture of a hidden window is of the frame before.
@@ -480,6 +480,10 @@ const run = async () => {
         await tell(`${name}, ${words.replace('…', '')}`, '.dlg', {}, at);
         const wrong = await crowded();
         check(`${at}, ${name}, ${words}: nothing lies over another in the dialog`, !wrong.length, wrong.join('; '));
+        check(
+          `${at}, ${name}, ${words}: what has the focus shows it`,
+          await js(`document.activeElement.matches(':focus-visible')`),
+        );
         await escape();
       }
       await press('#addMenu');
@@ -896,7 +900,8 @@ const run = async () => {
     hold('pin', { asked: asked(), notice: await notice() });
     await sleep(500);
 
-    // "Settings" of the header (S25, PR 13): the window opens, Esc closes it, and the focus is where the legacy page left it.
+    // "Settings" of the header (S25, PR 13): the window opens, Esc closes it. The focus was nowhere, so
+    // the arrows and Enter are for the list: they are again.
     // Main is the real one over the data folder of this run: no key, no token, no network (the update is asked only by a click).
     await press('#settings');
     await need('the window "Settings"', has('.dlg.set .set-nav'));

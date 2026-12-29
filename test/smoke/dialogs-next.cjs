@@ -459,11 +459,14 @@ const run = async () => {
       await gone(DIALOG);
     }
     // With Ctrl, Alt or Meta it is a key of the window or of the system. Enter answers what it would have answered without it.
-    for (const [id, answer] of [
-      ['confirm', 'confirm:false'],
-      ['rename', 'rename:null'],
+    for (const [id, answer, steps, name] of [
+      ['confirm', 'confirm:false', 0, ''],
+      ['confirm', 'confirm:true', 1, ', on the last button'],
+      ['rename', 'rename:null', 0, ''],
+      ['color', want, 0, ', on the dialog itself'],
     ]) {
       await over(id, true);
+      for (let i = 0; i < steps; i++) await typed('Tab');
       const from = await focusAt();
       const now = [];
       for (const held of [['control'], ['control', 'shift'], ['alt'], ['meta', 'shift']]) {
@@ -473,12 +476,66 @@ const run = async () => {
       await typed('Enter');
       await gone(DIALOG);
       same(
-        `${id}: Tab with Ctrl, Alt or Meta leaves the focus where it is, then Enter`,
+        `${id}${name}: Tab with Ctrl, Alt or Meta leaves the focus where it is, then Enter`,
         [now, await last()],
         [now.map(() => from), answer],
       );
     }
+    // The same where the focus is nowhere. A field that has taken it from the dialog keeps its keys.
+    const chord = async (move) => {
+      await over('confirm', true);
+      await js(move);
+      await js(`window.addEventListener('keydown', (e) => { window.kept = e.defaultPrevented; }, { once: true })`);
+      await typed('Tab', 0, ['control', 'shift']);
+      const got = [await focusAt(), await js('window.kept')];
+      await typed('Escape');
+      await gone(DIALOG);
+      return got;
+    };
+    same('Ctrl+Shift+Tab with the focus nowhere leaves it there', await chord('document.activeElement.blur()'), [
+      'body',
+      true,
+    ]);
+    same(
+      'Ctrl+Shift+Tab in a field under the dialog is left to the field',
+      await chord(`document.getElementById('under').focus()`),
+      ['under', false],
+    );
+    // What the person does before the first frame of the dialog stays done.
+    await over('rename');
+    await typed('T');
+    for (let i = 0; i < 3; i++) await wc.capturePage();
+    await typed('w');
+    same(
+      'letters typed before and after the first frame are both in the field',
+      await js('document.activeElement.value'),
+      'Tw',
+    );
+    await typed('Escape');
+    await gone(DIALOG);
+    await over('confirm');
+    await typed('Tab');
+    for (let i = 0; i < 3; i++) await wc.capturePage();
+    await sleep(60);
+    same('Tab before the first frame is not taken back', await focusAt(), 'dialog.ok');
+    await typed('Escape');
+    await gone(DIALOG);
+    await over('rename');
+    await typed('Backspace');
+    await typed('Enter');
+    same(
+      'an empty name and Enter: nothing is answered, the field keeps the focus',
+      [await last(), await focusAt()],
+      ['menu:rename', 'dialog.field'],
+    );
+    await typed('Escape');
+    await gone(DIALOG);
     await over('confirm', true);
+    same(
+      'a question opened with the mouse shows which button Enter presses',
+      await js(`document.activeElement.matches(':focus-visible')`),
+      true,
+    );
     mouse(20, 20);
     mouse(vw - 20, vh - 20, 'right');
     await sleep(80);
@@ -533,6 +590,22 @@ const run = async () => {
       'a menu in the place of a dialog has the focus, and gives it back',
       [...instead, await focusAt()],
       [0, 'the menu', 'under'],
+    );
+    // The menu gives the focus back while its dialog is still on the way.
+    await js(`document.activeElement.blur();
+      window.late = (e) => e.target.querySelector('.dlg') && document.getElementById('under').focus();
+      document.addEventListener('beforetoggle', window.late, { capture: true })`);
+    await open('rename');
+    await js(`document.removeEventListener('beforetoggle', window.late, { capture: true })`);
+    await sleep(60);
+    const late = await focusAt();
+    await typed('Escape');
+    await gone(DIALOG);
+    await sleep(60);
+    same(
+      'the focus came to a field as the dialog opened: it goes back there',
+      [late, await focusAt()],
+      ['dialog.field', 'under'],
     );
     await over('rename', true);
     await js(`document.getElementById('under').remove()`);

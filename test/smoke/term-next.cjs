@@ -1271,6 +1271,11 @@ const run = async () => {
           async () => {
             await real('Tab', 0, ['control']);
             await real('Tab', 2, ['control', 'shift']);
+            // The window walks its tabs there and back until Ctrl is let go. It hears that when the list of the walk is drawn.
+            const walks = (on) => until(async () => (await js("!!document.querySelector('#tabSwitcher')")) === on, 40);
+            await walks(true);
+            wc.sendInputEvent({ type: 'keyUp', keyCode: 'Control' });
+            await walks(false);
             await real('Return');
           },
         ],

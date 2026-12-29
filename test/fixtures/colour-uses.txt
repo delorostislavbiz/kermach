@@ -846,7 +846,7 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .sep { background: va
 .dlg.np .hint { color: var(--muted) }
 
 ## renderer/next/src/shared/top-layer.css
-.dlg-back[popover],.dlg-menu-back[popover] { border: 0; color: inherit }
+.dlg-menu-back[popover] { border: 0; color: inherit }
 .dlg-menu-back[popover] { background: none }
 
 ## renderer/theme.css

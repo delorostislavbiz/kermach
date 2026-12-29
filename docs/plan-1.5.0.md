@@ -30,7 +30,7 @@ Written on 28.12.2026, on `main` = `7e5e166` (1.4.0, published the same evening)
 | 6 | The board of Roadmap (§5.2) | `improve/board` | after our word | |
 | 7 | The board by state, the check command (§5.3) | `improve/window` | after our word | |
 | 8 | The menu on the kit (§4.2) | `parts/kit` | after our word | a draft |
-| 9 | The dialogs on the kit (§4.2) | `parts/kit` | on green CI | |
+| 9 | The dialogs on the kit (§4.2) | `parts/kit` | on green CI | a draft |
 | 10 | The list of tabs (§4.3) | new | after our word | |
 | 11 | The bottom line (§4.4) | new | after our word | |
 | 12 | "New tab" in groups (§4.5) | new | on green CI | |

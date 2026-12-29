@@ -231,7 +231,9 @@ describe('the look of the workbench: the sheets of the built pages', () => {
         if (cls === 'set-pane') found.set(node.attrs['data-p'] ?? '', around);
         // The footer has a root without a box: what it stands in is the body of the dialog.
         if (cls === 'stopr') found.set('footer', around.slice(0, -1));
-        const inner = [...around, [cls, node.attrs['style'] ?? '']];
+        // The kit's layer around the dialog has no class, and its variable in the style is read by nobody.
+        const style = (node.attrs['style'] ?? '').replace(/;--nested-dialogs:0$/, '');
+        const inner = 'data-dialog-portal' in node.attrs ? around : [...around, [cls, style]];
         for (const child of node.children) walk(child, inner);
       };
       for (const tree of trees()) for (const child of tree.container?.children ?? []) walk(child, []);

@@ -147,7 +147,9 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
         yield* p.expect(Locator.testId(TESTID.settingsSection)).toHaveCount(7);
         yield* p.expect(section('look')).toHaveAttribute('class', 'on');
         yield* p.expect(Locator.className('set-h')).toHaveText('Appearance');
-        yield* p.expect(Locator.className('dlg')).toHaveAttributes({ class: 'dlg set', style: '--w:780px' });
+        yield* p
+          .expect(Locator.className('dlg'))
+          .toHaveAttributes({ class: 'dlg set', style: '--w:780px;--nested-dialogs:0' });
         yield* p.type(Locator.testId(TESTID.settingsFont), '2');
         for (const [id, title] of [
           ['gen', 'General'],

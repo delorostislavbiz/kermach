@@ -376,7 +376,7 @@
 "new project, no name": ["18-19 187 21 189 191-192 190 193-198 22 199 207 200-205 168 206",{"asked":[["create",{"dir":"","git":true,"name":"","preset":"Интернет-магазин"}]],"focus":"input.field.nm"}],
 "new project, the folder follows the name": ["18-19 187 21 189 191-192 190 193-198 22 208 200 209 202-205 168 206",{"asked":[],"focus":"input.field.nm"}],
 "new project, the folder has files": ["18-19 187 21 189 191-192 190 193-198 22 208 200 210 202 211 203-205 168 206",{"asked":[["create",{"dir":"<work>\\projects\\notes","git":true,"name":"made","preset":"Интернет-магазин"}]],"focus":"input.field.dir"}],
-"new project, made": ["212 2 213-216 130 169 217-221 16 222-223 221 17 224-282",{"asked":[["pick","new"],["create",{"dir":"<work>\\new\\made","git":true,"name":"made","preset":"Интернет-магазин"}]],"disk":true,"focus":"q","inView":true,"marked":["<made>"],"notice":"","search":""}],
+"new project, made": ["212 2 213-216 130 169 217-221 16 222-223 221 17 224-282",{"asked":[["pick","new"],["create",{"dir":"<work>\\new\\made","git":true,"name":"made","preset":"Интернет-магазин"}]],"disk":true,"focus":"addMenu","inView":true,"marked":["<made>"],"notice":"","search":""}],
 "add folder, its colour, icon and name": ["18-22 283 24 284-285 27-169",{"asked":[["pick",null],["add","<work>\\projects\\late"]],"focus":"input.field.ci-name","inView":true,"marked":["<late>"],"search":""}],
 "add folder, named": ["212 2 213-216 130 169 217-221 16 222-223 221 17 286-287 226 288 228-282 289-290",{"asked":[["update","<late>",{"color":"#737373","icon":"folder","image":"","name":"Late one"}]],"focus":"q","inView":true,"marked":["<late>"],"search":""}],
 "add folder, the same again": ["",{"asked":[["pick",null],["add","<work>\\projects\\late"]],"dialog":false,"inView":true,"marked":["<late>"],"search":""}],
@@ -390,6 +390,6 @@
 "turn on change history": ["",{"asked":[["enableHistory","<filler-10>"]],"notice":""}],
 "pin": ["",{"asked":[["update","<filler-11>",{"pinned":true}]],"notice":""}],
 "settings: opened by the button of the header": ["18-19 317 21 318-321 220 322-351",{"asked":[],"focus":"div.dlg.set"}],
-"settings: closed by Esc": ["",{"asked":[],"focus":"q"}]
+"settings: closed by Esc": ["",{"asked":[],"focus":"body.projwin"}]
 }
 }

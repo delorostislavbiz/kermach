@@ -234,7 +234,7 @@ describe('renderer/next: "Rename" (S10)', () => {
           yield* p.expect(pic).toExist();
           yield* p
             .expect(Locator.className('dlg'))
-            .toHaveAttributes({ class: 'dlg rn', style: '--w:400px;--c:#3366cc' });
+            .toHaveAttributes({ class: 'dlg rn', style: '--w:400px;--c:#3366cc;--nested-dialogs:0' });
         }),
       { title: 'Size name', max: 30, icon: 'cpu', color: '#3366cc' },
     );
@@ -804,7 +804,7 @@ describe('renderer/next: the keys and the focus of a surface', () => {
   });
 });
 
-describe('renderer/next: where the focus goes after a menu (divergence: D-099)', () => {
+describe('renderer/next: where the focus goes after a menu or a dialog (divergence: D-099, D-102)', () => {
   type Spot = { readonly tagName: string; readonly closest: () => unknown };
   const spot = (tagName: string, pane: unknown = null): Spot => ({ tagName, closest: () => pane });
   const paneOf = (...inside: readonly Spot[]) => ({ contains: (el: Spot) => inside.includes(el) });
@@ -836,6 +836,12 @@ describe('renderer/next: where the focus goes after a menu (divergence: D-099)',
     const button = spot('BUTTON');
     expect(after(PANEL, { on: button, to: button })).toEqual([button, PANEL]);
     expect(after(PANEL, { on: spot('DIV'), to: BODY })).toEqual([BODY, PANEL]);
+  });
+  it('with the focus nowhere the arrows and Enter are for the page: a button that was pressed does not keep them', () => {
+    const button = spot('BUTTON');
+    expect(after(BODY, { on: button, to: button })).toEqual([]);
+    // Who has come to the button by the keys is on it again.
+    expect(after(BODY, { on: button, to: button }, 'key')).toEqual([button]);
   });
   it('the page of a site: the focus has left it before the press is told, its blur comes after', () => {
     const site = spot('WEBVIEW');
