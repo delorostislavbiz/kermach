@@ -114,6 +114,25 @@ describe('renderer/next: the menu (S7)', () => {
       }),
     ).run;
   });
+  it('where one item has the tick, the others leave the same room; without a tick there is none', async () => {
+    const rooms = (icon: string) =>
+      page(
+        Effect.gen(function* () {
+          const items = [
+            { id: 'a', label: 'A', icon },
+            { id: 'b', label: 'B' },
+            { head: 'Group' },
+            { id: 'c', label: 'C' },
+          ];
+          const play = yield* HtmlPlay.make(Menu, { x: 10, y: 20, items });
+          return Locator.elements(play.root.get(Locator.className('dlg-menu')))
+            .filter((e) => e.attrs?.['data-testid'] === TESTID.menuItem)
+            .map((e) => Locator.elements(e).filter((x) => x.attrs?.['class'] === 'noicon').length);
+        }),
+      ).run;
+    expect(await rooms('check')).toEqual([0, 1, 1]);
+    expect(await rooms('folder')).toEqual([0, 0, 0]);
+  });
   it('the markup the themes, the pages and the plugins find it by', async () => {
     const OWN = 'my-0123abcd';
     const LOOKED_AT = 'class title data-testid data-id data-kbd aria-disabled width stroke data-own viewBox'.split(' ');
@@ -147,7 +166,6 @@ describe('renderer/next: the menu (S7)', () => {
           'div class=ghead | Group',
           'div class=sep',
           'div class=item off title=Not in this look data-testid=menu.item data-id=off aria-disabled=true | Not now',
-          'span class=noicon',
           'span | Not now',
           'div class=item data-testid=menu.item data-id=more | More',
           'svg width=14 data-own=my-0123abcd viewBox=0 0 10 10',
@@ -156,7 +174,6 @@ describe('renderer/next: the menu (S7)', () => {
           'svg width=9 stroke=currentColor viewBox=5 5 14 14',
           'path',
           'div class=item danger data-testid=menu.item data-id=remove | Remove',
-          'span class=noicon',
           'span | Remove',
         ]);
       }),

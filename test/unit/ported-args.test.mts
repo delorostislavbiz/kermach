@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-const { idOf, argsOf } = createRequire(import.meta.url)('../golden/ported-args.cjs');
+const { idOf, argsOf, unknownOf } = createRequire(import.meta.url)('../golden/ported-args.cjs');
 const entry = path.join('dir', 't-warm-tab', 'win.js');
 
 describe('ported checks: the row', () => {
@@ -16,5 +16,13 @@ describe('ported checks: the row', () => {
       '--daemon',
       'd.js',
     ]);
+  });
+  it('a name of no row is told: a run of it would check nothing and be green', () => {
+    const rows = [
+      ['t-warm-tab', 'electron', 'win.js'],
+      ['t2059-safe', 'node', 'settings.js'],
+    ];
+    expect(unknownOf(rows, ['t-warm-tab', 't2059-safe/settings.js'])).toEqual([]);
+    expect(unknownOf(rows, ['t-worm-tab', 't2059-safe/gone.js'])).toEqual(['t-worm-tab', 't2059-safe/gone.js']);
   });
 });

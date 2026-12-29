@@ -155,7 +155,7 @@ describe('kermach code, classes, ids and variables of CSS', { timeout: 120000 },
 
   it('the map holds each declaration with its line, and nothing else', () => {
     const map = cm.readMap(mapFile(root));
-    expect(map.head.skipped).toEqual({ big: [], minified: [], links: [], failed: [] });
+    expect(map.head.skipped).toEqual({ big: [], minified: [], links: [], failed: [], slow: [] });
     expect(map.head.other).toEqual([]);
     const got = map.files[0].symbols.map((s: any) => `${s.start} ${s.name}`);
     expect(got.sort()).toEqual(marks(SAMPLE).sort());

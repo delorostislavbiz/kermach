@@ -172,7 +172,7 @@ import {
   withTags,
 } from './companions.ts';
 import { frameColor, ListStop, paneHead } from './tab-list.ts';
-import { needCount, NO_PLACES, rowBy, Rows, seenRows, stopOf } from './tab-places.ts';
+import { headOf, inGroups, needCount, NO_PLACES, rowBy, Rows, seenRows, sidOf, stopOf, stopsOf } from './tab-places.ts';
 import { agentKind, agentOf } from './tab-words.ts';
 import {
   closed,
@@ -313,6 +313,7 @@ const Msg = UiSchema.TaggedEnum({
   AskedTabMenu: { sid: Schema.String, x: Schema.Finite, y: Schema.Finite },
   /** The keys of the list: an arrow, Home or End on a row; the menu at a row; Esc; the key that leads to the list. */
   RowWalked: { from: Schema.String, key: Schema.String },
+  RowFolded: { g: Schema.String, off: Schema.Boolean, sid: Schema.String },
   AskedRowMenu: { sid: Schema.String },
   RowMenuAt: { sid: Schema.String, x: Schema.Finite, y: Schema.Finite },
   LeftList: {},
@@ -654,12 +655,13 @@ const act = (
     : null;
 };
 
-/** The rows of the list a person sees now; the keys go by them (tab-places.ts). */
-const seenNow = (m: { readonly tabs: Tabs; readonly rows: Rows; readonly prefs: WindowPrefs }) =>
-  seenRows(inStrip(m.tabs), m.tabs.background, m.rows, m.prefs.grpOff, m.tabs.active);
+/** What the list is drawn from; the rows a person sees and the places of the arrows are counted from it (tab-places.ts). */
+type Listed = { readonly tabs: Tabs; readonly rows: Rows; readonly prefs: WindowPrefs };
+const listed = (m: Listed) => [inStrip(m.tabs), m.tabs.background, m.rows, m.prefs.grpOff, m.tabs.active] as const;
+const stopsNow = (m: Listed) => stopsOf(...listed(m));
 /** The tabs Ctrl+PgUp and Ctrl+PgDn go through. A row in the background is not one: a step does not bring a tab back. */
-const stepRows = (m: Parameters<typeof seenNow>[0]): readonly string[] =>
-  seenNow(m).flatMap((r) => ('pane' in r ? [r.pane.sid] : []));
+const stepRows = (m: Listed): readonly string[] =>
+  seenRows(...listed(m)).flatMap((r) => ('pane' in r ? [r.pane.sid] : []));
 /** The panel hidden or shown: the class of the page, and the file. */
 const sideCmds = (path: string, off: boolean) => [
   SideClass.make({ off }).pipe(Command.match(done)),
@@ -1444,8 +1446,20 @@ const ProjectNoDeps = Html.component({
         : $.evolve({ acting, focus: $.model.focus + (focus ? 1 : 0) });
     },
     RowWalked: ($, { from, key }) => {
-      const row = rowBy(seenNow($.model), from, key);
+      const row = rowBy(stopsNow($.model), from, key);
       return row ? $.evolve({ row: rowAt($.model, row) }).run(focusList()) : $.model;
+    },
+    // The focus goes to the head of the group it folded, and to a row of the one it opened.
+    RowFolded: ($, { g, off, sid }) => {
+      const { prefs, tabs, rows } = $.model;
+      const first = inGroups(inStrip(tabs), tabs.background, rows).find((x) => x.g === g)?.rows[0];
+      const row = rowAt($.model, off ? headOf(g) : sid || (first ? sidOf(first) : ''));
+      if ((prefs.grpOff[g] === true) === off) return $.evolve({ row }).run(focusList());
+      const next = withGroup(prefs, g);
+      return $.evolve({ row, prefs: next }).run(
+        PrefsWrite.make({ patch: { grpOff: next.grpOff } }).pipe(Command.match(done)),
+        focusList(),
+      );
     },
     AskedRowMenu: ($, { sid }) =>
       $.evolve({ row: rowAt($.model, sid) }).run(
@@ -1907,8 +1921,9 @@ const ProjectNoDeps = Html.component({
                 bg: background,
                 unhide: (sid) => Msg.Unhid({ sid }),
                 keys: {
-                  stop: stopOf(seenNow(model), model.row.open === active ? model.row.sid : '', active),
+                  stop: stopOf(stopsNow(model), model.row.open === active ? model.row.sid : '', active),
                   walk: (from, key) => Msg.RowWalked({ from, key }),
+                  fold: (g, off, sid) => Msg.RowFolded({ g, off, sid }),
                   menu: (sid) => Msg.AskedRowMenu({ sid }),
                   leave: Msg.LeftList(),
                 },

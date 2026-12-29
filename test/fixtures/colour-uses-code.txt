@@ -1407,15 +1407,20 @@ Menu | color | tone(muted, #8D91A5)
 Modal | style | --c: $(color)
 Modal | stroke | currentColor
 
+## renderer/next/src/shared/select.ts
+BUTTON | border: var(--line, rgba(141,145,165,.14))
+BUTTON | background: var(--hover)
+BUTTON | color: var(--text)
+BUTTON | var(--corner, 6px)
+POPUP | var(--anchor-width)
+POPUP | var(--available-width)
+POPUP | var(--available-height)
+POPUP | var(--transform-origin)
+OPTION | outline-color: var(--text)
+Select | color | tone(muted, #8D91A5)
+
 ## renderer/next/src/shared/settings/browser.ts
 BrowserView | style | border: 0
-
-## renderer/next/src/shared/settings/section.ts
-SELECT | border: var(--line, rgba(141,145,165,.14))
-SELECT | background: var(--hover)
-SELECT | color: var(--text)
-SELECT | outline: 0
-SELECT | var(--corner, 6px)
 
 ## renderer/next/src/shared/sign.ts
 sign | stroke | currentColor
@@ -1436,6 +1441,12 @@ STATES | role | danger
 STATES | base | #F24E50
 STATES | role | danger
 connectingSign | stateColor(done)
+
+## renderer/next/src/shared/switch.ts
+BARE | border: 0
+BARE | background: none
+BARE | box-shadow: none
+BARE | outline: 0
 
 ## renderer/next/src/terminal/image-card.ts
 openImageCard | cssText | box-shadow: rgba(0,0,0,.45)

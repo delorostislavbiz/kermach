@@ -198,7 +198,7 @@ export const Menu = Html.component({
       const color = it.danger ? tone(look, 'dangerHover', '#F46E70') : tone(look, 'muted', '#8D91A5');
       return iconView(h, own, it.icon, { color, size: rich ? 20 : 14 });
     };
-    /** An item as it is drawn. `icons`: another item has an icon, so the words of this one stand after its place too. */
+    /** An item as it is drawn. `icons`: the words of an item without an icon stand after its place too. */
     const face = (it: Item, value: string, icons: boolean) => {
       const name = it.sub ? h.span(it.label, sign(h, 'chevR', 9, ' margin-left: 5px;')) : h.span(it.label);
       return h.div
@@ -209,7 +209,7 @@ export const Menu = Html.component({
         .attr('data-leads', it.leads ? '' : undefined)
         .attr('title', it.title || undefined)
         .children(
-          iconOf(it) ?? (icons ? h.span.class('noicon') : null),
+          iconOf(it) ?? (icons ? h.span.class('noicon').attr('aria-hidden', 'true') : null),
           rich ? h.span.class('words').children(name, it.note ? h.span.class('note').children(it.note) : null) : name,
           it.items ? lucide(h, 'chevron-right', 'ic to') : null,
         );
@@ -222,7 +222,8 @@ export const Menu = Html.component({
       row: (it: Item, value: string, el: ReturnType<typeof face>) => E,
       line: (el: ReturnType<typeof face>) => E,
     ) => {
-      const icons = list.some(hasIcon);
+      // Where one item has the tick, the others leave the same room, so that the words line up; so do all with notes.
+      const icons = list.some((it) => (rich ? hasIcon(it) : isItem(it) && it.icon === 'check'));
       return list.map((it, i) => {
         if (it === '-') return line(h.div.key(`-${i}`).class('sep'));
         if (!isItem(it)) return h.div.key(`-${i}`).class('ghead').children(it.head);

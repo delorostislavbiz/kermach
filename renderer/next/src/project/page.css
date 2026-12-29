@@ -256,11 +256,11 @@ html[data-mode='light']
     display: none;
   }
 }
-/* The row the keyboard is at. */
-.term:focus {
+/* The row the keyboard is at, or the head of a folded group. */
+:is(.term, #list > .grp):focus {
   outline: none;
 }
-.term:focus-visible {
+:is(.term, #list > .grp):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
