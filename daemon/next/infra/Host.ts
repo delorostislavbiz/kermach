@@ -10,6 +10,7 @@ import { Context } from 'effect';
 import * as platform from '../../src/platform.ts';
 import { CWD_WAIT_MS } from '../core/create-refusal.ts';
 import { attempt, orElse } from './safe.ts';
+import { codeOf, liveRenameFs, renameHeld, type RenameFs } from './Rename.ts';
 
 export interface HostApi {
   readonly protocolVersion: number;
@@ -93,28 +94,18 @@ export const liveDirProbe = liveDirProbeWith(CWD_WAIT_MS);
 export const dirState = dirStateWith(liveDirProbe);
 
 /**
- * The codes with which Windows refuses `rename` over a file that another process holds for a moment: the window that
- * reads the key (scripts/probe-key-rename.cjs: one reader in a loop fails 3 of 4 first tries with EPERM), an antivirus.
- * The same three codes graceful-fs retries. Any other code fails at once.
+ * How long the retries of one key write may take in all (answers r32 §1). The window that reads the key holds it: one reader
+ * in a loop fails 3 of 4 first tries with EPERM (scripts/probe-key-rename.cjs).
  */
-export const KEY_RETRY_CODES: ReadonlySet<string> = new Set(['EPERM', 'EACCES', 'EBUSY']);
-/** How long the retries of one key write may take in all (answers r32 §1). */
 export const KEY_RETRY_MS = 2000;
-/** The first pause between two tries; each next one is twice as long, at most KEY_PAUSE_MAX_MS. */
-export const KEY_PAUSE_MS = 10;
-export const KEY_PAUSE_MAX_MS = 500;
 
 /** What a key write does on disk; the live one is `liveKeyFs`, a unit test gives its own. */
-export interface KeyFs {
+export interface KeyFs extends RenameFs {
   readonly write: (file: string, data: string) => void;
-  readonly rename: (from: string, to: string) => void;
   readonly remove: (file: string) => void;
   /** The names in the folder of the key file. */
   readonly list: (dir: string) => readonly string[];
   readonly alive: (pid: number) => boolean;
-  /** Blocks: nothing is served yet, the dispatcher starts only after the key is on disk. */
-  readonly sleep: (ms: number) => void;
-  readonly now: () => number;
 }
 
 /** What a key write did. */
@@ -127,13 +118,11 @@ export interface KeyWrite {
   readonly code: string;
 }
 
-const codeOf = (e: unknown): string => (e as NodeJS.ErrnoException)?.code || String(e);
-
 /**
  * The key file of this run on disk (D-013). First the temporary files of daemons that are no longer alive are removed
  * (`daemon.key.<pid>.tmp`, left by a write that failed before this fix). Then `<file>.<pid>.tmp` is written and renamed
- * over the key file; a rename that fails with a code of KEY_RETRY_CODES is tried again after a growing pause, for
- * KEY_RETRY_MS in all. A write that fails removes its temporary file.
+ * over the key file; a rename over a file that is held is tried again for KEY_RETRY_MS in all (Rename.ts): nothing is served
+ * yet, the dispatcher starts only after the key is on disk. A write that fails removes its temporary file.
  */
 export const writeKeyWith =
   (k: KeyFs) =>
@@ -148,24 +137,13 @@ export const writeKeyWith =
       attempt(() => k.remove(path.join(dir, n)));
     }
     const tmp = `${file}.${pid}.tmp`;
-    const start = k.now();
-    let pause = KEY_PAUSE_MS;
     let tries = 0;
-    let code = '';
     try {
       k.write(tmp, key);
-      for (;;) {
-        try {
-          tries++;
-          k.rename(tmp, file);
-          return { fail: null, tries, code };
-        } catch (e) {
-          code = codeOf(e);
-          if (!KEY_RETRY_CODES.has(code) || k.now() - start + pause > KEY_RETRY_MS) throw e;
-          k.sleep(pause);
-          pause = Math.min(pause * 2, KEY_PAUSE_MAX_MS);
-        }
-      }
+      const r = renameHeld(k, tmp, file, KEY_RETRY_MS);
+      tries = r.tries;
+      if (r.error !== null) throw r.error;
+      return { fail: null, tries, code: r.code };
     } catch (e) {
       // The code of the write is what the journal needs; a temporary file that cannot go is removed at the next start.
       attempt(() => k.remove(tmp));
@@ -173,11 +151,9 @@ export const writeKeyWith =
     }
   };
 
-const pauseCell = new Int32Array(new SharedArrayBuffer(4));
-
 export const liveKeyFs: KeyFs = {
+  ...liveRenameFs,
   write: (file, data) => fs.writeFileSync(file, data, { mode: 0o600 }),
-  rename: (from, to) => fs.renameSync(from, to),
   remove: (file) => fs.rmSync(file, { force: true }),
   list: (dir) => fs.readdirSync(dir),
   alive: (pid) => {
@@ -189,8 +165,6 @@ export const liveKeyFs: KeyFs = {
       return codeOf(e) === 'EPERM';
     }
   },
-  sleep: (ms) => void Atomics.wait(pauseCell, 0, 0, ms),
-  now: () => Date.now(),
 };
 
 export function liveHost(o: {

@@ -1,7 +1,7 @@
 // Unit tests of the SessionStore adapter (plan 7.2) with fakes: the write throttle, the stop flush, a failed write and
 // the keeping of the file of the previous daemon.
 import { describe, expect, it } from 'vite-plus/test';
-import { makeSessionStore } from '../../../daemon/next/infra/SessionStore.ts';
+import { HELD_TRIES, makeSessionStore } from '../../../daemon/next/infra/SessionStore.ts';
 
 const FILE = 'X:/data/sessions.json';
 
@@ -16,6 +16,20 @@ const world = () => {
     cancelled: 0,
     failWrite: false,
     failRename: false,
+    /** So many renames more are refused, as while another process holds the file. */
+    held: 0,
+    /** Renames that may wait for the file. */
+    waited: 0,
+  };
+  const rename = (a: string, b: string): void => {
+    if (w.failRename) throw new Error('EPERM');
+    if (w.held > 0) {
+      w.held--;
+      throw Object.assign(new Error('EPERM: held'), { code: 'EPERM' });
+    }
+    w.ops.push(`rename ${a} -> ${b}`);
+    w.files.set(b, w.files.get(a) as string);
+    w.files.delete(a);
   };
   const store = makeSessionStore({
     file: FILE,
@@ -28,11 +42,11 @@ const world = () => {
       w.ops.push(`write ${f}`);
       w.files.set(f, text);
     },
-    rename: (a, b) => {
-      if (w.failRename) throw new Error('EPERM');
-      w.ops.push(`rename ${a} -> ${b}`);
-      w.files.set(b, w.files.get(a) as string);
-      w.files.delete(a);
+    rename,
+    renameWaiting: (a, b) => {
+      w.waited++;
+      w.held = 0;
+      rename(a, b);
     },
     schedule: (ms) => {
       w.scheduled.push(ms);
@@ -148,6 +162,73 @@ describe('SessionStore', () => {
     store.save();
     expect(w.logs).toEqual([`не записал ${FILE}: Error: EPERM`]);
     expect(saved(w).sessions).toEqual([desc('a')]);
+  });
+
+  it('#354: the file is held for a moment and no other change comes: the last one is written by the timer, nothing in the journal', () => {
+    const { w, store } = world();
+    w.list = [desc('a')];
+    store.save();
+    w.now += 2000;
+    w.list = [desc('b')];
+    w.held = 2;
+    store.save();
+    expect(saved(w).sessions).toEqual([desc('a')]);
+    expect(w.scheduled).toEqual([1000]);
+    // A change that comes meanwhile goes with the same write.
+    w.now += 500;
+    w.list = [desc('b'), desc('c')];
+    store.save();
+    expect(w.scheduled).toEqual([1000]);
+    w.now += 500;
+    store.fire();
+    expect(w.scheduled).toEqual([1000, 1000]);
+    w.now += 1000;
+    store.fire();
+    expect(saved(w).sessions).toEqual([desc('b'), desc('c')]);
+    expect(w.scheduled).toEqual([1000, 1000]);
+    expect(w.logs).toEqual([]);
+    expect(w.waited).toBe(0);
+  });
+
+  it('#354: the file stays held: the tries end, one line in the journal, the next change begins them anew', () => {
+    const { w, store } = world();
+    w.held = 1000;
+    store.save();
+    for (let i = 0; i < HELD_TRIES; i++) {
+      expect(w.logs).toEqual([]);
+      w.now += 1000;
+      store.fire();
+    }
+    expect(w.scheduled.length).toBe(HELD_TRIES);
+    expect(w.logs).toEqual([`не записал ${FILE}: Error: EPERM: held`]);
+    w.held = 1;
+    w.now += 5000;
+    w.list = [desc('b')];
+    store.save();
+    w.now += 1000;
+    store.fire();
+    expect(saved(w).sessions).toEqual([desc('b')]);
+    expect(w.logs.length).toBe(1);
+  });
+
+  it('#354: the daemon stops while a held file waits: the last write waits for the file', () => {
+    const { w, store } = world();
+    w.list = [desc('a')];
+    w.held = 5;
+    store.save();
+    expect(w.files.has(FILE)).toBe(false);
+    store.flush();
+    expect(w.waited).toBe(1);
+    expect(saved(w).sessions).toEqual([desc('a')]);
+  });
+
+  it('#354: the file of the previous daemon is held at the start: it is not lost', () => {
+    const { w, store } = world();
+    w.files.set(FILE, 'old');
+    w.held = 5;
+    store.keepPrevious();
+    expect(w.files.get('X:/data/sessions.previous.json')).toBe('old');
+    expect(w.logs).toEqual([]);
   });
 
   it('descriptions by the Schema: no line in the journal, the fields in the order of the Schema', () => {
