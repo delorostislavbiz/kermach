@@ -91,7 +91,7 @@ const run = async () => {
         if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
         await sleep(40);
       }
-      wc.sendInputEvent({ type: 'keyUp', keyCode });
+      wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers: held });
       await sleep(40);
     };
     const rect = (sel) =>

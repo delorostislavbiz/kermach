@@ -89,6 +89,10 @@ const MARKUP = `(() => {
   return [document.documentElement.outerHTML, fields, probe.calls.length, innerWidth, innerHeight, at('.dlg'), at('.set-main .set-h'), document.querySelector('.dlg-body')?.scrollTop].join();
 })()`;
 
+/** Whether a dialog is there and nothing that a person sees in it has the focus: it is on nothing, or on what is hidden or off. */
+const ADRIFT = `(() => { const at = document.activeElement;
+  return !!document.querySelector('.dlg') && (!at || at === document.body || !!at.disabled || !at.getClientRects().length); })()`;
+
 /** How many presses the page has heard. */
 const HEARD = '(window.heard || 0)';
 /** How many turns of the wheel it has heard, each with two frames drawn after it. */
@@ -132,8 +136,10 @@ const sideOf = (w) => {
     wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 + (i % 2) });
     wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
   };
+  /** A hidden window soon draws one frame a second: a picture of the page asks for a frame at once. */
+  const draw = () => void wc.capturePage(undefined, { stayHidden: true }).catch(() => {});
   /** Until nothing more is drawn or asked. */
-  const settle = async () => {
+  const rest = async () => {
     let was = '';
     for (let i = 0, same = 0; same < 6; i++) {
       if (i === 200) throw new Error('the page does not come to rest');
@@ -144,6 +150,19 @@ const sideOf = (w) => {
       same = now === was && !hovered ? same + 1 : 0;
       was = now;
     }
+  };
+  /**
+   * Until the page is at rest, its focus too. When what had the focus has gone, the dialog takes it in a frame of its own: in the
+   * first frame the browser takes it from a button that is hidden or off, in the next one the kit gives it to the dialog. The
+   * third is over after both. Where the focus stays nowhere, the record says so.
+   */
+  const settle = async () => {
+    await rest();
+    if (!(await js(ADRIFT))) return;
+    await js(`window.drawn = 0;
+      (function next() { requestAnimationFrame(() => { if (++window.drawn < 3) next(); }); })()`);
+    await until('three frames are drawn', 'window.drawn === 3', draw);
+    await rest();
   };
   /** Until it is so; `act` is done before each look. */
   const until = async (what, code, act = () => {}) => {
@@ -170,14 +189,13 @@ const sideOf = (w) => {
   /**
    * Turns the wheel over a part, at its left edge, where there is no field, until the part is at its end or ten turns in a row
    * have not moved it. A hidden window soon draws one frame a second, and the wheel waits for a frame: a turn is over when the
-   * page has heard it and drawn it, not after a time. A picture of the page asks for the frames at once.
+   * page has heard it and drawn it, not after a time.
    */
   const wheelDown = async (sel) => {
     const el = `document.querySelector(${JSON.stringify(sel)})`;
     const [x, y] = await js(
       `(() => { const r = ${el}.getBoundingClientRect(); return [Math.round(r.x + 3), Math.round(r.y + r.height / 2)]; })()`,
     );
-    const draw = () => void wc.capturePage(undefined, { stayHidden: true }).catch(() => {});
     for (let still = 0; still < 10;) {
       const [was, end, turned] = await js(
         `[${el}.scrollTop, ${el}.scrollTop + ${el}.clientHeight >= ${el}.scrollHeight - 1, ${TURNED}]`,

@@ -1124,7 +1124,7 @@ const run = async () => {
           if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
           await sleep(40);
         }
-        wc.sendInputEvent({ type: 'keyUp', keyCode });
+        wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers: held });
         await sleep(40);
       };
       /** A press in the middle of the element, or at a point from its corner. */
@@ -1273,9 +1273,12 @@ const run = async () => {
             await real('Tab', 2, ['control', 'shift']);
             // The window walks its tabs there and back until Ctrl is let go. It hears that when the list of the walk is drawn.
             const walks = (on) => until(async () => (await js("!!document.querySelector('#tabSwitcher')")) === on, 40);
-            await walks(true);
+            const walked = await walks(true);
             wc.sendInputEvent({ type: 'keyUp', keyCode: 'Control' });
-            await walks(false);
+            check(
+              'Ctrl+Tab over a question: the list of the walk comes, and goes with Ctrl',
+              walked && (await walks(false)),
+            );
             await real('Return');
           },
         ],

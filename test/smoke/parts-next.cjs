@@ -448,7 +448,10 @@ const dialogs = async (p, d, t, a) => {
     await sleep(40);
   };
   const title = () => js("document.querySelector('.dlg .dlg-title .t')?.textContent ?? ''");
-  const there = (sel) => until(() => js(`!!document.querySelector(${JSON.stringify(sel)})?.offsetParent`), 40);
+  const there = async (sel) => {
+    if (!(await until(() => js(`!!document.querySelector(${JSON.stringify(sel)})?.offsetParent`), 40)))
+      throw new Error(`waited in vain: ${sel}`);
+  };
   const byMenu = async (id) => {
     // The strip is not drawn here: the tabs are the rows of the left panel.
     const at = await p.middle(`.term[data-sid="${a}"]`);
@@ -466,11 +469,13 @@ const dialogs = async (p, d, t, a) => {
   /** "Settings", then the window of the agents in its place. */
   const agents = async () => {
     await settings();
-    await there('.dlg.set [data-id="agents"]');
-    await hit('.dlg.set [data-id="agents"]');
-    await there('.dlg.set button.open');
+    await there('.dlg.set .set-nav [data-id="agt"]');
+    await hit('.dlg.set .set-nav [data-id="agt"]');
+    // The button moves down when the agents that were found come above it, and may be under the edge of the section.
+    await there('.dlg.set .alist > :not(.wait)');
+    await js("document.querySelector('.dlg.set button.open').scrollIntoView({ block: 'center' })");
     await hit('.dlg.set button.open');
-    await until(async () => !!(await title()) && !(await js("!!document.querySelector('.dlg.set')")), 40);
+    await there('.dlg:not(.set) .sec.agt');
   };
   const walked = new Set();
   for (const [name, open, by, how] of [
@@ -487,9 +492,9 @@ const dialogs = async (p, d, t, a) => {
         await key('Tab', 0, ['control', 'shift']);
         // The window walks its tabs there and back until Ctrl is let go. It hears that when the list of the walk is drawn.
         const walks = (on) => until(async () => (await js("!!document.querySelector('#tabSwitcher')")) === on, 40);
-        await walks(true);
+        const walked = await walks(true);
         wc.sendInputEvent({ type: 'keyUp', keyCode: 'Control' });
-        await walks(false);
+        check('Ctrl+Tab over a dialog: the list of the walk comes, and goes with Ctrl', walked && (await walks(false)));
         await key('Return');
       },
     ],
