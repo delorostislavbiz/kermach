@@ -172,7 +172,7 @@ function roadmapPhaseCheck(kit) {
     if (s.st === 'turn') return T('chk.all.turn', 'The check of the whole project waits: another check is running on this computer.');
     if (s.st === 'load') return T('chk.all.load', 'The check of the whole project waits: the load flag is set.');
     if (s.st === 'busy') return T('chk.all.busy', 'The check of the whole project will start when the agents stop: {ids}.', { ids: s.ids.join(', ') });
-    if (s.st === 'blind') return T('chk.all.blind', 'The check of the whole project waits: the program could not find out whether agents are at work now. It will ask again by itself.');
+    if (s.st === 'blind') return T('chk.all.blind', 'The check of the whole project waits: the app could not find out whether agents are at work now. It will ask again by itself.');
     if (s.st === 'failed') return T('chk.all.failed', 'The check of the whole project failed, code {code}.', { code: s.code });
     if (s.st === 'timeout') return T('chk.all.timeout', 'The check of the whole project took too long, the program stopped it.');
     if (s.st === 'start' && s.why === 'program') return T('chk.all.program', 'The check of the whole project did not start: a program the command names is not on this computer.');

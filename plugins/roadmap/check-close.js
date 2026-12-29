@@ -63,7 +63,7 @@ const TEXT = {
   noFile: ['нет файла, который называет команда — {at}', 'немає файлу, який називає команда — {at}', 'a file the command names is missing — {at}', 'eine Datei aus dem Befehl fehlt — {at}'],
   waits: ['не проверено: {why} — {at}', 'не перевірено: {why} — {at}', 'not checked: {why} — {at}', 'nicht geprüft: {why} — {at}'],
   person: ['закрыто человеком без проверки — {at}', 'закрито людиною без перевірки — {at}', 'closed by a person without a check — {at}', 'von einem Menschen ohne Prüfung abgeschlossen — {at}'],
-  new: ['команда проверки не утверждена: {line}', 'команду перевірки не затверджено: {line}', 'the check command is not approved: {line}', 'der Prüfbefehl ist nicht freigegeben: {line}'],
+  new: ['команда проверки не утверждена: {line}', 'команду перевірки не затверджено: {line}', 'the check command is not approved: {line}', 'der Prüfbefehl ist nicht genehmigt: {line}'],
   changed: [
     'команда проверки не та, что была раньше под этим номером, было: {was}, стало: {line}', 'команда перевірки не та, що була раніше під цим номером, було: {was}, стало: {line}',
     'the check command is not the one that was under this number earlier, before: {was}, now: {line}', 'der Prüfbefehl ist nicht der, der früher unter dieser Nummer stand, vorher: {was}, jetzt: {line}'],
@@ -132,7 +132,7 @@ const TEXT = {
     '{why}. Close the card yourself, without a check, or put it back in work to do it anew', '{why}. Schließen Sie die Karte selbst ab, ohne Prüfung, oder geben Sie sie wieder in Arbeit, um neu zu beginnen'],
   askConsent: [
     '{why}. Откройте карту в окне «Роадмап», прочитайте команду и утвердите её или поправьте. Можно и закрыть карту самому, без проверки', '{why}. Відкрийте картку у вікні «Роадмап», прочитайте команду й затвердьте її або виправте. Можна й закрити картку самому, без перевірки',
-    '{why}. Open the card in the "Roadmap" window, read the command and approve or correct it. You may also close the card yourself, without a check', '{why}. Öffnen Sie die Karte im Fenster „Roadmap“, lesen Sie den Befehl und geben Sie ihn frei oder korrigieren Sie ihn. Sie können die Karte auch selbst abschließen, ohne Prüfung'],
+    '{why}. Open the card in the "Roadmap" window, read the command and approve or correct it. You may also close the card yourself, without a check', '{why}. Öffnen Sie die Karte im Fenster „Roadmap“, lesen Sie den Befehl und genehmigen oder korrigieren Sie ihn. Sie können die Karte auch selbst abschließen, ohne Prüfung'],
   askRed: [
     '{why}. Что делать: ответьте агенту, как исправить, или закройте карту сами, без проверки. {out}', '{why}. Що робити: відповідьте агентові, як виправити, або закрийте картку самі, без перевірки. {out}',
     '{why}. What to do: tell the agent how to correct it, or close the card yourself, without a check. {out}', '{why}. Was tun: Sagen Sie dem Agenten, wie er es behebt, oder schließen Sie die Karte selbst ab, ohne Prüfung. {out}'],

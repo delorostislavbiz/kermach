@@ -3642,7 +3642,7 @@
  "roadmap.chk.all.turn": "The check of the whole project waits: another check is running on this computer.",
  "roadmap.chk.all.load": "The check of the whole project waits: the load flag is set.",
  "roadmap.chk.all.busy": "The check of the whole project will start when the agents stop: {ids}.",
- "roadmap.chk.all.blind": "The check of the whole project waits: the program could not find out whether agents are at work now. It will ask again by itself.",
+ "roadmap.chk.all.blind": "The check of the whole project waits: the app could not find out whether agents are at work now. It will ask again by itself.",
  "roadmap.chk.all.failed": "The check of the whole project failed, code {code}.",
  "roadmap.chk.all.timeout": "The check of the whole project took too long, the program stopped it.",
  "roadmap.chk.all.program": "The check of the whole project did not start: a program the command names is not on this computer.",

@@ -3648,7 +3648,7 @@
  "roadmap.chk.all.program": "Die Prüfung des ganzen Projekts startete nicht: Ein Programm aus dem Befehl fehlt auf diesem Computer.",
  "roadmap.chk.all.helper": "Die Prüfung des ganzen Projekts lief nicht: PowerShell hat nicht geantwortet, und ohne PowerShell könnte das Programm nicht alles beenden, was der Befehl startet.",
  "roadmap.chk.all.start": "Die Prüfung des ganzen Projekts startete nicht oder brach ab.",
- "roadmap.chk.all.ask": "Die Prüfung des ganzen Projekts wartet auf Sie: Lesen Sie den Befehl im Projektsteckbrief und geben Sie ihn frei.",
+ "roadmap.chk.all.ask": "Die Prüfung des ganzen Projekts wartet auf Sie: Lesen Sie den Befehl im Projektsteckbrief und genehmigen Sie ihn.",
  "roadmap.chk.all.bad": "Das ganze Projekt wurde noch nicht geprüft: Einen solchen Befehl führt das Programm nie aus. Schreiben Sie ihn im Projektsteckbrief neu, der Grund steht dort.",
  "roadmap.chk.all.passed": "Die Prüfung des ganzen Projekts ist bestanden.",
  "roadmap.chk.all.due": "Das ganze Projekt wurde noch nicht geprüft.",

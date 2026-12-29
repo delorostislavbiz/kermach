@@ -1984,7 +1984,7 @@ describe('why the check is red', { timeout: 60000 }, () => {
       ['', /Повторить/, /утвердите/],
       ['uk', /Повторити/, /затвердьте/],
       ['en', /Repeat/, /approve/],
-      ['de', /Wiederholen/, /geben Sie ihn frei/],
+      ['de', /Wiederholen/, /genehmigen Sie ihn/],
     ])('in the language "%s" the person is told to repeat the check, not to approve its command', (lang, want, not) => {
       const text = rule.question({ st: 'wait', why: 'start', text: 'the cause', head: '' }, lang);
       expect(text).toMatch(/^the cause/);
