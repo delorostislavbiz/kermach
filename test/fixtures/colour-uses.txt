@@ -802,10 +802,10 @@ html:not(:is([data-ui="kermach"],[data-ui="termius"])) .dlg .agt .arow > input {
 .dlg .agt .how .link { border: 0; color: var(--accent) }
 .dlg .agt .how .link:hover { background: none; color: var(--accent-hover) }
 .dlg-menu { background: var(--hover); border: rgba(var(--muted-rgb),0.22); box-shadow: rgba(0,0,0,0.4); color: var(--text) }
-.dlg-menu .item:hover { background: rgba(var(--muted-rgb),0.14) }
+.dlg-menu:where(:not(:has([data-highlighted]))) .item:hover,.dlg-menu .item[data-highlighted] { background: rgba(var(--muted-rgb),0.14) }
 .dlg-menu .item.danger { color: var(--danger-hover) }
 .dlg-menu .item.off { opacity: 0.5 }
-.dlg-menu .item.off:hover { background: none }
+.dlg-menu .item.off:is(:hover,[data-highlighted]) { background: none }
 .dlg.ctx .ctx-note { color: var(--muted) }
 .dlg.ctx .ctx-err { color: var(--danger-hover) }
 .dlg-menu .ghead { color: var(--muted) }
@@ -827,7 +827,7 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .dlg.rn .field::selection { bac
 html:is([data-ui="kermach"],[data-ui="termius"]) .dlg .rn-hint { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu { background: var(--menu); border: var(--line-strong); box-shadow: var(--shadow-pop) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item > svg { stroke: currentColor; color: currentColor }
-html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item:hover:not(.off) { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu:where(:not(:has([data-highlighted]))) .item:hover:not(.off),html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item[data-highlighted]:not(.off) { background: var(--selected) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item.danger { color: var(--danger) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item[data-kbd]::after { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .sep { background: var(--line) }
