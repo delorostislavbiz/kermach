@@ -326,7 +326,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .ph.fold, #plugin-roadmap-panel .card.fold { cursor: default; }
     #plugin-roadmap-panel .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 22px 60px; text-align: center; color: var(--muted); line-height: 18px; }
     #plugin-roadmap-panel .empty .ic { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line, rgba(141,145,165,.14)); background: var(--raised, transparent); color: var(--rm-info); }
-    #plugin-roadmap-panel .empty button { height: 32px; padding: 0 18px; border: 0; border-radius: 6px; background: var(--accent); color: var(--on-accent, #fff); font: inherit; font-weight: 600; cursor: pointer; }
+    #plugin-roadmap-panel .empty button { min-height: 32px; padding: 6px 18px; border: 0; border-radius: 6px; background: var(--accent); color: var(--on-accent, #fff); font: inherit; font-weight: 600; cursor: pointer; }
     #plugin-roadmap-panel .empty button:disabled { opacity: .55; cursor: default; }
     #plugin-roadmap-panel .empty .ebtns { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
     #plugin-roadmap-panel .empty button.alt { background: transparent; color: var(--text); border: 1px solid var(--line, rgba(141,145,165,.14)); font-weight: 400; }

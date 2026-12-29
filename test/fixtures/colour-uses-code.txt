@@ -1500,6 +1500,10 @@ THEME | brightMagenta | #D45CA0
 THEME | brightCyan | #20A98C
 THEME | brightWhite | #C9D0DC
 
+## renderer/next/src/workbench-setup.ts
+cssText | background: Canvas
+color | CanvasText
+
 ## renderer/theme.js
 VARS | bg | --bg
 VARS | text | --text

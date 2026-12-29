@@ -6,6 +6,7 @@ import { Terminal } from '@xterm/xterm';
 import { start } from './mount.ts';
 import { ProjectFrame } from './project/frame.ts';
 import { projectPage, THREE } from './project/frame.cases.ts';
+import './workbench-setup.ts';
 
 // As on the project page (project.ts): the class of the terminals is a name of the window.
 Object.assign(window, { Terminal });
