@@ -23,5 +23,6 @@ things that are checked.
 
 The oracle of "the same as legacy", and since 29.12.2026 CI runs no suite on it. What still takes it: a run by hand (the
 scenarios with `GOLDEN_IMPL=legacy`, `test/golden/ported.cjs --daemon`), one scenario of `scripts/guard-proof.cjs`, the
-measurements of `scripts/`, three ported checks and the unit tests that cut a function out of the text of `daemon.js`.
+measurements of `scripts/` and three ported checks. The unit tests do not read it: what its functions answered is kept as data
+in `test/fixtures/legacy-daemon-answers/`, or stands in the test itself.
 In the comments of `daemon/next` and of the tests, "`daemon/daemon.js`" means this file.

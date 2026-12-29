@@ -1,0 +1,94 @@
+{
+  "CLAUDE_WORK": "/^[◐◓◑◒]/",
+  "CLAUDE_IDLE": "/^✳/",
+  "CODEX_WORK": "/^[⠁-⣿]/",
+  "CODEX_ASK_TITLE": "/^\\[ ! \\] Action Required/",
+  "CODEX_ASK": "/^(Approval requested|Codex wants to edit |Plan mode prompt: |Question: )/",
+  "CODEX_BUSY": "/\\((\\d[\\dhms ]*s) • (esc to interrupt\\)|(e[a-z ]*)…?$)/",
+  "CODEX_BUSY_TAIL": "esc to interrupt)",
+  "CODEX_BUSY_START": "/^(?!(?:Starting|Booting) MCP\\b)[\\p{L}\\p{N}]/u",
+  "CODEX_STOPPED": "/^■ Conversation interrupted/",
+  "CODEX_STOPPED_ROWS": 4,
+  "BUSY_ON_MS": 1000,
+  "BUSY_OFF_MS": 3000,
+  "BUSY_QUIET_MS": 6000,
+  "BUSY_LOOK_MS": 300,
+  "SPIN": "/^[⠀-⣿◐-◓]/",
+  "ASK_WORDS": "/\\baction required\\b/i",
+  "SETTLE_MS": 1500,
+  "LOUD_WORK_MS": 1500,
+  "JOLT_QUIET_MS": 150,
+  "JOLT_STEP_MS": 300,
+  "JOLT_CALM_MS": 1000,
+  "DA1_QUERIES": [
+    "\u001b[c",
+    "\u001b[0c"
+  ],
+  "DA1_REPLY": "\u001b[?1;2c",
+  "DA1_MS": 10000,
+  "WARM_TURN_MS": 180000,
+  "WARM_TEXT": "[Kermach: прогрев кеша. Ничего не делай, ответь одним словом: ок]",
+  "WARM_MISS_LOG": 3,
+  "SLEEP_EXIT_MS": 15000,
+  "WAKE_STATUS_MS": 500,
+  "WAKE_QUIET_MS": 3000,
+  "WAKE_MAX_MS": 30000,
+  "WAKE_ENTER_MS": 150,
+  "NOT_INPUT": "/\\x1b\\[[IO]|\\x1b\\[<\\d+;\\d+;\\d+[Mm]|\\x1b\\[M[\\s\\S]{3}|\\x1b\\[[?>]?[\\d;]*[cnR]|\\x1b\\[\\?[\\d;]*\\$y|\\x1b\\][\\s\\S]*?(?:\\x07|\\x1b\\\\)|\\x1bP[\\s\\S]*?\\x1b\\\\/g",
+  "BG_TASKS": "/\\b\\d+ (?:shells?|background tasks?|monitors?|local agents?|teams?|MCP tasks?|cloud sessions?)\\b|background dynamic workflow|ultraplan|dreaming|saving memor|memory import|auto-mode scan/i",
+  "LIMIT_LINE": "/^(?:You've hit your|You've reached your|You're out of usage credits|Your org is out of usage|You're out of extra usage|Your usage allocation has been disabled)|requires usage credits/",
+  "TITLE_RULES": {
+    "grok": {
+      "ask": "/^⚠️?\\s*Action Required\\b/",
+      "work": "/^[⠀-⣿]/",
+      "idle": "/grok$/i"
+    },
+    "gemini": {
+      "ask": "/^✋/",
+      "work": "/^[✦⏲]/",
+      "idle": "/^◇/"
+    },
+    "pi": {
+      "ask": "/(?:^|[\\s|])(?:π|Pi|OMP)[ \\t]+!(?=\\s|$)/u",
+      "work": "/(?:^|[\\s|])(?:π|Pi|OMP)[ \\t]+:(?=\\s|$)|[⠀-⣿]/u",
+      "idle": "/(?:^|[\\s|])(?:π|Pi|OMP)[ \\t]+>(?=\\s|$)|^π/u"
+    },
+    "opencode": {
+      "ask": "/\\baction required\\b/i",
+      "work": "/^[⠀-⣿◐-◓]/",
+      "idle": "/\\bOC \\||opencode/i"
+    },
+    "cursor": {
+      "ask": "/\\baction required\\b/i",
+      "work": "/^[⠀-⣿◐-◓]/",
+      "idle": "/cursor/i"
+    },
+    "droid": {
+      "ask": "/\\baction required\\b/i",
+      "work": "/^[⠀-⣿◐-◓]/",
+      "idle": "/droid|⛬/i"
+    },
+    "hermes": {
+      "ask": "/\\baction required\\b/i",
+      "work": "/^[⠀-⣿◐-◓]/",
+      "idle": "/hermes/i"
+    },
+    "prime-agent": {
+      "ask": "/(?:^|[\\s|])(?:π|Pi|OMP)[ \\t]+!(?=\\s|$)/u",
+      "work": "/(?:^|[\\s|])(?:π|Pi|OMP)[ \\t]+:(?=\\s|$)|[⠀-⣿]/u",
+      "idle": "/(?:^|[\\s|])(?:π|Pi|OMP)[ \\t]+>(?=\\s|$)|^π/u"
+    },
+    "omp": {
+      "ask": "/(?:^|[\\s|])(?:π|Pi|OMP)[ \\t]+!(?=\\s|$)/u",
+      "work": "/(?:^|[\\s|])(?:π|Pi|OMP)[ \\t]+:(?=\\s|$)|[⠀-⣿]/u",
+      "idle": "/(?:^|[\\s|])(?:π|Pi|OMP)[ \\t]+>(?=\\s|$)|^π/u"
+    },
+    "opencode2": {
+      "ask": "/\\baction required\\b/i",
+      "work": "/^[⠀-⣿◐-◓]/",
+      "idle": "/\\bOC \\||opencode/i"
+    }
+  },
+  "TITLE_FRAME": "/[⠀-⣿]/",
+  "TITLE_ICON": "/^[^\\p{L}\\p{N}\\s\\x00-\\x7f]️?\\s+(\\S.*)$/u"
+}

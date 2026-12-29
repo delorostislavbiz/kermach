@@ -1,8 +1,6 @@
 // Unit tests of the pure core (plan 7.1) that replace the daemon part of the source-reading check t2152-field-mark/unit.js:
 // the empty Claude input field is recognized by "❯" and by ">" on recorded screens of real Claude and on built cases.
-// The same table runs on two providers:
-//   legacy — the Session methods inputBox() and boxWhy() cut out of daemon/daemon.js as text, the reference;
-//   next   — daemon/next/core/input-box.ts.
+// The expected values are the answers of the legacy daemon: its methods inputBox() and boxWhy() passed the same table.
 // Not here: searchOpen/pickOpen (main/terminals.js) and claudeFieldOf (plugins/roadmap) of the same check — not daemon code;
 // the ported check keeps covering them.
 import { describe, expect, it } from 'vite-plus/test';
@@ -13,31 +11,6 @@ import { boxWhy, inputBox } from '../../../daemon/next/core/input-box.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const FIX = path.join(ROOT, 'test', 'golden', 'ported', 't2152-field-mark');
-
-interface Provider {
-  inputBox: (rows: string[]) => boolean;
-  boxWhy: (rows: string[]) => string;
-}
-const legacy = (): Provider => {
-  const d = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
-  const method = (n: string): Function => {
-    const m = new RegExp(`\\n  ${n}\\(\\) \\{\\n([\\s\\S]*?)\\n  \\}\\n`).exec(d);
-    if (!m) throw new Error(`no method ${n} in daemon/daemon.js`);
-    return new Function(m[1] ?? '');
-  };
-  const self = (rows: string[]): unknown => ({
-    term: {
-      buffer: { active: { length: rows.length, getLine: (k: number) => ({ translateToString: () => rows[k] }) } },
-    },
-  });
-  const box = method('inputBox');
-  const why = method('boxWhy');
-  return { inputBox: (rows) => box.call(self(rows)), boxWhy: (rows) => why.call(self(rows)) };
-};
-const providers: Array<[string, Provider]> = [
-  ['legacy', legacy()],
-  ['next', { inputBox, boxWhy }],
-];
 
 type Want = { box: boolean; why?: string };
 const cases: Array<[string, string[], Want]> = [];
@@ -132,11 +105,9 @@ it('the fixtures are all there: 22 recorded + 9 old + 1 poll + 20 built', () => 
   expect(/^[❯>]/m.exec(fs.readFileSync(path.join(FIX, 'screens-gt', '1-empty.txt'), 'utf8'))?.[0]).toBe('>');
 });
 
-for (const [name, p] of providers) {
-  describe(`${name}: the empty input field of Claude (t2152, t2029, t2031, t2046)`, () => {
-    it.each(cases)('%s', (_n, rows, want) => {
-      expect(p.inputBox(rows)).toBe(want.box);
-      if (want.why !== undefined) expect(p.boxWhy(rows)).toBe(want.why);
-    });
+describe('the empty input field of Claude (t2152, t2029, t2031, t2046)', () => {
+  it.each(cases)('%s', (_n, rows, want) => {
+    expect(inputBox(rows)).toBe(want.box);
+    if (want.why !== undefined) expect(boxWhy(rows)).toBe(want.why);
   });
-}
+});
