@@ -575,6 +575,21 @@ function leftFiles(list, head = 'стили не в карте кода (ищи�
 /** How the line about pages begins. */
 const PAGES_LEFT = 'HTML не в карте кода или не целиком (ищите там grep): ';
 
+/** How the line about code files that took too long begins (limit.js); style sheets and pages are named in their own lines. */
+const SLOW_LEFT = 'код не в карте, файл разбирается слишком долго (ищите там grep): ';
+/** @param {any} head the map header @param {(file: string) => boolean} fits @returns {string[]} */
+function slowFiles(head, fits) {
+  const { isWebPath } = require('./html.js');
+  const list = head && head.skipped && head.skipped.slow;
+  return (Array.isArray(list) ? list : []).filter((/** @type {any} */ f) => typeof f === 'string' && !isWebPath(f) && fits(f)).sort();
+}
+/** @param {string[]} files */
+const slowLine = (files) => {
+  if (!files.length) return '';
+  const names = files.slice(0, 3).map((f) => brief(f)).join(', ');
+  return clip(`${SLOW_LEFT}${names}${files.length > 3 ? ` и ещё файлов ${files.length - 3}` : ''}`);
+};
+
 /** The line about pages with scripts inside: the map has neither their functions nor their calls; '' when there are none. @param {any[]} files map files */
 function inlined(files) {
   const names = files.filter((r) => r.scripts).map((r) => brief(r.file));
@@ -645,6 +660,7 @@ function sorted(map, root) {
     other: other.filter(([dir]) => !listed(dir)),
     sheets: css.missing(map.head, files, (f) => !listed(f)),
     pages: html.missing(map.head, files, (f) => !listed(f)),
+    slow: slowFiles(map.head, (f) => !listed(f)),
     list, files, back: fresh(back).filter(some),
     // A copy is told by the code: two folders with the same code may each have styles and pages of their own.
     propose: () => skips.candidates(files.filter((r) => !html.isWeb(r)), list.keep),
@@ -660,7 +676,7 @@ function skipList(s, head) {
   const sk = head.skipped || {};
   const size = (/** @type {any} */ l) => (Array.isArray(l) ? l.length : 0);
   const mini = (Array.isArray(sk.minified) ? sk.minified : []).filter((/** @type {any} */ f) => /\.css$/i.test(String(f))).length;
-  const single = [[s.left.built + size(sk.minified) - mini, '*.min.js, *.umd.js, *.bundle.js'], [mini, '*.min.css'], [s.files.filter((r) => r.packed).length, 'сжатые стили (CSS)'], [size(sk.big), 'больше 1 МБ'], [size(sk.links), 'ссылки'], [size(sk.failed), 'не удалось разобрать']]
+  const single = [[s.left.built + size(sk.minified) - mini, '*.min.js, *.umd.js, *.bundle.js'], [mini, '*.min.css'], [s.files.filter((r) => r.packed).length, 'сжатые стили (CSS)'], [size(sk.big), 'больше 1 МБ'], [size(sk.links), 'ссылки'], [size(sk.failed), 'не удалось разобрать'], [size(sk.slow), 'разбираются слишком долго']]
     .filter(([n]) => n).map(([n, name]) => row({ dir: String(name), files: Number(n) }));
   const places = [
     { head: 'не входят в карту кода по списку .kermach/codemap.json:', file: '', rows: rows(s.left.list) },
@@ -672,8 +688,10 @@ function skipList(s, head) {
   const sheets = leftFiles(s.sheets);
   const pages = leftFiles(s.pages, PAGES_LEFT);
   const scripts = inlined(s.files);
+  const slow = slowLine(s.slow);
   const closing = [
     ...(s.list.error ? [clip(s.list.error)] : []),
+    ...(slow ? [slow] : []),
     ...(sheets ? [sheets] : []),
     ...(pages ? [pages] : []),
     ...(scripts ? [clip(scripts)] : []),
@@ -828,11 +846,13 @@ function reply(argv, from, said) {
   const unsure = dir ? uncounted(dir, sort.other.filter(([d, , , below]) => below && (!d || (under(dir, d) && fold(d) !== fold(dir))))) : '';
   const sheets = leftFiles(sort.sheets.filter((x) => inDir(x.file)));
   const pages = leftFiles(sort.pages.filter((x) => inDir(x.file)), PAGES_LEFT);
+  const slow = slowLine(sort.slow.filter(inDir));
   // The words look into the text of pages, and a name with the sign of CSS is not one of a function.
   const scripts = cmd === 'words' || cmd === 'meaning' || (q && css.isSigned(q)) ? '' : inlined(inMap);
   /** Lines after the counter: what the search did not look into. */
   const closing = [
     ...(outOf.length ? [folders('не в карте кода (ищите там grep): ', outOf)] : []),
+    ...(slow ? [slow] : []),
     ...(sheets ? [sheets] : []),
     ...(pages ? [pages] : []),
     ...(scripts ? [clip(scripts)] : []),

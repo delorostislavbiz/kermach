@@ -15,4 +15,7 @@ const argsOf = ([name, runtime, entry, needs], o) => [
   ...(o.daemon ? ['--daemon', o.daemon] : []),
 ];
 
-module.exports = { idOf, argsOf };
+/** The names that no row has: "name" or "name/entry". @param {Row[]} rows @param {string[]} names */
+const unknownOf = (rows, names) => names.filter((n) => !rows.some((row) => n === row[0] || n === idOf(row)));
+
+module.exports = { idOf, argsOf, unknownOf };

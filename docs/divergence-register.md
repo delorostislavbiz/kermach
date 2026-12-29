@@ -2,7 +2,7 @@
 
 Every place where the app behaves differently from v1.0.9 on purpose (plan 03 §1.2, §3.2): a fix of a legacy bug or an
 intended change of behaviour. Written on the branch `kermach-next` against the frozen `main`; since the cutover (ADR 0005,
-11.12.2026) "legacy" is the frozen copy `test/fixtures/legacy-daemon/`, the oracle the scenarios still run on. A change
+11.12.2026) "legacy" is the frozen copy `test/fixtures/legacy-daemon/`; CI ran the scenarios on it until 29.12.2026. A change
 that is not listed here is a regression. The scenario or check that covers an entry carries the mark `divergence: <id>`.
 
 **Complete for Migration 03 on 12.12.2026** (S11): D-001…D-013, each with its test and commit. Nothing was changed on

@@ -1,6 +1,8 @@
 # ADR 0002 — Golden tests are the gate for the daemon
 
 Status: accepted (branch `kermach-next`), 01.12.2026.
+**Changed on 29.12.2026** (`docs/plan-1.5.0.md` §6.3): in CI the scenarios and the ported checks run on the daemon of the app only.
+The switch of the scenarios stays for a run by hand.
 
 ## Context
 
