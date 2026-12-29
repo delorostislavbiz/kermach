@@ -2,16 +2,18 @@
 // a document is never written, moved or deleted. One record is one line, the list is only appended to, and the last record
 // about a file counts. A document lies inside the project: a path that leads out is not taken, and a line of the list that
 // does so is not read. Two processes that write at once lose nothing.
-// `kermach docs` runs from dist/bin/kermach.cjs: the build is made before the tests (`pnpm run build`).
+// `kermach docs` is docs.main: it is called here in the process of the test. The last tests start dist/bin/kermach.cjs, which
+// gives it the words after "docs": the build is made before the tests (`pnpm run build`).
 import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, describe, expect, it, vi } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
+const command = require('../../plugins/roadmap/docs.js');
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const LANGS = ['ru', 'uk', 'en', 'de'] as const;
@@ -58,7 +60,28 @@ const named = (): NodeJS.ProcessEnv => {
     APPDATA: path.join(work, 'appdata'),
   });
 };
+/** The command from this folder: its code and what it prints. */
 function docs(cwd: string, ...args: string[]) {
+  const r = { status: 0, out: '', err: '' };
+  const left = new Error('the command has ended');
+  vi.spyOn(process, 'cwd').mockReturnValue(cwd);
+  vi.spyOn(process.stdout, 'write').mockImplementation((text) => Boolean((r.out += text)));
+  vi.spyOn(process.stderr, 'write').mockImplementation((text) => Boolean((r.err += text)));
+  vi.spyOn(process, 'exit').mockImplementation((code) => {
+    r.status = Number(code);
+    throw left;
+  });
+  try {
+    command.main(args);
+  } catch (e) {
+    if (e !== left) throw e;
+  } finally {
+    vi.restoreAllMocks();
+  }
+  return r;
+}
+/** The same command, started. */
+function started(cwd: string, ...args: string[]) {
   const r = spawnSync(process.execPath, [CLI, 'docs', ...args], {
     cwd,
     env: named(),
@@ -612,7 +635,7 @@ for (let i = 0; i < ${COUNT}; i++) {
     const { project, raw, put } = newProject({ 'a.md': 'a' });
     // A lock of a process that is alive: this one.
     put('.kermach/.documents.lock', JSON.stringify({ pid: process.pid, at: Date.now() }));
-    const r = docs(project, 'add', 'a.md');
+    const r = started(project, 'add', 'a.md');
     expect([r.status, r.out]).toEqual([4, '']);
     expect(r.err).toContain('другой процесс');
     expect(raw()).toBe('');
@@ -643,6 +666,16 @@ describe('where the list is and what the command says', { timeout: 60000 }, () =
     }
     const all = spawnSync(process.execPath, [CLI, '--help'], { env: named(), encoding: 'utf8', windowsHide: true });
     expect(all.stdout).toContain('kermach docs add');
+  });
+
+  it('the program gives the command its words and its folder, and ends with its code', () => {
+    const { project, records } = newProject({ 'deep/a.md': REPORT });
+    const deep = path.join(project, 'deep');
+    expect(started(deep, 'add', 'a.md', '--kind', 'two words')).toMatchObject({ status: 0, err: '' });
+    expect(records()).toMatchObject([{ path: 'deep/a.md', kind: 'two words' }]);
+    for (const args of [['list'], ['find', 'courier', 'city'], ['old', 'none.md'], ['add', '../../x.md'], ['remove']])
+      expect(started(deep, ...args), args.join(' ')).toEqual(docs(deep, ...args));
+    expect(started(project, 'old', 'none.md').status).toBe(4);
   });
 
   const SAID: Record<Lang, [string, string, string, string]> = {
