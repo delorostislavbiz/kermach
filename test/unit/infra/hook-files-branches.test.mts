@@ -8,6 +8,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import '../test-names.ts';
 import { makeHookFiles } from '../../../daemon/next/infra/HookFiles.ts';
+import type { RenameFs } from '../../../daemon/next/infra/Rename.ts';
 
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-hookfiles-branches-'));
 const ENV = { ...process.env };
@@ -21,12 +22,13 @@ afterAll(() => {
 });
 
 let n = 0;
-const world = (dataDir = path.join(DIR, `data-${++n}`)) => {
+const world = (dataDir = path.join(DIR, `data-${++n}`), renameFs?: RenameFs) => {
   if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
   const logs: string[] = [];
   const files = makeHookFiles({
     log: (m) => logs.push(m),
     dataDir,
+    ...(renameFs ? { renameFs } : {}),
     scripts: DIR,
     killTree: (pid, done) => void execFile('taskkill', ['/T', '/F', '/PID', String(pid)], { windowsHide: true }, done),
   });
@@ -83,6 +85,23 @@ describe('writeHooksSettings: crossSessionInbound (t1211, t1273)', () => {
 });
 
 describe('writeHooksSettings: the file cannot be written', () => {
+  it('#354: another process holds the file for a moment: it is written all the same, nothing in the journal', () => {
+    process.env.CLAUDE_CONFIG_DIR = claudeDir();
+    let refused = 0;
+    let t = 0;
+    const w = world(undefined, {
+      rename: (a, b) => {
+        if (refused++ < 3) throw Object.assign(new Error('EPERM: held'), { code: 'EPERM' });
+        fs.renameSync(a, b);
+      },
+      sleep: (ms) => void (t += ms),
+      now: () => t,
+    });
+    expect(written(w.files.writeHooksSettings(4321)).hooks.Stop.length).toBe(1);
+    expect(refused).toBe(4);
+    expect(w.logs).toEqual([]);
+  });
+
   it('an empty path is answered (Claude runs without hooks), one line in the journal', () => {
     process.env.CLAUDE_CONFIG_DIR = claudeDir();
     // The data folder is a file: nothing can be written into it.
