@@ -107,7 +107,13 @@ const ALIASES = {
   'в очереди': ['queue', 'todo', 'to do'], 'в работе': ['in work', 'working'], 'ждёт ответа': ['waiting', 'wartet'],
   'на ревью': ['reviewing'], 'пауза': ['pause'],
   'агент': ['агенту'], 'программа': ['программе', 'оркестратор', 'оркестратору', 'orchestrator'],
+  // The effort is written in Russian on every board (FORMAT.md), but an agent of a Ukrainian board writes it in its own language.
+  'минимальное': ['мінімальне', 'minimal'], 'низкое': ['низьке', 'low', 'niedrig'], 'среднее': ['середнє', 'medium', 'mittel'],
+  'высокое': ['високе', 'high', 'hoch'], 'очень высокое': ['дуже високе', 'very high', 'xhigh', 'sehr hoch'],
+  'максимальное': ['максимальне', 'maximum', 'max', 'maximal'],
 };
+/** The words of the effort, as agents.js reads them. */
+const EFFORTS = ['минимальное', 'низкое', 'среднее', 'высокое', 'очень высокое', 'максимальное'];
 /** The board language by the lang: value of the passport header: ru, empty and unknown mean '' (Russian). @param {unknown} v */
 const langCode = (v) => { const s = String(v || '').trim().toLowerCase(); return LANGS.includes(s) && s !== 'ru' ? s : ''; };
 /** A format word in the board language: the Russian word from WORDS → the translation; with no translation or on a Russian board, as is. @param {string} v @param {string} [lang] */
@@ -1075,7 +1081,7 @@ function item(kind, num, file, text, lang = '') {
     for (const k of Object.keys(CARD_FIELDS)) fields[k] = sp[k] ? fieldValue(sp[k].value) : '';
     // body (t1105) is the whole text after the heading in file order: fields, free lines, the sections "## Orchestrator answer". Part 4 of the prompt gives it.
     const body = (tl < 0 ? [] : p.lines.slice(tl + 1)).map((l) => l.replace(/\s+$/, '')).join('\n').trim();
-    return { item: { id, num, file, title, phase, status, kind: kindOf, agent: blank(h.agent || ''), model: blank(h.model || ''), effort: blank(h.effort || ''),
+    return { item: { id, num, file, title, phase, status, kind: kindOf, agent: blank(h.agent || ''), model: blank(h.model || ''), effort: canon(EFFORTS, h.effort || '') || blank(h.effort || ''),
       depends, human, created: h.created || '', closed: blank(h.closed || ''), source: blank(h.source || ''), used, served, fields, body, draft: isYes(h.draft), from: /^k\d{1,6}$/.test(from) ? from : '', bug_phase: /^f\d{1,6}$/.test(bugPhase) ? bugPhase : '', bug_by: bugBy, tested: tst.words, .../** @type {any} */ (own.fields), extra }, warn };
   }
   if (kind === 'f') {
