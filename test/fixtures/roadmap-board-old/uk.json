@@ -1,0 +1,247 @@
+{
+  "lang": "uk",
+  "exists": true,
+  "passport": {
+    "file": "passport.md",
+    "sections": {
+      "transport": {
+        "title": "Транспорт і сервер",
+        "text": "Vite dev на :5173, API на :8080 (`docker compose up api`). Докладно — `docs/dev.md`.",
+        "empty": false
+      },
+      "tools": {
+        "title": "Інструменти проєкту",
+        "text": "Стек: vite, typescript, vitest, playwright\nnpm, TypeScript 5, vitest, playwright для e2e, eslint — `package.json`.",
+        "empty": false
+      },
+      "check": {
+        "title": "Команда перевірки й очікуваний підсумок",
+        "text": "`npm test && npm run typecheck` → очікувано: 0 failed, 0 помилок типів.",
+        "empty": false
+      },
+      "cache": {
+        "title": "Кеш після правки",
+        "text": "Після правки `src/cart/*` перезапустити API: `docker compose restart api`.",
+        "empty": false
+      },
+      "disconnect": {
+        "title": "Обрив з'єднання",
+        "text": "",
+        "empty": true
+      },
+      "samples": {
+        "title": "Де зразки й канон",
+        "text": "Зразки компонентів — `src/ui/examples/`, зразок тесту — `src/cart/__tests__/city.test.ts`.",
+        "empty": false
+      },
+      "keep": {
+        "title": "Що не чіпати",
+        "text": "",
+        "empty": true
+      },
+      "required": {
+        "title": "Що ще має бути, крім зеленої перевірки",
+        "text": "Міграція БД з відкатом; знімок екрана в PR, якщо змінювався вигляд.",
+        "empty": false
+      },
+      "journal": {
+        "title": "Журнал",
+        "text": "`CHANGELOG.md`",
+        "empty": false
+      }
+    },
+    "missing": [],
+    "hidden": [],
+    "hiddenBy": ""
+  },
+  "phases": [
+    {
+      "id": "f1",
+      "num": 1,
+      "file": "f1.md",
+      "title": "Кошик",
+      "status": "идёт",
+      "health": "зелёный",
+      "healthWhy": "перевірка зелена, закриті картки без повернень",
+      "healthBy": "людина",
+      "healthAt": "2026-10-11 14:02",
+      "goal": "покупець збирає замовлення й бачить чесну ціну з доставкою до оплати.",
+      "criteria": [
+        {
+          "text": "Місто вибирається й зберігається в кошику",
+          "done": true
+        },
+        {
+          "text": "Підсумок кошика збігається з розрахунком на сервері",
+          "done": true
+        },
+        {
+          "text": "Доставка перераховується під час зміни міста",
+          "done": false
+        },
+        {
+          "text": "Промокод застосовується й показується в підсумку",
+          "done": false
+        }
+      ],
+      "ready": false,
+      "cards": [
+        "t12"
+      ],
+      "extra": {},
+      "human": []
+    }
+  ],
+  "cards": [
+    {
+      "id": "t12",
+      "num": 12,
+      "file": "t12.md",
+      "title": "Кошик: перерахунок доставки",
+      "phase": "f1",
+      "status": "в очереди",
+      "kind": "сделать",
+      "agent": "codex",
+      "model": "gpt-5.6-sol",
+      "effort": "высокое",
+      "depends": [
+        "t09"
+      ],
+      "human": "без человека",
+      "created": "2026-10-12 09:40",
+      "closed": "",
+      "source": "",
+      "used": {},
+      "served": [],
+      "fields": {
+        "what": "під час зміни міста в кошику доставка перераховується без перезавантаження.",
+        "why": "зараз ціна доставки відстає на один крок, покупці йдуть (скарга 09.10).",
+        "files": "`theme/js/cart.js`, `inc/shipping.php`.",
+        "check": "`remote-check.sh` зелений; руками — змінити місто, ціна змінюється одразу.",
+        "notes": "не чіпати `theme/js/city.js`.",
+        "done": "",
+        "proof": ""
+      },
+      "body": "Що зробити: під час зміни міста в кошику доставка перераховується без перезавантаження.\nНавіщо: зараз ціна доставки відстає на один крок, покупці йдуть (скарга 09.10).\nФайли: `theme/js/cart.js`, `inc/shipping.php`.\nЯк перевірити: `remote-check.sh` зелений; руками — змінити місто, ціна змінюється одразу.\nОсобливі вказівки: не чіпати `theme/js/city.js`.\nЩо зроблено: —\nДоказ: —",
+      "from": "",
+      "bug_phase": "",
+      "bug_by": "",
+      "tested": [],
+      "extra": {}
+    },
+    {
+      "id": "t34",
+      "num": 34,
+      "file": "t34.md",
+      "title": "Промокод не застосовується до доставки",
+      "phase": "",
+      "status": "в очереди",
+      "kind": "сделать",
+      "agent": "",
+      "model": "",
+      "effort": "",
+      "depends": [],
+      "human": "нужен человек",
+      "created": "2026-10-12 11:20",
+      "closed": "",
+      "source": "знайшов claude у сесії t15",
+      "used": {},
+      "served": [],
+      "fields": {
+        "what": "з'ясувати, чому промокод «ДОСТАВКА0» не обнуляє доставку.",
+        "why": "скарга покупця 12.10.",
+        "files": "`inc/coupons.php`.",
+        "check": "",
+        "notes": "",
+        "done": "",
+        "proof": ""
+      },
+      "body": "Що зробити: з'ясувати, чому промокод «ДОСТАВКА0» не обнуляє доставку.\nНавіщо: скарга покупця 12.10.\nФайли: `inc/coupons.php`.",
+      "from": "",
+      "bug_phase": "",
+      "bug_by": "",
+      "tested": [],
+      "extra": {}
+    }
+  ],
+  "inbox": [
+    "t34"
+  ],
+  "decisions": [
+    {
+      "id": "d3",
+      "num": 3,
+      "file": "d3.md",
+      "title": "Зона доставки",
+      "type": "решение",
+      "card": "t12",
+      "files": [
+        "src/cart/delivery.ts"
+      ],
+      "date": "2026-10-12",
+      "agent": "codex",
+      "text": "Зону беремо з міста в кошику, а не з профілю: профіль може бути порожнім.",
+      "stack": [],
+      "portable": "",
+      "how": "",
+      "until": "",
+      "repeats": [],
+      "cancelled": "",
+      "differs": [],
+      "wrong": [],
+      "wrongBare": [],
+      "from": [],
+      "approved": "",
+      "pattern": "",
+      "global": false,
+      "for": "",
+      "taken": "",
+      "dropWhy": "",
+      "extra": {}
+    },
+    {
+      "id": "d4",
+      "num": 4,
+      "file": "d4.md",
+      "title": "Мок платіжного шлюзу",
+      "type": "тупик",
+      "card": "t20",
+      "files": [
+        "e2e/payment.spec.ts"
+      ],
+      "date": "2026-10-12",
+      "agent": "claude",
+      "text": "Пробували мокати шлюз через msw — e2e не бачить перехоплення в iframe. Відкладено: потрібен тестовий акаунт шлюзу.",
+      "stack": [],
+      "portable": "",
+      "how": "",
+      "until": "",
+      "repeats": [],
+      "cancelled": "",
+      "differs": [],
+      "wrong": [],
+      "wrongBare": [],
+      "from": [],
+      "approved": "",
+      "pattern": "",
+      "global": false,
+      "for": "",
+      "taken": "",
+      "dropWhy": "",
+      "extra": {}
+    }
+  ],
+  "counter": {
+    "t": 34,
+    "d": 4
+  },
+  "alike": {},
+  "lost": {},
+  "errors": [],
+  "warnings": [
+    {
+      "file": "t12.md",
+      "reason": "залежить від t09, а картки t09 немає"
+    }
+  ]
+}

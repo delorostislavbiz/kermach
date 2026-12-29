@@ -135,32 +135,32 @@ describe('renderer/next: hiding the left panel and folding the groups', () => {
     );
   });
 
-  it('P13, L6: a click on the head of "Agents" writes grpOff whole and folds the group; a second click unfolds it', async () => {
+  it('P13, L6: a click on the head of "Quiet" writes grpOff whole and folds the group; a second click unfolds it', async () => {
     await open({}, (p) =>
       Effect.gen(function* () {
-        expect(p.byId('list')?.attrs['class'] ?? '').not.toContain('g-agents');
-        yield* p.pressGroup('agents');
-        expect(p.sets()).toEqual([[{ grpOff: { agents: true } }]]);
-        expect(p.byId('list')?.attrs['class']).toContain('g-agents');
-        expect(p.head('agents')?.attrs['class']).toContain('off');
-        expect(p.signOf('agents')).toBe('chevR');
-        yield* p.pressGroup('agents');
+        expect(p.byId('list')?.attrs['class'] ?? '').not.toContain('g-quiet');
+        yield* p.pressGroup('quiet');
+        expect(p.sets()).toEqual([[{ grpOff: { quiet: true } }]]);
+        expect(p.byId('list')?.attrs['class']).toContain('g-quiet');
+        expect(p.head('quiet')?.attrs['class']).toContain('off');
+        expect(p.signOf('quiet')).toBe('chevR');
+        yield* p.pressGroup('quiet');
         // Whole map: main keeps only the folded ones (D-036), so an open group is a map without it.
         expect(p.sets().at(-1)).toEqual([{ grpOff: {} }]);
-        expect(p.byId('list')?.attrs['class'] ?? '').not.toContain('g-agents');
-        expect(p.signOf('agents')).toBe('chevD');
+        expect(p.byId('list')?.attrs['class'] ?? '').not.toContain('g-quiet');
+        expect(p.signOf('quiet')).toBe('chevD');
       }),
     );
   });
 
   it('P13: a group folded before is folded at the start, and prefs:changed folds and unfolds it here', async () => {
-    await open({ 'prefs:get': () => prefs({ grpOff: { agents: true } }) }, (p) =>
+    await open({ 'prefs:get': () => prefs({ grpOff: { quiet: true } }) }, (p) =>
       Effect.gen(function* () {
-        expect(p.byId('list')?.attrs['class']).toContain('g-agents');
+        expect(p.byId('list')?.attrs['class']).toContain('g-quiet');
         yield* p.changed(prefs({ grpOff: {} }));
-        expect(p.byId('list')?.attrs['class'] ?? '').not.toContain('g-agents');
-        yield* p.changed(prefs({ grpOff: { agents: true } }));
-        expect(p.byId('list')?.attrs['class']).toContain('g-agents');
+        expect(p.byId('list')?.attrs['class'] ?? '').not.toContain('g-quiet');
+        yield* p.changed(prefs({ grpOff: { quiet: true } }));
+        expect(p.byId('list')?.attrs['class']).toContain('g-quiet');
         expect(p.sets()).toEqual([]);
       }),
     );

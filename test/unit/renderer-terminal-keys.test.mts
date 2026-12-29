@@ -17,6 +17,7 @@ const cmd = { metaKey: true };
 const C = { key: 'c', code: 'KeyC' };
 const V = { key: 'v', code: 'KeyV' };
 const W = { key: 'w', code: 'KeyW' };
+const L = { key: 'l', code: 'KeyL' };
 const R = { key: 'r', code: 'KeyR' };
 
 /** Every set of the four modifiers. */
@@ -106,6 +107,9 @@ describe('the keys inside a terminal (X4)', () => {
     ['Ctrl+Tab held', {}, { key: 'Tab', ...ctrl, repeat: true }, ['key prevented kept']],
     ['Ctrl+Shift+W', {}, { ...W, ...ctrl, ...shift }, ['tab close false', 'key prevented kept']],
     ['Ctrl+Shift+W held', {}, { ...W, ...ctrl, ...shift, repeat: true }, ['key prevented kept']],
+    ['Ctrl+Shift+L', {}, { ...L, ...ctrl, ...shift }, ['tab list false', 'key prevented kept']],
+    ['Ctrl+Shift+L held', {}, { ...L, ...ctrl, ...shift, repeat: true }, ['key prevented kept']],
+    ['Ctrl+L', {}, { ...L, ...ctrl }, ['key to the program']],
     ['Ctrl+W', {}, { ...W, ...ctrl }, ['key to the program']],
     ['F2', {}, { key: 'F2', code: 'F2' }, ['key to the program']],
     ['Tab', {}, { key: 'Tab', code: 'Tab' }, ['key to the program']],

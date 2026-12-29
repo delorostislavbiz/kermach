@@ -127,7 +127,10 @@ function make(ctx) {
   const cont = c.settings && c.terminals && c.project ? require('./continue')(c) : null;
   // credits (t1358) appear only with a saved "API credits" key: without a key there is no spending row.
   // t1521: the remainder of the nearest grant is the same calculation as the "Credits" panel's (credits\main.js, balanceNow); the require is lazy, since the plugin may be absent.
-  const base = () => ({ claude: claudeLimits.read(dataDir), codex: readCodex(dataDir), now: Date.now(), ...(creditsKey() ? { credits: { ...readCredits(dataDir), ...grantLeft(dataDir) } } : {}), ...(cont ? { continue: cont.view() } : {}) });
+  const base = () => ({ claude: claudeLimits.read(dataDir), codex: readCodex(dataDir), now: Date.now(), ...(creditsKey() ? { credits: { ...readCredits(dataDir), ...grantLeft(dataDir) } } : {}), ...(cont ? { continue: cont.view() } : {}), ...(lineAll() ? { all: true } : {}) });
+  /** The choice of the person: the limits of all agents in the bottom line, not only those of the open tab (plan 1.5.0 §4.4). */
+  const bag = () => (c.settings && c.settings.get()) || {};
+  const lineAll = () => bag().lineAll === true;
   return {
     /** @param {string} cmd @param {any[]} args */
     handle(cmd, ...args) {
@@ -136,6 +139,10 @@ function make(ctx) {
       // t1880: the tab list for the own settings is fresh on every window request, and a pass refreshes it only with the setting on.
       if (cmd === 'get' && typeof c.terminals === 'function') return Promise.all([agentsOf(c, dataDir), cont ? cont.refresh() : null]).then(([agents]) => ({ ...base(), agents }));
       if (cmd === 'get') return base();
+      if (c.settings && cmd === 'lineSet') {
+        c.settings.set({ ...bag(), lineAll: !!(args[0] && args[0].all) });
+        return { all: lineAll() };
+      }
       if (cont && cmd === 'continueSet') return cont.set(args[0]);
       if (cont && cmd === 'continueTabSet') return cont.tabSet(args[0]);
       if (cont && cmd === 'timerSet') return cont.timerSet(args[0]);

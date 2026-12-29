@@ -1,17 +1,15 @@
-// The list of the tabs on the left and the strip of the new project page (docs/renderer-inventory.md P13, P14, P15, P16,
-// P22, P38; m05 S7, request 6) held to the drawings of the legacy page for the same tabs
-// (test/fixtures/legacy-pages/tabs-drawings.json): the same elements, classes, attributes and words, in the same order.
-// The group "In background" (request 12) is compared here too; its button and list: renderer-project-background.test.mts.
-// Not here: the groups that fold (request 13), the pages and site tabs (16), the star of the main
-// tab and the diamond of a companion (18), dragging (8), the layout (11). The tab menu: renderer-project-tab-act.test.mts.
+// The list of the tabs of the new project page: a click, the row in view, the panes (docs/renderer-inventory.md P13, P14, P16,
+// P22, P34, P38; m05 S7, request 6). The headers of the terminals and an empty part of a layout are held to the drawings of
+// the legacy page (test/fixtures/legacy-pages/tabs-drawings.json). What a row shows and the order of the rows:
+// renderer-project-tab-rows.test.mts. The tab menu: renderer-project-tab-act.test.mts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer } from 'effect';
-import { HtmlPlay, TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
+import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
-import { EVERY_STATE, ProjectFrameCases } from '../../renderer/next/src/project/frame.cases.ts';
+import { EVERY_STATE } from '../../renderer/next/src/project/frame.cases.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { drawingLines, recordedCases } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
@@ -92,12 +90,9 @@ const same = (key: string, now: unknown): void => {
 
 type Page = {
   readonly fake: Fake;
-  /** #list and #tabs as the new page draws them. */
-  readonly drawn: () => { readonly list: unknown[]; readonly tabs: unknown[] };
   readonly all: (id: string) => readonly TestHost.TestElement[];
   /** What the empty parts of a layout show. */
   readonly slots: () => readonly unknown[][];
-  readonly byId: (id: string) => TestHost.TestElement | undefined;
   readonly click: (el: TestHost.TestElement | undefined) => Effect.Effect<void>;
   /** The tab whose pane is shown. */
   readonly shown: () => string | undefined;
@@ -105,7 +100,7 @@ type Page = {
   readonly wait: (ms?: number) => Effect.Effect<void>;
 };
 
-describe('renderer/next: the list of the tabs and the strip', () => {
+describe('renderer/next: the list of the tabs', () => {
   beforeEach(() => void stubPage());
   afterEach(() => void vi.unstubAllGlobals());
 
@@ -136,17 +131,13 @@ describe('renderer/next: the list of the tabs and the strip', () => {
           .at(-1);
       mount('TermArea')?.answer({ font: true, cols: 120, rows: 40 });
       yield* wait();
-      const byId = (id: string) => page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined;
-      const kids = (id: string) => plain((byId(id)?.children ?? []).map(hostTree));
       return yield* use({
         fake,
-        drawn: () => ({ list: kids('list'), tabs: kids('tabs') }),
         all: (id) => page.all(Locator.testId(id)) as readonly TestHost.TestElement[],
         slots: () =>
           (page.all(Locator.className('lslot')) as readonly TestHost.TestElement[]).map((el) =>
             plain(el.children.map(hostTree)),
           ),
-        byId,
         click: (el) =>
           Effect.suspend(() => {
             if (el) Locator.fire(el, 'click', {});
@@ -164,17 +155,6 @@ describe('renderer/next: the list of the tabs and the strip', () => {
     return Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
   };
   const listOf = (sessions: readonly unknown[]) => ({ 'term:list': () => ({ sessions }) });
-
-  it('P14, P13: a row and a tab of the strip for each state and sign are those of the legacy page', async () => {
-    await open(listOf(EVERY), (page) =>
-      Effect.sync(() => {
-        const now = page.drawn();
-        same('every state', now);
-        expect(now.list).toHaveLength(EVERY.length + 1);
-        expect(now.tabs).toHaveLength(EVERY.length);
-      }),
-    );
-  });
 
   /** The header, the frame and the tab of each terminal of the page. */
   const headsOf = (page: Page) =>
@@ -212,82 +192,67 @@ describe('renderer/next: the list of the tabs and the strip', () => {
     );
   });
 
-  it('P13: the head of "Agents" counts the tabs and those that wait for a reply; the head of the list, the live ones (t1708)', async () => {
-    const two = [
-      session('a', { state: 'waiting' }),
+  it('P13, P22: a tab without a link stays in its row and in its group, and says so; one that ended does not', async () => {
+    const some = [
+      session('a', { state: 'working' }),
       session('b', { state: 'waiting' }),
-      session('c'),
       session('d', { alive: false }),
     ];
-    await open(listOf(two), (page) =>
-      Effect.sync(() => {
-        same('the head of "Agents"', [page.drawn().list[0]]);
-        expect(Locator.textOf(page.byId('list')!.children[0] as TestHost.TestElement)).toBe('Agents4 · 2 waiting');
-        expect(Locator.textOf(page.byId('termCount')!)).toBe('3');
-      }),
-    );
-  });
-
-  it('P22: a lost link is drawn as the legacy page draws it, in the list and in the strip', async () => {
-    const some = [session('a', { state: 'working' }), session('b', { alive: false })];
     await open(listOf(some), (page) =>
       Effect.gen(function* () {
+        const rows = () =>
+          page.all('project.row').map((el) => [el.attrs['data-sid'], el.attrs['data-g'], Locator.textOf(el)]);
+        expect(rows()).toEqual([
+          ['b', 'you', 'Tab bWaits for your answer'],
+          ['a', 'work', 'Tab aWorking'],
+          ['d', 'quiet', 'Tab dFinished'],
+        ]);
         page.fake.fire('term:lost');
         yield* page.wait();
-        same('no connection', page.drawn());
-        expect(page.all('project.tab')[0]?.attrs['title']).toBe('no connection');
-        // The page counts a tab without a link as alive: it is attached again when the link is back.
-        expect(Locator.textOf(page.byId('termCount')!)).toBe('1');
+        expect(rows()).toEqual([
+          ['b', 'you', 'Tab bNo connection'],
+          ['a', 'work', 'Tab aNo connection'],
+          ['d', 'quiet', 'Tab dFinished'],
+        ]);
       }),
     );
   });
 
-  it('P23: the group "In background" is that of the legacy page, for each state a row of it draws', async () => {
-    const shown = [session('a')];
-    const hidden = ['waiting', 'error', 'working', 'done', 'idle', ''].map((state, i) =>
-      session(`h${i}`, { hidden: true, state, kind: i % 2 ? 'claude' : 'shell' }),
-    );
-    await open(listOf([...shown, ...hidden]), (page) =>
-      Effect.sync(() => {
-        expect(page.drawn().list).toHaveLength(2 + 1 + hidden.length);
-        same('in background', page.drawn().list);
-        expect(Locator.textOf(page.byId('list')!.children[2] as TestHost.TestElement)).toBe(
-          'In background6 · 1 waiting',
-        );
-      }),
-    );
-  });
-
-  it('P38: every row and every tab of the strip has the data-sid of its tab', async () => {
+  it('P38: every row has the data-sid of its tab', async () => {
     await open(listOf(EVERY), (page) =>
       Effect.sync(() => {
         const sids = EVERY.map((s) => s.sid);
-        expect(page.all('project.row').map((el) => el.attrs['data-sid'])).toEqual(sids);
-        expect(page.all('project.tab').map((el) => el.attrs['data-sid'])).toEqual(sids);
+        // The rows stand by their groups (renderer-project-tab-rows.test.mts).
+        expect(
+          page
+            .all('project.row')
+            .map((el) => el.attrs['data-sid'])
+            .sort(),
+        ).toEqual([...sids].sort());
       }),
     );
   });
 
-  it('P16: a click on a tab or a row shows it, on the shown one gives it the focus again; a click on its cross does not', async () => {
+  it('P16: a click on a row shows it, on the shown one gives it the focus again; a click on its cross does not', async () => {
     const three = [session('a'), session('b'), session('c')];
     await open({ ...listOf(three), 'term:close': () => ({ ok: true }) }, (page) =>
       Effect.gen(function* () {
         expect(page.shown()).toBe('a');
-        yield* page.click(page.all('project.tab')[2]);
+        yield* page.click(page.all('project.row')[2]);
         expect(page.shown()).toBe('c');
-        expect(page.all('project.tab').map((el) => el.attrs['class'])).toEqual(['tab', 'tab', 'tab on']);
-        // A click on the tab on the screen gives its terminal the focus back: another `focus`.
+        expect(page.all('project.row').map((el) => el.attrs['class'])).toEqual(['term', 'term', 'term on']);
+        // A click on the row of the tab on the screen gives its terminal the focus back: another `focus`.
         const focus = page.mount('Xterm', 'c')?.mount.args.focus;
-        yield* page.click(page.all('project.tab')[2]);
+        yield* page.click(page.all('project.row')[2]);
         expect(page.mount('Xterm', 'c')?.mount.args.focus).toBe(focus + 1);
         expect(page.shown()).toBe('c');
         yield* page.click(page.all('project.row')[1]);
         expect(page.shown()).toBe('b');
         expect(page.all('project.row').map((el) => el.attrs['class'])).toEqual(['term', 'term on', 'term']);
-        // The cross is the innermost element with a handler: the tab under it does not get the click, it is closed (P18):
-        // the cross of the row of a, then the one of the tab of c in the strip.
+        // The cross is the innermost element with a handler: the row under it does not get the click, it is closed (P18):
+        // the row of a, then the one of c, which is the second by now.
         yield* page.click(page.all('project.tab-close')[0]);
-        yield* page.click(page.all('project.tab-close')[3]);
+        yield* page.click(page.all('project.tab-close')[1]);
         expect(page.shown()).toBe('b');
         expect(page.fake.calls.filter((c) => c.ch === 'term:close').map((c) => c.args)).toEqual([['a'], ['c']]);
         expect(page.all('project.row').map((el) => el.attrs['data-sid'])).toEqual(['b']);
@@ -297,33 +262,19 @@ describe('renderer/next: the list of the tabs and the strip', () => {
     );
   });
 
-  it('P15: the strip has the tabs in the order of the list, and brings the chosen one into view when it changes', async () => {
+  it('P15: the list has the tabs in the order of main, and brings the chosen one into view when it changes', async () => {
     let sessions = [session('a'), session('b')];
     await open({ 'term:list': () => ({ sessions }) }, (page) =>
       Effect.gen(function* () {
-        expect(page.mount('StripScroll')?.mount.args).toEqual({ key: 'a|2' });
-        expect(page.mount('ListReveal')?.mount.args).toEqual({ key: 'a|2' });
+        expect(page.mount('ListRows')?.mount.args).toMatchObject({ key: 'a|2', open: 'a' });
         sessions = [session('b'), session('c'), session('a')];
         page.fake.fire('term:changed');
         yield* page.wait(300);
-        expect(page.all('project.tab').map((el) => el.attrs['data-sid'])).toEqual(['b', 'c', 'a']);
-        expect(page.mount('StripScroll')?.mount.args).toEqual({ key: 'a|3' });
-        yield* page.click(page.all('project.tab')[1]);
-        expect(page.mount('StripScroll')?.mount.args).toEqual({ key: 'c|3' });
+        expect(page.all('project.row').map((el) => el.attrs['data-sid'])).toEqual(['b', 'c', 'a']);
+        expect(page.mount('ListRows')?.mount.args).toMatchObject({ key: 'a|3', open: 'a' });
+        yield* page.click(page.all('project.row')[1]);
+        expect(page.mount('ListRows')?.mount.args).toMatchObject({ key: 'c|3', open: 'c' });
       }),
-    );
-  });
-
-  it('P14: the case "every state" draws a row and a strip tab for each tab, as the legacy page', async () => {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const page = yield* HtmlPlay.fromCase(ProjectFrameCases.everyState);
-        yield* Effect.promise(() => new Promise((r) => setTimeout(r, 30)));
-        yield* TestHost.settle;
-        const kids = (id: string) =>
-          plain(((page.root.all(Locator.attr('id', id))[0] as TestHost.TestElement).children ?? []).map(hostTree));
-        same('the case "every state"', { list: kids('list'), tabs: kids('tabs') });
-      }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
     );
   });
 

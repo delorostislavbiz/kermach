@@ -45,7 +45,6 @@ export const wanted = (): Map<string, Set<string>> => {
 const WHERE: Record<string, string> = {
   I18n: 'shared/globals.ts',
   Icons: 'shared/globals.ts',
-  Theme: 'shared/globals.ts',
   Dialogs: 'shared/globals.ts',
   RightResize: 'project/right-mount.ts',
   KermachTermTabs: 'project/cli.ts',
@@ -56,7 +55,7 @@ const WHERE: Record<string, string> = {
 describe('S7 request 17: the names the plugins take from the page', () => {
   it('the plugins ask for the names this test knows, and the new page assigns each of them', () => {
     const names = [...wanted().keys()].sort();
-    expect(names).toEqual(['Dialogs', 'I18n', 'Icons', 'RightResize', 'Theme'].sort());
+    expect(names).toEqual(['Dialogs', 'I18n', 'Icons', 'RightResize'].sort());
     for (const n of names) {
       const file = read('renderer', 'next', 'src', WHERE[n]!);
       expect(file, `${n} in ${WHERE[n]}`).toMatch(new RegExp(`\\b${n}\\b`));

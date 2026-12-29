@@ -36,7 +36,7 @@ type Page = {
   /** A click on a choice of the context window, by its value. */
   readonly pick: (value: string) => Effect.Effect<void>;
   /** A right click on the row of a tab, or on its tab of the strip. */
-  readonly menu: (sid: string, where?: 'row' | 'tab') => Effect.Effect<void>;
+  readonly menu: (sid: string) => Effect.Effect<void>;
   /** A click on the item of the menu with this id. */
   readonly choose: (id: string) => Effect.Effect<void>;
   readonly click: (testId: string, i?: number) => Effect.Effect<void>;
@@ -116,9 +116,9 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
             const el = page.all(Locator.attr('data-v', value))[0];
             if (el) fire(el as TestHost.TestElement, 'click', {});
           }),
-        menu: (sid, where = 'row') =>
+        menu: (sid) =>
           then(() => {
-            const el = all(where === 'row' ? 'project.row' : 'project.tab').find((r) => r.attrs['data-sid'] === sid);
+            const el = all('project.row').find((r) => r.attrs['data-sid'] === sid);
             if (el)
               fire(el, 'contextmenu', { button: 2, x: 30, y: 40, ctrl: false, meta: false, alt: false, shift: false });
           }),
@@ -175,7 +175,7 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
         yield* page.leave();
         expect(page.items()).toEqual([]);
         expect(page.given('a').focus).toBe(focus + 1);
-        yield* page.menu('b', 'tab');
+        yield* page.menu('b');
         expect(page.items()).toEqual(['look', 'rename', 'hide', 'warm', 'ctx', 'close']);
         yield* page.leave();
         // "…" is the menu of the tab on the screen, and stays pressed while it is open (project-page.js:2165).
@@ -333,7 +333,7 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
         yield* page.toldPage({ what: 'show', sid: 'md:1' });
         expect(page.plugins()).toMatchObject({ active: 'md:1' });
         const { focus } = page.plugins();
-        yield* page.menu('md:1', 'tab');
+        yield* page.menu('md:1');
         expect(page.items()).toEqual(['close']);
         yield* page.choose('close');
         expect(page.plugins()).toMatchObject({ closing: { sid: 'md:1', n: 1, back: false }, focus });
@@ -342,7 +342,7 @@ describe('renderer/next: the menu of a tab (S7, request 7)', () => {
         yield* page.toldPage({ what: 'refocus' });
         expect(page.plugins()).toMatchObject({ active: 'md:1', focus: focus + 1 });
         // Esc in the menu of a page tab gives the focus back at once.
-        yield* page.menu('md:1', 'tab');
+        yield* page.menu('md:1');
         yield* page.leave();
         expect(page.plugins().focus).toBe(focus + 2);
       }),

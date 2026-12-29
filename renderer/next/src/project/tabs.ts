@@ -64,6 +64,14 @@ export const Pane = Schema.Struct({
   codexSessionId: Schema.optional(Schema.String),
   /** Its agent understands images (the browser's agents, t1474); absent: no. */
   pics: Schema.optional(Schema.Boolean),
+  /** For the rule "who needs the person" (main/tab-need.ts); absent: no. */
+  unseen: Schema.optional(Schema.Boolean),
+  hushed: Schema.optional(Schema.Boolean),
+  asks: Schema.optional(Schema.Boolean),
+  /** For its row: the tool a waiting agent asks permission for, the name of a system agent, a look of its own. */
+  perm: Schema.optional(Schema.String),
+  agentName: Schema.optional(Schema.String),
+  ownLook: Schema.optional(Schema.Boolean),
 });
 export type Pane = typeof Pane.Type;
 /** A page tab of a plugin, not a terminal. */
@@ -83,6 +91,16 @@ export const Bg = Schema.Struct({
   title: Schema.String,
   state: Schema.String,
   kind: Schema.String,
+  unseen: Schema.optional(Schema.Boolean),
+  hushed: Schema.optional(Schema.Boolean),
+  asks: Schema.optional(Schema.Boolean),
+  /** For its row: the tool a waiting agent asks permission for, the name of a system agent, a look of its own. */
+  perm: Schema.optional(Schema.String),
+  agentName: Schema.optional(Schema.String),
+  runs: Schema.optional(Schema.String),
+  stateAt: Schema.optional(Schema.String),
+  /** How many shown terminals are before it in the list: its place among them in "Needs you". */
+  after: Schema.optional(Schema.Finite),
 });
 export type Bg = typeof Bg.Type;
 
@@ -130,7 +148,7 @@ export const NO_TABS: Tabs = {
 const has = (panes: readonly Pane[], sid: string): boolean => panes.some((p) => p.sid === sid);
 const without = (sids: readonly string[], sid: string): readonly string[] => sids.filter((s) => s !== sid);
 /**
- * The tabs as the strip has them (`ordered`, t133): the terminals in the order of the list, then the ones with a pane that
+ * The order of the tabs, "the strip" in the names of this page (it stood over the terminals until 1.5.0; `ordered`, t133): the terminals in the order of the list, then the ones with a pane that
  * left it; each page tab at its place, or at the end when there are fewer tabs than its place. `moved` counts in it.
  */
 export const strip = (now: Tabs): readonly string[] => {
@@ -165,13 +183,30 @@ const cacheTimes = (tab: Tab, before: number) => {
   return { ...(tab.stateAt ? { stateAt: tab.stateAt } : {}), ...(warmSentAt ? { warmSentAt } : {}) };
 };
 
+/** What the row of a tab reads beside the state, each only when it is so (main/tab-need.ts, tab-words.ts). */
+const rowFacts = (t: Pick<Tab, 'unseen' | 'hushed' | 'asks' | 'perm' | 'agentName'>) => ({
+  ...(t.unseen ? { unseen: true } : {}),
+  ...(t.hushed ? { hushed: true } : {}),
+  ...(t.asks ? { asks: true } : {}),
+  ...(t.perm ? { perm: t.perm } : {}),
+  ...(t.agentName ? { agentName: t.agentName } : {}),
+});
+
 /** A pane after a new list in which its tab is `tab`. */
 const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   // The daemon does not have it any more: after a lost link this is how its end is told.
   if (!tab) return p.lost ? { ...p, lost: false, alive: false } : p;
   const { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card, state, connecting } = tab;
-  const { claudeSessionId: _c, codexSessionId: _x, stateAt: _s, warmSentAt: before, pics: _p, ...rest } = p;
-  p = { ...rest, ...conversations(tab), ...cacheTimes(tab, before ?? 0), ...(tab.pics ? { pics: true } : {}) };
+  const { claudeSessionId: _c, codexSessionId: _x, stateAt: _s, warmSentAt: before, pics: _p, ...kept } = p;
+  const { unseen: _u, hushed: _h, asks: _a, perm: _r, agentName: _n, ownLook: _l, ...rest } = kept;
+  p = {
+    ...rest,
+    ...conversations(tab),
+    ...cacheTimes(tab, before ?? 0),
+    ...(tab.pics ? { pics: true } : {}),
+    ...rowFacts(tab),
+    ...(tab.ownLook ? { ownLook: true } : {}),
+  };
   const look = { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card };
   // The words on the lost link are forgotten, so that a second loss writes them again.
   if (p.lost && tab.alive)
@@ -225,6 +260,8 @@ export const paneOf = ({
   ...cacheTimes({ warmLast, ...ids } as Tab, 0),
   ...conversations(ids),
   ...(ids.pics ? { pics: true } : {}),
+  ...rowFacts(ids),
+  ...(ids.ownLook ? { ownLook: true } : {}),
 });
 
 /**
@@ -257,7 +294,16 @@ export const taken = (now: Tabs, list: readonly Tab[], making = false): Tabs => 
   const order = [...listed, ...left];
   const background = list
     .filter((t) => t.hidden && t.alive && !has(now.panes, t.sid))
-    .map(({ sid, title, state, kind }) => ({ sid, title: title || sid, state, kind }));
+    .map((t) => ({
+      sid: t.sid,
+      title: t.title || t.sid,
+      state: t.state,
+      kind: t.kind,
+      after: listed.filter((sid) => list.findIndex((x) => x.sid === sid) < list.indexOf(t)).length,
+      ...(t.runs ? { runs: t.runs } : {}),
+      ...(t.stateAt ? { stateAt: t.stateAt } : {}),
+      ...rowFacts(t),
+    }));
   const active = has(panes, now.active) ? now.active : '';
   // An agent recognised in a terminal that was shown later than the agent shown last takes its place (project-page.js:2232).
   let { agent } = now;
@@ -291,12 +337,26 @@ export const listed = (now: Tabs, list: readonly Tab[], making = false): Tabs =>
   return sid ? onScreen(next, sid) : next;
 };
 
-/** Whether two lists of the background say the same: the tabs in their order, each with its name, state and kind. */
+/** Whether two lists of the background say the same: the tabs in their order, each with its name, state and kind, and what its row says. */
 export const sameBackground = (a: readonly Bg[], b: readonly Bg[]): boolean =>
   a.length === b.length &&
   a.every((x, i) => {
     const y = b[i];
-    return !!y && x.sid === y.sid && x.title === y.title && x.state === y.state && x.kind === y.kind;
+    return (
+      !!y &&
+      x.sid === y.sid &&
+      x.title === y.title &&
+      x.state === y.state &&
+      x.kind === y.kind &&
+      x.after === y.after &&
+      x.unseen === y.unseen &&
+      x.hushed === y.hushed &&
+      x.asks === y.asks &&
+      x.perm === y.perm &&
+      x.agentName === y.agentName &&
+      x.runs === y.runs &&
+      x.stateAt === y.stateAt
+    );
   });
 
 /** Main asks to show a tab. */
@@ -395,17 +455,11 @@ export const walkCancelled = (now: Tabs): Tabs => {
   return has(now.panes, sid) ? onScreen(back, sid) : back;
 };
 
-/** The tabs in the order of the steps: the strip; in the new frame the list on the left, "Agents" and then "Pages" (t2108). */
-export const stepOrder = (now: Tabs, framed: boolean): readonly string[] => {
-  const keys = strip(now);
-  if (!framed) return keys;
-  const page = (sid: string): boolean => isPage(now.panes.find((p) => p.sid === sid));
-  return [...keys.filter((sid) => !page(sid)), ...keys.filter(page)];
-};
-
-/** Ctrl+PgDn and Ctrl+PgUp (P36, `stepTab`): the neighbour in that order, wrapping; nothing with fewer than two tabs. */
-export const stepped = (now: Tabs, dir: 1 | -1, framed = false): Tabs => {
-  const keys = stepOrder(now, framed);
+/**
+ * Ctrl+PgDn and Ctrl+PgUp (P36, `stepTab`): the neighbour in `keys`, the rows as the list shows them (tab-places.ts), wrapping;
+ * nothing with fewer than two tabs.
+ */
+export const stepped = (now: Tabs, dir: 1 | -1, keys: readonly string[]): Tabs => {
   if (keys.length < 2) return now;
   const i = keys.indexOf(now.active);
   const at = (i < 0 && dir > 0 ? -1 : i < 0 ? 0 : i) + dir;

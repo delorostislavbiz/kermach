@@ -10,7 +10,7 @@
 // rows are in their places, the journal says each loaded and started with no error, the bottom line has its own items around
 // theirs (P12), the sections of the header follow the rows of Tasks and Automations (P8), a press on the rows of Files,
 // Roadmap and History makes no error; their items of "+" stand between the agents and "Agents…" (request 16, part 2a);
-// the board of Roadmap "in the whole window" is a page tab (.pane.page in #panes, a tab of the strip, a row of "Pages")
+// the board of Roadmap "in the whole window" is a page tab (.pane.page in #panes, a row of "Pages")
 // that a new drawing of the page keeps, Ctrl with plus over it changes the zoom of the window and not the font of the
 // terminals (S14), and "back to the column" takes it out; a site tab fills its place, and a held divider takes the mouse
 // from it; no part of the frame lies over another, a terminal keeps its last row and has the size the daemon has, the size
@@ -25,8 +25,6 @@ const asked = [];
 /** The place of the terminals and the height of the bottom line when the window was ready: nothing was pressed yet. */
 let atStart = null;
 const SIZED = ['term:list', 'term:create', 'term:attach', 'term:resize'];
-const { record, orderOf } = require('./bottom-order.cjs');
-record(electron.ipcMain);
 for (const how of ['handle', 'on']) {
   const own = electron.ipcMain[how].bind(electron.ipcMain);
   electron.ipcMain[how] = (ch, fn) =>
@@ -91,14 +89,20 @@ app.on('web-contents-created', (_e, wc) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 
+/** The parts of the legacy page that went with the list of tabs (D-100). */
+const GONE = [
+  ...['termCount', 'sideAdds', 'sideSet', 'tabs', 'plus', 'bgBtn', 'pColor', 'pIcon', 'pName', 'bgList'],
+  'sideTint',
+];
 /**
- * The ids of the legacy page in the order of the document, as recorded: those of its markup and those that its script made as it
- * started. test/unit/renderer-project-page.test.mts holds the page to the same record.
+ * The ids of the legacy page in the order of the document, as recorded, but those of D-100: those of its markup and those that
+ * its script made as it started. test/unit/renderer-project-page.test.mts holds the page to the same record.
  */
 const legacyIds = () => {
   const file = path.join(ROOT, 'test', 'fixtures', 'legacy-pages', 'project-ids.json');
   /** @type {string[]} */
-  const ids = JSON.parse(fs.readFileSync(file, 'utf8')).ids;
+  const recorded = JSON.parse(fs.readFileSync(file, 'utf8')).ids;
+  const ids = recorded.filter((id) => !GONE.includes(id));
   const from = (/** @type {RegExp} */ of) => ids.filter((id) => of.test(id));
   return { ids, made: from(/^add(ClaudeBypass|Credits|Companion|History)$/), nav: from(/^hdr(?!Cmd$|Nav$)/) };
 };
@@ -126,7 +130,6 @@ const MENU = `(() => {
     testid: adds.getAttribute('data-testid'),
     display: getComputedStyle(adds).display,
     menu: rect(adds),
-    plus: rect(document.getElementById('plus')),
     newTab: rect(document.getElementById('newTab')),
     more: rect(document.querySelector('#emptyBtns [data-for="more"]')),
     claude: getComputedStyle(document.getElementById('addClaude')).display,
@@ -161,7 +164,7 @@ const FRAME = `(() => {
     panes: box('panes'),
     center: box('center'),
     right: box('right'),
-    name: (document.getElementById('pName') || {}).textContent,
+    name: (document.getElementById('sideName') || {}).textContent,
     grip: ((document.getElementById('title') || {}).previousElementSibling || {}).id || '',
     inPanes: !!document.querySelector('#main > #center > #panes'),
   };
@@ -223,7 +226,7 @@ const siteProbe = async (w) => {
   const server = require('http').createServer((_q, res) => res.end('<title>site</title>a site'));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}/`;
-  check('the menu "+" has the browser', (await press(w, '#plus')) && (await press(w, '#addBrowser')));
+  check('the menu "+" has the browser', (await press(w, '#newTab')) && (await press(w, '#addBrowser')));
   await sleep(500);
   await wc.executeJavaScript(`(() => {
     const i = document.querySelector('#panes > .pane.page .bbar input');
@@ -271,7 +274,7 @@ const siteProbe = async (w) => {
     JSON.stringify({ held: held && held.mouse, after: let_ && let_.mouse }),
   );
   // A page tab is closed by a person, by its cross: `kermach tab close` refuses it.
-  if (s) await press(w, `#tabs .tab[data-sid="${s.sid}"] .x`);
+  if (s) await press(w, `#list .term[data-sid="${s.sid}"] .x`);
   await sleep(500);
   server.close();
 };
@@ -281,7 +284,7 @@ const siteProbe = async (w) => {
  */
 const sizeProbe = async (w) => {
   const from = asked.length;
-  check('the menu "+" has a shell', (await press(w, '#plus')) && (await press(w, '#addShell')));
+  check('the menu "+" has a shell', (await press(w, '#newTab')) && (await press(w, '#addShell')));
   await sleep(2500);
   const mine = asked.slice(from);
   const made = mine.find((a) => a.ch === 'term:create');
@@ -300,7 +303,7 @@ const sizeProbe = async (w) => {
   await sleep(800);
 };
 
-/** The page tab of a plugin now: its pane and what is in it, its tab of the strip, its row, the tab on the screen. */
+/** The page tab of a plugin now: its pane and what is in it, its row, the tab on the screen. */
 const PAGE_TAB = `(() => {
   const pane = document.querySelector('#panes > .pane.page[data-sid]');
   const sid = pane ? pane.dataset.sid : '';
@@ -310,7 +313,6 @@ const PAGE_TAB = `(() => {
     on: !!pane && pane.classList.contains('on'),
     shown: !!pane && getComputedStyle(pane).display !== 'none',
     board: !!(pane && pane.querySelector('#plugin-roadmap-panel')),
-    tab: !!q('#tabs .tab[data-sid="SID"]'),
     row: (q('#list .term[data-sid="SID"]') || {}).className || '',
     group: (q('#list .term[data-sid="SID"]') || {}).dataset?.g || '',
     pagesHead: !!document.querySelector('#list .grp[data-grp="pages"]'),
@@ -362,19 +364,19 @@ const pageProbe = async (w) => {
     JSON.stringify({ width: p.width, shown }),
   );
   check(
-    'the page tab is in the strip and in the group "Pages" of the list, as a site row',
-    p.tab && p.group === 'pages' && p.row.split(' ').includes('site') && p.pagesHead,
+    'the page tab is in the group "Pages" of the list, as a site row',
+    p.group === 'pages' && p.row.split(' ').includes('site') && p.pagesHead,
     JSON.stringify(p),
   );
   // A new drawing of the page: the menu "+" opened and closed.
-  await wc.executeJavaScript("document.getElementById('plus').click(); 0");
+  await wc.executeJavaScript("document.getElementById('newTab').click(); 0");
   await sleep(150);
-  await wc.executeJavaScript("document.getElementById('plus').click(); 0");
+  await wc.executeJavaScript("document.getElementById('newTab').click(); 0");
   await sleep(300);
   const again = await now();
   check(
     'a new drawing of the page keeps the page tab and what the plugin put in it',
-    again.sid === p.sid && again.board && again.on && again.tab,
+    again.sid === p.sid && again.board && again.on && again.row !== '',
     JSON.stringify(again),
   );
   // S14: the focus in the page, Ctrl with plus and 0 (the keys as the page gets them).
@@ -526,7 +528,7 @@ const markdownProbe = async (w) => {
   );
   check('P34: the focus that comes into the document without a press moves it too', came === started, String(came));
   // The menu of its tab, "Colour and icon", a colour, and the button.
-  const tab = `#tabs .tab[data-sid="${await js("document.querySelector('#panes > .mdpane').dataset.sid")}"]`;
+  const tab = `#list .term[data-sid="${await js("document.querySelector('#panes > .mdpane').dataset.sid")}"]`;
   const menu = () =>
     js(`(() => {
       const t = document.querySelector(${JSON.stringify(tab)});
@@ -601,7 +603,7 @@ const markdownProbe = async (w) => {
       head2.place === head1.place,
     JSON.stringify({ head1, head2 }),
   );
-  const tabs = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
+  const tabs = () => js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
   const doc = (await tabs()).find((sid) => sid !== shell);
   const beside = await tabs();
   const closeKey = () => {
@@ -619,7 +621,7 @@ const markdownProbe = async (w) => {
     shell !== '' && beside.length === 2 && kept1.join() === shell,
     JSON.stringify({ beside: beside.length, doc: !kept1.includes(doc), shell: kept1.includes(shell) }),
   );
-  for (const sid of kept1) await press(w, `#tabs .tab[data-sid="${sid}"] [data-close]`);
+  for (const sid of kept1) await press(w, `#list .term[data-sid="${sid}"] [data-close]`);
   check('the window has no tab again', await until(async () => (await tabs()).length === 0));
 };
 
@@ -757,7 +759,7 @@ const frameProbe = async (w) => {
   const lay = (id) => choose(w, () => press(w, '#layoutBtn'), id);
   await lay('k:one');
   const before = asked.length;
-  await press(w, '#plus');
+  await press(w, '#newTab');
   await press(w, '#addShell');
   const sid = await settled(
     () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
@@ -934,11 +936,12 @@ const frameProbe = async (w) => {
     JSON.stringify(border),
   );
 
-  // The row of a tab that waits for an answer: a line and a bolder name, no background of its own. The class comes
-  // from the state (tabs-drawings.json holds that); here it is put for the moment of the reading, as `mac` above, because a
-  // tab that waits calls the person. The second shell takes the screen, so the row of the first has no background by right.
+  // The row of a tab that waits for an answer: a bolder name and words in the colour of waiting, no background of its own.
+  // The class and the words come from the state (renderer-project-tab-rows.test.mts holds that); here they are put for the moment
+  // of the reading, as `mac` above, because a tab that waits calls the person. The second shell takes the screen, so the row of
+  // the first has no background by right.
   await lay('k:one');
-  await press(w, '#plus');
+  await press(w, '#newTab');
   await press(w, '#addShell');
   const second = await settled(
     () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
@@ -955,16 +958,24 @@ const frameProbe = async (w) => {
       if (!row) return null;
       const read = () => {
         const s = getComputedStyle(row);
-        return { ground: s.backgroundColor + ' ' + s.backgroundImage, line: s.boxShadow, name: getComputedStyle(row.querySelector('.n')).fontWeight };
+        return { ground: s.backgroundColor + ' ' + s.backgroundImage, name: getComputedStyle(row.querySelector('.name')).fontWeight,
+          words: getComputedStyle(row.querySelector('.st')).color };
       };
-      const now = { on: row.classList.contains('on'), seen: row.getClientRects().length > 0, had: row.classList.contains('need') };
+      const st = row.querySelector('.st');
+      const now = { on: row.classList.contains('on'), seen: row.getClientRects().length > 0,
+        had: row.classList.contains('bold') || st.hasAttribute('data-tone') };
       const calm = read();
-      row.classList.add('need');
+      row.classList.add('bold');
+      st.setAttribute('data-tone', 'loud');
+      st.style.setProperty('--c', 'var(--need)');
       const waits = read();
-      row.classList.remove('need');
+      row.classList.remove('bold');
+      st.removeAttribute('data-tone');
+      st.style.removeProperty('--c');
       return { ...now, calm, waits };
     };
-    return { need, other: of(${JSON.stringify(sid)}), open: of(${JSON.stringify(second)}) };
+    const light = document.documentElement.dataset.mode === 'light';
+    return { need: light ? getComputedStyle(document.body).color : need, other: of(${JSON.stringify(sid)}), open: of(${JSON.stringify(second)}) };
   })()`;
   const PLAIN = 'rgba(0, 0, 0, 0) none';
   const rows = await settled(
@@ -973,8 +984,8 @@ const frameProbe = async (w) => {
   );
   const both = [rows.other, rows.open];
   check(
-    'the rows of two tabs are in the list, one of them open; one that does not wait has no line, and no background when it is not open',
-    both.every((r) => r && r.seen && !r.had && r.calm.line === 'none') &&
+    'the rows of two tabs are in the list, one of them open; one that does not wait has no background when it is not open',
+    both.every((r) => r && r.seen && !r.had) &&
       !rows.other.on &&
       rows.open.on &&
       rows.other.calm.ground === PLAIN &&
@@ -987,8 +998,8 @@ const frameProbe = async (w) => {
     JSON.stringify(rows),
   );
   check(
-    'a row that waits for an answer has a line in the colour of waiting',
-    both.every((r) => r && r.waits.line.startsWith(`${rows.need} `)),
+    'the words of a row that waits for an answer have the colour of waiting, in Light the colour of the text',
+    both.every((r) => r && r.waits.words === rows.need && r.calm.words !== rows.need),
     JSON.stringify(rows),
   );
   check(
@@ -1001,7 +1012,7 @@ const frameProbe = async (w) => {
   // the part, where no scrolling goes. A third shell takes the place of the second, and the first, closed, leaves its part
   // empty. The second, put into that part by its button, takes the keys from the third.
   await lay('k:cols2');
-  await press(w, '#plus');
+  await press(w, '#newTab');
   await press(w, '#addShell');
   const third = await settled(
     () => js("document.querySelector('#panes > .pane.on.focus:not(.page)')?.dataset.sid || ''"),
@@ -1111,7 +1122,7 @@ const run = async () => {
     const missing = want.filter((id) => !ids.includes(id));
     const extra = ids.filter((id) => !want.includes(id));
     check(
-      'the ids of the page are the recorded ones of the legacy page, in their order',
+      'the ids of the page are the recorded ones of the legacy page but those of D-100, in their order',
       JSON.stringify(ids) === JSON.stringify(want),
       `missing: ${missing.join(',') || 'none'}; extra: ${extra.join(',') || 'none'}`,
     );
@@ -1120,7 +1131,7 @@ const run = async () => {
     const railNow = () =>
       w.webContents.executeJavaScript(`(() => {
         const rows = [...document.querySelectorAll('#sideProjList .prow')];
-        return { rows: rows.length, on: rows.filter((r) => r.classList.contains('on')).map((r) => r.querySelector('.k').textContent),
+        return { rows: rows.length, on: rows.filter((r) => r.classList.contains('on')).map((r) => r.title),
           cap: (document.querySelector('#sideProjCap .tx') || {}).textContent || '' };
       })()`);
     let rail = await railNow();
@@ -1129,8 +1140,8 @@ const run = async () => {
       rail = await railNow();
     }
     check(
-      'P7: the section "Projects" has the projects of main, the row of this window marked with the number of its tabs',
-      rail.rows >= 1 && rail.on.length === 1 && /^\d+$/.test(rail.on[0]) && rail.cap.endsWith(` · ${rail.rows}`),
+      'P7: the section "Projects" has the projects of main, the row of this window marked, with the number of its tabs in its hint',
+      rail.rows >= 1 && rail.on.length === 1 && /: \d+ \(/.test(rail.on[0]) && rail.cap.endsWith(`, ${rail.rows}`),
       JSON.stringify(rail),
     );
     check('the drag strip of the Frame plugin is just before #title (t761)', s.grip === 'project-frame-grip', s.grip);
@@ -1164,26 +1175,21 @@ const run = async () => {
       m.empty && m.buttons.join() === 'addClaude,addCodex,addShell,more',
       JSON.stringify(m.buttons),
     );
-    m = await menu("document.getElementById('plus').click()");
+    m = await menu("document.getElementById('newTab').click()");
     check(
-      '"+" opens the menu 4 px under it, with every item',
+      '"+ New tab" opens the menu 4 px under it, with every item',
       m.cls === 'open' &&
         m.testid === 'project.plus' &&
         m.display !== 'none' &&
         m.claude !== 'none' &&
-        m.menu.top === m.plus.bottom + 4 &&
+        m.menu.top === m.newTab.bottom + 4 &&
+        m.newTab.w > 0 &&
         m.menu.w > 0,
       JSON.stringify(m),
     );
-    m = await menu("document.getElementById('plus').click()");
-    check('a second press on "+" closes it', m.cls === '' && m.display === 'none', JSON.stringify(m));
-    // In the looks Kermach and Termius Dark "+" of the strip is hidden: "+ New tab" of the left panel is the one seen.
     m = await menu("document.getElementById('newTab').click()");
-    check(
-      '"+ New tab" opens the same menu 4 px under it',
-      m.cls === 'open' && m.claude !== 'none' && m.menu.top === m.newTab.bottom + 4 && m.newTab.w > 0,
-      JSON.stringify(m),
-    );
+    check('a second press on "+ New tab" closes it', m.cls === '' && m.display === 'none', JSON.stringify(m));
+    await menu("document.getElementById('newTab').click()");
     m = await menu("document.getElementById('panes').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))");
     check('a press outside closes it', m.cls === '' && m.display === 'none' && m.testid === null, JSON.stringify(m));
     m = await menu("document.querySelector('#emptyBtns [data-for=more]').click()");
@@ -1240,9 +1246,8 @@ const run = async () => {
       ['plugin-roadmap', 'plugin-files', 'plugin-history'].every((id) => s.rows.includes(`sideFoot ${id}`)),
       s.rows.join(','),
     );
-    // P12: the own items of the bottom line come at the first list, around those of the plugins (Git, Limits), as on the
-    // legacy page; the style sheet puts the counter last on the screen too. No terminal and no tab: both hidden. Which
-    // order is right when the plugins come late: bottom-order.cjs.
+    // P12: the two parts of the page in the bottom line come at the first list; Git and Limits put in theirs when they start.
+    // No terminal and no tab: both are hidden. Where the parts stand on the screen: plugin-parts.cjs.
     for (let i = 0; i < 80; i++) {
       if (await w.webContents.executeJavaScript("document.getElementById('bottom').children.length === 5")) break;
       await new Promise((r) => setTimeout(r, 100));
@@ -1250,21 +1255,17 @@ const run = async () => {
     const line = await w.webContents.executeJavaScript(`(() => {
       const b = document.getElementById('bottom');
       const kids = [...b.children];
-      const one = (id) => { const e = document.getElementById(id); return e && { at: kids.indexOf(e), hidden: e.hidden, order: getComputedStyle(e).order }; };
-      return { ids: kids.map((c) => c.id), cache: one('cacheLeft'), count: one('tabCount'), shown: kids.some((c) => !c.hidden), hidden: b.hidden, waiting: document.body.classList.contains('waiting') };
+      return { ids: kids.map((c) => c.id).sort().join(' '), seen: kids.filter((c) => !c.hidden).map((c) => c.id), hidden: b.hidden, role: b.getAttribute('role'), waiting: document.body.classList.contains('waiting') };
     })()`);
-    const order = orderOf(w.webContents.id, line.ids);
     check(
-      'P12: #bottom has the cache label, Git, Limits and its "continue", and the counter, in this order; the label and the counter hidden with no terminal, the counter last by its style; the line is hidden when nothing in it is seen',
-      !!line.cache &&
-        !!line.count &&
-        order.ok &&
-        line.cache.hidden &&
-        line.count.hidden &&
-        (!['kermach', 'termius'].includes(s.ui) || line.count.order === '9') &&
-        line.hidden === !line.shown &&
+      'P12: #bottom is a toolbar with "N need you", the cache, Git, Limits and its "continue"; the first two are hidden with no terminal, and the line is hidden when nothing in it is seen',
+      line.ids === 'cacheLeft needYou plugin-git plugin-limits plugin-limits-continue' &&
+        !line.seen.includes('needYou') &&
+        !line.seen.includes('cacheLeft') &&
+        line.hidden === !line.seen.length &&
+        line.role === 'toolbar' &&
         line.waiting === false,
-      JSON.stringify({ ...order, ...line }),
+      JSON.stringify(line),
     );
     // P8: the sections of the header in their order; Tasks and Automations follow the rows of their plugins in the
     // hidden #sideFoot. With no row of Tasks, a row is put there as its plugin does: the section gets its text and dot,

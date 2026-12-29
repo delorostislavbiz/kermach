@@ -245,7 +245,7 @@ removed `daemon/daemon.js` from the app.
   | `main.ts`, `Daemon.ts` | entry and wiring; the daemon program: pipe, channel key, hello, hook receiver, one queue of signals applied by one fiber, shutdown |
   | `core/` | pure code: a tab as data (`tab.ts`) and as one function (`update.ts`: a tab, a message and the facts of the turn give a new tab and commands), the rules of a tab by group (life, sleep, wake, warm, agent state, Codex turn line, input, title, redraw), hook parsers, input field, tab environment, pty arguments, meta merge, constants of states |
   | `domain/` | `Tab.ts` — a tab at work: holds the record, runs the commands of `update` (the one interpreter); `TabShell.ts` — what of a tab is not data: the process, the copy of the screen, the subscribers; `TabRuntime.ts` — the Scope of a tab with its timers; hook handling |
-  | `infra/` | `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig`, `HookFiles`, `Pty`, `Screen` and `keep-cursor` (xterm is touched here only), `TabFiles`, `PipeServer`, `HookServer` — what touches the system, with fakes in unit and domain tests |
+  | `infra/` | `Log`, `ProcessTree`, `Rename`, `SessionStore`, `DaemonConfig`, `HookFiles`, `Pty`, `Screen` and `keep-cursor` (xterm is touched here only), `TabFiles`, `PipeServer`, `HookServer` — what touches the system, with fakes in unit and domain tests |
 
   Of the weak spots in section 12 the daemon addresses 1 and, in part, 3 and 4 for the daemon only: the
   process tree kill and the sessions file have one owner each and tests; outside `infra/` there is no empty catch,

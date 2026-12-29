@@ -80,6 +80,12 @@ export const Session = Schema.Struct({
   warmLast: Schema.optional(Schema.Struct({ how: Schema.String, why: Schema.String, at: Num })),
   hook: Schema.optional(Schema.Struct({ event: Schema.String, tool: Schema.String, what: Schema.String })),
   reply: Schema.optional(Schema.Struct({ ask: Schema.String })),
+  /** The turn ended and the tab was not opened since; its question is with the main session. Only when it is so. */
+  unseen: Schema.optional(Schema.Boolean),
+  hushed: Schema.optional(Schema.Boolean),
+  /** The name of a system agent; the colour or the icon are not those of the kind. Only when it is so. */
+  agentName: Schema.optional(Schema.String),
+  ownLook: Schema.optional(Schema.Boolean),
   /** The agent started by hand in a plain terminal. */
   runs: Schema.optionalKey(Schema.String),
   connecting: Schema.optionalKey(Schema.Boolean),
