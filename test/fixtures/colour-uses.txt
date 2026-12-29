@@ -630,8 +630,8 @@ html[data-mode="light"] :is(.term .st[data-tone],#tabrow #curTab .st[data-tone],
 .term > .x { color: var(--text); opacity: 0 }
 .term:hover > .x { opacity: 1 }
 .term > .x:hover { background: rgba(var(--muted-rgb),0.2) }
-.term:focus { outline: none }
-.term:focus-visible { outline: var(--focus) }
+:is(.term,#list > .grp):focus { outline: none }
+:is(.term,#list > .grp):focus-visible { outline: var(--focus) }
 #list > .grp { color: var(--muted) }
 #list > .grp:not([data-grp="you"]):hover { background: var(--selected) }
 #list > .grp[data-grp="you"] { color: var(--warn) }
@@ -890,6 +890,7 @@ html:is([data-ui="kermach"],[data-ui="termius"]) #bottom .lpart .lbar { border: 
 html:is([data-ui="kermach"],[data-ui="termius"]) #bottom .lpart .lbar b { background: currentColor }
 html:is([data-ui="kermach"],[data-ui="termius"]) #bottom :is(.lpart [data-level="warn"],#cacheLeft[data-kind="warn"]) { color: var(--warn) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #bottom .lpart [data-level="bad"] { color: var(--danger) }
+html[data-mode="light"]:is([data-ui="kermach"],[data-ui="termius"]) #bottom :is(.lpart .seg[data-level],#cacheLeft[data-kind="warn"],#needYou > span) { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #bottomTip { border: var(--line-strong); background: var(--menu); color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #newTab { background: var(--accent); color: var(--on-accent,#fff) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #sideHide { border: var(--muted); color: var(--text) }
