@@ -135,6 +135,8 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .lbar { display
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .lbar b { display: block; height: 100%; background: currentColor; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom :is(.lpart [data-level="warn"], #cacheLeft[data-kind="warn"]) { color: var(--warn); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart [data-level="bad"] { color: var(--danger); }
+/* In Light these colours are too pale for words (docs/design/README.md): the bar, the sign and the border keep them. */
+html[data-mode="light"]:is([data-ui="kermach"], [data-ui="termius"]) #bottom :is(.lpart .seg[data-level], #cacheLeft[data-kind="warn"], #needYou > span) { color: var(--text); }
 /* Less room, step by step (bottom-parts.ts): the bars go, the icons take the place of the names, the words are
    cut. When all of that is not enough, the line takes a second row: a part is never under another one. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom:not([data-room="0"]) .lbar { display: none; }

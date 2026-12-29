@@ -285,6 +285,9 @@ Only when small. None of them holds the release.
    checker returns the card for rework, it does not find the tab and gives the card to the person, and the agent does not go on by
    itself. Nothing is lost. 1.3.0 did the same. The board follows the tab to its new id.
    **Done:** the program tells the board the old id and the new one of each tab that came back.
+6. A tab that did not start is counted in the list of its window, but not in the Projects window and not on the Dashboard: these two
+   count the sessions of the daemon, and such a tab has none. Main knows the reason only while the window is open
+   (`main/terminals/state.ts` `notices`), so the count needs the project of the tab there and a word to both when it changes.
 
 ## 10. Not in 1.5.0
 

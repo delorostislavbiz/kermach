@@ -14,6 +14,7 @@ const path = require('path');
 const crypto = require('crypto');
 const cm = require('./index');
 const skips = require('./skip');
+const { Slow } = require('./limit');
 const { entriesOrHang, within, hungError, HUNG } = require('../../../dist/main/project-files');
 
 const PERIOD_MS = Number(process.env.T840_PERIOD_MS) || 3000;
@@ -107,9 +108,10 @@ async function skipNow(root, r) {
 /**
  * The map record for one file, as in build (codemap/index.js): lstat, a link and a big file are skipped, the same sha1 keeps the old record.
  * In src this is a shared function of index.js (build calls the same one). @param {string} root @param {string} rel @param {any} prev
- * @returns {Promise<{ rec?: any, skip?: 'big' | 'minified' | 'links' | 'failed' }>}
+ * @param {number[]} [slow] size and time of the file when it took too long: it is not tried again until it changes
+ * @returns {Promise<{ rec?: any, skip?: 'big' | 'minified' | 'links' | 'failed' | 'slow', at?: number[] }>}
  */
-async function recordOf(root, rel, prev) {
+async function recordOf(root, rel, prev, slow) {
   if (cm.MINIFIED.test(rel)) return { skip: 'minified' };
   const full = path.join(root, rel);
   let st;
@@ -122,6 +124,8 @@ async function recordOf(root, rel, prev) {
   if (st.size > cm.MAX_BYTES) return { skip: 'big' };
   const mtime = Math.round(st.mtimeMs);
   if (prev && prev.mtime === mtime && prev.size === st.size) return { rec: prev };
+  const at = [st.size, mtime];
+  if (Array.isArray(slow) && slow[0] === at[0] && slow[1] === at[1]) return { skip: 'slow', at };
   let buf;
   const rp = fs.promises.readFile(full);
   try { buf = await within(rp); } catch { return { skip: 'failed' }; }
@@ -134,7 +138,7 @@ async function recordOf(root, rel, prev) {
   // Say it once per language (t893): otherwise the files of the language silently vanished from the map and the cause could not be found out.
   try { await ps.ready(lang); gramFailed.delete(lang); } catch (e) { gramFail(root, lang, e); return { skip: 'failed' }; }
   let x;
-  try { x = cm.extract(ps, lang, buf.toString('utf8')); } catch { return { skip: 'failed' }; }
+  try { x = cm.extract(ps, lang, buf.toString('utf8')); } catch (e) { return e instanceof Slow ? { skip: 'slow', at } : { skip: 'failed' }; }
   return { rec: cm.fill({ file: rel, lang, size: st.size, mtime, sha1, symbols: x.symbols }, x) };
 }
 
@@ -378,7 +382,7 @@ async function refresh(root, r, full) {
   const sk = map.head.skipped || {};
   /** @type {Set<string>} */
   // Foreign code (t924) is filtered out here too: a map of old rules already holds vendor\, and a round without a new list will clear it.
-  let want = new Set([...byFile.keys(), ...(sk.big || []), ...(sk.links || []), ...(sk.failed || [])].filter((rel) => !cm.VENDOR.test(rel)));
+  let want = new Set([...byFile.keys(), ...(sk.big || []), ...(sk.links || []), ...(sk.failed || []), ...(sk.slow || [])].filter((rel) => !cm.VENDOR.test(rel)));
   let listed = null;
   /** @type {Map<string, number> | null} */
   let dirs = null;
@@ -406,28 +410,33 @@ async function refresh(root, r, full) {
     // Into r.dirs only after a successful round (t891): if the round failed, the next one takes the list again and does not lose new files.
     dirs = await timesFor(root, c.dirs, begun, now);
   }
-  const skipped = { big: /** @type {string[]} */ ([]), minified: /** @type {string[]} */ ([]), links: /** @type {string[]} */ ([]), failed: /** @type {string[]} */ ([]) };
+  const skipped = { big: /** @type {string[]} */ ([]), minified: /** @type {string[]} */ ([]), links: /** @type {string[]} */ ([]), failed: /** @type {string[]} */ ([]), slow: /** @type {string[]} */ ([]) };
+  /** @type {Record<string, number[]>} */
+  const slowAt = {};
   if (!relist) skipped.minified.push(...(sk.minified || []));
   let changed = 0;
   const files = [];
   for (const rel of want) {
     if (r.gone) return 0;
     const prev = byFile.get(rel);
-    const x = await recordOf(root, rel, prev);
+    const x = await recordOf(root, rel, prev, map.head.slowAt?.[rel]);
+    if (x.at) slowAt[rel] = x.at;
     if (x.skip) { skipped[x.skip].push(rel); if (prev) changed++; continue; }
     if (x.rec !== prev) changed++;
     files.push(x.rec);
   }
   for (const rel of byFile.keys()) if (!want.has(rel)) changed++;
   // Answers name the style sheets that are not taken, so one that comes or goes alone is written down too.
-  const names = (/** @type {any} */ s) => JSON.stringify(['big', 'minified', 'links', 'failed'].map((k) => [...(s[k] || [])].sort()));
+  const names = (/** @type {any} */ s) => JSON.stringify(['big', 'minified', 'links', 'failed', 'slow'].map((k) => [...(s[k] || [])].sort()));
   if (!changed && names(skipped) !== names(sk)) changed = 1;
+  // A slow file that changed and is slow again: without its new time it would be tried in every round.
+  if (!changed && skipped.slow.some((rel) => String(slowAt[rel]) !== String(map.head.slowAt?.[rel]))) changed = 1;
   // The folders left out and the files without a parser are counted in the header: they changed, so the map is written even when its files are the same.
   // A map of an older version has no such notes at all: it gets them even if there is nothing to count, or answers would go on saying that it is not known.
   if (!changed && (!map.head.leftOut || JSON.stringify(leftOut) !== JSON.stringify(was) || JSON.stringify(other) !== JSON.stringify(map.head.other))) changed = 1;
   // The previous write failed: repeat it even if nothing changed on disk.
   if (!changed && !relist) { if (r.dirty) save(r, root); return 0; }
-  const head = { ...map.head, rules: { ...map.head.rules, vendor: cm.VENDOR.source }, files: files.length, symbols: files.reduce((n, f) => n + f.symbols.length, 0), skipped, leftOut, other, updated: new Date().toISOString() };
+  const head = { ...map.head, rules: { ...map.head.rules, vendor: cm.VENDOR.source }, files: files.length, symbols: files.reduce((n, f) => n + f.symbols.length, 0), skipped, slowAt, leftOut, other, updated: new Date().toISOString() };
   if (listed) Object.assign(head, { git: listed.git, gitignore: listed.gitignore });
   r.map = { head, files };
   if (changed || r.dirty) save(r, root);

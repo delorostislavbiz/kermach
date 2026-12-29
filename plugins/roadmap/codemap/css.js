@@ -273,7 +273,7 @@ function find(files, asked) {
 const detail = (s) => (s.sig === s.name ? '' : s.sig.startsWith(`${s.name}: `) ? s.sig.slice(s.name.length + 2) : s.sig);
 
 /** Why a file is not in the map, by the list of the map header it stands in. @type {[string, string][]} */
-const REASONS = [['big', 'больше 1 МБ'], ['minified', 'сжатый'], ['links', 'ссылка'], ['failed', 'не удалось разобрать']];
+const REASONS = [['big', 'больше 1 МБ'], ['slow', 'разбирается слишком долго'], ['minified', 'сжатый'], ['links', 'ссылка'], ['failed', 'не удалось разобрать']];
 /**
  * Files of one kind that the map does not have, or has without some of their names, with the reason.
  * The header may come from another version or from a foreign repository.
