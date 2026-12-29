@@ -1,13 +1,19 @@
 // The states of the menu and the dialogs as `Case`s (docs/renderer-design.md §8.3): the workbench shows each at
 // /__workbench/<Component>/<key>. Fixtures only, no data of a person.
 import { Case } from 'effect/ui/testing';
+import { makeFake } from '../adapter/fake.ts';
+import { pageLayer } from '../mount.ts';
 import { ColorIcon } from './color-icon.ts';
 import { Confirm } from './confirm.ts';
 import { Menu } from './menu.ts';
 import { Rename } from './rename.ts';
 
+/** The menu reads the look and the own icons of the page. */
+const page = pageLayer(makeFake().layer);
+
 export const MenuCases = Case.make(Menu, {
   all: {
+    layer: page,
     props: {
       x: 40,
       y: 40,
