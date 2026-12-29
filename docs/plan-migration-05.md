@@ -299,7 +299,7 @@ The design note (S2) may change the folders, but not the rules of §2.2–§2.10
 | Golden and ported | unchanged | every push |
 | Window checks | the checks that read a window's DOM (inventory T1 `t1315-moved`, T2 `t-warm-tab`, T6 `plugins-pre04`) and the smoke that opens windows (T4 `app-smoke`, T5 `listeners`, T7 `theme-moved`) run on the legacy pages unchanged, and each has a twin for the new pages. (Answers §4.2 named `t334-states`; the inventory shows that it never loads a page.) | every push |
 | Build | every staged page carries its production CSP; the staged app has `renderer/dist/` and not `renderer/next/`; no devtools code (`ui-devtools`, `@effect-ui`, `4774`) in `renderer/dist/` | every push that builds, and the install smoke |
-| Install smoke | `release-stable` and `release-win`: install, run, update from 1.0.9, 1.1.1, 1.2.0 and 1.3.0, uninstall; the new pages load in the installed app | on installer changes and tags |
+| Install smoke | `release-stable` and `release-win`: install, run, update from 1.0.9, 1.1.1, 1.2.0, 1.3.0 and 1.4.0, uninstall; the new pages load in the installed app | on installer changes and tags |
 | Island | the attach test of §2.7; hidden tabs keep streaming; WebGL given back off screen | every push, from S6 |
 | Perf | §4 | the steps named there |
 | Memory | `scripts/` gets an hour's run: tab churn and output in a project window, the renderer's working set sampled. It passes when the value at the end is within +10 % of the value at ten minutes, and the listener and timer counts are back to their start | S9, on the flip build |
@@ -470,8 +470,9 @@ and the short measurement had no 1.1.1 side (`docs/answers-05-s10.md` §6). The 
   `main` at any step; 1.3.0 also ships items 21–22.
 - **A fix of 1.3.x** is made on `release/1.3.x` from the tag `v1.3.0` and cherry-picked to `main` (the owners, 26.12.2026). From S10
   on, `main` has no legacy pages, so a fix of 1.3.x is not released from `main`.
-- **The next release waits for the use of 1.3.0;** the merge of S10 does not (the owners, 26.12.2026).
-- **Every release's install smoke** updates from 1.0.9, 1.1.1, 1.2.0 and 1.3.0. Once a release is published, it joins the
+- **1.4.0 was published on 28.12.2026** (tag `v1.4.0` on `7e5e166`), so both removals of S10 are out. `main` is open for 1.5.0.
+- **A fix of 1.4.0** is made on `release/1.4.x` from the tag `v1.4.0` (the owners, 28.12.2026).
+- **Every release's install smoke** updates from 1.0.9, 1.1.1, 1.2.0, 1.3.0 and 1.4.0. Once a release is published, it joins the
   `--from` list.
 - **The stable flip of both windows is one release, and each removal is its own release.** Its Ukrainian notes say what
   changed for the person and how to go back (the setting while the legacy page exists, the previous installer after).
