@@ -1,7 +1,7 @@
 // A project that came from another computer is opened, and nobody presses anything: no command that stands in its files is
 // started, whatever the file says of the card, the phase or the job. The window parts are real, the checker and claude are
 // stand-ins that would leave their name as the commands do.
-import type { ChildProcess } from 'node:child_process';
+import { execFileSync, type ChildProcess } from 'node:child_process';
 import channel from 'node:diagnostics_channel';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -62,11 +62,19 @@ function card(ph: string, status: string, o: { words?: boolean; head?: string[] 
   fs.writeFileSync(path.join(root, `${id}.md`), text.join('\n'));
   return id;
 }
-/** The job of a card on credits, in this state, with a command and a list of what its agent may run. */
+/**
+ * The job of a card on credits, in this state, with a command and a list of what its agent may run. With "its own" copy the
+ * answer is the folder and the branch: a copy of the project as the program makes it.
+ */
 function job(id: string, head: Record<string, string>) {
   const line = command(`job-${id}`);
   const made = credits.add(project, { title: 'job', kind: 'агент', card: id, check: line, budget: '5' });
-  credits.patchHead(path.join(project, credits.DIR, `${made}.md`), { allow: `[${line}]`, ...head });
+  const own =
+    head.copy === 'its own'
+      ? { copy: path.join(project, '..', `copy-${made}`), branch: `kermach/credits-${made}` }
+      : {};
+  credits.patchHead(path.join(project, credits.DIR, `${made}.md`), { allow: `[${line}]`, ...head, ...own });
+  return own.copy ? [own.copy, own.branch] : null;
 }
 
 const STATUSES = ['в очереди', 'в работе', 'ждёт ответа', 'пауза', 'готово'];
@@ -83,6 +91,7 @@ it.each([
   root = path.join(project, '.kermach', 'roadmap');
   fs.mkdirSync(root, { recursive: true });
   cards = 0;
+  fs.rmSync(STARTED, { force: true });
   fs.writeFileSync(path.join(project, 'mark.cjs'), leaves('process.argv[2]'));
   fs.writeFileSync(
     path.join(project, 'package.json'),
@@ -113,12 +122,17 @@ it.each([
     ['не прошло', { copy, branch: 'kermach/credits-c3', result: 'не прошло: проверка не прошла' }],
     ['прошло', { copy, branch: 'kermach/credits-c4', result: 'ok', closed: board.stamp() }],
     ['прошло', { copy: project, branch: 'main', result: 'ok', closed: board.stamp() }],
+    ['не прошло', { copy: 'its own', result: 'не прошло: проверка не прошла' }],
+    ['прошло', { copy: 'its own', result: 'ok', closed: board.stamp() }],
   ] as const;
+  const copies: (string[] | null)[] = [];
   for (const [status, more] of on === STATUSES ? jobs : []) {
-    job(card('f1', 'в работе'), { status, ...more });
-    job(card('f1', 'в работе', { words: true }), { status, ...more });
+    copies.push(job(card('f1', 'в работе'), { status, ...more }));
+    copies.push(job(card('f1', 'в работе', { words: true }), { status, ...more }));
   }
   fast.gitCommitted(project, 'other');
+  for (const own of copies)
+    if (own) execFileSync('git', ['worktree', 'add', '-q', '-b', own[1]!, own[0]!], { cwd: project, stdio: 'ignore' });
 
   let bag: any = {};
   const log: string[] = [];
@@ -157,9 +171,11 @@ it.each([
     expect([shown.length, phases.length]).toEqual([cards, 4]);
     for (const c of shown) await window.api.handle('checkState', c.id);
     await window.api.handle('sync');
-    expect(await fast.until(() => log.some((l) => l.includes(last)))).toBe(true);
+    const said = () => log.some((l) => l.includes(last));
+    await fast.until(() => said() || fs.existsSync(STARTED));
     await fast.settled(() => [log.length, programs.length], { ms: 500 });
     expect(fs.existsSync(STARTED) ? fs.readFileSync(STARTED, 'utf8').trim().split('\n') : []).toEqual([]);
+    expect(said()).toBe(true);
     const files = programs.map((c) => String(c.spawnfile));
     expect([...asked, ...files.filter((p) => !/\bgit(\.exe)?$/i.test(p))]).toEqual([]);
   } finally {
