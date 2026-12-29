@@ -4,9 +4,8 @@ import { Effect, Stream } from 'effect';
 import { Mount } from 'effect/ui';
 import { whenFree } from './surface.ts';
 
-/** Whether the focus is nowhere, or in a menu or a dialog that goes. */
-const lost = (doc: Document): boolean =>
-  !doc.activeElement || doc.activeElement === doc.body || !!doc.activeElement.closest('.dlg-menu-back, .dlg-back');
+/** Whether the focus is nowhere: what had it has gone from the page. */
+const lost = (doc: Document): boolean => !doc.activeElement || doc.activeElement === doc.body;
 
 /**
  * The repeats of a key that is still down when the menu goes are for nobody: they would go on into the
@@ -44,8 +43,9 @@ export const GiveBack = Mount.makeStream('GiveBack', { beforeCommit: true }, (no
           const back = (): void => {
             if (before instanceof HTMLElement && before.isConnected && lost(doc)) before.focus({ preventScroll: true });
           };
-          // After this update: an item of the menu may open a dialog in it, and that one is waited for too.
-          queueMicrotask(() => whenFree(doc, back));
+          // After this update: an item of the menu may open a dialog in it, and that one is waited for too. And again after
+          // the last of them has gone from the page. A plugin's own question, which `whenFree` does not know, keeps the focus.
+          queueMicrotask(() => whenFree(doc, () => queueMicrotask(back)));
           dropRepeats(doc);
         }),
     ),
