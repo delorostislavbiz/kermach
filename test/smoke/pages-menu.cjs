@@ -610,7 +610,15 @@ const run = async () => {
     // The menu comes late, when the person is in the search already: the field gets the focus back with what is selected in it.
     slow.canCopy = 1500;
     const [mx, my] = await press(row('notes'), 'right');
+    // The press puts the cursor into the field, so the letter is selected when the page has heard all of it.
+    await js(
+      `document.addEventListener('click', (e) => (window.smokeClicked = e.target.id), { capture: true, once: true })`,
+    );
     await press('#q');
+    await need(
+      'the press comes to the search',
+      until(() => js(`window.smokeClicked === 'q'`), 60),
+    );
     await js(`document.getElementById('q').setSelectionRange(0, 1)`);
     await need(`a menu that comes late (${mx},${my})`, has('.dlg-menu .item'));
     slow.canCopy = 0;

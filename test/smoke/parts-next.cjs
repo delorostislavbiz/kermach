@@ -478,6 +478,13 @@ const dialogs = async (p, d, t, a) => {
     await hit('.dlg.set button.open');
     await there('.dlg:not(.set) .sec.agt');
   };
+  /** The same window by "Add an agent…" of the menu "New tab": a dialog in the place of a menu. */
+  const agentsByMenu = async () => {
+    await hit('#newTab');
+    await there('#adds [data-id="addAgentsDlg"]');
+    await hit('#adds [data-id="addAgentsDlg"]');
+    await there('.dlg:not(.set) .sec.agt');
+  };
   const walked = new Set();
   for (const [name, open, by, how] of [
     ['the name of a tab by F2', byKey, 'Esc held down', () => key('Escape', 3)],
@@ -504,6 +511,8 @@ const dialogs = async (p, d, t, a) => {
     ['"Settings"', settings, 'the cross', () => hit('.dlg .x')],
     ['the agents in the place of "Settings"', agents, 'Esc held down', () => key('Escape', 3)],
     ['the agents in the place of "Settings"', agents, 'the cross', () => hit('.dlg .x')],
+    ['the agents by the menu "New tab"', agentsByMenu, 'Esc', () => key('Escape')],
+    ['the agents by the menu "New tab"', agentsByMenu, 'the cross', () => hit('.dlg .x')],
   ]) {
     await hit(`${t.pane(a)} .xterm-screen`);
     await sleep(300);

@@ -688,6 +688,38 @@ const controls = async (s) => {
   check('… the window is there', await s.js(`!!document.querySelector('.dlg.set')`));
   // A space bar right after a letter goes on with the word that is typed: the kit waits 750 ms for the next letter.
   await sleep(800);
+  // The dialog around the list takes a lost focus in a frame of its own, later than the list opens or closes: it must not take it
+  // from the option, nor from the button (divergence: D-102).
+  const framed = async () => {
+    await s.js(`window.drawn = 0;
+      (function next() { requestAnimationFrame(() => { if (++window.drawn < 5) next(); }); })()`);
+    await s.until(
+      'five frames are drawn',
+      'window.drawn === 5',
+      () => void s.wc.capturePage(undefined, { stayHidden: true }).catch(() => {}),
+    );
+    return focus();
+  };
+  const kept = [];
+  for (const by of ['Escape', 'Enter', 'Tab']) {
+    await opened();
+    kept.push(await framed());
+    await s.typed(by);
+    kept.push(await framed());
+  }
+  await start();
+  await s.press('.tms');
+  await s.settle();
+  kept.push(await framed());
+  s.mouse(await s.centre('.dlg .cancel.ok'), 'mouseDown', 'mouseUp');
+  await s.settle();
+  kept.push(await framed());
+  same(
+    'the list in the dialog: some frames later the focus is still in it, and on its button after Esc, Enter, Tab and a press beside it',
+    [kept, await s.js(`!!document.querySelector('.dlg.set')`)],
+    [[1, 2, 3, 4].flatMap(() => ['option kermach:system', BOX]), true],
+  );
+  await asked();
   for (const [by, times] of [
     ['Enter', 0],
     ['Enter', 5],
