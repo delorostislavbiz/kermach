@@ -44,7 +44,8 @@ visible line.
 at the frozen legacy daemon in `test/fixtures/legacy-daemon`. `test/golden/scenarios/*.test.mts` run in
 `pnpm test`: 77 scenarios in 16 files (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting,
 codex-rollout, warm, persist, channel-next, tray, cross-version, transcript, warm-hand, crooked, crooked-hooks; cross-version does not run with `GOLDEN_IMPL=legacy`).
-`GOLDEN_RUNTIME=electron` starts the daemon under Electron-as-Node.
+`GOLDEN_RUNTIME=electron` starts the daemon under Electron-as-Node. In CI the scenarios on Node are part 1 of the job `tests`
+(`test/parts.cjs`).
 
 ## Time
 
