@@ -18,6 +18,7 @@ export type HostPage = CapsPage & {
   readonly project: WindowProject;
   readonly place: (id: 'bottom' | 'right' | 'sideFoot') => object;
   readonly terminals: () => readonly WindowTab[];
+  readonly openAgent: () => ReturnType<BuiltInHost['openAgent']>;
   readonly isActive: (sid: string) => boolean;
   /** `host.pages`: the page tabs and the items of "+". */
   readonly pages: ReturnType<typeof makePages>['api'];
@@ -47,6 +48,7 @@ export const makeHost = (raw: Raw, page: HostPage, id: string, act: Activation):
     onTerminals: (cb) => {
       if (typeof cb === 'function') act.watch(cb);
     },
+    openAgent: () => ({ ...page.openAgent() }),
     log: (text) => raw.log(`плагин ${id}: ${text}`),
     caps: makeCaps(raw, page, act.keep),
     pages: page.pages as unknown as BuiltInHost['pages'],

@@ -105,6 +105,10 @@ export const inGroups = (
   ].filter(({ rows }) => rows.length > 0);
 };
 
+/** How many tabs the list has under "Needs you". */
+export const needCount = (panes: readonly Pane[], bg: readonly Bg[], rows: Rows): number =>
+  inGroups(panes, bg, rows).find(({ g }) => g === 'you')?.rows.length ?? 0;
+
 export const sidOf = (r: Row): string => ('pane' in r ? r.pane.sid : r.back.sid);
 /** The rows a person sees: of a folded group only the open tab. The keys go by them. */
 export const seenRows = (

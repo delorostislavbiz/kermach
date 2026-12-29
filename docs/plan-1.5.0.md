@@ -32,7 +32,7 @@ Written on 28.12.2026, on `main` = `7e5e166` (1.4.0, published the same evening)
 | 8 | The menu on the kit (§4.2) | `parts/kit` | after our word | |
 | 9 | The dialogs on the kit (§4.2) | `parts/kit` | on green CI | |
 | 10 | The list of tabs (§4.3) | new | after our word | a draft |
-| 11 | The bottom line (§4.4) | new | after our word | |
+| 11 | The bottom line (§4.4) | new | after our word | a draft |
 | 12 | "New tab" in groups (§4.5) | new | on green CI | |
 | 13 | The select list and the switch (§4.2) | `parts/kit` | on green CI | |
 | 14 | Fewer old tests (§6.3) | new, several | on green CI | |

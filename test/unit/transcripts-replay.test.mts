@@ -434,7 +434,7 @@ describe('replay: a drop of one journal line of a page', () => {
   });
 });
 
-describe('replay: the `list` that the plugin Limits asks for on its timer of 30 s (plugins/limits/window.js:514)', () => {
+describe('replay: the `list` that the plugin Limits asks for on its timer of 30 s (plugins/limits/window.js)', () => {
   const isNext = (win: string) => win.startsWith('project:');
   const limits = plugin('limits', 'get');
   const quiet = [launch(0), step('a'), limits, step('b')];

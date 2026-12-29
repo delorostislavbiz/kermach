@@ -32,7 +32,6 @@ const NO_CYRILLIC = [
   'layout.grid4',
   'layout.one2',
   'limits.console',
-  'limits.note',
   'page.grpHead',
   'page.kbdClose',
   'page.rowFor',
@@ -106,13 +105,8 @@ describe('the Russian texts of renderer/icons.js', () => {
 });
 
 describe('the Russian texts of the project window (Migration 05 S7, request 18b)', () => {
-  it('the word of the shell, and the count under the strip: its key is built at run time', () => {
+  it('the word of the shell', () => {
     expect(ru['page.shell']).toBe('Shell');
-    expect([ru['page.tabCount.one'], ru['page.tabCount.few'], ru['page.tabCount.many']]).toEqual([
-      '{n} терминал',
-      '{n} терминала',
-      '{n} терминалов',
-    ]);
   });
 
   it('every page.* key the new project window calls is in ru.json, en.json and uk.json', () => {
@@ -139,8 +133,11 @@ describe('the Russian texts of the project window (Migration 05 S7, request 18b)
 describe('the keys the legacy pages had a Russian text for', () => {
   const record = recordedCases('ru-texts');
   const GROUPS = ['dialogs', 'icons', 'layout', 'page', 'projects', 'states', 'term', 'the rest'];
-  /** divergence: D-100. The words that went in 1.5.0: "New tab ▾" (the plus is an icon now) and the bare "N waiting" of a project. */
-  const GONE = ['page.newTabBtn', 'page.railWaitN'];
+  /**
+   * divergence: D-100. The words that went in 1.5.0: "New tab ▾" (the plus is an icon now) and the bare "N waiting" of a project.
+   * divergence: D-101. The count of the terminals under the page is no more: the list has it, or "N need you".
+   */
+  const GONE = ['page.newTabBtn', 'page.railWaitN', 'page.tabCount.waiting'];
   for (const group of GROUPS)
     it(`the group "${group}": every recorded key has a text in ru.json`, () => {
       const keys = record.want(group) as string[];

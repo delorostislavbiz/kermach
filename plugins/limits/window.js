@@ -14,22 +14,10 @@
 /** Older than this, numbers are shown with the time they were written: "(at 14:20)". */
 const LIMITS_STALE_MS = 15 * 60 * 1000;
 const LIMITS_POLL_MS = 30 * 1000;
-const LIMITS_COLOR = { normal: '#C9D0DC', warn: '#ECA855', bad: '#F24E50' };
 const LIMITS_MONTHS = () => [I18n.t('limits.yanv', 'Jan'), I18n.t('limits.fev', 'Feb'), I18n.t('limits.mar', 'Mar'), I18n.t('limits.apr', 'Apr'), I18n.t('limits.maya', 'May'), I18n.t('limits.iyun', 'Jun'), I18n.t('limits.iyul', 'Jul'), I18n.t('limits.avg', 'Aug'), I18n.t('limits.sen', 'Sep'), I18n.t('limits.okt', 'Oct'), I18n.t('limits.noya', 'Nov'), I18n.t('limits.dek', 'Dec')];
 
 /** How much is used, whole percents 0-100. @param {{ used_percentage: number }} w */
 const limitsUsed = (w) => Math.max(0, Math.min(100, Math.round(w.used_percentage)));
-
-/** The number color: as in Orca by the used share, plain up to 60%, yellow up to 80%, red beyond. @param {number} used */
-const limitsColor = (used) => {
-  const k = used < 60 ? 'normal' : used < 80 ? 'warn' : 'bad';
-  // In Light and Dark their text, yellow and red; in Termius Dark a window variable (--text is the terminal green there, t753);
-  // in checks under node, LIMITS_COLOR.
-  if (typeof window !== 'object') return LIMITS_COLOR[k];
-  const T = /** @type {any} */ (window).Theme;
-  const v = k === 'normal' ? getComputedStyle(document.documentElement).getPropertyValue('--text').trim() : '';
-  return (T && T.color({ normal: 'text', warn: 'warn', bad: 'danger' }[k])) || v || LIMITS_COLOR[k];
-};
 
 /** The time to reset: "2 h 14 min", "45 min", "3 d 4 h", "less than a minute". @param {number} ms */
 function limitsIn(ms) {
@@ -49,122 +37,152 @@ function limitsClock(ts, now) {
   return d.toDateString() === n.toDateString() ? hm : `${d.getDate()} ${LIMITS_MONTHS()[d.getMonth()]} ${hm}`;
 }
 
-/**
- * @typedef {{ used_percentage: number, resets_at: number | null }} LimitsWindow  resets_at is Unix seconds
- * @typedef {{ status?: string, message?: string | null, ts?: number | null, rate_limits?: { five_hour?: LimitsWindow, seven_day?: LimitsWindow, month?: LimitsWindow } | null }} LimitsSource
- * @typedef {{ key: string, label: string, used: number | null, note?: string, tail: string, title: string }} LimitsPart
- *   used null means "no data", and with note, note replaces the percentage ("reset was at 12:40"); tail is the text after the percentage; title is the hover tooltip.
- */
+/** The short time to the reset, for the line: "1h 40m", "25m", "3d 4h", "<1m". @param {number} ms */
+function limitsShort(ms) {
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return I18n.t('limits.shortNow', '<1m');
+  const h = Math.floor(m / 60);
+  const d = Math.floor(h / 24);
+  const min = (/** @type {number} */ n) => I18n.t('limits.shortMin', '{n}m', { n });
+  const hour = (/** @type {number} */ n) => I18n.t('limits.shortHour', '{n}h', { n });
+  if (d) return I18n.t('limits.shortDay', '{n}d', { n: d }) + (h % 24 ? ` ${hour(h % 24)}` : '');
+  return h ? hour(h) + (m % 60 ? ` ${min(m % 60)}` : '') : min(m);
+}
 
 /**
- * The row pieces from the main part's get answer. A pure function: the check spikes\t44-line runs the same one.
- * Claude shows "Claude: used 38% · reset in 2 h 14 min" and "Week: used 60%"; Codex shows "Codex: used 15% · week 30%".
- * A window whose reset time has passed shows "reset was at 12:40" (t409): the previous percentage is already wrong, and there are no new numbers yet.
- * The tooltip then says where new ones will come from: for Claude, after an answer in an app tab; for Codex, at the next poll.
- * Other agents (t1734, data.agents) look the same as Codex: "Grok: used 12% · week 40%" or "Grok: no data".
- * @param {{ claude?: LimitsSource, codex?: LimitsSource, agents?: Record<string, LimitsSource & { label?: string }> } | null | undefined} data
+ * @typedef {{ used_percentage: number, resets_at: number | null }} LimitsWindow  resets_at is Unix seconds
+ * @typedef {{ status?: string, reason?: string | null, message?: string | null, ts?: number | null, label?: string, rate_limits?: { five_hour?: LimitsWindow, one_day?: LimitsWindow, seven_day?: LimitsWindow, month?: LimitsWindow } | null }} LimitsSource
+ * @typedef {{ text: string, tip: string, reset?: boolean, level?: 'warn' | 'bad' }} LimitsSeg
+ *   A piece of the words: `text` is what stands in the line, `tip` its full sentence; `reset` has the sign of the reset before it.
+ * @typedef {{ key: string, label: string, used: number | null, segs: LimitsSeg[], tail: string[] }} LimitsPart
+ *   One agent. `used` is the share of its first window, for the bar; null means there is no number, and that is not a zero.
+ *   `tail` is what only the whole hint says: where the new figures come from, and why the last reading failed.
+ */
+
+/** The windows in the order of the line: the shortest first. The first one of an agent has the bar and the time to the reset. */
+const LIMITS_WINDOWS = () => /** @type {const} */ ([
+  ['five_hour', I18n.t('limits.short5h', '5h'), I18n.t('limits.name5h', '5-hour')],
+  ['one_day', I18n.t('limits.short1d', '1d'), I18n.t('limits.name1d', '1-day')],
+  ['seven_day', I18n.t('limits.short7d', '7d'), I18n.t('limits.name7d', '7-day')],
+  ['month', I18n.t('limits.short30d', '30d'), I18n.t('limits.name30d', '30-day')],
+]);
+
+/** Yellow from 60 % on, red from 80 % on. @param {number} used @returns {'warn' | 'bad' | undefined} */
+const limitsLevel = (used) => (used < 60 ? undefined : used < 80 ? 'warn' : 'bad');
+
+/**
+ * The parts of the line from the main part's get answer. A pure function: test/unit/limits-line.test.mts runs the same one.
+ * "5h 72% · 1h 40m · 7d 38%"; a window whose reset time has passed says "was reset at 12:40" (t409): the previous share is wrong by
+ * then, and there is no new one yet. Old figures say their time, "as of 11:20". No figures at all: "no data".
+ * Other agents (t1734, data.agents) look the same.
+ * @param {{ claude?: LimitsSource, codex?: LimitsSource, agents?: Record<string, LimitsSource>, credits?: any } | null | undefined} data
  * @param {number} now
  * @returns {LimitsPart[]}
  */
 function limitsParts(data, now) {
-  /** The "no data" reason by the reason code (t184); if the code is not in the dictionary, the main process text. @param {string} key @param {any} d */
-  const reasonText = (key, d) => (d.reason ? I18n.t(`limits.why.${key}.${d.reason}`, d.message) : d.message);
   /** @type {LimitsPart[]} */
   const out = [];
-  /** @param {LimitsWindow | undefined} w */
-  const live = (w) => (w && !(w.resets_at && w.resets_at * 1000 <= now) ? w : null);
-  /** @param {LimitsWindow | undefined} w */
-  const resetText = (w) => (!w || !w.resets_at ? I18n.t('limits.vremyaSbrosaNeizvestno', 'reset time unknown')
-    : I18n.t('limits.v', '{v1} at {v2}', { v1: w.resets_at * 1000 <= now ? I18n.t('limits.sbrosByl', 'was reset') : I18n.t('limits.sbros', 'resets'), v2: limitsClock(w.resets_at * 1000, now) }));
-  // t1734: other agents (main\agent-limits) come after Claude and Codex, looking the same as Codex. The main part returns only agents
-  // with a live tab in the project; the key is the provider id ('grok'), and the caption is label.
-  const agents = (data && /** @type {any} */ (data).agents) || {};
+  const agents = (data && data.agents) || {};
   /** @type {[string, string, any][]} */
   const rows = [['claude', 'Claude', data && data.claude], ['codex', 'Codex', data && data.codex],
     ...Object.keys(agents).map((id) => /** @type {[string, string, any]} */ ([id, String((agents[id] && agents[id].label) || id), agents[id]]))];
   for (const [key, label, d] of rows) {
-    const agent = key !== 'claude' && key !== 'codex';
-    const rl = d && d.rate_limits;
-    const five = rl && rl.five_hour;
-    const week = rl && rl.seven_day;
-    const mon = rl && rl.month;
-    const day = agent ? rl && rl.one_day : null;
-    if (!five && !week && !mon && !day) {
-      out.push({ key, label, used: null, tail: '', title: (d && d.message && reasonText(key, d)) || I18n.t('limits.dannyhOLimitahNet', '{label}: no limits data', { label: label }) });
+    const rl = (d && d.rate_limits) || {};
+    const wins = LIMITS_WINDOWS().filter(([field]) => rl[field]);
+    // The "no data" reason by the reason code (t184); a code that is not in the dictionary has the text of the main process.
+    const why = !d || !d.message ? '' : d.reason ? I18n.t(`limits.why.${key}.${d.reason}`, d.message) : d.message;
+    if (!wins.length) {
+      const tip = why || I18n.t('limits.dannyhOLimitahNet', '{label}: no limits data', { label });
+      out.push({ key, label, used: null, segs: [{ text: I18n.t('limits.netDannyh', 'no data'), tip }], tail: [] });
       continue;
     }
-    const old = !(d.status === 'ok' && typeof d.ts === 'number' && now - d.ts <= LIMITS_STALE_MS);
-    const at = typeof d.ts === 'number' ? I18n.t('limits.na', ' (as of {v1})', { v1: limitsClock(d.ts, now) }) : I18n.t('limits.vremyaNeizvestno', ' (time unknown)');
-    const stale = old ? at : '';
-    const why = old && d.status !== 'ok' && d.message ? I18n.t('limits.posledniyOprosNeUdalsya', '\nlast poll failed: {message}', { message: agent ? reasonText(key, d) : d.message }) : '';
-    const f = live(five);
-    const w = live(week);
-    const m = live(mon);
-    /** The reset has passed and there are no new numbers: "reset was at 12:40". @param {LimitsWindow | undefined} win */
-    const gone = (win) => (win && win.resets_at && win.resets_at * 1000 <= now
-      ? I18n.t('limits.sbrosBylV', 'was reset at {v1}', { v1: limitsClock(win.resets_at * 1000, now) }) : '');
-    // Where new numbers will come from. Claude writes them after a model answer: in an app tab, the status line wrapper (t42),
-    // in a separate terminal, the user's status line (t410). Codex is polled every 5 minutes (t43).
-    const where = key === 'claude'
-      ? I18n.t('limits.otkudaClaude', '\nnew figures will come after Claude\'s next reply')
-      : !agent ? I18n.t('limits.otkudaCodex', '\nnew figures will come with the next Codex poll')
-        : I18n.t('limits.otkudaAgent', '\nnew figures will come with the next {label} poll', { label: label });
-    const titleOf = (/** @type {string} */ name, /** @type {LimitsWindow | undefined} */ win) =>
-      `${label}, ${name}: ${!win ? I18n.t('limits.netDannyh', 'no data')
-        : gone(win) ? I18n.t('limits.doSbrosa', '{v1}, {v2} % used before it', { v1: gone(win), v2: Math.round(win.used_percentage) })
-          : I18n.t('limits.izrashodovano', '{v1} % used, {v2}', { v1: Math.round(win.used_percentage), v2: resetText(win) })}` +
-      (typeof d.ts === 'number' ? I18n.t('limits.cifryNa', '\nfigures as of {v1}', { v1: limitsClock(d.ts, now) }) : '') + why;
-    if (key === 'claude') {
-      out.push({ key: 'claude', label, used: f ? limitsUsed(f) : null, note: gone(five),
-        tail: (f && f.resets_at ? I18n.t('limits.sbrosCherez', ' · resets in {v1}', { v1: limitsIn(f.resets_at * 1000 - now) }) : '')
-          + (gone(five) ? I18n.t('limits.cifryPosleOtveta', ' · figures after Claude replies') : stale),
-        title: titleOf(I18n.t('limits.5Chasov', '5 hours'), five) + (old || gone(five) ? where : '') });
-      out.push({ key: 'claude-week', label: I18n.t('limits.nedelya', 'Week'), used: w ? limitsUsed(w) : null, note: gone(week), tail: stale,
-        title: titleOf(I18n.t('limits.nedelya2', 'week'), week) + (old || gone(week) ? where : '') });
-    } else if (agent && day && !five && !week && !mon) {
-      // t1735: an agent with a daily window (Gemini has daily quotas of the main model): the daily percentage is the main number.
-      const dd = live(day);
-      out.push({ key, label, used: dd ? limitsUsed(dd) : null, note: gone(day),
-        tail: (dd ? I18n.t('limits.zaSutki', ' today') + (dd.resets_at ? I18n.t('limits.sbrosCherez', ' · resets in {v1}', { v1: limitsIn(dd.resets_at * 1000 - now) }) : '') : '') + stale,
-        title: titleOf(I18n.t('limits.sutki', 'day'), day) + (old || gone(day) ? where : '') });
-    } else if (agent && !five && !mon) {
-      // An agent with a single weekly window (Grok has a shared weekly pool): the weekly percentage is the main number, and there is no 5-hour window.
-      out.push({ key, label, used: w ? limitsUsed(w) : null, note: gone(week),
-        tail: (w ? I18n.t('limits.zaNedelyu', ' this week') + (w.resets_at ? I18n.t('limits.sbrosCherez', ' · resets in {v1}', { v1: limitsIn(w.resets_at * 1000 - now) }) : '') : '') + stale,
-        title: titleOf(I18n.t('limits.nedelya2', 'week'), week) + (old || gone(week) ? where : '') });
-    } else {
-      out.push({ key, label, used: f ? limitsUsed(f) : m && !five ? limitsUsed(m) : null, note: gone(five) || (!five ? gone(mon) : ''),
-        tail: (m && !five ? I18n.t('limits.mesyac', ' · 30 days') : '') + (w ? I18n.t('limits.nedelya3', ' · week {v1} %', { v1: limitsUsed(w) })
-          : gone(week) ? I18n.t('limits.nedelyaNote', ' · week: {v1}', { v1: gone(week) }) : week ? I18n.t('limits.nedelyaNetDannyh', ' · week: no data') : '') + stale,
-        title: `${titleOf(I18n.t('limits.5Chasov', '5 hours'), five)}\n${titleOf(I18n.t('limits.nedelya2', 'week'), week)}` + (mon ? `\n${titleOf(I18n.t('limits.30Dney', '30 days'), mon)}` : '') + (gone(five) || gone(week) || gone(mon) ? where : '') });
+    /** @type {LimitsSeg[]} */
+    const segs = [];
+    let used = null;
+    let gone = false;
+    wins.forEach(([field, short, name], i) => {
+      const w = rl[field];
+      const at = w.resets_at ? w.resets_at * 1000 : 0;
+      const time = at ? limitsClock(at, now) : '';
+      if (at && at <= now) {
+        gone = true;
+        segs.push({ text: i ? I18n.t('limits.goneShort', '{win} was reset at {time}', { win: short, time }) : I18n.t('limits.sbrosBylV', 'was reset at {v1}', { v1: time }),
+          tip: I18n.t('limits.goneTip', 'The {win} limit of {label} was reset at {time}', { win: name, label, time }) });
+        return;
+      }
+      const n = limitsUsed(w);
+      if (!i) used = n;
+      const says = I18n.t('limits.usedTip', '{label} has used {n} % of its {win} limit', { label, n, win: name });
+      const left = at && I18n.t('limits.resetTip', 'The {win} limit of {label} resets in {left}, at {time}', { win: name, label, left: limitsIn(at - now), time });
+      segs.push({ text: `${short} ${n}%`, tip: i && left ? `${says}\n${left}` : says, level: limitsLevel(n) });
+      if (!i && left) segs.push({ text: limitsShort(at - now), tip: left, reset: true });
+    });
+    const known = typeof d.ts === 'number';
+    const old = !(d.status === 'ok' && known && now - d.ts <= LIMITS_STALE_MS);
+    /** @type {string[]} */
+    const tail = [];
+    if (old) {
+      const tip = known ? I18n.t('limits.asOfTip', 'These figures are from {time}', { time: limitsClock(d.ts, now) }) : I18n.t('limits.noTimeTip', 'It is not known when these figures were read');
+      segs.push({ text: known ? I18n.t('limits.asOf', 'as of {time}', { time: limitsClock(d.ts, now) }) : I18n.t('limits.noTime', 'time unknown'), tip });
+      if (d.status !== 'ok' && why) tail.push(I18n.t('limits.failedTip', 'The last reading failed: {why}', { why }));
     }
+    // Where the new figures come from. Claude writes them after an answer of the model: in a tab of the program the wrapper of the
+    // status line (t42), in a terminal of its own the person's status line (t410). Codex is asked every 5 minutes (t43).
+    if (old || gone)
+      tail.push(key === 'claude' ? I18n.t('limits.nextClaude', 'New figures come with the next answer of Claude')
+        : I18n.t('limits.nextPoll', 'New figures come with the next reading of {label}', { label }));
+    out.push({ key, label, used, segs, tail });
   }
   // API credits (t1358): the sum from Claude's answers across tabs on credits for the month, not the Anthropic balance. Without a key there is no credits field either.
-  const cr = data && /** @type {any} */ (data).credits;
+  const cr = data && data.credits;
   if (cr && typeof cr.month === 'number') {
-    out.push({ key: 'credits', label: I18n.t('limits.credits', 'Credits'), used: null,
-      note: I18n.t('limits.creditsMonth', 'spent {v1} this month in Kermach tabs', { v1: limitsUsd(cr.month) }),
-      // t1521: the remainder of the nearest grant is the same calculation as the "Credits" panel's.
-      tail: cr.nearest && typeof cr.nearest.left === 'number' ? I18n.t('limits.creditsLeft', '{v1} left until {v2}', { v1: limitsUsd(cr.nearest.left), v2: String(cr.nearest.expires || '').slice(5).split('-').reverse().join('.') }) : '',
-      title: I18n.t('limits.creditsTitle', 'Sum of turn prices in «Claude Agent · credits» tabs since {v1}: {v2} turns. This is not the Anthropic balance — the balance and spending of other programs are in Console', { v1: limitsClock(cr.from, now), v2: cr.turns }) });
+    const text = I18n.t('limits.creditsMonth', 'spent {v1} this month in Kermach tabs', { v1: limitsUsd(cr.month) });
+    const segs = [{ text, tip: I18n.t('limits.creditsTitle', 'Sum of turn prices in «Claude Agent · credits» tabs since {v1}: {v2} turns. This is not the Anthropic balance — the balance and spending of other programs are in Console', { v1: limitsClock(cr.from, now), v2: cr.turns }) }];
+    // t1521: the remainder of the nearest grant is the same calculation as the "Credits" panel's.
+    if (cr.nearest && typeof cr.nearest.left === 'number') {
+      const left = I18n.t('limits.creditsLeft', '{v1} left until {v2}', { v1: limitsUsd(cr.nearest.left), v2: String(cr.nearest.expires || '').slice(5).split('-').reverse().join('.') });
+      segs.push({ text: left, tip: left });
+    }
+    out.push({ key: 'credits', label: I18n.t('limits.credits', 'Credits'), used: null, segs, tail: [] });
   }
   return out;
+}
+
+/** The whole hint of a part: each sentence on its line; it is the name of the button too. @param {LimitsPart} p */
+const limitsHint = (p) => [...new Set([...p.segs.map((s) => s.tip), ...p.tail].flatMap((x) => x.split('\n')))].join('\n');
+
+/** The part as one line of text, for a check and the journal. @param {LimitsPart} p */
+const limitsText = (p) => `${p.label} ${p.segs.map((s) => s.text).join(' · ')}`;
+
+/**
+ * The parts to show: all of them, or those of one agent (plan 1.5.0 §4.4, point 2). `open` is the agent of the open tab, or the one
+ * that was open last; no agent was open yet: Claude. A tab on credits spends no subscription, so it has the part of the credits.
+ * An agent whose limits the program does not read says so: the figures of another one would be taken for its own.
+ * @param {LimitsPart[]} parts @param {{ kind: string, name: string }} open @param {boolean} all @returns {LimitsPart[]}
+ */
+function limitsShown(parts, open, all) {
+  if (all) return parts;
+  const key = (open.kind || 'claude').replace(/^agent:/, '');
+  // OpenCode has two kinds of tabs and one reader (main/agent-limits/opencode.ts).
+  const part = parts.find((p) => p.key === key) || parts.find((p) => p.key === key.replace(/\d+$/, ''));
+  if (part) return [part];
+  const label = open.name || key;
+  return [{ key, label, used: null, segs: [{ text: I18n.t('limits.netDannyh', 'no data'), tip: I18n.t('limits.dannyhOLimitahNet', '{label}: no limits data', { label }) }], tail: [] }];
 }
 
 /** The Anthropic Console: credit spending and balance (the "API credits" guide, t1359). */
 const LIMITS_CONSOLE = 'https://platform.claude.com/settings/billing';
 /** An amount in dollars: "$1,18", and small change as "$0,004". @param {number} n */
 const limitsUsd = (n) => `$${(n >= 0.1 || n === 0 ? n.toFixed(2) : n.toFixed(3)).replace('.', ',')}`;
-
-/** The piece text without color, for a check and the journal. @param {LimitsPart} p */
-const limitsText = (p) => (p.used === null && p.note ? I18n.t('limits.note', '{label}: {note}{tail}', { label: p.label, note: p.note, tail: p.tail })
-  : p.used === null ? I18n.t('limits.netDannyh2', '{label}: no data{tail}', { label: p.label, tail: p.tail }) : I18n.t('limits.ispolzovano', '{label}: {used} % used{tail}', { label: p.label, used: p.used, tail: p.tail }));
+/** The sign of the reset, `rotate-ccw` of Lucide (docs/design/README.md "Signs"). */
+const LIMITS_RESET = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9a9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
+/** The icons of the two agents that have one of their own in the menu "New tab"; another agent keeps its name. */
+const LIMITS_ICONS = /** @type {Readonly<Record<string, string>>} */ ({ claude: 'bot', codex: 'cpu' });
 
 /** @param {any} host */
 function limitsSetup(host) {
   const bar = document.createElement('span');
   bar.id = 'plugin-limits';
-  bar.style.cssText = 'display:flex;gap:24px;white-space:nowrap';
   host.bottom.appendChild(bar);
   host.bottom.hidden = false;
   const api = { get: () => host.call('get') };
@@ -185,7 +203,8 @@ function limitsSetup(host) {
     b.className = 'lcancel';
     b.dataset.key = c.key;
     b.textContent = I18n.t('limits.continueCancel', 'Cancel');
-    b.style.cssText = 'margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:var(--corner, 4px);background:transparent;color:inherit;font:inherit;cursor:pointer';
+    b.dataset.tip = I18n.t('limits.cancelTip', 'Do not send the message to {tab}', { tab: c.title });
+    b.setAttribute('aria-label', b.dataset.tip);
     b.onclick = (ev) => { ev.stopPropagation(); host.call('continueCancel', c.key).then(setCont).catch(() => {}); };
     return b;
   };
@@ -408,117 +427,172 @@ function limitsSetup(host) {
     // The bottom row refreshes every 30 s. The language may have just changed, so we take the default text and the cases fresh.
     api.get().then((/** @type {any} */ d) => setCont(d && d.continue)).catch(() => {});
   };
-  /** Next to the "Limits" row: whether the setting is on and which tabs have a message set. */
+  /** What the line says beside the limits, by its words: the same words are not drawn again, so the focus stays. */
+  let contSig = '';
+  /**
+   * Beside the limits, only while there is something to say (plan 1.5.0 §4.4, point 3): the setting is on, a tab has a timer, or a
+   * tab waits for the reset. Turned off, it is in the menu of the limits.
+   */
   const drawCont = () => {
     const c = data && data.continue;
     if (!c) return;
     if (!cbar) {
       cbar = document.createElement('span');
       cbar.id = 'plugin-limits-continue';
-      cbar.style.cssText = 'display:flex;gap:12px;white-space:nowrap;margin-left:24px;align-items:center';
       bar.after(cbar);
     }
-    cbar.textContent = '';
-    const b = document.createElement('button');
-    b.id = 'limitsContinueOpen';
-    b.style.cssText = 'padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;text-decoration:underline dotted';
-    b.textContent = c.on ? I18n.t('limits.continueOn', 'Continue after reset: on')
-      : c.onTabs > 0 ? I18n.t('limits.continueSome', 'Continue after reset: on in tabs: {n}', { n: c.onTabs }) : I18n.t('limits.continueOff', 'Continue after reset: off');
-    b.title = I18n.t('limits.continueDialog', 'Continue after the limit resets');
-    b.onclick = openDlg;
-    cbar.appendChild(b);
+    /** @type {{ id?: string, key?: string, text: string, tip?: string, press?: boolean, at?: any }[]} */
+    const says = [];
+    const title = I18n.t('limits.continueDialog', 'Continue after the limit resets');
+    if (c.on || c.onTabs > 0)
+      says.push({ id: 'limitsContinueOpen', press: true, tip: title,
+        text: c.on ? I18n.t('limits.continueOn', 'Continue after reset: on') : I18n.t('limits.continueSome', 'Continue after reset: on in tabs: {n}', { n: c.onTabs }) });
     // t1881: how many tabs have the timer on; a press opens the same settings window.
-    if (c.timerTabs > 0) {
-      const tb = document.createElement('button');
-      tb.id = 'limitsTimerBar';
-      tb.style.cssText = b.style.cssText;
-      tb.textContent = I18n.t('limits.timerBar', 'Timer in tabs: {n}', { n: c.timerTabs });
-      tb.onclick = openDlg;
-      cbar.appendChild(tb);
-    }
-    if ((c.on || c.onTabs > 0) && c.claudeSelf) {
-      const s = document.createElement('span');
-      s.id = 'limitsContinueClaudeSelfBar';
-      s.title = I18n.t('limits.continueClaudeSelf', 'Claude will continue on its own: continuing after the limit is turned on in its settings. The program writes only to Codex tabs.');
-      s.textContent = I18n.t('limits.continueClaudeSelfShort', 'Claude will continue on its own');
-      cbar.appendChild(s);
-    }
+    if (c.timerTabs > 0) says.push({ id: 'limitsTimerBar', press: true, tip: title, text: I18n.t('limits.timerBar', 'Timer in tabs: {n}', { n: c.timerTabs }) });
+    if ((c.on || c.onTabs > 0) && c.claudeSelf)
+      says.push({ id: 'limitsContinueClaudeSelfBar', text: I18n.t('limits.continueClaudeSelfShort', 'Claude will continue on its own'),
+        tip: I18n.t('limits.continueClaudeSelf', 'Claude will continue on its own: continuing after the limit is turned on in its settings. The program writes only to Codex tabs.') });
     // t1880: the main part no longer returns the cases of turned-off tabs, so there is no check of the shared switch.
     const list = c.cases || [];
     // A limit usually hits all tabs at once: a long list would run past the window edge. Two or more show a counter, with the tabs and cancel in the settings window.
-    if (list.length > 1) {
-      const many = document.createElement('button');
-      many.id = 'limitsContinueMany';
-      many.style.cssText = b.style.cssText;
-      many.textContent = I18n.t('limits.continueMany', 'Tabs waiting for reset: {n}', { n: list.length });
-      many.onclick = openDlg;
-      cbar.appendChild(many);
-    } else for (const x of list) {
-      const s = document.createElement('span');
-      s.dataset.case = x.key;
-      s.title = x.line || '';
-      s.append(caseText(x));
-      if (x.at) s.appendChild(cancelBtn(x));
-      cbar.appendChild(s);
-    }
+    if (list.length > 1) says.push({ id: 'limitsContinueMany', press: true, tip: title, text: I18n.t('limits.continueMany', 'Tabs waiting for reset: {n}', { n: list.length }) });
+    else for (const x of list) says.push({ key: x.key, text: caseText(x), tip: x.line || caseText(x), at: x.at ? x : null });
+    const sig = JSON.stringify([says, I18n.t('limits.continueCancel', 'Cancel')]);
+    if (sig === contSig) return;
+    contSig = sig;
+    cbar.hidden = !says.length;
+    cbar.replaceChildren(...says.flatMap((x) => {
+      const el = document.createElement(x.press ? 'button' : 'span');
+      if (x.id) el.id = x.id;
+      if (x.key) el.dataset.case = x.key;
+      el.textContent = x.text;
+      el.dataset.tip = x.tip || x.text;
+      if (x.press) el.onclick = openDlg;
+      else { el.dataset.part = ''; el.setAttribute('role', 'note'); }
+      return x.at ? [el, cancelBtn(x.at)] : [el];
+    }));
   };
   const offCont = host.on ? host.on('continue', setCont) : null;
-  /** @param {LimitsPart[]} parts */
-  const draw = (parts) => {
-    bar.textContent = '';
-    for (const p of parts) {
-      const s = document.createElement('span');
-      s.dataset.key = p.key;
-      s.title = p.title;
-      if (p.used === null) s.textContent = limitsText(p);
-      else {
-        const v = document.createElement('span');
-        v.style.color = limitsColor(p.used);
-        v.textContent = `${p.used} %`;
-        // A 44x5 bar of the new look (D-11): the fill is the used percentage. Visible only in Kermach and Termius Dark (renderer\ui-kermach-project.css); it adds no text.
-        const bar = document.createElement('i');
-        bar.className = 'lbar';
-        const fill = document.createElement('b');
-        fill.style.width = `${Math.max(0, Math.min(100, p.used))}%`;
-        // As in the mockup: the plain bar is --ok, and the yellow and red ones are the same as the number's.
-        fill.style.background = p.used < 60 ? 'var(--ok, #41D68A)' : limitsColor(p.used);
-        bar.appendChild(fill);
-        s.append(bar,I18n.t('limits.ispolzovano2', '{label}: used ', { label: p.label }), v, p.tail);
+  /** The parts on the screen by the agent. They are changed where they stand: a part made anew would lose the focus and close its hint. */
+  /** @type {Map<string, { el: HTMLElement, btn: HTMLButtonElement, sig: string }>} */
+  const drawn = new Map();
+  /** @param {LimitsPart} p */
+  const make = (p) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lpart';
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.onclick = () => openMenu(btn);
+    if (p.key !== 'credits') { btn.dataset.key = p.key; return { el: btn, btn, sig: '' }; }
+    // The link to the Console (t1358): the credit balance is there, which the app does not know. It opens the system browser, like a link from the terminal.
+    const el = document.createElement('span');
+    el.dataset.key = p.key;
+    const a = document.createElement('a');
+    a.href = '#';
+    a.onclick = (e) => { e.preventDefault(); const k = /** @type {any} */ (window).kermach; if (k && k.openLink) Promise.resolve(k.openLink(LIMITS_CONSOLE)).catch(() => {}); };
+    el.append(btn, a);
+    return { el, btn, sig: '' };
+  };
+  /** @param {string} cls @param {string} text @param {string} [tip] */
+  const piece = (cls, text, tip) => {
+    const s = document.createElement('span');
+    s.className = cls;
+    s.textContent = text;
+    if (tip) s.dataset.tip = tip;
+    return s;
+  };
+  /** @param {HTMLButtonElement} btn @param {LimitsPart} p */
+  const fill = (btn, p) => {
+    const icon = LIMITS_ICONS[p.key];
+    const who = piece(icon ? 'who' : 'who only', p.label);
+    btn.replaceChildren(who);
+    const Icons = /** @type {any} */ (window).Icons;
+    if (icon && Icons) {
+      const pic = piece('pic', '');
+      pic.innerHTML = Icons.svg(icon, 'currentColor', 16);
+      btn.append(pic);
+    }
+    if (p.used !== null) {
+      const box = document.createElement('i');
+      box.className = 'lbar';
+      const full = document.createElement('b');
+      full.style.width = `${p.used}%`;
+      box.append(full);
+      const level = limitsLevel(p.used);
+      if (level) box.dataset.level = level;
+      btn.append(box);
+    }
+    p.segs.forEach((x, i) => {
+      if (i) btn.append(piece('dot', '·'));
+      const s = piece('seg', x.text, x.tip);
+      if (x.level) s.dataset.level = x.level;
+      if (x.reset) s.insertAdjacentHTML('afterbegin', LIMITS_RESET);
+      btn.append(s);
+    });
+    // The hint of the whole part, and the same words as its name (plan 1.5.0 §4.4, point 5): the page shows `data-tip`.
+    btn.dataset.tip = limitsHint(p);
+    btn.setAttribute('aria-label', btn.dataset.tip);
+  };
+  const draw = () => {
+    const open = host.openAgent ? host.openAgent() : { kind: '', name: '' };
+    const parts = limitsShown(limitsParts(data, Date.now()), open, !!(data && data.all));
+    const word = I18n.t('limits.console', 'Console');
+    for (const [key, x] of drawn) if (!parts.some((p) => p.key === key)) { x.el.remove(); drawn.delete(key); }
+    parts.forEach((p, i) => {
+      const x = drawn.get(p.key) || make(p);
+      drawn.set(p.key, x);
+      const sig = JSON.stringify([p, word]);
+      if (x.sig !== sig) {
+        x.sig = sig;
+        fill(x.btn, p);
+        const a = x.el.querySelector('a');
+        if (a) a.textContent = word;
       }
-      // The link to the Console (t1358): the credit balance is there, which the app does not know. It opens the system browser, like a link from the terminal.
-      if (p.key === 'credits') {
-        const a = document.createElement('a');
-        a.href = '#';
-        a.textContent = I18n.t('limits.console', 'Console');
-        a.style.cssText = 'margin-left:6px;color:inherit;text-decoration:underline';
-        a.onclick = (e) => { e.preventDefault(); const k = /** @type {any} */ (window).kermach; if (k && k.openLink) Promise.resolve(k.openLink(LIMITS_CONSOLE)).catch(() => {}); };
-        s.append(' · ', a);
-      }
-      bar.appendChild(s);
+      if (bar.children[i] !== x.el) bar.insertBefore(x.el, bar.children[i] || null);
+    });
+  };
+  /** A press on the limits: whose limits the line shows, and "Continue after the limit resets…" (plan 1.5.0 §4.4, point 3). @param {HTMLElement} btn */
+  const openMenu = async (btn) => {
+    const D = /** @type {any} */ (window).Dialogs;
+    if (!D || typeof D.menu !== 'function') return;
+    const all = !!(data && data.all);
+    /** @param {boolean} on */
+    const mark = (on) => (on ? { icon: 'check' } : {});
+    const items = [{ head: I18n.t('limits.menuHead', 'Limits in this line') },
+      { id: 'one', label: I18n.t('limits.menuOne', 'This tab\'s agent'), ...mark(!all) },
+      { id: 'all', label: I18n.t('limits.menuAll', 'All agents'), ...mark(all) },
+      ...(data && data.continue ? ['-', { id: 'continue', label: I18n.t('limits.menuContinue', 'Continue after the limit resets…') }] : [])];
+    const r = btn.getBoundingClientRect();
+    btn.setAttribute('aria-expanded', 'true');
+    const pick = await D.menu(r.left, r.top - 4, items);
+    btn.removeAttribute('aria-expanded');
+    if (pick === 'continue') openDlg();
+    else if (pick === 'one' || pick === 'all') {
+      host.call('lineSet', { all: pick === 'all' }).then((/** @type {any} */ v) => { if (v && !v.error && data) { data.all = v.all; draw(); } }).catch(() => {});
     }
   };
+  // The open tab changed: the line is of its agent.
+  if (host.onTerminals) host.onTerminals(() => draw());
   let said = '';
   const load = () => api.get().then((/** @type {any} */ d) => {
     if (d && d.error) throw new Error(d.error);
     data = d;
-    draw(limitsParts(data, Date.now()));
+    draw();
     drawCont();
     if (dlg) dlg.draw();
   }).catch((/** @type {any} */ e) => {
     // One journal line per same error, not every 30 s.
     const m = String((e && e.message) || e);
     if (m !== said) { said = m; host.log(`лимиты не получены: ${m}`); }
-    draw(limitsParts(data, Date.now()));
+    draw();
   });
   load();
   const timer = setInterval(load, LIMITS_POLL_MS);
   // The plugin was turned off in settings (t182): remove the row and the poll, and the window does not reload.
-  // The scheme changed (t185): the numbers appear in its colors at once, not after 30 s.
-  const offTheme = /** @type {any} */ (window).Theme ? /** @type {any} */ (window).Theme.onChange(() => draw(limitsParts(data, Date.now()))) : null;
   // The language changed (t184): the row is rebuilt at once, not after 30 s.
-  const offLang = /** @type {any} */ (window).I18n ? /** @type {any} */ (window).I18n.onChange(() => { draw(limitsParts(data, Date.now())); drawCont(); if (dlg) dlg.draw(); }) : null;
-  return () => { clearInterval(timer); if (offTheme) offTheme(); if (offLang) offLang(); if (typeof offCont === 'function') offCont(); if (dlg) dlg.close(); if (cbar) cbar.remove(); bar.remove(); };
+  const offLang = /** @type {any} */ (window).I18n ? /** @type {any} */ (window).I18n.onChange(() => { draw(); drawCont(); if (dlg) dlg.draw(); }) : null;
+  return () => { clearInterval(timer); if (offLang) offLang(); if (typeof offCont === 'function') offCont(); if (dlg) dlg.close(); if (cbar) cbar.remove(); bar.remove(); };
 }
 
-if (typeof module === 'object' && module.exports) module.exports = { limitsParts, limitsText, limitsIn, limitsClock, limitsColor, limitsUsd, LIMITS_STALE_MS, LIMITS_CONSOLE };
+if (typeof module === 'object' && module.exports) module.exports = { limitsParts, limitsShown, limitsText, limitsHint, limitsIn, limitsShort, limitsClock, limitsLevel, limitsUsd, LIMITS_STALE_MS, LIMITS_CONSOLE };
 if (typeof kermachPlugin === 'function') kermachPlugin(limitsSetup);

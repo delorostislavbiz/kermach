@@ -8,6 +8,7 @@ import { Locator, TestHost } from 'effect/ui/testing';
 import {
   L7,
   P10,
+  P12,
   P12_AT,
   P39,
   P39Main,
@@ -591,7 +592,7 @@ describe('renderer/next: the rows of the project window, played from their cases
     );
   });
 
-  it('P12: the bottom line counts the terminals and the waiting ones; the cache countdown goes on every 15 s', async () => {
+  it('P12: the bottom line says who needs you only without the list; the cache countdown goes on every 15 s', async () => {
     let now = Date.parse(P12_AT) + 10 * 60000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     const timers: Array<{ every: number; tick: () => void }> = [];
@@ -607,17 +608,40 @@ describe('renderer/next: the rows of the project window, played from their cases
       textContent: '' as string,
       title: '',
       dataset: {} as Record<string, string>,
-      style: { color: '', marginLeft: '' },
+      setAttribute: () => {},
+      lastElementChild: { textContent: '' },
+      onclick: null as (() => void) | null,
     });
-    const children: Array<ReturnType<typeof item>> = [];
+    class Watch {
+      observe() {}
+      disconnect() {}
+    }
+    const children: Array<ReturnType<typeof item> & { getClientRects?: () => never[] }> = [];
     const line = Object.assign(item('bottom'), {
       children,
       prepend: (c: ReturnType<typeof item>) => void children.unshift(c),
       append: (c: ReturnType<typeof item>) => void children.push(c),
+      // What bottom-parts.ts asks of the page: here nothing is measured, the live check of the parts does that.
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getBoundingClientRect: () => ({ right: 0 }),
+      getClientRects: () => [],
+      ownerDocument: {
+        createElement: () => Object.assign(item(), { remove: () => {} }),
+        body: { append: () => {} },
+        defaultView: {
+          clearTimeout: () => {},
+          getComputedStyle: () => ({ paddingRight: '12px' }),
+          MutationObserver: Watch,
+          ResizeObserver: Watch,
+        },
+      },
     });
     const waiting = new Set<string>();
+    const toldPage: string[] = [];
     Object.assign(globalThis.document, {
-      createElement: () => item(),
+      createElement: () => Object.assign(item(), { getClientRects: () => [] }),
       body: { classList: { toggle: (c: string, on: boolean) => (on ? waiting.add(c) : waiting.delete(c)) } },
     });
     await played(
@@ -625,12 +649,26 @@ describe('renderer/next: the rows of the project window, played from their cases
         const play = yield* HtmlPlay.fromCase(ProjectRowCases.P12);
         yield* wait();
         const { host } = yield* TestHost.TestHost;
-        const given = host
-          .mounts()
-          .filter((m) => m.mount.name === 'BottomLine')
-          .at(-1)!.mount.args as any;
-        // Two live terminals (the ended one is not counted, d407), one of them waits.
-        expect(given).toMatchObject({ count: '2 terminals · 1 waiting for you', terms: 2, waiting: true, drawn: true });
+        const args = () =>
+          host
+            .mounts()
+            .filter((m) => m.mount.name === 'BottomLine')
+            .at(-1)!.mount.args as any;
+        const given = args();
+        // One of the tabs waits: the list says it, so the line does not.
+        expect(given).toMatchObject({ need: '', needHint: '', waiting: true, drawn: true });
+        const side = (off: boolean) =>
+          P12.fake.fire('prefs:changed', { imported: true, sideOff: off ? { 'C:/project': true } : {} });
+        side(true);
+        yield* wait(50);
+        expect(args()).toMatchObject({
+          need: '1 needs you',
+          needHint: '1 tab needs you. A press shows the list of the tabs.',
+          waiting: true,
+        });
+        side(false);
+        yield* wait(50);
+        expect(args().need).toBe('');
         expect(given.tab).toEqual({
           kind: 'claude',
           runs: '',
@@ -643,14 +681,23 @@ describe('renderer/next: the rows of the project window, played from their cases
         expect(all(play.root, byId('bottom'))[0]?.attrs['hidden']).toBeUndefined();
         // The body of the mount, over a made-up line.
         yield* Effect.forkScoped(
-          Mount.run(BottomLine, { node: line as never, args: given, changes: Stream.never, send: () => Effect.void }),
+          Mount.run(BottomLine, {
+            node: line as never,
+            args: { ...given, need: '1 needs you' },
+            changes: Stream.never,
+            send: (told) => Effect.sync(() => void toldPage.push(String(told))),
+          }),
         );
         yield* wait();
         const cache = () => children.find((c) => c.id === 'cacheLeft')?.textContent;
         expect(children.map((c) => [c.id, c.textContent])).toEqual([
+          ['needYou', ''],
           ['cacheLeft', 'cache ≈ 50 min'],
-          ['tabCount', '2 terminals · 1 waiting for you'],
         ]);
+        expect(children[0]?.lastElementChild.textContent).toBe('1 needs you');
+        children[0]?.onclick?.();
+        yield* wait();
+        expect(toldPage).toEqual(['list']);
         expect([...waiting]).toEqual(['waiting']);
         expect(timers.map((x) => x.every)).toEqual([15000]);
         now += 60000;

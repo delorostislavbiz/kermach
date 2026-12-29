@@ -387,6 +387,8 @@ GIT_CSS | .gitmulti .mf:hover { background: var(--hover) }
 GIT_CSS | .gitmulti .mf.sel { background: var(--selected) }
 GIT_CSS | .gitmulti .btn.pri { background: var(--button); color: var(--button-fg); border-color: transparent }
 GIT_CSS | .gitmulti .btn:disabled { opacity: 0.55 }
+GIT_SIGN | fill: none
+GIT_SIGN | stroke: currentColor
 gitSetup | icon | svg(#8D91A5)
 gitSetup | v | --info
 gitSetup | innerHTML | color: var(--accent)
@@ -503,15 +505,8 @@ historySetup | background | var(--hover)
 historySetup | color | var(--text)
 
 ## plugins/limits/window.js
-LIMITS_COLOR | normal | #C9D0DC
-LIMITS_COLOR | warn | #ECA855
-LIMITS_COLOR | bad | #F24E50
-limitsColor | v | --text
-limitsColor | color(text, warn, danger)
-limitsSetup | cssText | border: var(--line)
-limitsSetup | cssText | background: transparent
-limitsSetup | cssText | color: inherit
-limitsSetup | cssText | var(--corner, 4px)
+LIMITS_RESET | fill: none
+LIMITS_RESET | stroke: currentColor
 limitsSetup | cssText | background: var(--overlay)
 limitsSetup | cssText | color: var(--text)
 limitsSetup | cssText | background: var(--menu)
@@ -538,12 +533,6 @@ limitsSetup | cssText | background: var(--input)
 limitsSetup | cssText | color: var(--text)
 limitsSetup | cssText | border: var(--line)
 limitsSetup | cssText | var(--corner, 6px)
-limitsSetup | cssText | border: 0
-limitsSetup | cssText | background: transparent
-limitsSetup | cssText | color: inherit
-limitsSetup | color = limitsColor(p.used)
-limitsSetup | background = p.used < 60 ? "var(--ok, #41D68A)" : limitsColor(p.used)
-limitsSetup | cssText | color: inherit
 
 ## plugins/markdown/window.js
 COLOR | #E0A458
@@ -1146,9 +1135,6 @@ tilePNG | fillStyle = pic ? "#FFFFFF" : colorOf(color)
 
 ## renderer/next/src/plugins/pages.ts
 GREY | #8D91A5
-
-## renderer/next/src/project/bottom.ts
-paintBottom | color = kind === "warn" ? "#E0A040" : ""
 
 ## renderer/next/src/project/companions.ts
 CompanionNoDeps | color | #9B7BEA
