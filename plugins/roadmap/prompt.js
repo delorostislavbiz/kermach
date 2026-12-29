@@ -24,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const board = require('./board');
 const size = require('./size');
+const { likeTask } = require('./find');
 
 /** Built-in templates: the fallback text when there is no own copy. */
 const TEMPLATES = path.join(__dirname, 'prompt.md');
@@ -76,6 +77,12 @@ const SAY = {
   'Зависит от: {v}': ['Залежить від: {v}', 'Depends on: {v}', 'Hängt ab von: {v}'],
   'карты нет': ['картки немає', 'no such card', 'keine solche Karte'],
   'Человек: {v}': ['Людина: {v}', 'Human: {v}', 'Mensch: {v}'],
+  'Кто решает, что работа верна (check_by): {v}': ['Хто вирішує, що роботу зроблено правильно (check_by): {v}', 'Who decides that the work is right (check_by): {v}', 'Wer entscheidet, dass die Arbeit stimmt (check_by): {v}'],
+  'Знак ＠ в этой команде стоит вместо обычного знака «собака» (U+0040): при запуске набирай обычный.': [
+    'Знак ＠ у цій команді стоїть замість звичайного знака «равлик» (U+0040): під час запуску набирай звичайний.',
+    'The sign ＠ in this command stands for the ordinary at sign (U+0040): type the ordinary one when you run it.',
+    'Das Zeichen ＠ in diesem Befehl steht für das gewöhnliche At-Zeichen (U+0040): beim Start das gewöhnliche tippen.',
+  ],
   'агент не указан': ['агента не вказано', 'agent not set', 'Agent nicht angegeben'],
   'Закрыта {id} ({who}): {title}': ['Закрита {id} ({who}): {title}', 'Closed {id} ({who}): {title}', 'Geschlossen {id} ({who}): {title}'],
   '; файлы: {v}': ['; файли: {v}', '; files: {v}', '; Dateien: {v}'],
@@ -136,9 +143,7 @@ const KIND_RE = /^шаблон:\s*(.+)$/i;
  * with the advisor before delivery 0 of 4; a call "before the first edit" caught no errors and cost 20% of the steps;
  * answer, answerSession are the answer to a question into an agent tab; remarks are the checker remarks (t1330).
  */
-const LINES = { batch: 'Пачка', advisor: 'Советник: два раза', advisorOnce: 'Советник: перед сдачей', answer: 'Ответ человека', answerSession: 'Ответ главной сессии', remarks: 'Замечания проверяющего' };
-/** The "yes" value in a header: case-insensitive, edge spaces do not matter. @param {unknown} v */
-const isYes = (v) => typeof v === 'string' && norm(v) === 'да';
+const LINES = { batch: 'Пачка', advisor: 'Советник: два раза', advisorOnce: 'Советник: перед сдачей', answer: 'Ответ человека', answerSession: 'Ответ главной сессии', remarks: 'Замечания проверяющего', checkRun: 'Команда проверки' };
 
 /**
  * @typedef {{ n: number, key: string, title: string, note: string, v: Record<string, string>, text: string }} Part
@@ -794,6 +799,7 @@ const ORIENT_LIMIT = 5;
 /**
  * If the project is larger, the landmark is not built: byWords reads the text of every map file in the main process, and the window stands still meanwhile.
  * The t957 measure (spikes\t957-orient-speed): 400 files, median 170 ms, worst 292; 500, worst 389; 1500, median 703 ms.
+ * Style sheets and pages do not count: byWords skips them before it reads a file, and there are no places of the landmark in them.
  * The threshold keeps the worst case under 300 ms. A search in a worker would make build() asynchronous for all callers: not worth it for a landmark.
  */
 const ORIENT_MAX_FILES = 400;
@@ -1027,6 +1033,7 @@ function mapIndexWatch(file) {
 }
 /**
  * A big code map for orient (t1670): { head, count, entries(fits) } by the pointer, or null while it is being built (the build starts here).
+ * Files of the code only: style sheets are neither counted nor read.
  * entries are records of only the fitting files: lines are read from map.jsonl by place (fs.readSync, a few lines).
  * @param {string} file @param {fs.Stats} st
  */
@@ -1041,8 +1048,10 @@ function mapLite(file, st) {
   }
   const now = MAP_IX.get(file);
   if (!now || !now.ready) return null;
-  const { head, ix } = now.ready;
+  const { head } = now.ready;
   if (!head) return { head: null, count: 0, entries: () => [] };
+  const { isWebPath } = require('./codemap/html.js');
+  const ix = now.ready.ix.filter((/** @type {{ file: string }} */ x) => !isWebPath(x.file));
   const ready = now.ready;
   return {
     head,
@@ -1105,6 +1114,8 @@ function orient(project, card, lang = '') {
   // The pointer is ready, the files are no more than the threshold: we take lines by it, without reading the whole map again (t1823).
   const map = lite ? (lite.head ? { head: lite.head, files: lite.entries(() => true) } : null) : cm.readMap(mapFile);
   if (!map) return '';
+  const { isWebPath } = require('./codemap/html.js');
+  map.files = map.files.filter((/** @type {{ file: string }} */ x) => !isWebPath(x.file));
   const { byWords, weakOf } = require('./codemap/cli.js');
   // First the files from the "Files" field (t954): a person named them, it is more exact than words. The best place of each, even below the threshold, if at least one title word matches.
   // The field path is as for the records of part 5 (paths); it fits whole, as a tail ("src/main/x.js" ↔ "main/x.js") or as a name without a folder.
@@ -1152,6 +1163,22 @@ function passportText(b) {
 }
 
 /**
+ * The header keys about the check, which the body of a card does not have: who decides with the reason, and the command
+ * with the rule about it. A card without them adds nothing.
+ * @param {import('./board').Board} b @param {import('./board').Card} c @param {{ lines: Record<string, string> } | null} [t]
+ */
+function checkText(b, c, t) {
+  const L = b.lang;
+  const out = [];
+  if (c.check_by) out.push(tr(L, 'Кто решает, что работа верна (check_by): {v}', { v: [board.say(c.check_by, L), c.check_by_why].filter(Boolean).join(' — ') }));
+  if (!c.check_run) return out;
+  out.push(lineOf('checkRun', { 'команда': c.check_run }, t, false, L));
+  // A command like "--filter @app/web" reaches the agent with the full-width sign (defuseAt): it must not type that one.
+  if (defuseAt(c.check_run) !== c.check_run) out.push(tr(L, 'Знак ＠ в этой команде стоит вместо обычного знака «собака» (U+0040): при запуске набирай обычный.'));
+  return out;
+}
+
+/**
  * The card itself: the title, fields with labels, dependencies with statuses, the person.
  * model is the launch model (a ladder step from main.js nextOf); empty means the card model or the size.js tier. t is the build templates: the advisor lines (t1425).
  * @param {import('./board').Board} b @param {import('./board').Card} c @param {string} [model] @param {{ lines: Record<string, string> } | null} [t]
@@ -1181,10 +1208,11 @@ function cardText(b, c, model, t) {
     lines.push(tr(L, 'Зависит от: {v}', { v: c.depends.map((d) => { const x = b.cards.find((y) => y.id === d); return `${d} (${x ? board.say(x.status, L) : tr(L, 'карты нет')})`; }).join(', ') }));
   }
   if (c.human) lines.push(tr(L, 'Человек: {v}', { v: board.say(c.human, L) }));
+  lines.push(...checkText(b, c, t));
   // The advisor (t830): a card with advisor: yes is production, money, the irreversible; a long code edit from a ready brief (t831). Without a direct line Sonnet does not call it (spikes\advisor-cmp, the summary file).
   // The advisor tool exists only for claude: codex and other agents get no line, even with a manual advisor: yes.
   const claude = norm(c.agent || 'claude') === 'claude';
-  if (isYes(c.extra.advisor) && claude) lines.push(lineOf('advisor', {}, t, false, L));
+  if (board.isYes(c.extra.advisor) && claude) lines.push(lineOf('advisor', {}, t, false, L));
   else if (claude) {
     // The sonnet tier (t1046): the advisor once before delivery. The launch model is from nextOf; without it, the card field or the size.js tier (the prompt command, the window).
     const step = size.stepOf(c);
@@ -1236,6 +1264,9 @@ function build(project, ref, opts = {}) {
   fr.skipped.push(...pt.skipped);
   const nt = notes(bb, card, fr.shown);
   nt.text = [...fr.pacts, ...pt.lines, nt.text, ...fr.lines].join('\n');
+  // Cards with a title like this one, the done ones too: the agent sees what has been done before it starts.
+  const like = likeTask(b, card.id);
+  if (like) nt.text += `\n${like}`;
   let code = '';
   try { code = orient(project, card, b.lang); } catch (e) { warnings.push(`ориентир в коде не собран: ${e instanceof Error ? e.message : e}`); }
   if (code) nt.text += `\n\n${code}`;

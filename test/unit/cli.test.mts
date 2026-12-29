@@ -81,6 +81,16 @@ describe('dist/bin/kermach.cjs', { timeout: 120000 }, () => {
     expect(tabs.status).toBe(2);
     expect(tabs.stderr).toMatch(/^kermach: нет доступа: команда работает только в терминале Kermach/);
   });
+  it('the line about an unknown command names every command', () => {
+    const r = run(process.execPath, [CLI, 'nothing'], named());
+    expect([r.status, r.stdout]).toEqual([1, '']);
+    const names = 'browser roadmap tasks tab agent sessions copy companion main code credits batch auto docs diag';
+    for (const name of names.split(' ')) {
+      expect(r.stderr, name).toContain(`kermach ${name}`);
+      expect(r.stderr, name).toContain(`kermach ${name} --help`);
+    }
+    expect(r.stderr).toContain('Есть пятнадцать:');
+  });
   it('a working tree that named no channel: the one line of D-012 and code 1 (decision 19)', () => {
     const r = run(process.execPath, [CLI, 'sessions'], guard.unnamedChild(process.env, path.join(work, 'unnamed')));
     expect([r.status, r.stdout, r.stderr]).toEqual([1, '', `${UNNAMED}\n`]);
