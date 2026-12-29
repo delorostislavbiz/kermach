@@ -357,7 +357,7 @@ start(runs[16], 'empty', 'an empty part of a layout and a new tab');
 start(runs[17], 'hide', 'a tab that goes to the background');
 start(runs[18], 'rename', 'F2 on a site tab');
 start(runs[19], 'ends', 'an agent that ends in the open tab');
-start(runs[20], 'more', 'the menu "⋯" of the right panel closed by Esc');
+start(runs[20], 'more', 'the menus of the right panel closed without a choice');
 start(runs[21], 'error', 'the tooltip of a tab that did not start');
 start(runs[22], 'order', 'a tab moved in the strip and the file of the layout');
 start(runs[23], 'marks', 'the marks and bookmarks of the browser');

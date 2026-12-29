@@ -613,7 +613,7 @@ const more = async (p, d) => {
   };
   /** The menu at `sel`, opened by the button `side` after work at `from` and closed by `how`; then a letter is typed. */
   const closed = async (from, sel, side, how) => {
-    await hit(from);
+    if (from) await hit(from);
     await sleep(300);
     const before = await t.focused();
     click(await p.middle(sel), side);
@@ -662,6 +662,10 @@ const more = async (p, d) => {
     } else check('N7: the panel "Files" has rows', false);
     if (await panel('plugin-history', '.hmore')) {
       for (const how of ['Esc', 'a press outside']) await back('the menu "⋯" of "History"', '.hmore', 'left', how);
+      const talk = '#plugin-history-panel .it [data-do="menu"]';
+      if (await until(() => js(`!!document.querySelector('${talk}')`)))
+        await back('the menu of a conversation of "History"', talk, 'left', 'Esc');
+      else check('N7: "History" has the conversation of this run', false);
       const field = '#plugin-history-panel input[type="text"]';
       const got = await closed(field, '.hmore', 'left', 'Esc');
       const value = await js(`document.querySelector('${field}').value`);
@@ -676,6 +680,18 @@ const more = async (p, d) => {
     check('N7: the right panel has "⋯"', false, await js("document.getElementById('right')?.outerHTML.slice(0, 200)"));
   await outside(p, t, one);
   await unsaved(p, t);
+  // A site is a page of its own. When it was the page here that gave it the focus, the focus has left it before the press is told.
+  const site = `${t.pane(await openSite(p))} webview`;
+  for (const who of ['a press in it', 'the page']) {
+    if (who === 'the page') await js(`document.activeElement.blur(); document.querySelector('${site}').focus()`);
+    const got = await closed(who === 'the page' ? '' : site, button, 'left', 'a press outside');
+    seen(`N7, after work in a site, the focus from ${who}`, got);
+    check(
+      `N7: the menu "⋯" opened after work in a site, the focus from ${who}, gives the focus back to the site (D-099)`,
+      got.gone && got.before.startsWith('WEBVIEW') && got.after === got.before,
+      JSON.stringify(got),
+    );
+  }
 };
 
 // P14: the tooltip of the tab "Error" says why.
@@ -716,6 +732,22 @@ if (PHASE.startsWith('ends')) {
   fs.mkdirSync(bin, { recursive: true });
   for (const n of ['claude', 'codex']) fs.writeFileSync(path.join(bin, `${n}.cmd`), '@exit /b 0\r\n');
   process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+}
+// "History" is opened: it reads the one conversation made here, never those of the person.
+if (PHASE.startsWith('more')) {
+  const claude = path.join(DATA, 'claude');
+  const dir = path.join(claude, 'projects', 'one');
+  const id = '00000000-0000-4000-8000-000000000001';
+  const line = {
+    type: 'user',
+    sessionId: id,
+    cwd: String(process.env.SMOKE_PROJECT),
+    timestamp: new Date().toISOString(),
+    message: { role: 'user', content: 'A made-up conversation' },
+  };
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${id}.jsonl`), `${JSON.stringify(line)}\n`);
+  process.env.KERMACH_HISTORY_ROOTS = `claude=${claude};codex=${path.join(DATA, 'codex')}`;
 }
 const STEPS = { restart, order, empty, step, hide, rename, ends, more, error };
 run(STEPS[PHASE.split('-')[0]]);

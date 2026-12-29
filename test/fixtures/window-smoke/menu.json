@@ -369,7 +369,7 @@
 "Enter under the menu": ["",{"asked":[["update","<notes>",{"pinned":true}]],"menu":false}],
 "the same item by the mouse": ["",{"asked":[["update","<notes>",{"pinned":false}]]}],
 "the keys under a question": ["",{"asked":[],"chosenStays":true,"focus":"button.cancel","search":"o"}],
-"after Esc": ["",{"asked":[],"focus":"body.projwin","search":"o"}],
+"after Esc": ["",{"asked":[],"focus":"q","search":"o"}],
 "new project, a variant is chosen, Enter": ["18 185 20 187 189-190 188 191-196 21 197-203 167 204",{"asked":[["presets"]],"focus":"div.dlg.np"}],
 "new project, no name": ["18 185 20 187 189-190 188 191-196 21 197 205 198-203 167 204",{"asked":[["create",{"dir":"","git":true,"name":"","preset":"Интернет-магазин"}]],"focus":"input.field.nm"}],
 "new project, the folder follows the name": ["18 185 20 187 189-190 188 191-196 21 206 198 207 200-203 167 204",{"asked":[],"focus":"input.field.nm"}],

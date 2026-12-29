@@ -17,6 +17,7 @@ import { CtxWin, ctxValue } from '../../renderer/next/src/shared/ctx-win.ts';
 import { langAtom } from '../../renderer/next/src/shared/i18n.ts';
 import { BUILTIN, PALETTE, acceptOwn, ownAtom } from '../../renderer/next/src/shared/icons.ts';
 import * as cases from '../../renderer/next/src/shared/dialogs.cases.ts';
+import { giveBackTo, rememberPresses } from '../../renderer/next/src/shared/give-back.ts';
 import { Menu, Place, placeOf } from '../../renderer/next/src/shared/menu.ts';
 import { IMAGE_MAX, readPicture } from '../../renderer/next/src/shared/picture.ts';
 import { Rename } from '../../renderer/next/src/shared/rename.ts';
@@ -660,6 +661,66 @@ describe('renderer/next: the keys and the focus of a surface', () => {
         yield* s.close;
       }),
     );
+  });
+});
+
+describe('renderer/next: where the focus goes after a menu (divergence: D-099)', () => {
+  type Spot = { readonly tagName: string; readonly closest: () => unknown };
+  const spot = (tagName: string, pane: unknown = null): Spot => ({ tagName, closest: () => pane });
+  const paneOf = (...inside: readonly Spot[]) => ({ contains: (el: Spot) => inside.includes(el) });
+  const TERMINAL = spot('TEXTAREA');
+  const BODY = spot('BODY');
+  const PANEL = spot('DIV');
+  const tell = (doc: EventTarget, type: string, target: Spot) =>
+    doc.dispatchEvent(Object.defineProperty(new Event(type), 'target', { value: target }));
+  /** A page with the focus at `from`; each step is a key or a press on `on` that takes the focus to `to`. */
+  const after = (from: Spot, ...steps: readonly ('key' | { readonly on: Spot; readonly to: Spot })[]) => {
+    const doc = Object.assign(new EventTarget(), { activeElement: from, body: BODY });
+    rememberPresses(doc as unknown as Document);
+    for (const step of steps) {
+      if (step === 'key') tell(doc, 'keydown', doc.activeElement);
+      else {
+        tell(doc, 'pointerdown', step.on);
+        doc.activeElement = step.to;
+      }
+    }
+    return giveBackTo(doc as unknown as Document);
+  };
+  it('the press that opens the menu took it from a terminal or a field: back there first', () => {
+    expect(after(TERMINAL, { on: PANEL, to: BODY })).toEqual([TERMINAL, BODY]);
+    expect(after(TERMINAL, { on: PANEL, to: PANEL })).toEqual([TERMINAL, PANEL]);
+    const site = spot('WEBVIEW');
+    expect(after(site, { on: spot('BUTTON', paneOf(site)), to: spot('BUTTON') })[0]).toBe(site);
+  });
+  it('with no letters before the press, what has the focus now comes first', () => {
+    const button = spot('BUTTON');
+    expect(after(PANEL, { on: button, to: button })).toEqual([button, PANEL]);
+    expect(after(PANEL, { on: spot('DIV'), to: BODY })).toEqual([BODY, PANEL]);
+  });
+  it('the page of a site: the focus has left it before the press is told, its blur comes after', () => {
+    const site = spot('WEBVIEW');
+    const doc = Object.assign(new EventTarget(), { activeElement: BODY, body: BODY });
+    rememberPresses(doc as unknown as Document);
+    tell(doc, 'focus', site);
+    tell(doc, 'pointerdown', PANEL);
+    tell(doc, 'blur', site);
+    expect(giveBackTo(doc as unknown as Document)).toEqual([site, BODY]);
+    tell(doc, 'pointerdown', PANEL);
+    expect(giveBackTo(doc as unknown as Document)).toEqual([BODY, BODY]);
+  });
+  it('a press into a field is a choice of the person', () => {
+    const search = spot('INPUT');
+    expect(after(TERMINAL, { on: search, to: search })).toEqual([search]);
+  });
+  it('only the last press counts, and what a key opens gives the focus back to where it was', () => {
+    expect(after(TERMINAL, { on: PANEL, to: BODY }, { on: PANEL, to: PANEL })).toEqual([PANEL, BODY]);
+    const button = spot('BUTTON');
+    expect(after(TERMINAL, { on: button, to: button }, 'key')).toEqual([button]);
+    expect(after(TERMINAL)).toEqual([TERMINAL]);
+  });
+  it('a press in another part of a layout does not bring the first one back', () => {
+    const other = spot('DIV', paneOf());
+    expect(after(TERMINAL, { on: other, to: BODY })).toEqual([BODY]);
   });
 });
 
