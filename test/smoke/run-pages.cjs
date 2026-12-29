@@ -33,7 +33,7 @@ if (unknown.length) {
   console.error(`PAGES: FAILED — no phase begins with ${unknown.join(', ')}`);
   process.exit(1);
 }
-const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-smoke-pages-'));
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-smoke-'));
 const project = path.join(base, 'project');
 fs.mkdirSync(project);
 // The shared guard of every entry point (docs/answers-03-r30.md §2): the pipe is made there, the folder is checked.
@@ -72,21 +72,23 @@ const PHASES = [
   'windows',
   'plugin-pages',
 ];
-const runs = PHASES.map((name) => {
+const runs = PHASES.map((name, i) => {
+  // Short names, `r<number>/1`: on macOS the socket of the browser commands in the data folder has to fit (test/own-temp.cjs).
+  const home = path.join(base, `r${i}`);
+  fs.mkdirSync(home);
   // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
   // temporary folder, and the program removes old pictures there: each of their phases has one of its own, with the data
   // folder in it (test/guard.cjs asks for that).
   const temp = /^(views|agent|restart|step|empty|hide|rename|ends|more|error|order|parts|windows|plugin-pages)/.test(
     name,
   )
-    ? path.join(base, `temp-${name}`)
+    ? home
     : '';
-  if (temp) fs.mkdirSync(temp);
   // plugin-parts.cjs asks for all that the panel of Git shows, and other phases leave files in the common folder: each of
   // its phases has a project of its own, of the same name.
   const own = /^(parts|windows|plugin-pages)/.test(name) ? path.join(base, name, 'project') : '';
   if (own) fs.mkdirSync(own, { recursive: true });
-  const data = path.join(temp || base, `data-${name}`);
+  const data = path.join(home, '1');
   fs.mkdirSync(data);
   const pipe = guard.mintPipe('smoke');
   guard.assertIsolated({ pipe, data }, 'smoke');
@@ -182,7 +184,7 @@ const stopDaemon = (run) => {
  * from their data folder.
  */
 const fresh = (run, phase, n) => {
-  const data = path.join(path.dirname(run.data), `${path.basename(run.data)}-${n}`);
+  const data = path.join(path.dirname(run.data), String(n));
   fs.mkdirSync(data);
   const pipe = guard.mintPipe('smoke');
   guard.assertIsolated({ pipe, data }, 'smoke');

@@ -9,7 +9,8 @@
 // nothing, so each run first removes the folders of the runs that are gone. A run inside another one uses the folder it is given.
 //
 // The name is short on purpose. On macOS the temporary folder takes 48 characters and test/guard.cjs puts the sockets of the
-// tests there, whose whole path may have 103.
+// tests there, whose whole path may have 103. The same holds for browser.sock in a data folder: when its path is longer, the
+// program takes one name in /tmp for all, and two runs would share it. So the runners of the smokes give short names too.
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -18,8 +19,9 @@ const path = require('path');
 /** The name of a folder of a run: the number of its process, and `-1`, `-2`… when that name could not be freed. */
 const RUN = /^kermach-t(\d+)(?:-\d+)?$/;
 /**
- * The number of a process that ended may belong to another one by now. A folder in which nothing was made or removed for this
- * long is of a run that is gone, whatever its number says: no run takes so long.
+ * The number of a process that ended may belong to another one by now. No process is older than the start of the machine: a
+ * folder in which nothing was made or removed since this long before it is of a run that is gone, whatever its number says.
+ * The rest of the time the number decides, so a run that sleeps for days keeps its folder. The margin is for a clock that is set.
  */
 const STALE_MS = 24 * 60 * 60 * 1000;
 
@@ -34,7 +36,7 @@ function alive(pid) {
 }
 
 /**
- * Removes a folder; a link inside it is removed, not what it points to. A held file does not keep the rest.
+ * Removes a folder; a link, inside it or in its place, is removed, not what it points to. A held file does not keep the rest.
  * @param {string} dir @param {number} retries @returns {string} why it is still there, or ''
  */
 function remove(dir, retries) {
@@ -43,7 +45,8 @@ function remove(dir, retries) {
     return '';
   } catch (e) {
     try {
-      for (const name of fs.readdirSync(dir)) {
+      // A link that cannot be removed is left alone: readdirSync would go through it, to files that are not of a run.
+      for (const name of fs.lstatSync(dir).isDirectory() ? fs.readdirSync(dir) : []) {
         try {
           fs.rmSync(path.join(dir, name), { recursive: true, force: true });
         } catch {
@@ -59,6 +62,7 @@ function remove(dir, retries) {
 
 /** Removes the folders of the runs that are gone. @param {string} temp */
 function sweep(temp) {
+  const started = Date.now() - os.uptime() * 1000;
   /** @type {string[]} */
   let names = [];
   try {
@@ -71,7 +75,7 @@ function sweep(temp) {
     if (!pid) continue;
     const dir = path.join(temp, name);
     try {
-      const old = Date.now() - fs.lstatSync(dir).mtimeMs > STALE_MS;
+      const old = fs.lstatSync(dir).mtimeMs < started - STALE_MS;
       // A folder with the number of this process is of an earlier one: this run has none yet.
       if (old || pid === process.pid || !alive(pid)) remove(dir, 0);
     } catch {

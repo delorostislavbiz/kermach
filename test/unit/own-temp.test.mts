@@ -1,5 +1,5 @@
 // The temporary folder of a run (test/own-temp.cjs): real processes that use it, in a temporary folder of this test.
-import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, describe, expect, it, vi } from 'vite-plus/test';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -107,13 +107,42 @@ describe('the temporary folder of a run', () => {
     expect(fs.readdirSync(temp)).toEqual([]);
     expect(fs.readFileSync(path.join(elsewhere, 'sub', 'keep'), 'utf8')).toBe('x');
   });
-  it('a number that another process has by now does not keep an old folder', async () => {
+  it.each([
+    ['refused', true],
+    ['done', false],
+  ])('a link with the name of a run, its removal %s: what it points to stays', (_, refused) => {
+    const temp = machine();
+    const elsewhere = machine();
+    fs.mkdirSync(path.join(elsewhere, 'sub'));
+    for (const f of ['top', path.join('sub', 'keep')]) fs.writeFileSync(path.join(elsewhere, f), 'x');
+    const gone = spawnSync(process.execPath, ['-e', ''], { windowsHide: true }).pid;
+    const link = path.join(temp, `kermach-t${gone}`);
+    fs.symlinkSync(elsewhere, link, 'junction');
+    const rm = fs.rmSync;
+    const spy = vi.spyOn(fs, 'rmSync').mockImplementation((p, o) => {
+      if (refused && p === link) throw Object.assign(new Error('refused'), { code: 'EPERM' });
+      rm(p, o);
+    });
+    try {
+      sweep(temp);
+      expect(spy).toHaveBeenCalledWith(link, expect.anything());
+    } finally {
+      spy.mockRestore();
+    }
+    expect(fs.readdirSync(temp)).toEqual(refused ? [path.basename(link)] : []);
+    expect(fs.readdirSync(elsewhere).sort()).toEqual(['sub', 'top']);
+    expect(fs.readdirSync(path.join(elsewhere, 'sub'))).toEqual(['keep']);
+  });
+  it('a live run in which nothing was made for days stays; a folder from before the machine started goes', async () => {
     const temp = machine();
     const { dir } = await live(temp);
     const second = `${dir}-1`;
     fs.mkdirSync(second);
-    const old = new Date(Date.now() - STALE_MS - 60000);
-    fs.utimesSync(second, old, old);
+    const old = Date.now() - STALE_MS - 60000;
+    fs.utimesSync(dir, new Date(old), new Date(old));
+    // The number is of a live process, but no process is older than the start of the machine.
+    const before = new Date(old - os.uptime() * 1000);
+    fs.utimesSync(second, before, before);
     sweep(temp);
     expect(fs.readdirSync(temp)).toEqual([path.basename(dir)]);
   });

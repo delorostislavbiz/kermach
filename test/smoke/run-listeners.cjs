@@ -23,7 +23,7 @@ try {
   console.error(`LISTENERS: FAILED — ${e.message}`);
   process.exit(1);
 }
-const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-listeners-'));
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-listen-'));
 const data = path.join(base, 'data');
 const project = path.join(base, 'project');
 fs.mkdirSync(data);

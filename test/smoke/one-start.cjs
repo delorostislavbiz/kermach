@@ -18,7 +18,7 @@ const guard = require('../guard.cjs');
  * @param {'project' | 'projects'} [window] the window of the probe, SMOKE_WINDOW; `projects` has one project in its list
  */
 function start(probe, look, window = 'project') {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), `kermach-${probe}-`));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-smoke-'));
   const data = path.join(base, 'data');
   const project = path.join(base, 'project');
   fs.mkdirSync(data);
