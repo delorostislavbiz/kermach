@@ -13,6 +13,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+// Before test/guard.cjs is loaded: everything of this run goes into one temporary folder, removed when this process ends.
+require('../test/own-temp.cjs').ownTemp();
 // The shared guard (docs/answers-03-r30.md §2): the scenario gets an environment that aims at no daemon; its own
 // folder and pipe are set and checked by test/golden/harness.ts.
 const guard = require('../test/guard.cjs');

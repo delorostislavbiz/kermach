@@ -11,6 +11,7 @@ const net = require('net');
 const { spawn, spawnSync, execFileSync } = require('child_process');
 const guard = require('../guard.cjs');
 const { appEntry } = require('../app-entry.cjs');
+const { ownTemp } = require('../own-temp.cjs');
 
 const HERE = __dirname;
 const WORKTREE = path.join(HERE, '..', '..');
@@ -100,6 +101,8 @@ async function runSession(name, o) {
   // The tree's own entry (its package.json `main`): main/main.js on v1.1.1, dist/main/main.js, the build, from S4 on.
   // A missing or old build of the tree under test fails here, before a daemon starts.
   const { entry } = appEntry(appRoot);
+  // Not when the file is loaded: the tests read the sessions without running one. A folder that is kept stays outside.
+  if (!o.keep) ownTemp();
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-transcript-'));
   // The run folder is this run's own for the leftover guard (scripts/leftover-guard.cjs ownFolders): replay.cjs starts
   // it with this process's environment, and a live run of another worktree then is not this run's leftover. Both

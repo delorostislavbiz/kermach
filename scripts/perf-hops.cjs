@@ -19,6 +19,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+// Before test/guard.cjs is loaded: everything of this run goes into one temporary folder, removed when this process ends.
+require('../test/own-temp.cjs').ownTemp();
 // The shared guard (docs/answers-03-r30.md §2): the scenario gets an environment that aims at no daemon; its own
 // folder and pipe are set and checked by test/golden/harness.ts.
 const guard = require('../test/guard.cjs');
@@ -190,8 +192,10 @@ try {
   }
 }
 if (fs.existsSync(link)) {
-  console.error(`perf-hops: the link ${link} could not be removed; the worktree ${tree} is left as it is — remove the`);
-  console.error('link by hand, then `git worktree remove --force` the folder. Nothing else was deleted.');
+  console.error(`perf-hops: the link ${link} could not be removed; the worktree ${tree} goes with the temporary`);
+  console.error(
+    'folder of this run, now or in the next one, and the link only as a link. Then run `git worktree prune`.',
+  );
   process.exit(1);
 }
 run('git', ['worktree', 'remove', '--force', tree], ROOT);

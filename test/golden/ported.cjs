@@ -7,6 +7,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync, execFileSync } = require('child_process');
+// Before test/guard.cjs is loaded: everything of this run goes into one temporary folder, removed when this process ends.
+require('../own-temp.cjs').ownTemp();
 
 const DIR = path.join(__dirname, 'ported');
 // The shared guard of every entry point (docs/answers-03-r30.md §2). A ported check names its pipe and its folder

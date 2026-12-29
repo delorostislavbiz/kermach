@@ -79,12 +79,14 @@ const PARTS = [
   },
   // About 430 s: copy-settings alone takes 205 of them, the tests of the board with real git about 110.
   // The tests of `kermach code` start the command, git and the map process, some of them
-  // through test/kermach-code.ts or the host of the map: about 95 s over the four files on a laptop. roadmap-tab-moved takes about 10 s.
+  // through test/kermach-code.ts or the host of the map: about 95 s over the four files on a laptop. roadmap-tab-moved takes about 10 s,
+  // own-temp a few.
   {
     name: '3',
     folders: [],
     files: [
       'test/unit/copy-settings.test.mts',
+      'test/unit/own-temp.test.mts',
       'test/unit/roadmap-check-phase.test.mts',
       'test/unit/roadmap-docs.test.mts',
       'test/unit/roadmap-first-open.test.mts',

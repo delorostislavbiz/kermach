@@ -6,6 +6,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
+// Before test/guard.cjs is loaded: everything of this run goes into one temporary folder, removed when this process ends.
+require('../own-temp.cjs').ownTemp();
 
 const ROOT = path.join(__dirname, '..', '..');
 // guard.scrub below takes KERMACH_CHANNEL out of the app's environment: given so, the run would be stable without a word.

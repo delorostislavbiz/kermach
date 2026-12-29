@@ -85,7 +85,8 @@ export default defineConfig({
     // Diagnostics: a worker that ends with a code other than 0 says why (test/worker-exit.ts).
     setupFiles: ['test/worker-exit.ts', 'test/life-edges.setup.ts'],
     // The ratchet of the life edges: counted by the run itself, checked when it ends (test/life-edges.global.ts).
-    globalSetup: ['test/life-edges.global.ts'],
+    // Before it, the temporary folder of the run (test/own-temp.global.ts).
+    globalSetup: ['test/own-temp.global.ts', 'test/life-edges.global.ts'],
   },
   // One `vp pack` (`pnpm run build:daemon`, `pnpm run build`) builds all of dist/: the daemon bundle and main file by
   // file. `vp pack -F daemon` or `-F main` builds one of them; each cleans only its own output.

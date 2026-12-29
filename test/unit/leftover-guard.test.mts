@@ -1,14 +1,23 @@
 // The leftover guard of CI (plan 03 §4): which processes it reports. The process lists are given by the test.
 import { describe, expect, it } from 'vite-plus/test';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 
-const { leftovers, newFolders } = createRequire(import.meta.url)('../../scripts/leftover-guard.cjs');
+const { leftovers, goldenFolders, newFolders } = createRequire(import.meta.url)('../../scripts/leftover-guard.cjs');
 
 // docs/answers-03-r26.md §6: a run of the scenarios must not leave its folder in the temp dir.
 describe('leftover-guard: the folders of the golden scenarios', () => {
   it('a folder that was there before the run is not reported, a new one is', () => {
     expect(newFolders(['kermach-golden-a', 'kermach-golden-b'], ['kermach-golden-a'])).toEqual(['kermach-golden-b']);
     expect(newFolders(['kermach-golden-a'], ['kermach-golden-a', 'kermach-golden-gone'])).toEqual([]);
+  });
+  it('one in the folder of a run (test/own-temp.cjs) is seen too', () => {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-guard-test-'));
+    for (const d of ['kermach-golden-a', 'kermach-t12/kermach-golden-b', 'kermach-t12/other', 'else/kermach-golden-c'])
+      fs.mkdirSync(path.join(temp, d), { recursive: true });
+    expect(goldenFolders(temp)).toEqual(['kermach-golden-a', 'kermach-t12/kermach-golden-b']);
   });
 });
 const o = { root: 'D:\\a\\kermach', temp: 'C:\\Users\\runner\\AppData\\Local\\Temp', self: 50 };
@@ -29,6 +38,17 @@ describe('leftover-guard', () => {
   it('found by a test folder in the temp dir (a shell of a tab, a fake agent)', () => {
     const now = [p(72, 1, 'cmd.exe', 'cmd /c C:\\Users\\runner\\AppData\\Local\\Temp\\kermach-golden-Ab12\\fake.cmd')];
     expect(leftovers(now, before, o).map((x: any) => x.pid)).toEqual([72]);
+  });
+  it('found by a test folder in the folder of a run (test/own-temp.cjs)', () => {
+    const T = 'C:\\Users\\runner\\AppData\\Local\\Temp';
+    const now = [
+      p(73, 1, 'cmd.exe', `cmd /c ${T}\\kermach-t4242\\kermach-golden-Ab12\\fake.cmd`),
+      p(74, 1, 'electron.exe', `electron.exe --user-data-dir="${T}\\kermach-t4242-1\\kermach-transcript-Ab\\data"`),
+      p(75, 1, 'cmd.exe', `cmd /c ${T}\\someone\\kermach-golden-Ab12\\fake.cmd`),
+    ];
+    expect(leftovers(now, before, o).map((x: any) => x.pid)).toEqual([73, 74]);
+    // A transcripts run does not count the transcripts of a neighbour there either.
+    expect(leftovers(now, before, { ...o, own: [`${T}\\mine`] }).map((x: any) => x.pid)).toEqual([73]);
   });
   it('a process that existed before the tests is never reported, whatever its name', () => {
     const now = [p(2, 1, 'node.exe', 'node D:\\a\\kermach\\daemon\\daemon.js')];

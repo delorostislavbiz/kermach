@@ -36,6 +36,7 @@ Three things were missing at the same time:
 | Isolation | one shared guard (`test/guard.cjs`) for every entry point that starts a daemon or opens a pipe: a test pipe only by its name, a data folder only in the temporary folder, the real pipes of the user refused. `scripts/guard-proof.cjs` takes the isolation away from a scenario on purpose and shows that it stops before a daemon starts | every entry point; the proof in `ci.yml`, job `static`, only on a runner | every push |
 | Real names | the installed app gets no pipe and no data folder from the test and must find its own, with and without a stable side on the machine | `build/smoke-install.cjs`, only on a runner | a tag `next-v*`, a push that touches the installer or the daemon |
 | Leftover guard | no process started by the tests is alive and no `kermach-golden-*` folder stayed in the temp dir | `scripts/leftover-guard.cjs`, last step of every test job | every push |
+| Own temp folder | everything a run writes to the temp dir is in one folder, `kermach-t<pid>`, removed when the run ends; the folder of a run that was killed is removed by the next one. A `kermach-golden-*` folder left in it fails the run of the tests | `test/own-temp.cjs`, `test/own-temp.global.ts` | every run |
 
 "Every push" means every push to `main` or `kermach-next` that touches more than documents, and every pull request to
 them: `ci.yml`, `release-win.yml` and `release-stable.yml` name these two branches (since 11.12.2026), and nothing else

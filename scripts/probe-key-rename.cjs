@@ -35,6 +35,8 @@ if (process.argv[2] === 'reader') {
 const N = Number(process.argv[2]) || 1000;
 /** A round ends after this long even if N renames were not done: a rename that never goes through costs 2 s. */
 const ROUND_MS = 60000;
+// Everything of this run goes into one temporary folder, removed when this process ends.
+require('../test/own-temp.cjs').ownTemp();
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-key-probe-'));
 const file = path.join(dir, 'daemon.key');
 
