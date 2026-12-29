@@ -903,6 +903,7 @@ html:is([data-ui="kermach"],[data-ui="termius"]) #curTab .st { color: var(--mute
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(#tabMore,#tbBrowser) { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #layoutBtn { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #rightShow { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #layoutBtn .lt svg { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(#tabMore,#rightShow):hover,html:is([data-ui="kermach"],[data-ui="termius"]) #tabMore.open { background: var(--selected); color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs:not([hidden]) { background: var(--bg); border-bottom: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > div { color: var(--text) }
