@@ -61,38 +61,101 @@ describe('renderer/next: the menu (S7)', () => {
         Effect.gen(function* () {
           const play = yield* menu;
           yield* how(play);
-          return play.root.emitted.map((e) => e.id);
+          return play.root.emitted.map(({ _tag, ...answer }) => answer);
         }),
       ).run;
-    expect(await closed((p) => p.click(item('open')))).toEqual(['open']);
-    expect(await closed((p) => p.click(item('remove')))).toEqual(['remove']);
-    for (const how of ['close', 'esc'] as const) expect(await closed((p) => p.mounted(Surface, how))).toEqual([null]);
+    expect(await closed((p) => p.click(item('open')))).toEqual([{ id: 'open' }]);
+    expect(await closed((p) => p.click(item('remove')))).toEqual([{ id: 'remove' }]);
+    expect(await closed((p) => p.mounted(Surface, 'esc'))).toEqual([{ id: null, esc: true }]);
+    expect(await closed((p) => p.mounted(Surface, 'close'))).toEqual([{ id: null }]);
     const back = Locator.className('dlg-menu-back');
-    expect(await closed((p) => p.fire(back, 'mousedown', { button: 0 }))).toEqual([null]);
-    expect(await closed((p) => p.fire(back, 'contextmenu', { button: 2 }))).toEqual([null]);
+    expect(await closed((p) => p.fire(back, 'mousedown', { button: 0 }))).toEqual([{ id: null }]);
+    expect(await closed((p) => p.fire(back, 'contextmenu', { button: 2 }))).toEqual([{ id: null }]);
   });
   it('a group label, a separator and a disabled item neither answer nor close', async () => {
     await page(
       Effect.gen(function* () {
         const play = yield* menu;
-        for (const at of [Locator.className('ghead'), Locator.className('sep'), item('off')])
+        const off = item('off');
+        for (const at of [Locator.className('ghead'), Locator.className('sep'), off])
           for (const event of ['mousedown', 'click', 'contextmenu']) {
             yield* play.fire(at, event, { button: 0 });
-            yield* play.expectIgnored();
+            expect(play.root.emitted).toEqual([]);
+            // The kit hears a press on an item that cannot be chosen too; the menu answers nothing.
+            if (at !== off || event === 'contextmenu') yield* play.expectIgnored();
           }
-        expect(play.root.emitted).toEqual([]);
       }),
     ).run;
   });
-  it('the markup the themes style: classes, the key hint, the icon', async () => {
+  it('items with one id, as a plugin gives them without any, are items of their own', async () => {
+    const twins = HtmlPlay.make(Menu, {
+      x: 10,
+      y: 20,
+      items: [
+        { id: '', label: 'One', disabled: true },
+        { id: '', label: 'Two' },
+      ],
+    });
     await page(
       Effect.gen(function* () {
-        const play = yield* menu;
-        yield* play.expect(item('open')).toHaveAttributes({ class: 'item', 'data-kbd': 'Enter' });
-        yield* play.expect(item('off')).toHaveAttribute('class', 'item off');
-        yield* play.expect(item('remove')).toHaveAttribute('class', 'item danger');
-        yield* play.expect(Locator.className('ghead')).toHaveText('Group');
-        yield* play.expect(Locator.inside(item('open'), Locator.tag('svg'))).toHaveAttribute('width', '14');
+        const play = yield* twins;
+        const drawn = Locator.elements(play.root.get(Locator.className('dlg-menu')))
+          .filter((e) => e.attrs?.['data-testid'] === TESTID.menuItem)
+          .map((e) => [Locator.textOf(e), e.attrs?.['data-id'], e.attrs?.['aria-disabled']]);
+        expect(drawn).toEqual([
+          ['One', '', 'true'],
+          ['Two', '', undefined],
+        ]);
+        yield* play.click(Locator.text('One'));
+        expect(play.root.emitted).toEqual([]);
+        yield* play.click(Locator.text('Two'));
+        expect(play.root.emitted.map((e) => e.id)).toEqual(['']);
+      }),
+    ).run;
+  });
+  it('the markup the themes, the pages and the plugins find it by', async () => {
+    const OWN = 'my-0123abcd';
+    const LOOKED_AT = 'class title data-testid data-id data-kbd aria-disabled width stroke data-own viewBox'.split(' ');
+    await page(
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        registry.set(ownAtom, acceptOwn([{ id: OWN, name: 'One', vb: '0 0 10 10', body: '<path d="M1 1h8"/>' }]));
+        const play = yield* HtmlPlay.make(Menu, {
+          x: 10,
+          y: 20,
+          items: [
+            { id: 'open', label: 'Open', icon: 'folder', kbd: 'Enter' },
+            { head: 'Group' },
+            '-',
+            { id: 'off', label: 'Not now', disabled: true, title: 'Not in this look' },
+            { id: 'more', label: 'More', sub: true, icon: OWN },
+            { id: 'remove', label: 'Remove', danger: true },
+          ],
+        });
+        const drawn = Locator.elements(play.root.get(Locator.className('dlg-menu'))).map((e) => {
+          const attrs = LOOKED_AT.filter((a) => e.attrs?.[a]).map((a) => `${a}=${e.attrs?.[a]}`);
+          const text = Locator.textOf(e);
+          return [e.tag, ...attrs, ...(text ? [`| ${text}`] : [])].join(' ');
+        });
+        expect(drawn).toEqual([
+          'div class=dlg-menu pop | OpenGroupNot nowMoreRemove',
+          'div class=item data-testid=menu.item data-id=open data-kbd=Enter | Open',
+          'svg width=14 stroke=#8D91A5 viewBox=0 0 24 24',
+          'path',
+          'span | Open',
+          'div class=ghead | Group',
+          'div class=sep',
+          'div class=item off title=Not in this look data-testid=menu.item data-id=off aria-disabled=true | Not now',
+          'span | Not now',
+          'div class=item data-testid=menu.item data-id=more | More',
+          'svg width=14 data-own=my-0123abcd viewBox=0 0 10 10',
+          'path',
+          'span | More',
+          'svg width=9 stroke=currentColor viewBox=5 5 14 14',
+          'path',
+          'div class=item danger data-testid=menu.item data-id=remove | Remove',
+          'span | Remove',
+        ]);
       }),
     ).run;
   });

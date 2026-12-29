@@ -195,6 +195,8 @@ const run = async () => {
     let changedAt = 0;
     let answeredAt = 0;
     const listIsFresh = () => answeredAt > changedAt;
+    /** How long main thinks about a question, ms. */
+    const slow = { canCopy: 0 };
     for (const name of ['list', 'canCopy', 'isCopy', 'canHistory']) {
       const ch = `projects:${name}`;
       const real = ipcMain._invokeHandlers.get(ch);
@@ -203,6 +205,7 @@ const run = async () => {
         note(`main is asked ${[name, ...args].join(' ')}`);
         const mine = ++turn;
         if (name === 'list') listOfMain = () => real(e);
+        if (slow[name]) await sleep(slow[name]);
         try {
           return await real(e, ...args);
         } finally {
@@ -382,7 +385,10 @@ const run = async () => {
     /** What was asked since the last step. */
     const asked = () => calls.splice(0);
     const focus = () =>
-      js(`(() => { const a = document.activeElement; return a.id || [a.localName, ...a.classList].join('.'); })()`);
+      // The kit gives the menu and its items ids of its own.
+      js(`(() => { const a = document.activeElement, menu = a.closest('.dlg-menu');
+        if (menu) return a === menu ? 'the menu' : 'the item ' + a.dataset.id;
+        return a.id || [a.localName, ...a.classList].join('.'); })()`);
     const shot = async (name) => {
       if (!SHOTS) return;
       // The first picture of a hidden window is of the frame before.
@@ -518,11 +524,128 @@ const run = async () => {
     key('Return');
     await sleep(200);
     hold('Enter under the menu', { menu: await js(`!!document.querySelector('.dlg-menu')`), asked: asked() });
-    if (await js(`!!document.querySelector('.dlg-menu')`)) await escape();
+    await need('Enter closes the menu', gone('.dlg-menu'));
+    // As it was, for the steps below.
+    await menuOf('notes');
+    await choose('Unpin');
+    await need('the menu goes', gone('.dlg-menu'));
+    await sleep(200);
+    hold('the same item by the mouse', { asked: asked() });
     await ask('notes', 'Remove from list');
     await tryKeys('a question');
     await escape();
     hold('after Esc', { search: await js(`document.getElementById('q').value`), focus: await focus(), asked: asked() });
+
+    // An open menu has the keys, and gives them back however it goes (divergence: D-099): the next arrow is the list's again.
+    /** A key as a keyboard gives it: with its letter, and `repeats` more while it is held. */
+    const typed = async (keyCode, repeats = 0) => {
+      const char = keyCode === 'Return' ? '\r' : keyCode === 'Space' ? ' ' : keyCode.length === 1 ? keyCode : '';
+      for (let i = 0; i <= repeats; i++) {
+        const modifiers = i ? ['isAutoRepeat'] : [];
+        wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+        if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
+        await sleep(40);
+      }
+      wc.sendInputEvent({ type: 'keyUp', keyCode });
+      await sleep(80);
+    };
+    const same = (name, is, want) =>
+      check(name, JSON.stringify(is) === JSON.stringify(want), `${JSON.stringify(is)} ≠ ${JSON.stringify(want)}`);
+    const shown = await js(`[...document.querySelectorAll('#list [data-id]')].map((r) => r.dataset.id)`);
+    for (const [name, how] of [
+      ['Esc', () => typed('Escape')],
+      ['Esc held down', () => typed('Escape', 3)],
+      ['Tab', () => typed('Tab')],
+      [
+        'a press outside',
+        async () => {
+          const [x, y] = await js(
+            `(() => { const r = document.querySelector('.dlg-menu').getBoundingClientRect(); return [Math.round(r.right + 30), Math.round(r.y + 5)]; })()`,
+          );
+          for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
+        },
+      ],
+      [
+        'letters and arrows in it, then Esc',
+        async () => {
+          for (const k of ['z', 'Down', 'q', 'Up']) await typed(k);
+          await typed('Escape');
+        },
+      ],
+    ]) {
+      await menuOf('notes');
+      const from = await chosen();
+      await how();
+      const closed = !!(await gone('.dlg-menu'));
+      const rested = (await chosen()) === from;
+      await typed('Down');
+      const next = await chosen();
+      await typed('Up');
+      same(
+        `the menu goes by ${name}: main is asked nothing, the next arrow chooses the next project`,
+        [closed, rested, shown.indexOf(next) - shown.indexOf(from), (await chosen()) === from, asked()],
+        [true, true, 1, true, []],
+      );
+    }
+    await menuOf('notes');
+    await typed('Down');
+    await typed('Return', 3);
+    await until(() => calls.length);
+    await sleep(200);
+    // On the page Enter opens the chosen project.
+    same('Enter held down chooses the item once, and the page does not take it', plain(asked()), [
+      ['update', '<notes>', { pinned: true }],
+    ]);
+    await menuOf('notes');
+    await typed('Down');
+    await typed('Space');
+    await until(() => calls.length);
+    await sleep(200);
+    same('the space bar chooses the item', plain(asked()), [['update', '<notes>', { pinned: false }]]);
+
+    // The menu comes late, when the person is in the search already: the field gets the focus back with what is selected in it.
+    slow.canCopy = 1500;
+    const [mx, my] = await press(row('notes'), 'right');
+    await press('#q');
+    await js(`document.getElementById('q').setSelectionRange(0, 1)`);
+    await need(`a menu that comes late (${mx},${my})`, has('.dlg-menu .item'));
+    slow.canCopy = 0;
+    await sleep(100);
+    await typed('z');
+    const field = () =>
+      js(`(() => { const q = document.activeElement; return [q.id, q.value, q.selectionStart, q.selectionEnd]; })()`);
+    const under = await js(`document.getElementById('q').value`);
+    await typed('Escape');
+    await gone('.dlg-menu');
+    same(
+      'a menu that comes late over the search takes the keys, and gives the field back as it was',
+      [under, await field()],
+      ['o', ['q', 'o', 0, 1]],
+    );
+    await typed('o');
+    same('… and the next letter goes into the field', await field(), ['q', 'o', 1, 1]);
+    // A letter in the search takes the choice off: it is made again, for the steps below.
+    await typed('Down');
+    check('the same project is chosen again', (await chosen()) === stood);
+
+    // A menu of a button, all by the keys. Enter that opens the menu does not choose in it, held down or not.
+    await press('#addMenu');
+    await need('the menu "+ Project"', has('.dlg-menu .item'));
+    await typed('Escape');
+    await gone('.dlg-menu');
+    const button = await focus();
+    await typed('Return', 3);
+    same(
+      'Enter on the button opens its menu; held down it chooses nothing',
+      [button, !!(await has('.dlg-menu .item')), await focus(), asked()],
+      ['addMenu', true, 'the menu', []],
+    );
+    await typed('Down');
+    await typed('Return', 3);
+    await need('the dialog "New project"', has('.dlg.np'));
+    await sleep(300);
+    same('Enter on its item opens the dialog; held down it does not send the dialog', plain(asked()), [['presets']]);
+    await escape();
 
     // "New project". Enter after a click on a variant creates nothing; an empty name, a folder with files, then a project.
     await press('#addMenu');
