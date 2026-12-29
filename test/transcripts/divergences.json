@@ -30310,5 +30310,87 @@
       "args": ["<x × 100000>"],
       "answer": false
     }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:enableHistory",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "нет проекта 7"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:enableHistory",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "error": "нет проекта undefined"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:enableHistory",
+      "kind": "invoke",
+      "args": [
+        {
+          "crooked": true
+        }
+      ],
+      "answer": {
+        "error": "нет проекта [object Object]"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:enableHistory",
+      "kind": "invoke",
+      "args": ["<x × 100000>"],
+      "answer": {
+        "error": "нет проекта <x × 100000>"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов projects:canHistory: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов projects:enableHistory: данные не по договору ([0]: Expected string) — обработан как пришёл"
+      ]
+    }
   }
 ]
