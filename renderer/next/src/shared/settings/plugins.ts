@@ -9,6 +9,7 @@ import { Html } from 'effect/ui/html';
 import { BrowserDisable } from '../../adapter/settings.ts';
 import { Lang, translator } from '../i18n.ts';
 import { Settings, SettingsChange, type SettingsPatch } from '../settings.ts';
+import { Switch } from '../switch.ts';
 import { TESTID } from '../testids.ts';
 import { SectionProps, isOn, pane } from './section.ts';
 
@@ -65,17 +66,18 @@ const PluginsView = Html.component({
     const { lang, settings: s } = h.reads;
     if (!s) return pane(h, 'plg', shown);
     const { t, plugin } = translator(lang);
-    const box = (attrs: Readonly<Record<string, string>>, on: boolean, change: (on: boolean) => typeof Msg.Type) =>
-      h.input
-        .attrs({ ...attrs, type: 'checkbox' })
-        .checked(on)
-        .on('change', ({ checked }) => change(checked));
+    const box = (
+      key: string,
+      attrs: Readonly<Record<string, string>>,
+      on: boolean,
+      change: (on: boolean) => typeof Msg.Type,
+    ) => Switch(h, { key, props: { on, attrs }, onEmit: { Changed: (event) => change(event.on) } });
     const row = (id: string, name: string, on: boolean) =>
       h.label
         .key(id)
         .class('chk')
         .children(
-          box({ 'data-testid': TESTID.settingsPluginSwitch, 'data-plugin': id, 'data-id': id }, on, (next) =>
+          box(id, { 'data-testid': TESTID.settingsPluginSwitch, 'data-plugin': id, 'data-id': id }, on, (next) =>
             Msg.Switched({ id, on: next }),
           ),
           h.span(name),
@@ -110,6 +112,7 @@ const PluginsView = Html.component({
                 .attr('style', 'margin:-2px 0 6px 22px')
                 .children(
                   box(
+                    `${p.id} main`,
                     { 'data-testid': TESTID.settingsPluginMain, 'data-plugin': p.id, 'data-main': p.id },
                     s.pluginMain[p.id] === true,
                     (on) => Msg.SwitchedMain({ id: p.id, on }),

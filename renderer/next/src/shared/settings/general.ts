@@ -8,9 +8,11 @@ import { EventHub } from '../../adapter/events.ts';
 import { SettingsPickDir, SleepState } from '../../adapter/settings.ts';
 import { errorText } from '../error-text.ts';
 import { Lang, translator } from '../i18n.ts';
+import { Select } from '../select.ts';
 import { Folder, FolderChange, Settings, SettingsChange, type SettingsPatch } from '../settings.ts';
+import { Switch } from '../switch.ts';
 import { TESTID, type TestId } from '../testids.ts';
-import { SELECT, SectionProps, isOn, pane } from './section.ts';
+import { SectionProps, isOn, pane } from './section.ts';
 
 /** The longest delay of the sleep, in minutes: a day. */
 const SLEEP_MAX = 1440;
@@ -133,7 +135,7 @@ const GeneralView = Html.component({
     const { lang, settings: s } = h.reads;
     if (!s) return pane(h, 'gen', shown);
     const { t } = translator(lang);
-    /** A box with its text: the two children of a label. */
+    /** A switch with its text: the two children of a label. */
     const box = (
       testid: TestId,
       name: string,
@@ -141,11 +143,11 @@ const GeneralView = Html.component({
       text: string,
       message: (on: boolean) => typeof Msg.Type,
     ) => [
-      h.input
-        .class(name)
-        .attrs({ 'data-testid': testid, type: 'checkbox' })
-        .checked(on)
-        .on('change', ({ checked }) => message(checked)),
+      Switch(h, {
+        key: name,
+        props: { on, kind: name, attrs: { 'data-testid': testid } },
+        onEmit: { Changed: (event) => message(event.on) },
+      }),
       h.span.class(name === 'slpo' ? 'slpt' : `${name}t`).children(text),
     ];
     const never = s.sleepMin === 0;
@@ -280,12 +282,16 @@ const GeneralView = Html.component({
         h.div.class('sec', 'lng').children(
           h.div.class('stepper').children(
             h.span.attr('style', 'flex:none').children(t('dialogs.yazykProgrammy', 'Interface language')),
-            h.select
-              .attrs({ 'data-testid': TESTID.settingsLang, style: SELECT })
-              // The language of a plugin that is off is not used: the window is in Russian then, as the list says.
-              .value(langs.has(s.lang) ? s.lang : '')
-              .on('change', ({ value }) => Msg.Put({ patch: { lang: value } }))
-              .children(...[...langs].map(([code, name]) => h.option.key(code).attr('value', code).children(name))),
+            Select(h, {
+              props: {
+                // The language of a plugin that is off is not used: the window is in Russian then, as the list says.
+                value: langs.has(s.lang) ? s.lang : '',
+                items: [...langs].map(([value, label]) => ({ value, label })),
+                label: t('dialogs.yazykProgrammy', 'Interface language'),
+                testid: TESTID.settingsLang,
+              },
+              onEmit: { Changed: ({ value }) => Msg.Put({ patch: { lang: value } }) },
+            }),
           ),
         ),
     );
