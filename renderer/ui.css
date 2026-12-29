@@ -34,7 +34,7 @@ html[data-ui] ::-webkit-scrollbar-track { background: transparent; }
 #sideProj { flex-shrink: 0; margin: 0 12px; border-top: 1px solid var(--line-strong, rgba(141,145,165,.14)); padding: 2px 0 10px; }
 /* t2082: низкое окно — раздел сжимается первым, до строки заголовка (в окне не ниже 600 px — до трёх строк, --rows); его строки прокручиваются внутри. Список вкладок (#list) места не отдаёт:
    раньше при высоте 500 он сжимался до 31 px, выбранная вкладка в нём не была видна (t1072-scroll). */
-#sideProj { --cap: calc(1.25rem + 32px); flex: 0 1000 auto; min-height: var(--cap); display: flex; flex-direction: column; overflow: hidden; }
+#sideProj { --cap: calc(1.25rem + 32px); flex: 0 1000 auto; min-height: var(--cap); display: flex; flex-direction: column; overflow: clip; overflow-clip-margin: 2px; }
 @media (min-height: 600px) {
   #sideProj:not(.off) { min-height: min(var(--own, 100vh), var(--cap) + min(var(--rows), 3) * (1.5rem + 14px)); }
 }
@@ -51,9 +51,10 @@ html[data-ui] ::-webkit-scrollbar-track { background: transparent; }
 #sideProj:is(.h-full, .h-px) #sideProjList { max-height: none; flex: 1 1 auto; }
 #sideProj.h-full { flex: 1 1000 auto; }
 #side:has(#sideProj.h-full) #list { flex: 0 0 72px; height: 72px; }
-#sideProj .grip { flex-shrink: 0; height: 7px; margin-top: -2px; display: flex; align-items: center; justify-content: center; cursor: row-resize; }
-#sideProj .grip i { width: 28px; height: 3px; border-radius: var(--corner, 2px); background: var(--muted, #8D91A5); opacity: .35; }
-#sideProj .grip:hover i, #sideProj.drag .grip i { opacity: .8; }
+/* The handle stands on the line of the section, as in docs/design/README.md "Sizes"; the clip margin above leaves it whole. */
+#sideProj .grip { flex-shrink: 0; height: 7px; margin: -4px 0 2px; display: flex; align-items: flex-start; justify-content: center; cursor: row-resize; }
+#sideProj .grip i { width: 28px; height: 3px; border-radius: var(--corner, 2px); background: var(--muted, #8D91A5); opacity: .6; }
+#sideProj .grip:hover i, #sideProj.drag .grip i { opacity: 1; }
 #sideProj.drag { user-select: none; }
 #sideProj .cap .more:hover { background: var(--selected, rgba(141,145,165,.16)); color: var(--text, inherit); }
 /* The look of 1.5.0 (docs/design/README.md "Sizes"): the heading is that of a group of tabs; a row is the tile, the name, and what the tabs need in words. */

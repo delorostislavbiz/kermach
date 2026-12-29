@@ -98,8 +98,10 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div .k { color: var(
 /* Кнопки окна — от самого верхнего края окна, поверх отступа рамки проекта (d195, t761): в развёрнутом окне угловая точка — «Закрыть».
    Шапка идёт в потоке под отступом рамки, поэтому кнопки стоят отдельно, а шапка оставляет под них место справа (3 × 44). */
 html:not(.mac):is([data-ui="kermach"], [data-ui="termius"]) body:has(#tabrow) #title { padding-right: 132px; }
-html:is([data-ui="kermach"], [data-ui="termius"]) body:has(#tabrow) #title .btns { position: fixed; top: 0; right: 0; height: var(--head); z-index: 21; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #title .btns div { height: 100%; }
+/* The buttons reach the corner of the window over the frame of the project (--frame, plugins/frame/window.js); their signs stand on the line of
+   the words of the header, which lies under the frame. */
+html:is([data-ui="kermach"], [data-ui="termius"]) body:has(#tabrow) #title .btns { position: fixed; top: 0; right: 0; height: calc(var(--head) + var(--frame, 0px)); z-index: 21; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #title .btns div { box-sizing: border-box; height: 100%; padding-top: var(--frame, 0px); }
 html.mac:is([data-ui="kermach"], [data-ui="termius"]) #title .btns { display: none; }
 
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side { width: 288px; padding: 0; background: var(--side); }
@@ -111,7 +113,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side {
 /* The bottom line (plan 1.5.0 §4.4, docs/design/README.md "Sizes"). The parts come from the page and from two plugins, in the order
    they are ready: where each one stands is said here. Left: "N need you", git, the lines of a person's own plugins. Right, after
    the empty part: "Continue after reset", the cache, the limits. */
-html:is([data-ui="kermach"], [data-ui="termius"]) #bottom { height: auto; min-height: 32px; gap: 20px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom { height: auto; min-height: 32px; gap: 20px; padding: 0 16px; border-top: 0; font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom::before { content: ''; order: 3; margin-left: auto; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > * { order: 2; flex-shrink: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #needYou { order: 0; }
@@ -155,7 +157,9 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #bottomTip { position: fixed; 
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideTop { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; flex-shrink: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTab { flex: 1; border: 0; font-family: inherit; min-width: 6.5rem; max-width: 100%; min-height: 2.5rem; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 4px 10px; border-radius: var(--corner, 8px); background: var(--accent); color: var(--on-accent, #fff); font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: default; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #newTab .ic { width: 1.125rem; height: 1.125rem; }
+/* The arrow of a group and of "Projects": as the arrow of "Layout", it fills its box, so the box of 16 has a padding of its own. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #side .ch svg { box-sizing: border-box; display: block; width: 1rem; height: 1rem; padding: 0.208rem; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #newTab .ic { width: 1rem; height: 1rem; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTabTx { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideHide { width: 2.5rem; min-height: 2.5rem; border: 1px solid var(--muted); border-radius: var(--corner, 8px); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--text); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideHide svg { width: 1.125rem; height: 1.125rem; }

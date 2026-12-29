@@ -63,16 +63,17 @@ Text and what stands beside it is in `rem`; paddings, borders and corners are in
 
 | Part | Size |
 |---|---|
-| Left panel | 288 px wide, 240 px in a window narrower than 1,200 px; padding 12 px, corners 12 px, 14 px between groups |
-| "New tab", the button that hides the panel | 2.5rem high, corners 8 px; text 0.875rem, 600 |
-| Heading of a group | 0.8125rem, 600 |
+| Left panel | 288 px wide, 240 px in a window narrower than 1,200 px; padding 12 px, corners 12 px, 14 px between groups, 4 px between the rows of a group |
+| "New tab", the button that hides the panel | 2.5rem high, corners 8 px; text 0.875rem, 600; the plus 1rem |
+| Heading of a group | 0.8125rem, 600; the arrow 1rem, `--muted` |
 | Row | padding 8 px, corners 8 px, 10 px after the sign; sign 1.25rem, name 0.875rem, state and agent 0.8125rem, marks 0.875rem, own tile 1.125rem, cross 1.25rem |
 | Weight of a name | 600 in "Needs you" and for a finished tab that has not been opened; else 400 |
 | Row of "Projects" | tile 1.5rem, name 0.875rem, words 0.8125rem, in 600 when it needs the person |
-| Header | tile 2.25rem, name 1rem and 600, path 0.8125rem, sections 0.875rem |
-| Line over the terminal | at least 48 px high; sign 1.25rem, name 1rem and 600, state 0.8125rem, buttons 0.875rem |
-| Bottom line | at least 32 px high; text 0.8125rem, signs 1rem, bar 4rem by 0.375rem, 20 px between the parts |
-| Menu | 22rem wide, padding 6 px, corners 10 px; an item has corners of 6 px, an icon of 1.25rem, a name of 0.875rem in 600 and a line of 0.8125rem |
+| Handle over "Projects" | 28 by 3 px, on the line of the section, `--muted` at 0.6 |
+| Header | 2.375rem and 16 px high, which is 54 px; tile 2.25rem, name 1rem and 600, path 0.8125rem; a section 0.875rem, padding 8 and 12 px, 4 px between two, 24 px from the last word to the buttons of the window |
+| Line over the terminal | at least 48 px high; sign 1.25rem, name 1rem and 600, state 0.8125rem, buttons 0.875rem; "Layout" and "Panel" padding 6 and 10 px, the globe and "⋯" 32 px wide, the arrow of "Layout" 1rem, `--muted`, 6 px after the word |
+| Bottom line | at least 32 px high; text 0.8125rem, signs 1rem, bar 4rem by 0.375rem, 20 px between the parts, 16 px at the left and the right side, no line above it |
+| Menu | 22rem wide, padding 6 px, corners 10 px; an item has a padding of 6 and 10 px, which makes it 50 px high with one line under its name, corners of 6 px, an icon of 1.25rem, a name of 0.875rem in 600 and a line of 0.8125rem |
 
 ## Signs and marks
 
