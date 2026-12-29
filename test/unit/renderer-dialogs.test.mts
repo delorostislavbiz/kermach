@@ -17,6 +17,7 @@ import { CtxWin, ctxValue } from '../../renderer/next/src/shared/ctx-win.ts';
 import { langAtom } from '../../renderer/next/src/shared/i18n.ts';
 import { BUILTIN, PALETTE, acceptOwn, ownAtom } from '../../renderer/next/src/shared/icons.ts';
 import * as cases from '../../renderer/next/src/shared/dialogs.cases.ts';
+import { giveBackTo, rememberPresses } from '../../renderer/next/src/shared/give-back.ts';
 import { Menu, Place, placeOf } from '../../renderer/next/src/shared/menu.ts';
 import { IMAGE_MAX, readPicture } from '../../renderer/next/src/shared/picture.ts';
 import { Rename } from '../../renderer/next/src/shared/rename.ts';
@@ -61,38 +62,101 @@ describe('renderer/next: the menu (S7)', () => {
         Effect.gen(function* () {
           const play = yield* menu;
           yield* how(play);
-          return play.root.emitted.map((e) => e.id);
+          return play.root.emitted.map(({ _tag, ...answer }) => answer);
         }),
       ).run;
-    expect(await closed((p) => p.click(item('open')))).toEqual(['open']);
-    expect(await closed((p) => p.click(item('remove')))).toEqual(['remove']);
-    for (const how of ['close', 'esc'] as const) expect(await closed((p) => p.mounted(Surface, how))).toEqual([null]);
+    expect(await closed((p) => p.click(item('open')))).toEqual([{ id: 'open' }]);
+    expect(await closed((p) => p.click(item('remove')))).toEqual([{ id: 'remove' }]);
+    expect(await closed((p) => p.mounted(Surface, 'esc'))).toEqual([{ id: null, esc: true }]);
+    expect(await closed((p) => p.mounted(Surface, 'close'))).toEqual([{ id: null }]);
     const back = Locator.className('dlg-menu-back');
-    expect(await closed((p) => p.fire(back, 'mousedown', { button: 0 }))).toEqual([null]);
-    expect(await closed((p) => p.fire(back, 'contextmenu', { button: 2 }))).toEqual([null]);
+    expect(await closed((p) => p.fire(back, 'mousedown', { button: 0 }))).toEqual([{ id: null }]);
+    expect(await closed((p) => p.fire(back, 'contextmenu', { button: 2 }))).toEqual([{ id: null }]);
   });
   it('a group label, a separator and a disabled item neither answer nor close', async () => {
     await page(
       Effect.gen(function* () {
         const play = yield* menu;
-        for (const at of [Locator.className('ghead'), Locator.className('sep'), item('off')])
+        const off = item('off');
+        for (const at of [Locator.className('ghead'), Locator.className('sep'), off])
           for (const event of ['mousedown', 'click', 'contextmenu']) {
             yield* play.fire(at, event, { button: 0 });
-            yield* play.expectIgnored();
+            expect(play.root.emitted).toEqual([]);
+            // The kit hears a press on an item that cannot be chosen too; the menu answers nothing.
+            if (at !== off || event === 'contextmenu') yield* play.expectIgnored();
           }
-        expect(play.root.emitted).toEqual([]);
       }),
     ).run;
   });
-  it('the markup the themes style: classes, the key hint, the icon', async () => {
+  it('items with one id, as a plugin gives them without any, are items of their own', async () => {
+    const twins = HtmlPlay.make(Menu, {
+      x: 10,
+      y: 20,
+      items: [
+        { id: '', label: 'One', disabled: true },
+        { id: '', label: 'Two' },
+      ],
+    });
     await page(
       Effect.gen(function* () {
-        const play = yield* menu;
-        yield* play.expect(item('open')).toHaveAttributes({ class: 'item', 'data-kbd': 'Enter' });
-        yield* play.expect(item('off')).toHaveAttribute('class', 'item off');
-        yield* play.expect(item('remove')).toHaveAttribute('class', 'item danger');
-        yield* play.expect(Locator.className('ghead')).toHaveText('Group');
-        yield* play.expect(Locator.inside(item('open'), Locator.tag('svg'))).toHaveAttribute('width', '14');
+        const play = yield* twins;
+        const drawn = Locator.elements(play.root.get(Locator.className('dlg-menu')))
+          .filter((e) => e.attrs?.['data-testid'] === TESTID.menuItem)
+          .map((e) => [Locator.textOf(e), e.attrs?.['data-id'], e.attrs?.['aria-disabled']]);
+        expect(drawn).toEqual([
+          ['One', '', 'true'],
+          ['Two', '', undefined],
+        ]);
+        yield* play.click(Locator.text('One'));
+        expect(play.root.emitted).toEqual([]);
+        yield* play.click(Locator.text('Two'));
+        expect(play.root.emitted.map((e) => e.id)).toEqual(['']);
+      }),
+    ).run;
+  });
+  it('the markup the themes, the pages and the plugins find it by', async () => {
+    const OWN = 'my-0123abcd';
+    const LOOKED_AT = 'class title data-testid data-id data-kbd aria-disabled width stroke data-own viewBox'.split(' ');
+    await page(
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        registry.set(ownAtom, acceptOwn([{ id: OWN, name: 'One', vb: '0 0 10 10', body: '<path d="M1 1h8"/>' }]));
+        const play = yield* HtmlPlay.make(Menu, {
+          x: 10,
+          y: 20,
+          items: [
+            { id: 'open', label: 'Open', icon: 'folder', kbd: 'Enter' },
+            { head: 'Group' },
+            '-',
+            { id: 'off', label: 'Not now', disabled: true, title: 'Not in this look' },
+            { id: 'more', label: 'More', sub: true, icon: OWN },
+            { id: 'remove', label: 'Remove', danger: true },
+          ],
+        });
+        const drawn = Locator.elements(play.root.get(Locator.className('dlg-menu'))).map((e) => {
+          const attrs = LOOKED_AT.filter((a) => e.attrs?.[a]).map((a) => `${a}=${e.attrs?.[a]}`);
+          const text = Locator.textOf(e);
+          return [e.tag, ...attrs, ...(text ? [`| ${text}`] : [])].join(' ');
+        });
+        expect(drawn).toEqual([
+          'div class=dlg-menu pop | OpenGroupNot nowMoreRemove',
+          'div class=item data-testid=menu.item data-id=open data-kbd=Enter | Open',
+          'svg width=14 stroke=#8D91A5 viewBox=0 0 24 24',
+          'path',
+          'span | Open',
+          'div class=ghead | Group',
+          'div class=sep',
+          'div class=item off title=Not in this look data-testid=menu.item data-id=off aria-disabled=true | Not now',
+          'span | Not now',
+          'div class=item data-testid=menu.item data-id=more | More',
+          'svg width=14 data-own=my-0123abcd viewBox=0 0 10 10',
+          'path',
+          'span | More',
+          'svg width=9 stroke=currentColor viewBox=5 5 14 14',
+          'path',
+          'div class=item danger data-testid=menu.item data-id=remove | Remove',
+          'span | Remove',
+        ]);
       }),
     ).run;
   });
@@ -597,6 +661,66 @@ describe('renderer/next: the keys and the focus of a surface', () => {
         yield* s.close;
       }),
     );
+  });
+});
+
+describe('renderer/next: where the focus goes after a menu (divergence: D-099)', () => {
+  type Spot = { readonly tagName: string; readonly closest: () => unknown };
+  const spot = (tagName: string, pane: unknown = null): Spot => ({ tagName, closest: () => pane });
+  const paneOf = (...inside: readonly Spot[]) => ({ contains: (el: Spot) => inside.includes(el) });
+  const TERMINAL = spot('TEXTAREA');
+  const BODY = spot('BODY');
+  const PANEL = spot('DIV');
+  const tell = (doc: EventTarget, type: string, target: Spot) =>
+    doc.dispatchEvent(Object.defineProperty(new Event(type), 'target', { value: target }));
+  /** A page with the focus at `from`; each step is a key or a press on `on` that takes the focus to `to`. */
+  const after = (from: Spot, ...steps: readonly ('key' | { readonly on: Spot; readonly to: Spot })[]) => {
+    const doc = Object.assign(new EventTarget(), { activeElement: from, body: BODY });
+    rememberPresses(doc as unknown as Document);
+    for (const step of steps) {
+      if (step === 'key') tell(doc, 'keydown', doc.activeElement);
+      else {
+        tell(doc, 'pointerdown', step.on);
+        doc.activeElement = step.to;
+      }
+    }
+    return giveBackTo(doc as unknown as Document);
+  };
+  it('the press that opens the menu took it from a terminal or a field: back there first', () => {
+    expect(after(TERMINAL, { on: PANEL, to: BODY })).toEqual([TERMINAL, BODY]);
+    expect(after(TERMINAL, { on: PANEL, to: PANEL })).toEqual([TERMINAL, PANEL]);
+    const site = spot('WEBVIEW');
+    expect(after(site, { on: spot('BUTTON', paneOf(site)), to: spot('BUTTON') })[0]).toBe(site);
+  });
+  it('with no letters before the press, what has the focus now comes first', () => {
+    const button = spot('BUTTON');
+    expect(after(PANEL, { on: button, to: button })).toEqual([button, PANEL]);
+    expect(after(PANEL, { on: spot('DIV'), to: BODY })).toEqual([BODY, PANEL]);
+  });
+  it('the page of a site: the focus has left it before the press is told, its blur comes after', () => {
+    const site = spot('WEBVIEW');
+    const doc = Object.assign(new EventTarget(), { activeElement: BODY, body: BODY });
+    rememberPresses(doc as unknown as Document);
+    tell(doc, 'focus', site);
+    tell(doc, 'pointerdown', PANEL);
+    tell(doc, 'blur', site);
+    expect(giveBackTo(doc as unknown as Document)).toEqual([site, BODY]);
+    tell(doc, 'pointerdown', PANEL);
+    expect(giveBackTo(doc as unknown as Document)).toEqual([BODY, BODY]);
+  });
+  it('a press into a field is a choice of the person', () => {
+    const search = spot('INPUT');
+    expect(after(TERMINAL, { on: search, to: search })).toEqual([search]);
+  });
+  it('only the last press counts, and what a key opens gives the focus back to where it was', () => {
+    expect(after(TERMINAL, { on: PANEL, to: BODY }, { on: PANEL, to: PANEL })).toEqual([PANEL, BODY]);
+    const button = spot('BUTTON');
+    expect(after(TERMINAL, { on: button, to: button }, 'key')).toEqual([button]);
+    expect(after(TERMINAL)).toEqual([TERMINAL]);
+  });
+  it('a press in another part of a layout does not bring the first one back', () => {
+    const other = spot('DIV', paneOf());
+    expect(after(TERMINAL, { on: other, to: BODY })).toEqual([BODY]);
   });
 });
 
