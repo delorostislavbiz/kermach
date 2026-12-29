@@ -77,7 +77,7 @@ app.whenReady().then(async () => {
     const own = String(projectPage && projectPage.webContents.getURL()).split('?')[0];
     check(
       'the project window is on its new page',
-      /\/dist\/project\.html$/.test(own),
+      own.endsWith('/dist/project.html'),
       own.split('/').slice(-3).join('/'),
     );
   };

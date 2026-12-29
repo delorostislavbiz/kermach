@@ -1241,18 +1241,9 @@ switcher | color | var(--on-accent,#fff)
 switcher | color | #fff
 
 ## renderer/next/src/project/plus.ts
-MUTED | #8D91A5
 MAIN_ITEMS | color | #2091F6
 MAIN_ITEMS | color | #9B7BEA
 MAIN_ITEMS | color | #8D91A5
-PlusNoDeps | item | colorOf(muted)
-PlusNoDeps | el | item(#2091F6)
-PlusNoDeps | agentsItem | item(#2091F6)
-PlusNoDeps | system | item(#20A98C)
-PlusNoDeps | view | item(#2091F6)
-PlusNoDeps | view | item(#20A98C)
-PlusNoDeps | view | item(#9B7BEA)
-PlusNoDeps | view | item(#8E8E93)
 
 ## renderer/next/src/project/rail.ts
 railView | style | --p: $(c)

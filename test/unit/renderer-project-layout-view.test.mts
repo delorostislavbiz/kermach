@@ -129,7 +129,12 @@ describe('renderer/next: the layouts of the project page', () => {
             if (el) fire(el, 'mousedown', { button: 0 });
             return wait();
           }),
-        press: (id) => click(page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined),
+        press: (id) =>
+          click(
+            [...page.all(Locator.attr('id', id)), ...page.all(Locator.attr('data-id', id))][0] as
+              | TestHost.TestElement
+              | undefined,
+          ),
         items: () => all('menu.item').map((i) => i.attrs['data-id']),
         item: (id) => all('menu.item').find((i) => i.attrs['data-id'] === id),
         byClass: (name) => page.all(Locator.className(name)) as readonly TestHost.TestElement[],
@@ -404,6 +409,7 @@ describe('renderer/next: the layouts of the project page', () => {
     await open({ [GET]: () => saved, [LIST]: () => ({ sessions }), 'term:create': create }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
+        yield* page.press('newTab');
         yield* page.press('addShell');
         sessions = [tab('a2'), tab('b', { kind: 'claude' })];
         page.fake.fire('term:changed');
@@ -613,6 +619,7 @@ describe('renderer/next: the layouts of the project page', () => {
         Effect.gen(function* () {
           yield* page.measured();
           const lists = page.args(LIST).length;
+          yield* page.press('newTab');
           yield* page.press('addShell');
           expect(page.args(LIST), name).toHaveLength(lists);
           expect(
@@ -639,19 +646,15 @@ describe('renderer/next: the layouts of the project page', () => {
     bypass: false,
     warm: false,
     warmLast: null,
-    ...{
-      ctxWin: '',
-      ctxRun: '',
-      card: false,
-      state: '',
-      alive: true,
-      hidden: false,
-      connecting: false,
-    },
-    ...{
-      failed: false,
-      notice: '',
-    },
+    ctxWin: '',
+    ctxRun: '',
+    card: false,
+    state: '',
+    alive: true,
+    hidden: false,
+    connecting: false,
+    failed: false,
+    notice: '',
   });
 
   it('P35: a part that waits for its tab takes one that a plugin opened and does not show, at once; the keys stay (project-page.js:759)', async () => {

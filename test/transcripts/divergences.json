@@ -30348,5 +30348,283 @@
         "page.tabCount.waiting"
       ]
     }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "browser.brauzer",
+      "keys": {
+        "browser.plusNote": "Сторінка поруч із вашою роботою"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "git.multiButton",
+      "keys": {
+        "git.multiNote": "Кожен працює у власній копії"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "git.multiCompare",
+      "keys": {
+        "git.multiCompareNote": "Що вийшло з такого завдання"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "md.novyyDokumentMd",
+      "keys": {
+        "md.newNote": "Порожній документ у проєкті"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "md.otkrytMd2",
+      "keys": {
+        "md.openNote": "Прочитати й змінити документ"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "page.novayaVkladka",
+      "keys": {
+        "page.plusAgents": "Агенти",
+        "page.plusWithout": "Без агента",
+        "page.plusSpecial": "Особливе",
+        "page.plusAsks": "Питає, перш ніж щось змінити чи запустити",
+        "page.plusAsksNot": "Виконує команди, не питаючи вас",
+        "page.plusFound": "Знайдено на цьому комп'ютері",
+        "page.plusNamed": "Агент з іменем",
+        "page.plusNamedNote": "Усього {n}: з ваших папок і цього проєкту",
+        "page.plusOurs": "З цього проєкту",
+        "page.plusYours": "Ваші",
+        "page.plusPowerShell": "PowerShell у папці проєкту",
+        "page.plusShell": "Командний рядок у папці проєкту",
+        "page.plusPages": "Інша сторінка",
+        "page.plusDocs": "документи",
+        "page.plusPrompts": "промпти",
+        "page.plusSeveral": "кілька агентів",
+        "page.plusCompanion": "Друга розмова про одну тему",
+        "page.plusCredits": "Claude на кредитах API",
+        "page.plusPaid": "Оплата з вашого ключа, а не з підписки",
+        "page.plusAdd": "Додати агента…"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "prompts.nazvanie",
+      "keys": {
+        "prompts.plusNote": "Що агент читає перед початком роботи"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "remove": {
+      "field": "dict",
+      "keys": ["page.agentsDlg", "page.agenty", "page.credits"]
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:canHistory",
+      "kind": "invoke",
+      "args": [7],
+      "answer": false
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:canHistory",
+      "kind": "invoke",
+      "args": [null],
+      "answer": false
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:canHistory",
+      "kind": "invoke",
+      "args": [
+        {
+          "crooked": true
+        }
+      ],
+      "answer": false
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:canHistory",
+      "kind": "invoke",
+      "args": ["<x × 100000>"],
+      "answer": false
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:enableHistory",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "нет проекта 7"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:enableHistory",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "error": "нет проекта undefined"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:enableHistory",
+      "kind": "invoke",
+      "args": [
+        {
+          "crooked": true
+        }
+      ],
+      "answer": {
+        "error": "нет проекта [object Object]"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:enableHistory",
+      "kind": "invoke",
+      "args": ["<x × 100000>"],
+      "answer": {
+        "error": "нет проекта <x × 100000>"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов projects:canHistory: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов projects:enableHistory: данные не по договору ([0]: Expected string) — обработан как пришёл"
+      ]
+    }
   }
 ]

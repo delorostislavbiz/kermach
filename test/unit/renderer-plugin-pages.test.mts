@@ -807,7 +807,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
     );
   });
 
-  it('P28, t199, t1121: the items of the plugins stand in "+", "Browser" first after the divider; a press reaches the plugin', async () => {
+  it('P28, t199, t1121: the items of the plugins stand in "New tab", "Browser" by itself, the others beside "Another page"; a press reaches the plugin', async () => {
     await open(LIST, (page) =>
       Effect.gen(function* () {
         page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
@@ -816,27 +816,44 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         plugins()?.answer({ what: 'button', id: 'addMarkdownNew', label: 'New .md', icon: 'file', color: '#20A98C' });
         plugins()?.answer({ what: 'button', id: 'addBrowser', label: 'Browser', icon: 'globe', color: '#2091F6' });
         plugins()?.answer({ what: 'button', id: 'addPrompts', label: 'Prompts', icon: 'plus', color: '#8D91A5' });
-        plugins()?.answer({ what: 'button', id: 'addMarkdownNew', label: 'New .md document', icon: 'file', color: '' });
+        plugins()?.answer({
+          what: 'button',
+          id: 'addMarkdownNew',
+          label: 'New .md document',
+          icon: 'file',
+          color: '',
+          note: 'An empty one',
+          sign: 'file-plus',
+        });
         yield* page.wait();
-        const adds = page.byId('adds');
-        const ids = ((adds?.children ?? []) as TestHost.TestElement[]).map((e) => e.attrs?.['id'] ?? '');
-        const at = (id: string) => ids.indexOf(id);
-        expect(at('addBrowser')).toBeGreaterThan(at('addsSep'));
-        expect(at('addBrowser')).toBeLessThan(at('addMarkdownNew'));
-        expect(at('addMarkdownNew')).toBeLessThan(at('addPrompts'));
-        expect(at('addPrompts')).toBeLessThan(at('addsDlgSep'));
-        const md = page.byId('addMarkdownNew');
-        expect([md?.attrs['data-icon'], md && Locator.textOf(md as never)]).toEqual(['file', 'New .md document']);
-        expect(page.byId('addsSep')?.attrs['hidden']).toBeUndefined();
+        const newTab = page.byId('newTab');
+        if (newTab) Locator.fire(newTab, 'click', { clickCount: 1 });
+        yield* page.wait();
+        const item = (id: string) => page.root.all(Locator.attr('data-id', id))[0] as TestHost.TestElement | undefined;
+        const beside = (page.root.all(Locator.className('dlg-menu')) as TestHost.TestElement[])[1];
+        expect(beside && Locator.elements(beside as never).flatMap((e) => e.attrs['data-id'] ?? [])).toEqual([
+          'addMarkdownNew',
+          'addPrompts',
+        ]);
+        expect(item('addBrowser')).toBeDefined();
+        const md = item('addMarkdownNew');
+        expect(md && Locator.textOf(md as never)).toBe('New .md documentAn empty one');
+        const pages = item('addPages');
+        if (pages) Locator.fire(pages, 'click', { pointerType: '' });
+        yield* page.wait();
         if (md) Locator.fire(md, 'click', {});
         yield* page.wait();
         expect((plugins()?.mount.args as { pressed?: unknown } | undefined)?.pressed).toEqual({
           id: 'addMarkdownNew',
           n: 1,
         });
+        expect(item('addBrowser')).toBeUndefined();
         plugins()?.answer({ what: 'unbutton', id: 'addMarkdownNew' });
         yield* page.wait();
-        expect(page.byId('addMarkdownNew')).toBeUndefined();
+        if (newTab) Locator.fire(page.byId('newTab')!, 'click', { clickCount: 1 });
+        yield* page.wait();
+        expect(item('addPrompts')).toBeDefined();
+        expect(item('addMarkdownNew')).toBeUndefined();
       }),
     );
   });

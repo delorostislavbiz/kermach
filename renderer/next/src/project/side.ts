@@ -30,12 +30,12 @@ export const panelIcon = <M>(h: Html.H<M>) =>
     h.el('path').attrs({ d: 'M9.5 4.5v15' }),
   );
 /** "+ New tab": the root measures it, for the place of the menu of a companion's agent (P30). */
-export const NewTabRef = Html.ref('ProjectNewTab', 'div');
+export const NewTabRef = Html.ref('ProjectNewTab', 'button');
 
 export type SideProps<M> = {
   readonly tr: Translator;
-  /** "+ New tab" was pressed; the menu "+" is open from it. */
-  readonly newTab: M;
+  /** "+ New tab" was pressed, by a key or not; its menu is open. */
+  readonly newTab: (keys: boolean) => M;
   readonly newTabOpen: boolean;
   /** "Hide sidebar" was pressed (P3). */
   readonly hide: M;
@@ -51,12 +51,19 @@ export const side = <M>(h: Html.H<M>, { tr, newTab, newTabOpen, hide, tabs, foot
   const { t } = tr;
   return h.div.id('side').children(
     h.div.id('sideTop').children(
-      h.div
+      h.button
         .id('newTab')
         .ref(NewTabRef)
         .class(newTabOpen && 'open')
-        .on('click', newTab)
-        .attrs({ title: t('page.novayaVkladka', 'New tab'), 'data-testid': TESTID.projectNewTab })
+        .on('click', ({ clickCount }) => newTab(clickCount === 0))
+        .on('keydown', ({ key }) => (key === 'ArrowDown' ? newTab(true) : undefined), { preventDefault: true })
+        .attrs({
+          type: 'button',
+          title: t('page.novayaVkladka', 'New tab'),
+          'aria-haspopup': 'menu',
+          'aria-expanded': newTabOpen ? 'true' : 'false',
+          'data-testid': TESTID.projectNewTab,
+        })
         .children(lucide(h, 'plus'), h.span.id('newTabTx').children(t('page.novayaVkladka', 'New tab'))),
       h.div.id('sideHide').attr('title', t('page.skrytPanel', 'Hide sidebar')).on('click', hide).children(panelIcon(h)),
     ),

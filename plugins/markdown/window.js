@@ -357,8 +357,8 @@
 
     /** The "+" menu items. They are called after a language change too: a repeated addButton with the same id changes the label in place (t287, t304). */
     function addButtons() {
-      pages.addButton('addMarkdownNew', I18n.t('md.novyyDokumentMd', 'New .md document'), newDoc, { icon: 'file', color: COLOR });
-      pages.addButton('addMarkdownOpen', I18n.t('md.otkrytMd2', 'Open .md…'), openMenu, { icon: 'folder', color: COLOR });
+      pages.addButton('addMarkdownNew', I18n.t('md.novyyDokumentMd', 'New .md document'), newDoc, { icon: 'file', color: COLOR, sign: 'file-plus', note: I18n.t('md.newNote', 'An empty document in the project') });
+      pages.addButton('addMarkdownOpen', I18n.t('md.otkrytMd2', 'Open .md…'), openMenu, { icon: 'folder', color: COLOR, sign: 'folder-open', note: I18n.t('md.openNote', 'Read and change a document') });
     }
 
     /** The view: parsing, cleaning, and images by a relative path go through the bridge. @param {Doc} d */

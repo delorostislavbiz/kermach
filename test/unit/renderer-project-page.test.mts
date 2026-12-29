@@ -840,11 +840,35 @@ describe('renderer/next: the minimal project page', () => {
   const idsRecord = recorded('project-ids');
   /** divergence: D-100. The parts that went in 1.5.0: the strip of tabs, the old head and buttons of the list, the plain name, the strip of colour in the head. */
   const GONE = [
-    ...['termCount', 'sideAdds', 'sideSet', 'tabs', 'plus', 'bgBtn'],
-    ...['sideTint', 'pColor', 'pIcon', 'pName', 'bgList'],
+    'termCount',
+    'sideAdds',
+    'sideSet',
+    'tabs',
+    'plus',
+    'bgBtn',
+    'sideTint',
+    'pColor',
+    'pIcon',
+    'pName',
+    'bgList',
+  ];
+  /** divergence: D-103. The items of the menu "New tab": in the page only while it is open, as `data-id` (renderer-project-plus.test.mts). */
+  const IN_MENU = [
+    'addClaude',
+    'addClaudeBypass',
+    'addCredits',
+    'addCodex',
+    'addShell',
+    'addCompanion',
+    'addsSep',
+    'addAgents',
+    'addsAgents',
+    'addsDlgSep',
+    'addAgentsDlg',
+    'addHistory',
   ];
 
-  it('P25, P1, P2, P5, P7, P8, P11, P23, P28: the cases "three tabs" and "empty" draw every recorded id but those of D-100, in its order', async () => {
+  it('P25, P1, P2, P5, P7, P8, P11, P23, P28: the cases "three tabs" and "empty" draw every recorded id but those of D-100 and D-103, in its order', async () => {
     for (const drawn of [ProjectFrameCases.threeTabs, ProjectFrameCases.empty])
       await Effect.runPromise(
         Effect.gen(function* () {
@@ -853,8 +877,9 @@ describe('renderer/next: the minimal project page', () => {
           yield* TestHost.settle;
           const legacy = idsRecord.get<string[]>('ids');
           expect(legacy.filter((id) => GONE.includes(id))).toEqual(GONE);
+          expect(legacy.filter((id) => IN_MENU.includes(id))).toEqual(IN_MENU);
           expect(page.root.all(Locator.attr('id')).map((el) => el.attrs['id'])).toEqual(
-            legacy.filter((id) => !GONE.includes(id)),
+            legacy.filter((id) => !GONE.includes(id) && !IN_MENU.includes(id)),
           );
         }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
       );

@@ -259,8 +259,8 @@ function gitMultiSetup(host, icon, esc) {
 
   /** The "+" menu items. "Compare solutions" appears only when there is a launch. */
   function buttons() {
-    host.pages.addButton('addGitMulti', I18n.t('git.multiButton', 'Task for several agents'), ask, { icon: 'layers', color: COLOR });
-    if (runs.length) host.pages.addButton('addGitMultiShow', I18n.t('git.multiCompare', 'Compare solutions'), () => openPage(runs[0].id), { icon: 'layers', color: COLOR });
+    host.pages.addButton('addGitMulti', I18n.t('git.multiButton', 'Task for several agents'), ask, { icon: 'layers', color: COLOR, sign: 'layers', note: I18n.t('git.multiNote', 'Each works in a copy of its own') });
+    if (runs.length) host.pages.addButton('addGitMultiShow', I18n.t('git.multiCompare', 'Compare solutions'), () => openPage(runs[0].id), { icon: 'layers', color: COLOR, sign: 'columns-2', note: I18n.t('git.multiCompareNote', 'What came out of such a task') });
     else host.pages.removeButton('addGitMultiShow');
   }
 

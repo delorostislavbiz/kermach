@@ -289,7 +289,9 @@ const goOff = async (from) => {
 /** An item of the menu of the button "New tab". */
 const plus = async (id) => {
   await press('#newTab');
-  await press(`#adds #${id}`);
+  // The item of a plugin stands in the menu beside "Another page".
+  if (id !== 'addBrowser') await press('#adds [data-id="addPages"]');
+  await press(`#adds [data-id="${id}"]`);
 };
 /** The row of a plugin: it is not on the screen but in the menu of the right panel, which is opened for it. */
 const row = async (id) => {
