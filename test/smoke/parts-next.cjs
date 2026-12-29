@@ -472,6 +472,7 @@ const dialogs = async (p, d, t, a) => {
     await hit('.dlg.set button.open');
     await until(async () => !!(await title()) && !(await js("!!document.querySelector('.dlg.set')")), 40);
   };
+  const walked = new Set();
   for (const [name, open, by, how] of [
     ['the name of a tab by F2', byKey, 'Esc held down', () => key('Escape', 3)],
     ['the name of a tab by F2', byKey, 'Enter held down', () => key('Return', 3)],
@@ -505,12 +506,26 @@ const dialogs = async (p, d, t, a) => {
     await open();
     const opened = !!(await until(title, 40));
     await sleep(200);
-    // Tab stays inside: as many as take the focus out of the longest of them, one back over its beginning, and round again.
+    // Tab stays inside: one back over its beginning, and forward again; once for each dialog, the whole way round.
     const inside = () => js("!!document.activeElement.closest('.dlg')");
     await key('Tab', 0, ['shift']);
     const round = [await inside()];
     await key('Tab');
     round.push(await inside());
+    if (!walked.has(name)) {
+      walked.add(name);
+      await js('window.smokeStart = document.activeElement');
+      let stops = 0;
+      let out = '';
+      for (let back = false; !back && !out && stops < 150; stops++) {
+        await key('Tab');
+        const at = await js(`(() => { const at = document.activeElement;
+          return { back: at === window.smokeStart, in: !!at.closest('.dlg') && at.getClientRects().length > 0, name: at.outerHTML.slice(0, 120) }; })()`);
+        back = at.back;
+        if (!at.in) out = at.name;
+      }
+      check(`${name}: Tab goes all the way round inside it (${stops} stops)`, !out && stops < 150, out);
+    }
     if (by.startsWith('Enter')) await js("document.querySelector('.dlg [data-focus]')?.focus()");
     await how();
     const gone = !!(await until(async () => !(await title()), 40));
