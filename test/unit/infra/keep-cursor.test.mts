@@ -1,6 +1,5 @@
 // Unit tests (plan 7.1; the module is in infra/ since plan 03 S7.8: it works on xterm objects) that replace the source-reading checks t1181-resize/replay.js and
-// t2059-safe/cursor-probe.js. The same cases run on two providers:
-//   legacy — the functions cut out of daemon/daemon.js as text (what the ported checks do), the reference;
+// t2059-safe/cursor-probe.js, which run the same cases on the text of the legacy daemon. Here they run on two providers:
 //   next   — daemon/next/infra/keep-cursor.ts;
 //   page   — renderer/next/src/terminal/keep-cursor.ts, the copy of the project page (X2 of the inventory).
 //            Its `to` is an object only, and it has a platform parameter instead of `process.platform`.
@@ -20,26 +19,14 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const { Terminal } = require('@xterm/headless');
 const { Unicode11Addon } = require('@xterm/addon-unicode11');
 
-const legacy = (log: (m: string) => void): KeepCursor => {
-  const src = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
-  const pick = (name: string): string => {
-    const a = src.indexOf(`function ${name}(`);
-    if (a < 0) throw new Error(`no function ${name} in daemon/daemon.js`);
-    return src.slice(a, src.indexOf('\n}\n', a) + 2);
-  };
-  const names = ['rowCells', 'keepCursor', 'keepCursorNow', 'keepBottom'];
-  return new Function('log', `${names.map(pick).join('\n')}\nreturn { ${names.join(', ')} };`)(log);
-};
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const windows = process.platform === 'win32';
 const providers: Array<[string, (log: (m: string) => void) => KeepCursor]> = [
-  ['legacy', legacy],
   ['next', makeKeepCursor],
   ['page', (log) => makePageKeepCursor(log, windows) as unknown as KeepCursor],
 ];
 /** The start of the journal line of a failure: the daemon names the screen copy, the page names the terminal. */
 const LOG_START: Record<string, string> = {
-  legacy: 'копия экрана: сбой при смене размера (',
   next: 'копия экрана: сбой при смене размера (',
   page: 'терминал: сбой при смене размера (',
 };

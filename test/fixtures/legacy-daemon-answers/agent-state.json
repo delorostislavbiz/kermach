@@ -1,0 +1,992 @@
+{
+  "setState": {
+    "claude/claude: none → working": [
+      "hook f0c3dcd61ef7",
+      "osc9 eb1a83e3846b",
+      "title e7ac204b510b",
+      "input 8aec525dad43",
+      "busy 697b0991663f"
+    ],
+    "claude/claude: none → done": [
+      "hook 0c2d2ef4c6bd",
+      "osc9 e6cfc8919598",
+      "title c1c0b92b4c6f",
+      "input 70252b37cbf4",
+      "busy 062b81465a4d"
+    ],
+    "claude/claude: none → waiting": [
+      "hook 5e6260f7625b",
+      "osc9 6a8425e1071b",
+      "title ea54f780dfbe",
+      "input 726314c48eef",
+      "busy fc85df8782c9"
+    ],
+    "claude/claude: none → error": [
+      "hook b4098889cb39",
+      "osc9 bab38e8576f2",
+      "title c7097c1f2f41",
+      "input 666c1c48e5b7",
+      "busy cb5d48c0e165"
+    ],
+    "claude/claude: working → working": [
+      "hook 9d0f28aac141",
+      "osc9 9d0f28aac141",
+      "title d724cef0d563",
+      "input 9d0f28aac141",
+      "busy 9d0f28aac141"
+    ],
+    "claude/claude: working → done": [
+      "hook 67a28a0f72b1",
+      "osc9 7eb752efbc01",
+      "title 48292d9efeda",
+      "input cefb9a065918",
+      "busy 9589209b5358"
+    ],
+    "claude/claude: working → waiting": [
+      "hook b95f27d93c05",
+      "osc9 10fa0f7c502b",
+      "title cf43c6c2ce76",
+      "input 1ab78517929c",
+      "busy 499d37fcf01c"
+    ],
+    "claude/claude: working → error": [
+      "hook e565fb05ac3a",
+      "osc9 2013a9683029",
+      "title 8d37389b637e",
+      "input 09387d56b6a6",
+      "busy 787ee46f6640"
+    ],
+    "claude/claude: done → working": [
+      "hook 71c4ad7dc89c",
+      "osc9 aaa33094c86b",
+      "title 3a7b91b6d0da",
+      "input b983fcd1a6c0",
+      "busy 6d95c9c440d2"
+    ],
+    "claude/claude: done → done": [
+      "hook 442aed149b13",
+      "osc9 0284776e2da9",
+      "title fe4a49159483",
+      "input a42c2b81012e",
+      "busy a42c2b81012e"
+    ],
+    "claude/claude: done → waiting": [
+      "hook 6c7e5da7671a",
+      "osc9 327e2d2242ab",
+      "title 26f2fbd3c63e",
+      "input 273a4a803649",
+      "busy c3dce322f434"
+    ],
+    "claude/claude: done → error": [
+      "hook a3c2c56f85dc",
+      "osc9 261ae24a1863",
+      "title b18feb94c6a4",
+      "input ee9f1f1cfc83",
+      "busy fdd426f15b0c"
+    ],
+    "claude/claude: waiting → working": [
+      "hook 3313cb3af1f0",
+      "osc9 fc3ec8e89ca0",
+      "title 96db3478bdd9",
+      "input a96ffd37e8fb",
+      "busy a8a2475f7e17"
+    ],
+    "claude/claude: waiting → done": [
+      "hook e79c1a5d696e",
+      "osc9 8f5e4e5a2010",
+      "title 3b13c12b43f9",
+      "input a401e11b8526",
+      "busy 81a1704fec52"
+    ],
+    "claude/claude: waiting → waiting": [
+      "hook 5faab483f4ae",
+      "osc9 62679b7c8ef5",
+      "title 98458d71bba6",
+      "input 98458d71bba6",
+      "busy 98458d71bba6"
+    ],
+    "claude/claude: waiting → error": [
+      "hook 5c156aef4571",
+      "osc9 a327f48e109d",
+      "title dd3d95606fa9",
+      "input b891d78f1e01",
+      "busy d0f69b538e4f"
+    ],
+    "claude/claude: error → working": [
+      "hook 532dcbeecdf8",
+      "osc9 111f598f0f8c",
+      "title f954c5d9b4e6",
+      "input 7a9556b61378",
+      "busy 49e435913568"
+    ],
+    "claude/claude: error → done": [
+      "hook d5b472cd5a39",
+      "osc9 24161fbd54e2",
+      "title 3238af7dcd55",
+      "input 16cef54ebfca",
+      "busy e40496b90096"
+    ],
+    "claude/claude: error → waiting": [
+      "hook 3c06dce51e5e",
+      "osc9 4b73fac64d78",
+      "title dbcdb23ae451",
+      "input d193bc1edc93",
+      "busy 2cff2d6c45bd"
+    ],
+    "claude/claude: error → error": [
+      "hook 0df83f86eb52",
+      "osc9 87e74e4e522f",
+      "title 068161aa3e81",
+      "input 068161aa3e81",
+      "busy 068161aa3e81"
+    ],
+    "codex/codex: none → working": [
+      "hook a59e0f829f3c",
+      "osc9 fb41ecd4496b",
+      "title 9b1f5ef12d6e",
+      "input 0b248eda2c83",
+      "busy 39f4bf62c677"
+    ],
+    "codex/codex: none → done": [
+      "hook dafc28894d37",
+      "osc9 8599f752bf90",
+      "title 5ce3e35c0bf3",
+      "input 4f2fe5933af7",
+      "busy d3cfc75dd700"
+    ],
+    "codex/codex: none → waiting": [
+      "hook 402628cbb016",
+      "osc9 d6b55dbd39c0",
+      "title 9cb04bd32435",
+      "input 4528ffd1fb96",
+      "busy d839ce3d9b6a"
+    ],
+    "codex/codex: none → error": [
+      "hook ae6f249d44a8",
+      "osc9 13632668411d",
+      "title 3b9a108162e0",
+      "input 31358387c6e9",
+      "busy c87804f65a3e"
+    ],
+    "codex/codex: working → working": [
+      "hook 8df0a904bc6b",
+      "osc9 8df0a904bc6b",
+      "title b376bb0b9ee8",
+      "input 8df0a904bc6b",
+      "busy 8df0a904bc6b"
+    ],
+    "codex/codex: working → done": [
+      "hook b0a0b47189f4",
+      "osc9 77ed7e587433",
+      "title c2ea080be326",
+      "input a372b7690821",
+      "busy cbd2e588c2f8"
+    ],
+    "codex/codex: working → waiting": [
+      "hook f07a1cbbfdc6",
+      "osc9 cde35940352c",
+      "title 952a244dffb9",
+      "input cdb992d87507",
+      "busy c61f7b9745cd"
+    ],
+    "codex/codex: working → error": [
+      "hook 474d2698f6bb",
+      "osc9 1e7dc7f6b49f",
+      "title a51ab0e93e4f",
+      "input 45fecca7d464",
+      "busy 3db6a27f6c52"
+    ],
+    "codex/codex: done → working": [
+      "hook 753ad02616e3",
+      "osc9 5bb5d33a7a88",
+      "title d37f1fc31357",
+      "input 650db10db4fc",
+      "busy f3b4e2ccf846"
+    ],
+    "codex/codex: done → done": [
+      "hook 26b788feec74",
+      "osc9 04ff2ac35716",
+      "title c83a038b7a83",
+      "input cbc55a56789b",
+      "busy cbc55a56789b"
+    ],
+    "codex/codex: done → waiting": [
+      "hook c0af2ccc42da",
+      "osc9 cc3a2ac2e666",
+      "title 0813a1f99dd7",
+      "input 921414e261ff",
+      "busy 832dbbec0502"
+    ],
+    "codex/codex: done → error": [
+      "hook e43ec80b2ec2",
+      "osc9 a278037b6358",
+      "title 05acb9712be6",
+      "input f149451505fa",
+      "busy cbacb9f831f3"
+    ],
+    "codex/codex: waiting → working": [
+      "hook 91eb246146f1",
+      "osc9 7165cff93f85",
+      "title 3d135dec6b9d",
+      "input f1823b13c1ff",
+      "busy 41e0e5fdeb06"
+    ],
+    "codex/codex: waiting → done": [
+      "hook 3e2cbaa73f10",
+      "osc9 a086d4c38c37",
+      "title a7903c1a50a7",
+      "input bc79d6c1d7f1",
+      "busy 4af30900a621"
+    ],
+    "codex/codex: waiting → waiting": [
+      "hook e77bf28cc23c",
+      "osc9 fcc21bf976b9",
+      "title 70209ac2493e",
+      "input 70209ac2493e",
+      "busy 70209ac2493e"
+    ],
+    "codex/codex: waiting → error": [
+      "hook 2c6a04848fce",
+      "osc9 68b1204ee5ee",
+      "title e95c78aa36da",
+      "input e64b35b12631",
+      "busy 3d328fb709dd"
+    ],
+    "codex/codex: error → working": [
+      "hook d45668e1ea3c",
+      "osc9 72c8b6adbc62",
+      "title f4c955f0e9ce",
+      "input fb0dec9c1328",
+      "busy bd6d0c2817bb"
+    ],
+    "codex/codex: error → done": [
+      "hook 654b663c167d",
+      "osc9 dcea806dd5c6",
+      "title 56375dd4db1b",
+      "input 1a895e828ba8",
+      "busy 0801bb5d2936"
+    ],
+    "codex/codex: error → waiting": [
+      "hook 6b105ecab779",
+      "osc9 df3b0c65d4e4",
+      "title 17919a44d640",
+      "input db2a60550e8a",
+      "busy f3469f79d80e"
+    ],
+    "codex/codex: error → error": [
+      "hook 5126424f65e2",
+      "osc9 fe081f3019ca",
+      "title 0f9885aeef7f",
+      "input 0f9885aeef7f",
+      "busy 0f9885aeef7f"
+    ],
+    "grok/grok: none → working": [
+      "hook 01819fc59790",
+      "osc9 fd124986bc4d",
+      "title 573a9a2e82bf",
+      "input e520c487908d",
+      "busy 490fb9374ac2"
+    ],
+    "grok/grok: none → done": [
+      "hook 76b97d5bbcf0",
+      "osc9 4e7a75e77af4",
+      "title 702acfd86808",
+      "input 06fac6ae85a1",
+      "busy cef1e6d56651"
+    ],
+    "grok/grok: none → waiting": [
+      "hook dac0866311c3",
+      "osc9 1d256e4ac385",
+      "title 12f56fc1a35b",
+      "input 3f71bc611108",
+      "busy 915ffdb59519"
+    ],
+    "grok/grok: none → error": [
+      "hook 579693ad9c24",
+      "osc9 8c502feb2a87",
+      "title d4bcec81cd30",
+      "input 8bb8c20960ab",
+      "busy c3d8b1d19291"
+    ],
+    "grok/grok: working → working": [
+      "hook 3d67816431c6",
+      "osc9 3d67816431c6",
+      "title 8ca3bff3e141",
+      "input 3d67816431c6",
+      "busy 3d67816431c6"
+    ],
+    "grok/grok: working → done": [
+      "hook 3ff80170429c",
+      "osc9 e8e96e49e03b",
+      "title 9ee16bd3ea02",
+      "input c4405093c46b",
+      "busy 700eace776ac"
+    ],
+    "grok/grok: working → waiting": [
+      "hook 52e118e9a5b2",
+      "osc9 311611f77412",
+      "title b187067e77de",
+      "input 3d87006371a4",
+      "busy 0d55d9d5d36e"
+    ],
+    "grok/grok: working → error": [
+      "hook 03f469fc1f53",
+      "osc9 2fb6ae52bf66",
+      "title fc4d42b92e0a",
+      "input f911440e3ce0",
+      "busy d028cbada638"
+    ],
+    "grok/grok: done → working": [
+      "hook 0770b4d8347c",
+      "osc9 a0eb8e34501f",
+      "title e9fe22be9b06",
+      "input 1d67cf4a7868",
+      "busy 5590db5de500"
+    ],
+    "grok/grok: done → done": [
+      "hook 85ac8c5fc60b",
+      "osc9 1b05fcef3f88",
+      "title 5f6ec11999a1",
+      "input 460a579df624",
+      "busy 460a579df624"
+    ],
+    "grok/grok: done → waiting": [
+      "hook 7060ad7ce908",
+      "osc9 0520519bd197",
+      "title 43033e6c1ccf",
+      "input 707d44a910cd",
+      "busy 3051797ba4ff"
+    ],
+    "grok/grok: done → error": [
+      "hook 0fd0730dcd40",
+      "osc9 368090da7eb0",
+      "title f47fb22a75c4",
+      "input 36b6343c5a3a",
+      "busy c4a8305d19de"
+    ],
+    "grok/grok: waiting → working": [
+      "hook ca49b17d52c8",
+      "osc9 18ad681764d6",
+      "title 1c92deb4d960",
+      "input 9a946f50d011",
+      "busy 82d1bef01e58"
+    ],
+    "grok/grok: waiting → done": [
+      "hook bce9b57b1a75",
+      "osc9 866d0882c9e8",
+      "title ffee943c4ccc",
+      "input 14d953887d95",
+      "busy 1a5c21f8991f"
+    ],
+    "grok/grok: waiting → waiting": [
+      "hook f41be89c98de",
+      "osc9 1527a7525595",
+      "title 1103ebd6099d",
+      "input 1103ebd6099d",
+      "busy 1103ebd6099d"
+    ],
+    "grok/grok: waiting → error": [
+      "hook cd6b3e92ce55",
+      "osc9 7a97445b6e26",
+      "title cb5fdd720ab8",
+      "input 4abacffd1db2",
+      "busy bb5334a19b8d"
+    ],
+    "grok/grok: error → working": [
+      "hook c7920e455ccc",
+      "osc9 d6c4e632a2b2",
+      "title e64f78eb744c",
+      "input c2c76287db11",
+      "busy e6359d38d154"
+    ],
+    "grok/grok: error → done": [
+      "hook 828c00b75da4",
+      "osc9 5f03c76cb778",
+      "title 19873a0eefe7",
+      "input fb2179ed6475",
+      "busy b35704f09265"
+    ],
+    "grok/grok: error → waiting": [
+      "hook b6242d656068",
+      "osc9 dbb6cd531bf2",
+      "title 504feeb1d356",
+      "input 50fdf4b33f87",
+      "busy 2b4a411d1655"
+    ],
+    "grok/grok: error → error": [
+      "hook 539f71b8715a",
+      "osc9 10acbee069cb",
+      "title 2bb1c5d2a282",
+      "input 2bb1c5d2a282",
+      "busy 2bb1c5d2a282"
+    ],
+    "none/none: none → working": [
+      "hook 7f23fdecc855",
+      "osc9 7f23fdecc855",
+      "title e5ae3b58fd45",
+      "input 7f23fdecc855",
+      "busy 7f23fdecc855"
+    ],
+    "none/none: none → done": [
+      "hook 7f23fdecc855",
+      "osc9 7f23fdecc855",
+      "title 6ec4565a7063",
+      "input 7f23fdecc855",
+      "busy 7f23fdecc855"
+    ],
+    "none/none: none → waiting": [
+      "hook 7f23fdecc855",
+      "osc9 7f23fdecc855",
+      "title 7f23fdecc855",
+      "input 7f23fdecc855",
+      "busy 7f23fdecc855"
+    ],
+    "none/none: none → error": [
+      "hook 7f23fdecc855",
+      "osc9 7f23fdecc855",
+      "title 7f23fdecc855",
+      "input 7f23fdecc855",
+      "busy 7f23fdecc855"
+    ],
+    "none/none: working → working": [
+      "hook 1a1e7926b52a",
+      "osc9 1a1e7926b52a",
+      "title 6289900eeac2",
+      "input 1a1e7926b52a",
+      "busy 1a1e7926b52a"
+    ],
+    "none/none: working → done": [
+      "hook 1a1e7926b52a",
+      "osc9 1a1e7926b52a",
+      "title 0b9ed2cd05c4",
+      "input 1a1e7926b52a",
+      "busy 1a1e7926b52a"
+    ],
+    "none/none: working → waiting": [
+      "hook 1a1e7926b52a",
+      "osc9 1a1e7926b52a",
+      "title 1a1e7926b52a",
+      "input 1a1e7926b52a",
+      "busy 1a1e7926b52a"
+    ],
+    "none/none: working → error": [
+      "hook 1a1e7926b52a",
+      "osc9 1a1e7926b52a",
+      "title 1a1e7926b52a",
+      "input 1a1e7926b52a",
+      "busy 1a1e7926b52a"
+    ],
+    "none/none: done → working": [
+      "hook 63280f8c52c0",
+      "osc9 63280f8c52c0",
+      "title 7029f01000bd",
+      "input 63280f8c52c0",
+      "busy 63280f8c52c0"
+    ],
+    "none/none: done → done": [
+      "hook 63280f8c52c0",
+      "osc9 63280f8c52c0",
+      "title 1ffce56c65f7",
+      "input 63280f8c52c0",
+      "busy 63280f8c52c0"
+    ],
+    "none/none: done → waiting": [
+      "hook 63280f8c52c0",
+      "osc9 63280f8c52c0",
+      "title 63280f8c52c0",
+      "input 63280f8c52c0",
+      "busy 63280f8c52c0"
+    ],
+    "none/none: done → error": [
+      "hook 63280f8c52c0",
+      "osc9 63280f8c52c0",
+      "title 63280f8c52c0",
+      "input 63280f8c52c0",
+      "busy 63280f8c52c0"
+    ],
+    "none/none: waiting → working": [
+      "hook ff74fa623f5e",
+      "osc9 ff74fa623f5e",
+      "title d30791042930",
+      "input ff74fa623f5e",
+      "busy ff74fa623f5e"
+    ],
+    "none/none: waiting → done": [
+      "hook ff74fa623f5e",
+      "osc9 ff74fa623f5e",
+      "title 617054b58271",
+      "input ff74fa623f5e",
+      "busy ff74fa623f5e"
+    ],
+    "none/none: waiting → waiting": [
+      "hook ff74fa623f5e",
+      "osc9 ff74fa623f5e",
+      "title ff74fa623f5e",
+      "input ff74fa623f5e",
+      "busy ff74fa623f5e"
+    ],
+    "none/none: waiting → error": [
+      "hook ff74fa623f5e",
+      "osc9 ff74fa623f5e",
+      "title ff74fa623f5e",
+      "input ff74fa623f5e",
+      "busy ff74fa623f5e"
+    ],
+    "none/none: error → working": [
+      "hook a6dab3249681",
+      "osc9 a6dab3249681",
+      "title 331dc2ec01b0",
+      "input a6dab3249681",
+      "busy a6dab3249681"
+    ],
+    "none/none: error → done": [
+      "hook a6dab3249681",
+      "osc9 a6dab3249681",
+      "title a4df0de512b8",
+      "input a6dab3249681",
+      "busy a6dab3249681"
+    ],
+    "none/none: error → waiting": [
+      "hook a6dab3249681",
+      "osc9 a6dab3249681",
+      "title a6dab3249681",
+      "input a6dab3249681",
+      "busy a6dab3249681"
+    ],
+    "none/none: error → error": [
+      "hook a6dab3249681",
+      "osc9 a6dab3249681",
+      "title a6dab3249681",
+      "input a6dab3249681",
+      "busy a6dab3249681"
+    ],
+    "codex/claude: none → working": [
+      "hook 9116033dbc5c",
+      "osc9 7edc112d9174",
+      "title 7f64a0301df8",
+      "input aacf92b4e193",
+      "busy b38e88135b9c"
+    ],
+    "codex/claude: none → done": [
+      "hook 3458003cf104",
+      "osc9 8a6994726668",
+      "title a9503fdafe62",
+      "input d5954bbb5989",
+      "busy 5c1f1a2dce20"
+    ],
+    "codex/claude: none → waiting": [
+      "hook 4a6e8260609c",
+      "osc9 128e98637ff3",
+      "title 7b19d95d7cf5",
+      "input b510f3eabed8",
+      "busy 105f3ede93a7"
+    ],
+    "codex/claude: none → error": [
+      "hook df0ebd43dd4d",
+      "osc9 5c4d4cc2a9e4",
+      "title 7b0426e98cf5",
+      "input d97b8779992c",
+      "busy c1df1af18ee4"
+    ],
+    "codex/claude: working → working": [
+      "hook 5d479722272e",
+      "osc9 5d479722272e",
+      "title cf161a439bee",
+      "input 5d479722272e",
+      "busy 5d479722272e"
+    ],
+    "codex/claude: working → done": [
+      "hook 7ff0f9299fa1",
+      "osc9 6abae4f27dc2",
+      "title 9f48d25b0741",
+      "input 1b4d7e847b4f",
+      "busy 9e168e7d768a"
+    ],
+    "codex/claude: working → waiting": [
+      "hook 2d9af81eab2b",
+      "osc9 45b2feb86396",
+      "title 8d81da976112",
+      "input 2ac3b78764c3",
+      "busy 358421475fbe"
+    ],
+    "codex/claude: working → error": [
+      "hook 9b5943ee1719",
+      "osc9 839d42e2faf9",
+      "title 8fc5ee28e39f",
+      "input 7f5089bf46cc",
+      "busy a16ab6265726"
+    ],
+    "codex/claude: done → working": [
+      "hook 06875b05760b",
+      "osc9 6ca3548cc844",
+      "title 1200447a3de4",
+      "input f8f7cc8fd817",
+      "busy 2d208ad731e8"
+    ],
+    "codex/claude: done → done": [
+      "hook b7df4bbcee05",
+      "osc9 c05139ebacd8",
+      "title 6e75f7afb1fb",
+      "input d900bfc2122f",
+      "busy d900bfc2122f"
+    ],
+    "codex/claude: done → waiting": [
+      "hook 12c8292f53ff",
+      "osc9 2e361d77d754",
+      "title f50f7baab5de",
+      "input 349f31a1e07b",
+      "busy 9e704ed78446"
+    ],
+    "codex/claude: done → error": [
+      "hook e8445763af0a",
+      "osc9 bfc3490c9bd5",
+      "title 36383124d25d",
+      "input 9c090f0fc436",
+      "busy 073bff18ea60"
+    ],
+    "codex/claude: waiting → working": [
+      "hook dc57d73067a2",
+      "osc9 044bdeddf5b4",
+      "title dcc83b57f0ba",
+      "input 34d189e2e64e",
+      "busy cb7a714ca3b0"
+    ],
+    "codex/claude: waiting → done": [
+      "hook 743fb36567e7",
+      "osc9 9e17318f5d14",
+      "title ee6270cf14b1",
+      "input 3e8621e02e66",
+      "busy cd2c834f534a"
+    ],
+    "codex/claude: waiting → waiting": [
+      "hook 504c2cf3cdab",
+      "osc9 d17ffb2c8c43",
+      "title 8d2feb5eb185",
+      "input 8d2feb5eb185",
+      "busy 8d2feb5eb185"
+    ],
+    "codex/claude: waiting → error": [
+      "hook c944d791a571",
+      "osc9 4e27340719bb",
+      "title 3691fca622ca",
+      "input 31820f403e0e",
+      "busy a70cd4ae3b36"
+    ],
+    "codex/claude: error → working": [
+      "hook b28b7a9ee34f",
+      "osc9 dd09d107656c",
+      "title 770a3af96179",
+      "input d20a368982bc",
+      "busy 68d810c3692e"
+    ],
+    "codex/claude: error → done": [
+      "hook 8244065a2e1d",
+      "osc9 721258e21bfb",
+      "title 8749c399258f",
+      "input 63c0442321cf",
+      "busy dc787b07270d"
+    ],
+    "codex/claude: error → waiting": [
+      "hook 13ea0ba1d873",
+      "osc9 5e38b6bdb652",
+      "title 5ecd8ed86798",
+      "input 25728238c0a2",
+      "busy 8be1fd2ffd1f"
+    ],
+    "codex/claude: error → error": [
+      "hook 42ce741d529f",
+      "osc9 0045aa0d3df0",
+      "title d00fbdc3e662",
+      "input d00fbdc3e662",
+      "busy d00fbdc3e662"
+    ]
+  },
+  "titleState": {
+    "claude": {
+      "◐ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "◑ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "✳ idle": "---d---d---d dddddddddddd ---d---d---d ---d---d---d ---d---d---d",
+      "⠋ codex": "------------ ------------ ------------ ------------ ------------",
+      "[ ! ] Action Required": "------------ ------------ ------------ ------------ ------------",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "------------ ------------ ------------ ------------ ------------",
+      "x - grok": "------------ ------------ ------------ ------------ ------------",
+      "✋ wait": "------------ ------------ ------------ ------------ ------------",
+      "✦ work": "------------ ------------ ------------ ------------ ------------",
+      "◇ ready": "------------ ------------ ------------ ------------ ------------",
+      "π ! x": "------------ ------------ ------------ ------------ ------------",
+      "π : x": "------------ ------------ ------------ ------------ ------------",
+      "π > x": "------------ ------------ ------------ ------------ ------------",
+      "OC | x": "------------ ------------ ------------ ------------ ------------",
+      "x - action required": "------------ ------------ ------------ ------------ ------------",
+      "⠙ droid": "------------ ------------ ------------ ------------ ------------",
+      "cursor": "------------ ------------ ------------ ------------ ------------",
+      "hermes": "------------ ------------ ------------ ------------ ------------"
+    },
+    "codex": {
+      "◐ work": "------------ ------------ ------------ ------------ ------------",
+      "◑ work": "------------ ------------ ------------ ------------ ------------",
+      "✳ idle": "------------ ------------ ------------ ------------ ------------",
+      "⠋ codex": "wwww----wwww wwww----wwww wwww----wwww ------------ wwww----wwww",
+      "[ ! ] Action Required": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "------------ ------------ ------------ ------------ ------------",
+      "x - grok": "------------ ------------ ------------ ------------ ------------",
+      "✋ wait": "------------ ------------ ------------ ------------ ------------",
+      "✦ work": "------------ ------------ ------------ ------------ ------------",
+      "◇ ready": "------------ ------------ ------------ ------------ ------------",
+      "π ! x": "------------ ------------ ------------ ------------ ------------",
+      "π : x": "------------ ------------ ------------ ------------ ------------",
+      "π > x": "------------ ------------ ------------ ------------ ------------",
+      "OC | x": "------------ ------------ ------------ ------------ ------------",
+      "x - action required": "------------ ------------ ------------ ------------ ------------",
+      "⠙ droid": "wwww----wwww wwww----wwww wwww----wwww ------------ wwww----wwww",
+      "cursor": "------------ ------------ ------------ ------------ ------------",
+      "hermes": "------------ ------------ ------------ ------------ ------------"
+    },
+    "": {
+      "◐ work": "------------ ------------ ------------ ------------ ------------",
+      "◑ work": "------------ ------------ ------------ ------------ ------------",
+      "✳ idle": "------------ ------------ ------------ ------------ ------------",
+      "⠋ codex": "------------ ------------ ------------ ------------ ------------",
+      "[ ! ] Action Required": "------------ ------------ ------------ ------------ ------------",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "------------ ------------ ------------ ------------ ------------",
+      "x - grok": "------------ ------------ ------------ ------------ ------------",
+      "✋ wait": "------------ ------------ ------------ ------------ ------------",
+      "✦ work": "------------ ------------ ------------ ------------ ------------",
+      "◇ ready": "------------ ------------ ------------ ------------ ------------",
+      "π ! x": "------------ ------------ ------------ ------------ ------------",
+      "π : x": "------------ ------------ ------------ ------------ ------------",
+      "π > x": "------------ ------------ ------------ ------------ ------------",
+      "OC | x": "------------ ------------ ------------ ------------ ------------",
+      "x - action required": "------------ ------------ ------------ ------------ ------------",
+      "⠙ droid": "------------ ------------ ------------ ------------ ------------",
+      "cursor": "------------ ------------ ------------ ------------ ------------",
+      "hermes": "------------ ------------ ------------ ------------ ------------"
+    },
+    "grok": {
+      "◐ work": "------------ ------------ ------------ ------------ ------------",
+      "◑ work": "------------ ------------ ------------ ------------ ------------",
+      "✳ idle": "------------ ------------ ------------ ------------ ------------",
+      "⠋ codex": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "[ ! ] Action Required": "------------ ------------ ------------ ------------ ------------",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "x - grok": "------------ dddddddddddd ------------ ------------ ------------",
+      "✋ wait": "------------ ------------ ------------ ------------ ------------",
+      "✦ work": "------------ ------------ ------------ ------------ ------------",
+      "◇ ready": "------------ ------------ ------------ ------------ ------------",
+      "π ! x": "------------ ------------ ------------ ------------ ------------",
+      "π : x": "------------ ------------ ------------ ------------ ------------",
+      "π > x": "------------ ------------ ------------ ------------ ------------",
+      "OC | x": "------------ ------------ ------------ ------------ ------------",
+      "x - action required": "------------ ------------ ------------ ------------ ------------",
+      "⠙ droid": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "cursor": "------------ ------------ ------------ ------------ ------------",
+      "hermes": "------------ ------------ ------------ ------------ ------------"
+    },
+    "gemini": {
+      "◐ work": "------------ ------------ ------------ ------------ ------------",
+      "◑ work": "------------ ------------ ------------ ------------ ------------",
+      "✳ idle": "------------ ------------ ------------ ------------ ------------",
+      "⠋ codex": "------------ ------------ ------------ ------------ ------------",
+      "[ ! ] Action Required": "------------ ------------ ------------ ------------ ------------",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "------------ ------------ ------------ ------------ ------------",
+      "x - grok": "------------ ------------ ------------ ------------ ------------",
+      "✋ wait": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "✦ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "◇ ready": "------------ dddddddddddd ------------ ------------ ------------",
+      "π ! x": "------------ ------------ ------------ ------------ ------------",
+      "π : x": "------------ ------------ ------------ ------------ ------------",
+      "π > x": "------------ ------------ ------------ ------------ ------------",
+      "OC | x": "------------ ------------ ------------ ------------ ------------",
+      "x - action required": "------------ ------------ ------------ ------------ ------------",
+      "⠙ droid": "------------ ------------ ------------ ------------ ------------",
+      "cursor": "------------ ------------ ------------ ------------ ------------",
+      "hermes": "------------ ------------ ------------ ------------ ------------"
+    },
+    "pi": {
+      "◐ work": "------------ ------------ ------------ ------------ ------------",
+      "◑ work": "------------ ------------ ------------ ------------ ------------",
+      "✳ idle": "------------ ------------ ------------ ------------ ------------",
+      "⠋ codex": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "[ ! ] Action Required": "------------ ------------ ------------ ------------ ------------",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "x - grok": "------------ ------------ ------------ ------------ ------------",
+      "✋ wait": "------------ ------------ ------------ ------------ ------------",
+      "✦ work": "------------ ------------ ------------ ------------ ------------",
+      "◇ ready": "------------ ------------ ------------ ------------ ------------",
+      "π ! x": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "π : x": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "π > x": "------------ dddddddddddd ------------ ------------ ------------",
+      "OC | x": "------------ ------------ ------------ ------------ ------------",
+      "x - action required": "------------ ------------ ------------ ------------ ------------",
+      "⠙ droid": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "cursor": "------------ ------------ ------------ ------------ ------------",
+      "hermes": "------------ ------------ ------------ ------------ ------------"
+    },
+    "opencode": {
+      "◐ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "◑ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "✳ idle": "------------ ------------ ------------ ------------ ------------",
+      "⠋ codex": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "[ ! ] Action Required": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "x - grok": "------------ ------------ ------------ ------------ ------------",
+      "✋ wait": "------------ ------------ ------------ ------------ ------------",
+      "✦ work": "------------ ------------ ------------ ------------ ------------",
+      "◇ ready": "------------ ------------ ------------ ------------ ------------",
+      "π ! x": "------------ ------------ ------------ ------------ ------------",
+      "π : x": "------------ ------------ ------------ ------------ ------------",
+      "π > x": "------------ ------------ ------------ ------------ ------------",
+      "OC | x": "------------ dddddddddddd ------------ ------------ ------------",
+      "x - action required": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "⠙ droid": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "cursor": "------------ ------------ ------------ ------------ ------------",
+      "hermes": "------------ ------------ ------------ ------------ ------------"
+    },
+    "cursor": {
+      "◐ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "◑ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "✳ idle": "------------ ------------ ------------ ------------ ------------",
+      "⠋ codex": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "[ ! ] Action Required": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "x - grok": "------------ ------------ ------------ ------------ ------------",
+      "✋ wait": "------------ ------------ ------------ ------------ ------------",
+      "✦ work": "------------ ------------ ------------ ------------ ------------",
+      "◇ ready": "------------ ------------ ------------ ------------ ------------",
+      "π ! x": "------------ ------------ ------------ ------------ ------------",
+      "π : x": "------------ ------------ ------------ ------------ ------------",
+      "π > x": "------------ ------------ ------------ ------------ ------------",
+      "OC | x": "------------ ------------ ------------ ------------ ------------",
+      "x - action required": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "⠙ droid": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "cursor": "------------ dddddddddddd ------------ ------------ ------------",
+      "hermes": "------------ ------------ ------------ ------------ ------------"
+    },
+    "droid": {
+      "◐ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "◑ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "✳ idle": "------------ ------------ ------------ ------------ ------------",
+      "⠋ codex": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "[ ! ] Action Required": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "x - grok": "------------ ------------ ------------ ------------ ------------",
+      "✋ wait": "------------ ------------ ------------ ------------ ------------",
+      "✦ work": "------------ ------------ ------------ ------------ ------------",
+      "◇ ready": "------------ ------------ ------------ ------------ ------------",
+      "π ! x": "------------ ------------ ------------ ------------ ------------",
+      "π : x": "------------ ------------ ------------ ------------ ------------",
+      "π > x": "------------ ------------ ------------ ------------ ------------",
+      "OC | x": "------------ ------------ ------------ ------------ ------------",
+      "x - action required": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "⠙ droid": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "cursor": "------------ ------------ ------------ ------------ ------------",
+      "hermes": "------------ ------------ ------------ ------------ ------------"
+    },
+    "hermes": {
+      "◐ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "◑ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "✳ idle": "------------ ------------ ------------ ------------ ------------",
+      "⠋ codex": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "[ ! ] Action Required": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "x - grok": "------------ ------------ ------------ ------------ ------------",
+      "✋ wait": "------------ ------------ ------------ ------------ ------------",
+      "✦ work": "------------ ------------ ------------ ------------ ------------",
+      "◇ ready": "------------ ------------ ------------ ------------ ------------",
+      "π ! x": "------------ ------------ ------------ ------------ ------------",
+      "π : x": "------------ ------------ ------------ ------------ ------------",
+      "π > x": "------------ ------------ ------------ ------------ ------------",
+      "OC | x": "------------ ------------ ------------ ------------ ------------",
+      "x - action required": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "⠙ droid": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "cursor": "------------ ------------ ------------ ------------ ------------",
+      "hermes": "------------ dddddddddddd ------------ ------------ ------------"
+    },
+    "prime-agent": {
+      "◐ work": "------------ ------------ ------------ ------------ ------------",
+      "◑ work": "------------ ------------ ------------ ------------ ------------",
+      "✳ idle": "------------ ------------ ------------ ------------ ------------",
+      "⠋ codex": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "[ ! ] Action Required": "------------ ------------ ------------ ------------ ------------",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "x - grok": "------------ ------------ ------------ ------------ ------------",
+      "✋ wait": "------------ ------------ ------------ ------------ ------------",
+      "✦ work": "------------ ------------ ------------ ------------ ------------",
+      "◇ ready": "------------ ------------ ------------ ------------ ------------",
+      "π ! x": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "π : x": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "π > x": "------------ dddddddddddd ------------ ------------ ------------",
+      "OC | x": "------------ ------------ ------------ ------------ ------------",
+      "x - action required": "------------ ------------ ------------ ------------ ------------",
+      "⠙ droid": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "cursor": "------------ ------------ ------------ ------------ ------------",
+      "hermes": "------------ ------------ ------------ ------------ ------------"
+    },
+    "omp": {
+      "◐ work": "------------ ------------ ------------ ------------ ------------",
+      "◑ work": "------------ ------------ ------------ ------------ ------------",
+      "✳ idle": "------------ ------------ ------------ ------------ ------------",
+      "⠋ codex": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "[ ! ] Action Required": "------------ ------------ ------------ ------------ ------------",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "x - grok": "------------ ------------ ------------ ------------ ------------",
+      "✋ wait": "------------ ------------ ------------ ------------ ------------",
+      "✦ work": "------------ ------------ ------------ ------------ ------------",
+      "◇ ready": "------------ ------------ ------------ ------------ ------------",
+      "π ! x": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "π : x": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "π > x": "------------ dddddddddddd ------------ ------------ ------------",
+      "OC | x": "------------ ------------ ------------ ------------ ------------",
+      "x - action required": "------------ ------------ ------------ ------------ ------------",
+      "⠙ droid": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "cursor": "------------ ------------ ------------ ------------ ------------",
+      "hermes": "------------ ------------ ------------ ------------ ------------"
+    },
+    "opencode2": {
+      "◐ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "◑ work": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "✳ idle": "------------ ------------ ------------ ------------ ------------",
+      "⠋ codex": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "[ ! ] Action Required": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "plain title": "------------ ------------ ------------ ------------ ------------",
+      "": "------------ ------------ ------------ ------------ ------------",
+      "⚠ Action Required - ⠙ - x": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "x - grok": "------------ ------------ ------------ ------------ ------------",
+      "✋ wait": "------------ ------------ ------------ ------------ ------------",
+      "✦ work": "------------ ------------ ------------ ------------ ------------",
+      "◇ ready": "------------ ------------ ------------ ------------ ------------",
+      "π ! x": "------------ ------------ ------------ ------------ ------------",
+      "π : x": "------------ ------------ ------------ ------------ ------------",
+      "π > x": "------------ ------------ ------------ ------------ ------------",
+      "OC | x": "------------ dddddddddddd ------------ ------------ ------------",
+      "x - action required": "???????????? ???????????? ???????????? ???????????? ????????????",
+      "⠙ droid": "wwww----wwww wwww----wwww wwww----wwww wwww----wwww wwww----wwww",
+      "cursor": "------------ ------------ ------------ ------------ ------------",
+      "hermes": "------------ ------------ ------------ ------------ ------------"
+    }
+  }
+}

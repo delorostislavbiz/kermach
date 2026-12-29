@@ -44,7 +44,7 @@ const PROJECT_IDS = {
   plusShell: 'project.plus.shell',
 };
 
-/** @param {{ BrowserWindow: any, winName: (wc: any) => string, output: Map<string, string>, dialogAnswers: any[], settle: Function, sleep: (ms: number) => Promise<void>, diag: (m: string) => void, nextRecord: (pred: (r: any) => boolean) => Promise<any>, inFlight: (win: string, ch: string) => number }} o */
+/** @param {{ BrowserWindow: any, winName: (wc: any) => string, output: Map<string, string>, dialogAnswers: any[], settle: Function, sleep: (ms: number) => Promise<void>, diag: (m: string) => void, nextRecord: (pred: (r: any) => boolean) => Promise<any>, inFlight: (win: string, ch: string) => number, threadsIdleFor: () => number }} o */
 function helpers(o) {
   const { BrowserWindow, winName, output, sleep } = o;
   const all = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
@@ -178,6 +178,11 @@ function helpers(o) {
      */
     callsDone: (win, ch, ms = 10000) =>
       waitFor(() => o.inFlight(win, ch) === 0, ms, `the calls of ${ch} from ${win} answered`),
+    /**
+     * Until the threads of main have had no program (git, schtasks) at work for half a second: one command of git often
+     * follows another at once.
+     */
+    threadsIdle: (ms = 30000) => waitFor(() => o.threadsIdleFor() >= 500, ms, 'the programs of the threads ended'),
     /**
      * The first record written from now on that `pred` accepts (a raw record of record.cjs: `{ k: 'daemon', conn,
      * dir, msg }`, `{ k: 'ipc', win, ch, … }`), at most `ms`.

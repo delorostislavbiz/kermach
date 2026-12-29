@@ -35,7 +35,7 @@ Written on 28.12.2026, on `main` = `7e5e166` (1.4.0, published the same evening)
 | 11 | The bottom line (§4.4) | new | after our word | done, #460 |
 | 12 | "New tab" in groups (§4.5) | new | on green CI | done, #467 |
 | 13 | The select list and the switch (§4.2) | `parts/kit` | on green CI | done, #465 |
-| 14 | Fewer old tests (§6.3) | new, several | on green CI | item 2: done, #464 |
+| 14 | Fewer old tests (§6.3) | new, several | on green CI | item 2: done, #464; item 3: done, #469 |
 | 15 | The release (§8) | | the owners make it | |
 
 Three lines of work go side by side: the tests (4, 14), Roadmap (5, 6, 7, in this order) and the windows (8 to 13, in this order).
