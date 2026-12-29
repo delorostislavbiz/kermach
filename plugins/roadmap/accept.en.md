@@ -20,6 +20,8 @@ The phase is accepted only by the human's word "yes". The human said "work on yo
 but the phase stays unaccepted (do not set `status: done`), and the next phase will run on top of the unaccepted one — with a warning.
 
 1. Done criteria. Check each criterion from the list above yourself: a command and its output, a file and line, a page or a screenshot.
+   The second line of the facts may be about the check of the whole project: the command `check_all` of the passport. "Has not passed" means that the human decided to accept the phase without it: say so in the first line at step 7.
+   Do not use the flag `--without-check` on your own and do not change the command in the passport.
    "What was done" and "Proof" in the cards are the agents' words: they hint where to look but do not prove anything.
    A criterion that cannot be checked without a human (look at the program, the site) — mark it "human needed" and say what to look at.
    The facts have a line "No checker ran" — those cards were closed by a command or by hand, without an agent tab: nobody checked their work.

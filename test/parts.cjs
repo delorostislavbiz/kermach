@@ -28,18 +28,20 @@ const ROOT = path.join(__dirname, '..');
 const PARTS = [
   // The job `static`: about 250 s over the files.
   { name: 'quick', folders: ['test/unit/', 'test/domain/', 'test/main-domain/'], files: [] },
-  // The job `tests`, a runner for each. About 590 s: the scenarios take 305, roadmap-copy 162 (copies of a project by real git).
+  // The job `tests`, a runner for each. About 670 s: the scenarios take 305, roadmap-copy 162 (copies of a project by real git).
   {
     name: '1',
     folders: ['test/golden/scenarios/'],
     files: [
       'test/main-domain/copy-tab.test.mts',
       'test/unit/roadmap-check-fields.test.mts',
+      'test/unit/roadmap-check-run.test.mts',
+      'test/unit/roadmap-check-show.test.mts',
       'test/unit/roadmap-copy.test.mts',
       'test/unit/roadmap-first-sight.test.mts',
     ],
   },
-  // About 430 s, and credits-origin alone takes 217 of them, pilot-copies 163.
+  // About 610 s: credits-origin takes 217 of them, pilot-copies 163, roadmap-check-close 146.
   {
     name: '2',
     folders: [],
@@ -65,8 +67,10 @@ const PARTS = [
       'test/unit/perf-gate.test.mts',
       'test/unit/perf-term.test.mts',
       'test/unit/pilot-copies.test.mts',
+      'test/unit/roadmap-check-close.test.mts',
       'test/unit/roadmap-find.test.mts',
       'test/unit/roadmap-order.test.mts',
+      'test/unit/roadmap-project-key.test.mts',
       'test/unit/smoke-legs.test.mts',
       'test/unit/smoke-tab-ends.test.mts',
       'test/unit/test-parts.test.mts',
@@ -81,8 +85,11 @@ const PARTS = [
     folders: [],
     files: [
       'test/unit/copy-settings.test.mts',
+      'test/unit/roadmap-check-phase.test.mts',
       'test/unit/roadmap-docs.test.mts',
+      'test/unit/roadmap-first-open.test.mts',
       'test/unit/roadmap-goal.test.mts',
+      'test/unit/roadmap-stall.test.mts',
       'test/unit/roadmap-words.test.mts',
       'test/unit/roadmap-code-cli.test.mts',
       'test/unit/roadmap-codemap-rust.test.mts',

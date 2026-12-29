@@ -9,8 +9,8 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import vm from 'node:vm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
+import { drawn } from './roadmap-window.mts';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
@@ -88,70 +88,6 @@ async function withPlugin<T>(project: string, use: (api: any) => Promise<T>): Pr
   }
 }
 
-/** An element as far as the window of the plugin uses one: a part is made when it is asked for, any other member does nothing. */
-function fakeElement(): any {
-  const parts = new Map<string, any>();
-  const own: Record<string | symbol, unknown> = {
-    hidden: true,
-    checked: false,
-    value: '',
-    textContent: '',
-    innerHTML: '',
-    style: {},
-    dataset: {},
-    children: [],
-    classList: { add() {}, remove() {}, toggle() {} },
-    querySelectorAll: () => [],
-    querySelector(selector: string) {
-      if (!parts.has(selector)) parts.set(selector, fakeElement());
-      return parts.get(selector);
-    },
-  };
-  return new Proxy(own, { get: (o, k) => (k in o ? o[k] : () => undefined) });
-}
-
-/** The rows of the cards as plugins/roadmap/window.js draws them from this answer of the main part: card → its line of marks. */
-async function drawn(answer: unknown): Promise<Record<string, string>> {
-  const made: any[] = [];
-  const nothing = () => {};
-  const quiet = { addEventListener: nothing, removeEventListener: nothing };
-  const createElement = () => made[made.push(fakeElement()) - 1];
-  let setup: (host: unknown) => () => void = () => nothing;
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'plugins', 'roadmap', 'window.js'), 'utf8'), {
-    window: { ...quiet },
-    document: { ...quiet, createElement, head: fakeElement(), body: fakeElement() },
-    localStorage: { getItem: () => null },
-    I18n: { t: (_key: string, ru: string) => ru, n: () => '', lang: 'ru' },
-    kermachPlugin: (fn: typeof setup) => (setup = fn),
-    setTimeout,
-    clearTimeout,
-    setInterval,
-    clearInterval,
-  });
-  const answers: Record<string, unknown> = { state: { open: true }, board: JSON.parse(JSON.stringify(answer)) };
-  const stop = setup({
-    project: { id: 'p1', name: 'shop', path: 'shop' },
-    side: fakeElement(),
-    right: fakeElement(),
-    log: nothing,
-    on: nothing,
-    onTerminals: nothing,
-    terminals: () => [],
-    call: async (cmd: string) => answers[cmd] ?? {},
-  });
-  try {
-    const rows = await vi.waitFor(() => {
-      const html = made.map((e) => String(e.querySelector('.rbody').innerHTML)).join('');
-      const found = [...html.matchAll(/<div class="card" data-id="(t\d+)">.*?<span class="meta[^>]*>([^<]*)</g)];
-      expect(found).not.toEqual([]);
-      return found;
-    });
-    return Object.fromEntries(rows.map((m) => [m[1], m[2]]));
-  } finally {
-    stop();
-  }
-}
-
 describe('a draft', () => {
   const drafts = (lang: Lang, of: Lang) =>
     newBoard(lang, {
@@ -190,8 +126,12 @@ describe('a draft', () => {
     ]);
     // An edit answers with the card alone, and the window puts it in the place of the old one.
     expect(saved.item).toMatchObject({ id: 't1', model: 'opus', draft: true });
-    const mark = expect.stringContaining('draft');
-    expect(await drawn(sent)).toEqual({ t1: mark, t2: expect.not.stringContaining('draft'), t3: mark });
+    // The window of these tests speaks Russian (roadmap-window.mts), whatever the language of the board is.
+    const mark = expect.stringContaining('черновик');
+    // Only the current phase is open, so the second one is drawn as the only phase of the board.
+    expect(await drawn(sent)).toEqual({ t1: mark, t2: expect.not.stringContaining('черновик') });
+    const second = sent.phases.filter((f: { id: string }) => f.id === 'f2');
+    expect(await drawn({ ...sent, phases: second })).toEqual({ t3: mark });
 
     const word = { ru: 'черновик', uk: 'чернетка', en: 'draft', de: 'Entwurf' }[lang];
     const line = facts(board.read(project), 'f1', project).lines.find((l: string) => l.trim().startsWith('t3 '));

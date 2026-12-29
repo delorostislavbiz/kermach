@@ -412,8 +412,7 @@ module.exports = (ctx) => {
     let from = '';
     try {
       const runs = require('../../dist/main/settings').get().pluginSettings.roadmap.runs;
-      const key = process.platform === 'win32' ? path.resolve(root).toLowerCase() : path.resolve(root);
-      const run = runs && runs[key] && runs[key][card];
+      const run = require('../roadmap/project-key').recsIn(runs, root)[card];
       from = run && typeof run.from === 'string' ? run.from : '';
     } catch { /* there is no Roadmap or no launches, so no source */ }
     return !!from && (await tabsOf(projectId)).has(from);
