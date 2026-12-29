@@ -837,6 +837,11 @@
 .dlg-menu .item[data-highlighted] {
   background: rgba(var(--muted-rgb), 0.14);
 }
+/* The room of the tick in the items without one. */
+.dlg-menu .item > .noicon {
+  flex: none;
+  width: 14px;
+}
 .dlg-menu .item.danger {
   color: var(--danger-hover);
 }

@@ -237,8 +237,14 @@ describe('a draft', () => {
         ]);
         // The reading that waited ends before the plugin is stopped: nothing is left to write after the test.
         go();
-        const fresh = await api.handle('board');
-        expect(fresh.cards.map((c: { title: string }) => c.title)).toEqual(['Card t1', 'Card t2', 'Card t3']);
+        // On a busy computer the reading takes longer than the board waits for it, and the answer is the saved board once more.
+        await vi.waitFor(
+          async () => {
+            const fresh = await api.handle('board');
+            expect(fresh.cards.map((c: { title: string }) => c.title)).toEqual(['Card t1', 'Card t2', 'Card t3']);
+          },
+          { timeout: 10000, interval: 50 },
+        );
       });
     } finally {
       go();

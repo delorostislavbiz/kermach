@@ -110,7 +110,7 @@ export const needCount = (panes: readonly Pane[], bg: readonly Bg[], rows: Rows)
   inGroups(panes, bg, rows).find(({ g }) => g === 'you')?.rows.length ?? 0;
 
 export const sidOf = (r: Row): string => ('pane' in r ? r.pane.sid : r.back.sid);
-/** The rows a person sees: of a folded group only the open tab. The keys go by them. */
+/** The rows a person sees: of a folded group only the open tab. */
 export const seenRows = (
   panes: readonly Pane[],
   bg: readonly Bg[],
@@ -122,17 +122,22 @@ export const seenRows = (
     g !== 'you' && folded[g] ? all.filter((r) => 'pane' in r && r.pane.sid === open) : all,
   );
 
-/** The one row Tab goes to: where the arrows were last, else the open tab, else the first. */
-export const stopOf = (seen: readonly Row[], at: string, open: string): string => {
-  const sids = seen.map(sidOf);
-  return [at, open].find((sid) => sids.includes(sid)) ?? sids[0] ?? '';
-};
-/** The row an arrow, Home or End goes to, '' none: the list has two ends and does not go round. */
-export const rowBy = (seen: readonly Row[], from: string, key: string): string => {
-  const sids = seen.map(sidOf);
-  const i = sids.indexOf(from);
-  const to = key === 'Home' ? 0 : key === 'End' ? sids.length - 1 : i < 0 ? 0 : i + (key === 'ArrowDown' ? 1 : -1);
-  return sids[to] ?? '';
+/** The head of a group as a place of the keys. */
+export const headOf = (g: string): string => `grp ${g}`;
+/** Where the arrows go, from the top: the rows a person sees, and the head of a folded group, because its rows are hidden. */
+export const stopsOf = (...[panes, bg, rows, folded, open]: Parameters<typeof seenRows>): readonly string[] =>
+  inGroups(panes, bg, rows).flatMap(({ g, rows: all }) => {
+    const sids = all.map(sidOf);
+    return g !== 'you' && folded[g] ? [headOf(g), ...sids.filter((sid) => sid === open)] : sids;
+  });
+/** The one place Tab goes to: where the arrows were last, else the open tab, else the first. */
+export const stopOf = (stops: readonly string[], at: string, open: string): string =>
+  [at, open].find((sid) => stops.includes(sid)) ?? stops[0] ?? '';
+/** The place an arrow, Home or End goes to, '' none: the list has two ends and does not go round. */
+export const rowBy = (stops: readonly string[], from: string, key: string): string => {
+  const i = stops.indexOf(from);
+  const to = key === 'Home' ? 0 : key === 'End' ? stops.length - 1 : i < 0 ? 0 : i + (key === 'ArrowDown' ? 1 : -1);
+  return stops[to] ?? '';
 };
 
 const Flag = Schema.optional(Schema.Boolean);

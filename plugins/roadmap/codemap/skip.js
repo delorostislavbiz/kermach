@@ -65,14 +65,21 @@ function parse(text) {
 
 /** The file could not be read: no file means an empty list. @param {any} e @returns {List} */
 const failed = (e) => (['ENOENT', 'ENOTDIR'].includes(e && e.code) ? empty() : broken(String(e && e.message || e)));
-/** @param {fs.Stats} st */
-const strange = (st) => (!st.isFile() ? 'это не файл' : st.size > MAX_BYTES ? `больше ${MAX_BYTES / 1024} КБ` : '');
+/** The list comes with the project, and a link in its place would have some other file of the computer read. @param {fs.Stats} st what lstat says */
+const strange = (st) => (st.isSymbolicLink() ? 'это ссылка' : !st.isFile() ? 'это не файл' : st.size > MAX_BYTES ? `больше ${MAX_BYTES / 1024} КБ` : '');
+
+/** Does .kermach lead out of the project: the words for it, or ''. @param {string} root @param {string} from the real path of the project @param {string} to and of its .kermach */
+function outside(root, from, to) {
+  const rel = path.relative(from, to);
+  return rel.startsWith('..') || path.isAbsolute(rel) ? `папка ${path.dirname(fileOf(root))} ведёт за пределы проекта` : '';
+}
 
 /** The list of a project. @param {string} root @returns {List} */
 function read(root) {
   try {
-    const why = strange(fs.statSync(fileOf(root)));
-    return why ? broken(why) : parse(fs.readFileSync(fileOf(root), 'utf8'));
+    const file = fileOf(root);
+    const why = outside(root, fs.realpathSync(root), fs.realpathSync(path.dirname(file))) || strange(fs.lstatSync(file));
+    return why ? broken(why) : parse(fs.readFileSync(file, 'utf8'));
   } catch (e) { return failed(e); }
 }
 
@@ -80,7 +87,10 @@ function read(root) {
 async function load(root) {
   const { within, hungError, HUNG } = require('../../../dist/main/project-files');
   const file = fileOf(root);
-  const p = fs.promises.stat(file).then(async (st) => { const why = strange(st); return why ? broken(why) : parse(await fs.promises.readFile(file, 'utf8')); }).catch(failed);
+  const p = (async () => {
+    const why = outside(root, await fs.promises.realpath(root), await fs.promises.realpath(path.dirname(file))) || strange(await fs.promises.lstat(file));
+    return why ? broken(why) : parse(await fs.promises.readFile(file, 'utf8'));
+  })().catch(failed);
   const got = await within(p);
   if (got === HUNG) throw hungError(`файл ${file}`, p);
   return /** @type {List} */ (got);
@@ -89,9 +99,8 @@ async function load(root) {
 /** The file to write: .kermach may be a link outward, and nothing is written outside the project, as with the map (worker.js outsideOf). @param {string} root */
 function ownFile(root) {
   const file = fileOf(root);
-  const base = path.dirname(file);
-  const rel = path.relative(fs.realpathSync(root), fs.realpathSync(base));
-  if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`папка ${base} ведёт за пределы проекта`);
+  const why = outside(root, fs.realpathSync(root), fs.realpathSync(path.dirname(file)));
+  if (why) throw new Error(why);
   return file;
 }
 

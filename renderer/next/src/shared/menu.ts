@@ -99,6 +99,8 @@ export const Menu = Html.component({
       ids.set(value, it.id);
       return value;
     });
+    // Where one item has the tick, the others leave the same room, so that the words line up.
+    const ticks = items.some((it) => it !== '-' && 'icon' in it && it.icon === 'check');
     return KitMenu(h, {
       props: {
         open: true,
@@ -131,7 +133,11 @@ export const Menu = Html.component({
               .attr('data-kbd', it.kbd || undefined)
               .attr('title', it.title || undefined)
               .children(
-                it.icon ? iconView(h, own, it.icon, { color, size: 14 }) : null,
+                it.icon
+                  ? iconView(h, own, it.icon, { color, size: 14 })
+                  : ticks
+                    ? h.span.class('noicon').attr('aria-hidden', 'true')
+                    : null,
                 it.sub ? h.span(it.label, sign(h, 'chevR', 9, ' margin-left: 5px;')) : h.span(it.label),
               ),
           });
