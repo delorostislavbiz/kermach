@@ -11,6 +11,7 @@ import { sign } from '../shared/sign.ts';
 import { bgButton } from './background.ts';
 import { lineIcon, panelIcon, plusIcon } from './side.ts';
 import { strip, type StripProps } from './strip.ts';
+import { type Need, needOf } from '../../../../main/tab-need.ts';
 import type { Bg, Pane } from './tabs.ts';
 
 /** The state of a tab as its words say it (project-page.js `stateOf`); '' none. */
@@ -28,6 +29,13 @@ export const stateOf = (p: Pane): StateName | '' =>
           : isState(p.state)
             ? p.state
             : '';
+
+/**
+ * Whether a tab needs the person, by the one rule of the program (main/tab-need.ts). A lost link changes nothing: the
+ * state is the last one known. A page needs nobody.
+ */
+export const paneNeed = (p: Pane): Need =>
+  p.page || p.connecting ? 'quiet' : needOf(p.alive || p.failed || p.state === 'error' ? p : { ...p, state: 'exited' });
 
 /** The colour of a tab: Codex keeps its own colour when it has the one of Claude's kind (project-page.js `tabColor`). */
 export const tabColor = (p: Pane): string =>

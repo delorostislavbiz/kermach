@@ -64,6 +64,10 @@ export const Pane = Schema.Struct({
   codexSessionId: Schema.optional(Schema.String),
   /** Its agent understands images (the browser's agents, t1474); absent: no. */
   pics: Schema.optional(Schema.Boolean),
+  /** For the rule "who needs the person" (main/tab-need.ts); absent: no. */
+  unseen: Schema.optional(Schema.Boolean),
+  hushed: Schema.optional(Schema.Boolean),
+  asks: Schema.optional(Schema.Boolean),
 });
 export type Pane = typeof Pane.Type;
 /** A page tab of a plugin, not a terminal. */
@@ -83,6 +87,9 @@ export const Bg = Schema.Struct({
   title: Schema.String,
   state: Schema.String,
   kind: Schema.String,
+  unseen: Schema.optional(Schema.Boolean),
+  hushed: Schema.optional(Schema.Boolean),
+  asks: Schema.optional(Schema.Boolean),
 });
 export type Bg = typeof Bg.Type;
 
@@ -165,13 +172,27 @@ const cacheTimes = (tab: Tab, before: number) => {
   return { ...(tab.stateAt ? { stateAt: tab.stateAt } : {}), ...(warmSentAt ? { warmSentAt } : {}) };
 };
 
+/** What the rule "who needs the person" reads beside the state, each only when it is so (main/tab-need.ts). */
+const needFacts = (t: Pick<Tab, 'unseen' | 'hushed' | 'asks'>) => ({
+  ...(t.unseen ? { unseen: true } : {}),
+  ...(t.hushed ? { hushed: true } : {}),
+  ...(t.asks ? { asks: true } : {}),
+});
+
 /** A pane after a new list in which its tab is `tab`. */
 const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   // The daemon does not have it any more: after a lost link this is how its end is told.
   if (!tab) return p.lost ? { ...p, lost: false, alive: false } : p;
   const { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card, state, connecting } = tab;
-  const { claudeSessionId: _c, codexSessionId: _x, stateAt: _s, warmSentAt: before, pics: _p, ...rest } = p;
-  p = { ...rest, ...conversations(tab), ...cacheTimes(tab, before ?? 0), ...(tab.pics ? { pics: true } : {}) };
+  const { claudeSessionId: _c, codexSessionId: _x, stateAt: _s, warmSentAt: before, pics: _p, ...kept } = p;
+  const { unseen: _u, hushed: _h, asks: _a, ...rest } = kept;
+  p = {
+    ...rest,
+    ...conversations(tab),
+    ...cacheTimes(tab, before ?? 0),
+    ...(tab.pics ? { pics: true } : {}),
+    ...needFacts(tab),
+  };
   const look = { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card };
   // The words on the lost link are forgotten, so that a second loss writes them again.
   if (p.lost && tab.alive)
@@ -225,6 +246,7 @@ export const paneOf = ({
   ...cacheTimes({ warmLast, ...ids } as Tab, 0),
   ...conversations(ids),
   ...(ids.pics ? { pics: true } : {}),
+  ...needFacts(ids),
 });
 
 /**
@@ -257,7 +279,7 @@ export const taken = (now: Tabs, list: readonly Tab[], making = false): Tabs => 
   const order = [...listed, ...left];
   const background = list
     .filter((t) => t.hidden && t.alive && !has(now.panes, t.sid))
-    .map(({ sid, title, state, kind }) => ({ sid, title: title || sid, state, kind }));
+    .map((t) => ({ sid: t.sid, title: t.title || t.sid, state: t.state, kind: t.kind, ...needFacts(t) }));
   const active = has(panes, now.active) ? now.active : '';
   // An agent recognised in a terminal that was shown later than the agent shown last takes its place (project-page.js:2232).
   let { agent } = now;
@@ -291,12 +313,21 @@ export const listed = (now: Tabs, list: readonly Tab[], making = false): Tabs =>
   return sid ? onScreen(next, sid) : next;
 };
 
-/** Whether two lists of the background say the same: the tabs in their order, each with its name, state and kind. */
+/** Whether two lists of the background say the same: the tabs in their order, each with its name, state and kind, and what the rule of need reads. */
 export const sameBackground = (a: readonly Bg[], b: readonly Bg[]): boolean =>
   a.length === b.length &&
   a.every((x, i) => {
     const y = b[i];
-    return !!y && x.sid === y.sid && x.title === y.title && x.state === y.state && x.kind === y.kind;
+    return (
+      !!y &&
+      x.sid === y.sid &&
+      x.title === y.title &&
+      x.state === y.state &&
+      x.kind === y.kind &&
+      x.unseen === y.unseen &&
+      x.hushed === y.hushed &&
+      x.asks === y.asks
+    );
   });
 
 /** Main asks to show a tab. */

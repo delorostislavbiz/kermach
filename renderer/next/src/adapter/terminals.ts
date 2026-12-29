@@ -52,6 +52,10 @@ export const Tab = Schema.Struct({
   notice: Schema.String,
   /** Its agent understands images (main's `pics`): the browser sends a snapshot to it (t1474); absent: no. */
   pics: Schema.optional(Schema.Boolean),
+  /** For the rule "who needs the person" (main/tab-need.ts); absent: no. */
+  unseen: Schema.optional(Schema.Boolean),
+  hushed: Schema.optional(Schema.Boolean),
+  asks: Schema.optional(Schema.Boolean),
   /** The conversations of the tab's agents, as the plugins' hosts give them (`host.terminals()`); absent: none. */
   claudeSessionId: Schema.optional(Schema.String),
   codexSessionId: Schema.optional(Schema.String),
@@ -65,6 +69,13 @@ export const conversations = (s: {
 }): { claudeSessionId?: string; codexSessionId?: string } => ({
   ...(s.claudeSessionId ? { claudeSessionId: s.claudeSessionId } : {}),
   ...(s.codexSessionId ? { codexSessionId: s.codexSessionId } : {}),
+});
+
+/** What the rule "who needs the person" (main/tab-need.ts) reads beside the state; each only when it is so. */
+const needFacts = (s: typeof Session.Type): { unseen?: true; hushed?: true; asks?: true } => ({
+  ...(s.unseen ? { unseen: true } : {}),
+  ...(s.hushed ? { hushed: true } : {}),
+  ...(s.reply?.ask ? { asks: true } : {}),
 });
 
 export const tabOf = (s: typeof Session.Type): Tab => ({
@@ -88,6 +99,7 @@ export const tabOf = (s: typeof Session.Type): Tab => ({
   failed: !!s.failed,
   notice: s.notice ?? '',
   ...(s.pics ? { pics: true } : {}),
+  ...needFacts(s),
   ...conversations(s),
 });
 

@@ -13,6 +13,7 @@
 import { type Cause, Effect, Queue, Schema, Stream } from 'effect';
 import { Command, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
+import { needOf } from '../../../../main/tab-need.ts';
 import { TermUnhide } from '../adapter/terminals.ts';
 import { errorText } from '../shared/error-text.ts';
 import type { Translator } from '../shared/i18n.ts';
@@ -100,7 +101,7 @@ export const bgButton = <M>(h: Html.H<M>, { tr, rows, open, press }: BgProps & {
   return h.div
     .id('bgBtn')
     .attr('data-testid', TESTID.projectBg)
-    .class(rows.some((x) => !!bgWord(tr, x.state)) && 'ask', open && rows.length > 0 && 'open')
+    .class(rows.some((x) => needOf(x) === 'you') && 'ask', open && rows.length > 0 && 'open')
     .attr('title', t('page.bgTitle', 'Hidden tabs: agents working in the background'))
     .attrs(rows.length ? {} : { hidden: '' })
     .on('click', press)
