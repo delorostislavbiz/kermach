@@ -7,7 +7,7 @@ import path from 'node:path';
 import { configDefaults } from 'vite-plus/test/config';
 import { describe, expect, it } from 'vite-plus/test';
 import { checkSuite, type PartData } from '../suite.mts';
-import { DOCUMENTS, JOBS, RESULTS, gates, job, ruleOf } from './ci-jobs.ts';
+import { DOCUMENTS, JOBS, RESULTS, gates, job, resultsOf, ruleOf } from './ci-jobs.ts';
 
 interface Part {
   name: string;
@@ -189,5 +189,26 @@ describe('ci.yml', () => {
     ]);
     expect(gates(bad)).toEqual(bad.map(() => 1));
     // Twenty shells: seconds on a busy laptop.
+  }, 30_000);
+  it('`golden` is green only for green ported checks, or when documents only skipped them', () => {
+    expect([...resultsOf('golden')]).toEqual([
+      ['changes', 'CHANGES'],
+      ['ported', 'PORTED'],
+    ]);
+    expect(ruleOf('golden')).toBe('${{ always() }}');
+    // The one run of the checks: with the names of the app's checks, or, where the variable is empty, with none.
+    expect(job('ported')).toContain('        run: node test/golden/ported.cjs ${ONLY:+$APP_PORTED}\n');
+    const skipped = { PORTED: 'skipped', CODE: 'false' };
+    expect(gates([{}, skipped], 'golden')).toEqual([0, 0]);
+    const bad: Record<string, string>[] = [
+      { PORTED: 'failure' },
+      { PORTED: 'cancelled' },
+      { PORTED: '' },
+      { PORTED: 'skipped' },
+      { ...skipped, CODE: '' },
+      { ...skipped, CHANGES: 'failure' },
+      { ...skipped, PORTED: 'cancelled' },
+    ];
+    expect(gates(bad, 'golden')).toEqual(bad.map(() => 1));
   }, 30_000);
 });

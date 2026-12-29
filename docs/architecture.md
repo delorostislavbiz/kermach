@@ -96,8 +96,8 @@ flowchart LR
 ## 4. Daemon protocol (`daemon/protocol.js`)
 
 The wire of v1.0.9, unchanged by the cutover: every scenario talks to the daemon through the client of the app,
-`daemon/client.js`, on both daemons, and `test/golden/scenarios/cross-version.test.mts` lets the two daemons replace
-each other on one data folder.
+`daemon/client.js`, and the installer smoke (`build/smoke-install.cjs`) updates the published 1.0.9 while its legacy daemon
+runs with a tab open.
 
 - Transport: Windows named pipe `\\.\pipe\kermach-<user>`, in channel `next` `kermach-next-<user>` (Unix socket on
   macOS), JSON object per line.
@@ -233,7 +233,7 @@ removed `daemon/daemon.js` from the app.
   runs beside the stable app and shares nothing with it (`docs/channel-next.md`).
 - **Tests** (`test/`): scenarios on a real daemon and pty (`golden/scenarios`, harness `golden/harness.ts`), the
   maintainer's checks (`golden/ported`), unit tests (`unit`), app smoke (`smoke`; CI runs it in parallel legs, `smoke/legs.cjs`, and `pnpm run test:smoke` in
-  one row). The scenarios run against both daemons.
+  one row). The scenarios run in Node and in Electron-as-Node.
   `pnpm run test` runs the scenarios, `unit`, `domain` and `main-domain` in one row; CI runs the same files in parts
   (`test/parts.cjs`) and checks them together (`test/suite.mts`, the job `suite`).
 - **The daemon** (`daemon/next/`, bundled to `dist/daemon-next.cjs`), the only one since the cutover (ADR 0005);
@@ -316,8 +316,8 @@ requires the same helpers built one file each into `daemon/<name>.js` (`build/pa
 `claude-statusline.js` and `codex-hook.js` in `daemon/` as the scripts the agents run; both are built from
 `daemon/src/*.ts` too.
 The wire — the pipe protocol, the hook bodies, `sessions.json`, the files of the data folder — is the one of
-section 4 and section 8, unchanged; `test/golden/scenarios/cross-version.test.mts` runs both daemons on one data
-folder.
+section 4 and section 8, unchanged; the installer smoke (`build/smoke-install.cjs`) lets it take over the data folder of
+a running 1.0.9.
 
 **Where it differs from legacy on purpose**: `docs/divergence-register.md`, D-001…D-013. **What is known and
 left**: `docs/port-gaps.md`; one value for the whole model (`docs/daemon-core-design.md` §2) is not built; a quiet
