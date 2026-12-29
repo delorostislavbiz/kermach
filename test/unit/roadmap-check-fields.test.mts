@@ -287,6 +287,16 @@ describe('kermach roadmap new t', { timeout: 120000 }, () => {
     const help = roadmap(project, '--help').stdout;
     for (const f of ['--check-run "', '--check-by ', '--check-heavy']) expect(help).toContain(f);
   });
+
+  it('the help says who runs the command, with the exception FORMAT.md names', { timeout: 60000 }, () => {
+    const format = fs.readFileSync(path.join(ROOT, 'plugins', 'roadmap', 'FORMAT.md'), 'utf8');
+    const row = format.split('\n').find((l) => l.startsWith('| `check_run` |')) ?? '';
+    const exception = /Карта на кредитах — исключение: [^.]+/.exec(row)?.[0].replaceAll('`', '');
+    expect(exception).toContain('программа запускает команду сама, после агента');
+    const help = roadmap(newBoard('ru').project, '--help').stdout.replace(/\s+/g, ' ');
+    expect(help).toContain(exception);
+    expect(help).not.toContain('программа её не запускает');
+  });
 });
 
 /** A passport with `checks` asks every full card for a command or the reason why a command cannot check it. */
