@@ -12,7 +12,14 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 // Whether a folder is alive, without freezing windows on a dead network path (t1300); outside the program it is existsSync.
-const dirAlive = (() => { try { return require('../../dist/main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p) }; } })();
+const dirAlive = (() => { try { return require('../../dist/main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p), isNet: () => false }; } })();
+/**
+ * Whether a project folder is there. In the main process a network folder has the answer of dir-alive: a read would hold all windows while the server is silent.
+ * A run is a process of its own with one automation: it asks the folder itself and may wait. @param {string} p
+ */
+const there = (p) => (noWait ? dirAlive.ok(p) : fs.existsSync(p));
+/** The project is on a server that does not answer now: nothing is known about its files, which is not "there are none". @param {string} p */
+const silent = (p) => !!noWait && !!p && dirAlive.isNet(p) && !dirAlive.ok(p);
 
 /** The name of the runs folder: in the data folder for shared automations, in the project's .kermach\automations for project ones. */
 const RUNS = 'automation-runs';
@@ -567,6 +574,7 @@ function fixDir(r) {
   if (!r || !r.project || typeof r.dir !== 'string') return r;
   const old = path.join(r.project, OLD_HOME) + path.sep;
   if (!r.dir.toLowerCase().startsWith(old.toLowerCase())) return r;
+  if (!there(r.project)) return r;
   const dir = path.join(r.project, ...HOME, r.dir.slice(old.length));
   return !fs.existsSync(r.dir) && fs.existsSync(dir) ? { ...r, dir } : r;
 }
@@ -591,7 +599,7 @@ function outside(project, file) {
 
 /** Refuses if a path in the project leads outside it. @param {string} project @param {string} file */
 function ownPath(project, file) {
-  if (!fs.existsSync(project)) throw new Error(`нет папки проекта ${project}`);
+  if (!there(project)) throw new Error(`нет папки проекта ${project}`);
   const real = outside(project, file);
   if (real) throw new Error(`папка .kermach ведёт за пределы проекта: ${real}`);
 }
@@ -603,7 +611,7 @@ function ownPath(project, file) {
  */
 function runsOf(dataDir, id) {
   const p = (registry(dataDir)[id] || {}).project;
-  const own = p && fs.existsSync(p) ? path.join(home(p), RUNS, id) : '';
+  const own = p && there(p) ? path.join(home(p), RUNS, id) : '';
   return own && !outside(p, own) ? own : path.join(dataDir, RUNS, id);
 }
 const workOf = (/** @type {string} */ dataDir, /** @type {string} */ id) => path.join(runsOf(dataDir, id), 'работа');
@@ -788,9 +796,9 @@ function find(dataDir, id) {
   // A shared one without an entry gives null, like a project one (t2033, d927): an agent could have put the folder into <data>\automations outside the window, and the person never saw it.
   // A run refuses with "no description" until the person presses "Enable" in the window (setOn writes the entry).
   const was = registry(dataDir)[id];
-  if (was && was.project && fs.existsSync(was.project)) home(was.project); // move before reading the path: a registry path is converted only when the description is already in the new place
+  if (was && was.project && there(was.project)) home(was.project); // move before reading the path: a registry path is converted only when the description is already in the new place
   const r = was ? registry(dataDir)[id] : null;
-  if (!r || !fs.existsSync(r.dir)) return null;
+  if (!r || silent(r.project) || !fs.existsSync(r.dir)) return null;
   const it = readItem(r.dir, r.project || '', { [id]: r }, sayOf(dataDir));
   DATA_OF.set(it, dataDir);
   return it;
@@ -806,6 +814,7 @@ const DATA_OF = new WeakMap();
 function create(dataDir, o) {
   const bad = checkSave(o.cfg, o.task, sayOf(dataDir)) || batchLimit(o.cfg, dataDir, sayOf(dataDir));
   if (bad) throw new Error(bad);
+  if (silent(o.project || '')) throw new Error(`нет папки проекта ${o.project}`);
   regWritable(dataDir);
   const id = newId();
   { const loop = chainLoop(dataDir, id, o.cfg, sayOf(dataDir)); if (loop) throw new Error(loop); } // a loop in the chain (t1916)
@@ -999,6 +1008,7 @@ function trashPurge(dataDir) {
     const id = path.basename(d);
     const m = trashMeta(dataDir, id);
     if (!m || !(Date.parse(m.until) < Date.now())) continue;
+    if (silent(m.project)) continue; // the part in the project cannot be erased now: next time, both together
     try {
       if (m.project && fs.existsSync(m.project)) {
         const box = trashProj(m.project, id);
@@ -1041,7 +1051,7 @@ function restore(dataDir, id) {
   regWritable(dataDir);
   const m = trashMeta(dataDir, id);
   if (!m) throw new Error(say('auto.trash.none', 'there is no automation {id} in the trash. What is in the trash — kermach auto list --deleted', { id }));
-  if (m.project && !fs.existsSync(m.project)) throw new Error(`нет папки проекта ${m.project}`);
+  if (m.project && !there(m.project)) throw new Error(`нет папки проекта ${m.project}`);
   const meta = trashData(dataDir, id);
   const box = trashBox(dataDir, m.project, id);
   const dir = path.join(m.project ? projectRoot(m.project) : commonRoot(dataDir), id);
