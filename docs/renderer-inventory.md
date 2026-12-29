@@ -1,6 +1,7 @@
 # Renderer inventory (Migration 05, step 6.3)
 
-**The legacy pages this file describes were removed in S10.** It stays as the list of what they did. A reference to
+**The legacy pages this file describes were removed in S10.** It stays as the list of what they did, and nobody updates it any
+more: the test that compared it with the names of the other tests went before step 10 of `docs/plan-1.5.0.md`. A reference to
 `renderer/project-page.js`, `dialogs.js`, `projects-page.js`, `terminal.js` and the other files of those pages, here and in the
 tests and comments of the tree, is to the file in the git history, up to the commit before S10.
 
