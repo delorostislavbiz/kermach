@@ -4,9 +4,10 @@ import { Schema } from 'effect';
 import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Lang, msg, translator } from '../i18n.ts';
+import { Select } from '../select.ts';
 import { FONT, Settings, SettingsChange, ZOOMS, type SettingsPatch } from '../settings.ts';
 import { TESTID, type TestId } from '../testids.ts';
-import { SELECT, SectionProps, isOn, pane } from './section.ts';
+import { SectionProps, isOn, pane } from './section.ts';
 import { themeItem, themePatch } from './theme.ts';
 
 /** The widths of the frame of a project. Any other one, 2 and 3 of the old settings too, counts as 6. */
@@ -85,12 +86,16 @@ export const LookSection = Html.component({
       h.div.class('sec', 'thm').children(
         h.div.class('stepper').children(
           h.span.class('cap', 'tmt').attr('style', 'flex:none;margin:0').children(t('dialogs.tema', 'Theme')),
-          h.select
-            .class('tms')
-            .attrs({ 'data-testid': TESTID.settingsTheme, style: SELECT })
-            .value(themeItem(s))
-            .on('change', ({ value }) => Msg.ChoseTheme({ item: value }))
-            .children(...THEMES.map(([id, name]) => h.option.key(id).attr('value', id).children(say(name)))),
+          Select(h, {
+            props: {
+              value: themeItem(s),
+              items: THEMES.map(([value, name]) => ({ value, label: say(name) })),
+              label: t('dialogs.tema', 'Theme'),
+              kind: 'tms',
+              testid: TESTID.settingsTheme,
+            },
+            onEmit: { Changed: ({ value }) => Msg.ChoseTheme({ item: value }) },
+          }),
         ),
       ),
       h.div

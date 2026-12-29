@@ -43,6 +43,7 @@ html:is([data-ui="kermach"], [data-ui="termius"])[data-ui] .dlg :is(button, inpu
 /* --- Общие элементы (t653) --- */
 
 /* A switch: 32x18, its knob 14 px. It is an input type=checkbox: the click, `checked` and `change` are those of a check box.
+   In shared/switch.ts it is the picture in the button that has the focus.
    A new place takes the class k-switch; the check boxes of a dialog (.dlg .chk) are switches as they are. */
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]) {
   appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 32px; height: 18px; margin: 0; border: 0; border-radius: 10px;
@@ -54,7 +55,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-s
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):checked { background: var(--accent); }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):checked::before { transform: translateX(14px); }
-html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):focus-visible { outline: 2px solid var(--accent); }
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):is(:focus-visible, :focus-visible > *) { outline: 2px solid var(--accent); }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):disabled { opacity: .45; cursor: default; }
 /* Окно «Агенты»: место под выключатель в строках без него — ширины переключателя, иначе имена Gemini и Kimi правее остальных (t407). */
 html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .agt .fixed { width: 32px; flex: 0 0 32px; }
@@ -89,8 +90,6 @@ html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field) {
   height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: var(--input); color: var(--text); font-size: 12px; outline: 0;
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field):focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-/* A list to choose from in Settings is a field too. Its element has a style of its own (section.ts), which only !important wins over. */
-html:is([data-ui="kermach"], [data-ui="termius"]) .set-pane select { height: 30px !important; font-size: 12px !important; }
 
 /* The tile of a project, in both windows, and the small one of a tab with a colour of its own (docs/design/README.md "Colours").
    --p is the colour. The size and the corners are given by the place. The drawing has its colour as an attribute (shared/icons.ts);
