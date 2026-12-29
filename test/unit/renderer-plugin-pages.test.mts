@@ -653,18 +653,18 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
     }),
   };
   const sids = (els: readonly unknown[]) => (els as TestHost.TestElement[]).map((e) => e.attrs['data-sid']);
-  /** The attributes of the tab of md:1 in the strip and of all in it: its colour is in their styles. */
+  /** The attributes of the row of md:1 in the list and of all in it: its colour is in their styles. */
   const pageColour = (root: TestHost.TestElement): string => {
     const attrs = (el: TestHost.TestElement): string =>
       [
         ...Object.values(el.attrs ?? {}),
         ...((el.children ?? []) as TestHost.TestElement[]).map((c) => (c.attrs ? attrs(c) : '')),
       ].join(' ');
-    return (root.all(inId('tabs', Locator.attr('data-sid', 'md:1'))) as TestHost.TestElement[]).map(attrs).join(' ');
+    return (root.all(inId('list', Locator.attr('data-sid', 'md:1'))) as TestHost.TestElement[]).map(attrs).join(' ');
   };
   const inId = (id: string, what: Locator.Locator) => Locator.inside(Locator.attr('id', id), what);
 
-  it('P13: a page tab is in the strip and in the group "Pages" of the list, without a terminal; host.terminals() has it not', async () => {
+  it('P13: a page tab is in the group "Pages" of the list, without a terminal; host.terminals() has it not', async () => {
     await open(LIST, (page) =>
       Effect.gen(function* () {
         page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
@@ -697,11 +697,10 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         yield* page.wait();
         plugins()?.answer({ what: 'pageSet', sid: 'md:1', url: 'docs/a.md' });
         yield* page.wait();
-        expect(sids(page.root.all(inId('tabs', Locator.className('tab'))))).toEqual(['a', 'md:1', 'b']);
         const rows = page.root.all(inId('list', Locator.className('term'))) as TestHost.TestElement[];
         expect(rows.map((r) => [r.attrs['data-sid'], r.attrs['data-g']])).toEqual([
-          ['a', 'agents'],
-          ['b', 'agents'],
+          ['a', 'quiet'],
+          ['b', 'quiet'],
           ['md:1', 'pages'],
         ]);
         expect(page.root.all(inId('list', Locator.attr('data-grp', 'pages')))).toHaveLength(1);
@@ -723,7 +722,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         expect(args()['active']).toBe('md:1');
         plugins()?.answer({ what: 'dropped', sid: 'md:1' });
         yield* page.wait();
-        expect(sids(page.root.all(inId('tabs', Locator.className('tab'))))).toEqual(['a', 'b']);
+        expect(sids(page.root.all(inId('list', Locator.className('term'))))).toEqual(['a', 'b']);
         expect(args()['active']).not.toBe('md:1');
       }),
     );
@@ -736,7 +735,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         yield* page.wait();
         const args = () => page.mounts('Plugins').at(-1)?.mount.args as Record<string, unknown>;
         const testIds = (id: string) => page.root.all(Locator.testId(id)) as TestHost.TestElement[];
-        const md = () => testIds('project.tab').find((r) => r.attrs['data-sid'] === 'md:1');
+        const md = () => testIds('project.row').find((r) => r.attrs['data-sid'] === 'md:1');
         const click = (el: TestHost.TestElement | undefined) => {
           if (el) Locator.fire(el, 'click', {});
           return page.wait();
@@ -786,7 +785,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
     );
   });
 
-  it('P14, t1961: a page tab at work is `busy` in the strip and in the list, and is not when the work ends', async () => {
+  it('P14, t1961: a page tab at work is `busy` in the list, and is not when the work ends', async () => {
     await open(LIST, (page) =>
       Effect.gen(function* () {
         page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
@@ -800,10 +799,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         plugins()?.answer({ what: 'page', sid: 'w:1', kind: 'web', title: 'w', color: '', icon: 'globe', pos: 1 });
         plugins()?.answer({ what: 'pageSet', sid: 'w:1', busy: true });
         yield* page.wait();
-        expect(busy().toSorted()).toEqual([
-          ['project.row', 'w:1'],
-          ['project.tab', 'w:1'],
-        ]);
+        expect(busy()).toEqual([['project.row', 'w:1']]);
         plugins()?.answer({ what: 'pageSet', sid: 'w:1', busy: false });
         yield* page.wait();
         expect(busy()).toEqual([]);

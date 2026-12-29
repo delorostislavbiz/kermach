@@ -42,6 +42,7 @@ const size = require('./size');
 const codemap = require('./codemap/host');
 const askLog = require('./codemap/asked');
 const grader = require('./grader');
+const creditTask = require('./credit-task');
 const acceptMod = require('./accept');
 const firstSight = require('./first-sight');
 /** The program dictionary (t1126): lines into the source tab and the notification are in the program language. Without the core (a probe outside Electron) in Russian. */
@@ -101,7 +102,7 @@ const CREDITS_READY_MS = 20000;
 /** One line without control characters, no longer than n. @param {unknown} s @param {number} n */
 const oneLine = (s, n) => String(s || '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 /** A card draft (t1325): `draft: yes` in the header; a wave and "by one agent" without selection do not launch it. @param {any} c */
-const isDraft = (c) => String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да';
+const isDraft = (c) => !!c.draft;
 // t2174: how a phase works is decided by the mode (board.phaseMode: the phase `solo: yes`, otherwise the passport mode:, otherwise the default mode).
 // The code asks the mode switches, not its name: launch is whether the program opens card tabs, worker is who makes the cards.
 /** The program does not open the card tabs of this phase (launch: none): a wave, "Run" and a batch are a refusal. @param {string} project @param {any} f */
@@ -1218,6 +1219,12 @@ module.exports = (ctx) => {
    * @param {any} r the ctx.terminals() answer @returns {Set<string>}
    */
   const waitingOf = (r) => new Set(r && Array.isArray(r.waiting) ? r.waiting.map(String) : []);
+  /**
+   * The present id of a tab that came back under a new one after a restart (the moved field of the core); the same id when it did not.
+   * It is the program's own answer and not a guess by the title: a tab with the same title may be foreign (t1401).
+   * @param {any} r the ctx.terminals() answer @param {string} sid @returns {string}
+   */
+  const sidNow = (r, sid) => { const m = r && r.moved; return m && typeof m === 'object' && Object.hasOwn(m, sid) ? String(m[sid]) : sid; };
   const runTabOf = (tabs, rec) => tabs.find((t) => t.sid === rec.sid) || (rec.title ? tabs.find((t) => t.kind === rec.kind && t.ownTitle === rec.title) : undefined);
   /**
    * Write or forget (null) a task tab: on a fresh bag, only its own key (like patchRuns).
@@ -1838,6 +1845,13 @@ module.exports = (ctx) => {
     const ch = {};
     /** @type {Record<string, any>} */
     const pc = {};
+    // The records follow their tabs, and a "done" card too: the remarks of the checker go into its tab.
+    for (const [id, run] of Object.entries(mine)) {
+      const now = run.gone ? run.sid : sidNow(r, run.sid);
+      if (now === run.sid) continue;
+      ctx.log(`${id}: вкладка ${run.sid} запущена заново — теперь ${now}`);
+      mine[id] = ch[id] = { ...run, sid: now };
+    }
     // The attempt count without a launch record: the card went to "done" or "in queue", it is not there: we forget.
     for (const id of Object.keys(pastOf())) {
       const c = b.cards.find((x) => x.id === id);
@@ -2254,6 +2268,8 @@ module.exports = (ctx) => {
       const s = JSON.parse(fs.readFileSync(shotFile, 'utf8'));
       if (!s || s.v !== 1 || s.key !== key || !s.board || !Array.isArray(s.board.cards)) return null;
       for (const c of s.board.cards) { delete c.run; delete c.untold; delete c.next; delete c.askMain; }
+      // A snapshot of an older version has no draft field: the window would show a draft as an ordinary card until the files are read.
+      for (const c of s.board.cards) if (c.draft === undefined) c.draft = board.isYes(c.extra && c.extra.draft);
       return s.board;
     } catch { return null; }
   };
@@ -4919,7 +4935,9 @@ module.exports = (ctx) => {
       if (cur0.credits) return credRedo(cur0);
       const tl = await ctx.terminals();
       // t1401: printing only into the launch tab by number, a tab with the same title may be foreign.
-      const t = tl && 'tabs' in tl ? tl.tabs.find((/** @type {any} */ x) => x.sid === cur0.sid) : null;
+      const t = tl && 'tabs' in tl ? tl.tabs.find((/** @type {any} */ x) => x.sid === sidNow(tl, cur0.sid)) : null;
+      // The tab is still coming back after a restart: the remarks wait for it, as for a busy one.
+      if (!t && waitingOf(tl).has(cur0.sid)) return false;
       if (!t) { toHuman(`${line}; вкладки агента нет`, `проверяющий нашёл недоделки, а вкладки агента нет — ${rem(200)}${where}.`, 'notab'); return true; }
       if (await askOf(t)) { askHold(hold, t.sid, `${id}: замечания проверяющего`); typedAt = 0; return false; }
       askEnd(hold);
@@ -5649,7 +5667,7 @@ module.exports = (ctx) => {
   const credStore = () => { try { return require('../credits/main'); } catch { return null; } };
   /** The Kermach data folder: for plugins ctx.dataDir is <data>\plugins-data\<plugin>. */
   const credData = path.resolve(ctx.dataDir, '..', '..');
-  /** Card words about prod and the irreversible; heavy probes are in "How to check". A heuristic: the person will remove or set the checkbox himself. */
+  /** Card words about prod and the irreversible; heavy probes are in "How to check" and in the check keys of the header. A heuristic: the person will remove or set the checkbox himself. */
   const CRED_PROD = /боев|\bпрод\b|продакшн|production|на сервер|деплой|deploy|необратим/i;
   const CRED_HEAVY = /electron|capturepage|полный гейт|сборк|shot\.ps1|снимок окна|настоящ(?:ий|его|им) (?:claude|codex)/i;
   /** The last task of each card: card → task. @returns {Record<string, any>} */
@@ -5671,24 +5689,13 @@ module.exports = (ctx) => {
   const credWhy = (c) => {
     if (c.human === 'нужен человек') return 'нужен человек';
     if (c.agent && c.agent !== 'claude') return `агент ${c.agent}, на кредитах только claude`;
-    if (CRED_PROD.test([c.title, c.fields.what, c.fields.notes, c.fields.check].join('\n'))) return 'прод или необратимое';
-    if (CRED_HEAVY.test(String(c.fields.check || ''))) return 'тяжёлая проба: Electron, сборка или снимок окна';
+    if (CRED_PROD.test([c.title, c.fields.what, c.fields.notes, c.fields.check, c.check_run].join('\n'))) return 'прод или необратимое';
+    if (c.check_heavy || CRED_HEAVY.test([c.fields.check, c.check_run].join('\n'))) return 'тяжёлая проба: Electron, сборка или снимок окна';
     return '';
   };
   /** The Kermach suggestion: a big card (opus or high effort) is opus · medium · $6, otherwise sonnet · low · $3. @param {any} c */
   const credSuggest = (c) => (/opus/i.test(c.model || '') || /высок|максим/.test(c.effort || '')
     ? { model: 'opus', effort: 'среднее', budget: '6' } : { model: 'sonnet', effort: 'низкое', budget: '3' });
-  /** The task text is a trimmed card (without the board and kermach rules: in the copy the gatekeeper will reject them). @param {any} c */
-  const credBody = (c) => {
-    const part = (/** @type {string} */ k, /** @type {string} */ t) => { const v = String(c.fields[k] || '').trim(); return v ? `${t}: ${v}` : ''; };
-    return [`Карта «Роадмапа» ${c.id}: ${c.title}.`, part('what', 'Что сделать'), part('why', 'Зачем'), part('files', 'Файлы'), part('check', 'Как проверить'), part('notes', 'Особые указания')]
-      .filter(Boolean).join('\n\n');
-  };
-  /** The task "How to check": the first command in backticks; if none, empty. @param {any} c */
-  const credCheck = (c) => {
-    for (const m of String(c.fields.check || '').matchAll(/`([^`\n]+)`/g)) if (grader.hasCommand(`\`${m[1]}\``)) return m[1].trim();
-    return '';
-  };
   /** The order by depends inside a set: first those that are waited for; on a tie by number. @param {any[]} cards */
   const credOrder = (cards) => {
     const ids = new Set(cards.map((c) => c.id));
@@ -5766,8 +5773,8 @@ module.exports = (ctx) => {
     const effort = String(o.effort || s.effort);
     let jid;
     try {
-      jid = credAdd(cs, project, { title: `${id}: ${c.title}`.slice(0, 200), body: credBody(c), kind: 'агент', model, effort, budget,
-        files: grader.pathsOf(c.fields.files).join(', '), check: credCheck(c) || undefined, card: id });
+      jid = credAdd(cs, project, { title: `${id}: ${c.title}`.slice(0, 200), body: creditTask.body(c), kind: 'агент', model, effort, budget,
+        files: grader.pathsOf(c.fields.files).join(', '), check: creditTask.command(c) || undefined, card: id });
     } catch (e) { return { error: why(e) }; }
     try { writeStatus(id, 'в работе'); } catch (e) { ctx.log(`${id}: статус «в работе» после «На кредиты» не записан: ${why(e)}`); }
     ctx.log(`${id}: на кредиты — задание ${jid}, ${model} · ${effort}, потолок $${budget}`);

@@ -572,8 +572,12 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       },
     }),
     Layer.succeed(SessionStores, {
-      make: (wiring) =>
-        makeSessionStore({
+      make: (wiring) => {
+        const move = (a: string, b: string): void => {
+          files.set(b, files.get(a) ?? '');
+          files.delete(a);
+        };
+        return makeSessionStore({
           file: SESSIONS_FILE,
           log,
           exists: (f) => files.has(f),
@@ -581,12 +585,11 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
             files.set(f, text);
             note(`disk ${f}`, JSON.parse(text));
           },
-          rename: (a, b) => {
-            files.set(b, files.get(a) ?? '');
-            files.delete(a);
-          },
+          rename: move,
+          renameWaiting: move,
           ...wiring,
-        }),
+        });
+      },
     }),
     Layer.succeed(TabRuntimes, {
       make: (post, log2) =>

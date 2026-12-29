@@ -95,11 +95,11 @@ const steps = async (p, d) => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = (name) => `http://127.0.0.1:${server.address().port}/${name}`;
 
-  const strip = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
-  const current = () => js("(document.querySelector('#tabs .tab.on') || {}).dataset?.sid || ''");
+  const strip = () => js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
+  const current = () => js("(document.querySelector('#list .term.on') || {}).dataset?.sid || ''");
   const pane = (sid) => `#panes > .pane[data-sid="${sid}"]`;
   const show = async (sid) => {
-    await press(`#tabs .tab[data-sid="${sid}"]`);
+    await press(`#list .term[data-sid="${sid}"]`);
     await until(async () => (await current()) === sid);
     await sleep(200);
   };
@@ -346,7 +346,7 @@ const steps = async (p, d) => {
   );
 
   // The agent is closed while the menu is open.
-  const tabOf = (a) => `document.querySelector('#tabs .tab[data-sid="${a}"]')`;
+  const tabOf = (a) => `document.querySelector('#list .term[data-sid="${a}"]')`;
   /** Where the item of an agent stands in the open menu, and whether a press in its middle would reach it; null: no item. */
   const menuPlace = (a) =>
     js(`(() => {
@@ -363,7 +363,7 @@ const steps = async (p, d) => {
   await d.c.request('kill', { sid: agentTwo });
   // The answer to `kill` comes at once, the end of the program later: on Windows the daemon first asks PowerShell whose
   // the process is. Until the end the tab is alive for the window and for main, and a paste into it is taken.
-  const ended = await until(() => js(`${tabOf(agentTwo)}?.dataset.state === 'exited'`), 150);
+  const ended = await until(() => js(`${tabOf(agentTwo)}?.querySelector('.st')?.dataset.state === 'exited'`), 150);
   const ms = Date.now() - from;
   const still = await menuItems();
   const after = await menuPlace(agentTwo);
@@ -415,6 +415,8 @@ const steps = async (p, d) => {
   );
   fs.unlinkSync(path.join(BIN, 'die'));
 
+  // The tab opened last. Not the last row: the pages stand under the agents in the list.
+  let newest;
   for (const [kind, title] of [
     ['claude', 'New Claude Code'],
     ['codex', 'New Codex'],
@@ -426,6 +428,7 @@ const steps = async (p, d) => {
     await choose(`new:${kind}`);
     await until(() => readBin(`${kind}.got`).includes(String.fromCharCode(27) + '[201~'), 300);
     const now = await strip();
+    newest = now.find((x) => !before.includes(x));
     check(
       `B6: "${title}" starts an agent only when chosen and pastes the marks once its input line stands, with no Enter`,
       readBin(`${kind}.got`).includes('make it red') &&
@@ -440,6 +443,30 @@ const steps = async (p, d) => {
       }),
     );
   }
+
+  // The program closes the tab of an agent and the person chooses that agent before it has ended (#385): the daemon answers
+  // at once and ends the program about a second later.
+  await show(sid);
+  await hush(sid);
+  const ending = newest;
+  await openSend();
+  const gotCodex = readBin('codex.got');
+  await js(`(window.closing = window.kermach.term.close(${JSON.stringify(ending)}).catch(() => null), 0)`);
+  await choose(`a:${ending}`);
+  const alive = (await d.c.request('list', {})).sessions.some((x) => x.sid === ending && x.alive !== false);
+  const toEnding = await settled(
+    () => line(sid),
+    (t) => t !== '',
+  );
+  await js('window.closing.then(() => 0)');
+  check(
+    'B6: an agent whose tab is being closed gets no marks: the line says its tab is closed, and the list stays',
+    alive &&
+      /Вкладка агента закрылась/.test(toEnding) &&
+      (await notes()).rows.length === 1 &&
+      readBin('codex.got') === gotCodex,
+    JSON.stringify({ alive, toEnding, more: readBin('codex.got').slice(gotCodex.length) }),
+  );
 
   // ---- B7. Bookmarks.
   await show(sid);

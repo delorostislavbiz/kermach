@@ -82,7 +82,7 @@ Der Mensch bittet um eine neue Phase (Fortsetzung, Wartung, Vorfall) — lege si
 1. Prüfe jedes Fertig-Kriterium der Phase selbst — mit einem Befehl, einer Seite oder einer Datei, nicht nach den Worten der Agenten.
 2. Lies die Phasen-Review-Karte und die Einträge der Agenten: Entscheidungen, Sackgassen, nebenbei Bemerktes.
 3. Schreib dem Menschen zu jedem Kriterium: ja oder nein und womit bewiesen, und was die Agenten bemerkt haben. Der Mensch sieht selbst nach. Nicht so — lege Korrekturkarten in derselben Phase an. Die Phase ist erst nach dem „ja" des Menschen geschlossen.
-4. Gleiche die nicht begonnenen Karten aller folgenden Phasen ab: was veraltet ist, was ergänzen, was abbrechen. Zeige die Änderungen, nach „ja" korrigiere Karten und Übersicht. Die Entwürfe der nächsten Phase werden voll: „Wie prüfen" ergänzen, `draft: да` entfernen. Karten „in Arbeit" nicht ändern — sind sie betroffen, sag es dem Menschen.
+4. Gleiche die nicht begonnenen Karten aller folgenden Phasen ab: was veraltet ist, was ergänzen, was abbrechen. Zeige die Änderungen, nach „ja" korrigiere Karten und Übersicht. Die Entwürfe der nächsten Phase werden voll: „Wie prüfen" ergänzen, `draft: да` entfernen. Karten „in Arbeit" nicht ändern — sind sie betroffen, sag es dem Menschen. Steht im Kopf des Steckbriefs `checks: ja`, ergänze auch `check_run` (den Prüfbefehl) oder `check_by` mit dem Grund, warum ein Befehl die Karte nicht prüfen kann.
 5. Schreib in `SESSION-now.md`, zum Beispiel: „Phase f1 abgenommen 25.10. Weiter f2. Merken: …".
 Solange die Abnahme läuft, halte in `SESSION-now.md` die Zeile „nach dem Verdichten wieder `kermach roadmap accept f<N>` ausführen". Ebenso mit jeder Datei, die nach dem Verdichten gebraucht wird und nicht von selbst ins Gespräch kommt.
 

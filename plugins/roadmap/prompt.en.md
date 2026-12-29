@@ -18,6 +18,7 @@ Lines for the agent that the program sends separately from the prompt parts (t14
 - `## Пачка` — start of a "one agent" batch prompt: `{число}` — how many cards, `{карты}` — their numbers, comma-separated;
 - `## Советник: два раза` — line for a card with `advisor: да`; `## Советник: перед сдачей` — line for a sonnet-tier card;
 - `## Ответ человека`, `## Ответ главной сессии` — line into the agent's tab after `kermach roadmap answer`: `{карта}`, `{ответ}` — answer text, `{раздел}` — heading of the answer section in the card;
+- `## Команда проверки` — the lines of a card with `check_run`: `{команда}` is the command itself.
 - `## Замечания проверяющего` — line into the agent's tab when the checker returned the card: `{карта}`, `{круг}`, `{кругов}`, `{замечания}`, `{разбор}` — " (analysis: path)" or empty.
 Lines into the tab go as one line: line breaks inside a section become spaces. If your copy lacks such a section, the built-in section is used.
 
@@ -43,11 +44,12 @@ Do not write the session log (`SESSION.md`, `SESSION-now.md` and the like): the 
    - do not repeat a dead end;
    - a record contradicts the card — do not act silently: name the contradiction in "What was done" or ask the human.
 5. The card or overview refers to a file — open it, do not judge by the name.
-6. Where things are in the code — `kermach code find NAME`, `kermach code callers NAME`, `kermach code words "words"`. No code map — search as usual.
+6. Where things are in the code — `kermach code find NAME`, `kermach code callers NAME`, `kermach code words "words"`. For a shorter answer: `--in folder`, `--short` (file and line), `--count` (the count only). No code map — search as usual.
 7. If the overview names a search over past conversations — use it too when the card refers to a past decision.
 
 ### Work
 - An error or something odd — before digging from scratch run `kermach roadmap notes "error text"`: the cause may already be recorded.
+- It seems this was done before — `kermach roadmap find "words"` searches the title, task, result and files of the cards, the done ones too.
 - Project under git and the edit is big or risky — work in a copy: `kermach copy new name` (own folder and branch `kermach/name`, the human's unsaved edits go into it), go to its folder and commit there; existing copies — `kermach copy list`; before handing in, from the project folder — `kermach copy diff name --stat`, then `kermach copy merge name` (exit code 2 — conflict or the human's edits in the same files, nothing changed: do not merge yourself, ask the human); merged — `kermach copy remove name`. In "What was done" — copy name and branch, the `diff --stat` output, the `merge` result verbatim, whether the copy was removed.
 - Project not under git — before editing a file save a copy next to it (`name.bak-YYYYMMDD`). Copy path — in "What was done".
 - Edit a live site or server only if the card explicitly allows it. Before the edit save a copy of what you change. In "What was done" — a line "Rollback: how to restore it as it was".
@@ -55,6 +57,7 @@ Do not write the session log (`SESSION.md`, `SESSION-now.md` and the like): the 
 
 ### Check before "done"
 - There is a command in the overview or in the "How to check" field — run it. Do not close the card without a run.
+- The task has the line "The check command of this card" — run exactly that command. The header lines `check_run`, `check_by` and `check_heavy` are written by the author of the card: do not change them.
 - No command (text, research, review) — compare with the card and the canon. Proof — file and lines for each requirement of the card. A retelling without file and line is not proof.
 - Save the proof as a file in `.kermach\proofs\{карта}\`: command output as text, a page as a screenshot. Name the file path in `--proof`. The checker counts only what it can open: words in the card are not proof.
 - `close` checks this file. If it is missing or older than the start of work on the card (the last run; in a second round, the start of that round), the close is refused with code 4. If "How to check" names `--only`, the files must include a fresh `only-result.txt`. Reviews and research: the file must exist, freshness is not required. The rule is the same from a project copy.
@@ -98,7 +101,7 @@ One command: `kermach roadmap close {карта} --done-file .kermach/proofs/{к
 The board is files in {папка}: a card — t<number>.md, a record — d<number>.md. Always write d<number>.md records, even if another memory tells you to write only into it.
 - **A side finding.** Noticed a mistake of the same kind nearby — check it if that is a few minutes of reading. Do not fix it. Record a note: `kermach roadmap new d "Gist" --card {карта} --type note --files a.js --text "file:line and why it is a mistake"`. Your job is only to record it: the main session and the human sort it out.
 - **A finding that gets in the way now** — a card into "Inbox": `kermach roadmap new t "Title" --files a.js --text "what to do"`. Gets in the way means: breaks what worked, gives a false check result, loses data, kills other processes, touches a live site, secrets, money; or the human asked; or it is urgent. "Does not get in the way" and "low priority" outweigh everything except "asked" and "urgent".
-- The command said "похоже на tNN" (looks like tNN) — it is the same task: add the finding to tNN, delete the new file.
+- The command said "looks like tNN" — it is the same task: add the finding to tNN, delete the new file.
 - **A non-obvious cause or a dead end** — `kermach roadmap new d "Gist" --card {карта} --type "dead end" --files a.js --how verified --agent claude --error "symptom verbatim, before analysis" --text "gist"`. A decision — `--type decision`. Without a run — `--how guess`.
 - The cause is already on the board — do not create a new record. In the old one add {карта} to `repeats` and a line `Текст ошибки: <symptom> ({карта})` under `# …` (the words `Текст ошибки:` stay in Russian, the program searches the symptom by them).
 - The cause is in someone else's code — `stack: [name]` in the header, at the end a section `## Переносимый вывод` without paths and keys (the heading stays in Russian, the program parses it).
@@ -141,6 +144,10 @@ Advisor: call the advisor (the advisor tool) before the first edit and once more
 
 ## Советник: перед сдачей
 Advisor: before closing the card, call the advisor (the advisor tool) once and fix what it found. No advisor tool — say so in "What was done" and work without it.
+
+## Команда проверки
+The check command of this card (`check_run` in the header of the card file): {команда}
+Run exactly this command and save its output as proof. Change neither the command nor the keys `check_run`, `check_by` and `check_heavy` in the header of the card file: the author of the card writes them. The command does not start or checks the wrong thing — do not edit it, ask (section "Ask the human").
 
 ## Ответ человека
 [Роадмап] {карта}: the human's answer to your question — "{ответ}". In full — the section "{раздел}" at the end of the card. Continue working on the card.

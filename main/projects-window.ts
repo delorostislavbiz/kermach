@@ -24,6 +24,8 @@ import * as i18n from './i18n.ts';
 import * as windowButtons from './window-buttons.ts';
 import * as catalog from './agents.ts';
 import * as worktree from './worktree.ts';
+import { isHushed, onHush } from './sound.ts';
+import { countedState, factsOf, needOf } from './tab-need.ts';
 import { pollCopies } from './copies-poll.ts';
 import * as newProject from './new-project.ts';
 // The daemon's reply timeout for list (t2022): if the daemon hangs, the window shows projects without tab counts and does not wait forever.
@@ -98,7 +100,8 @@ const changed = () => {
  * kinds is the same by kind: terminal kind to number, { claude: 2, codex: 1, 'agent:grok': 1, term: 1 }; term is everything that is not an agent.
  * The page draws the agent icons from kinds (t325).
  * bg are the hidden tabs (meta.hidden, t1059: the Roadmap plugin's background maps): project id to number. They are not included in n, agents, kinds, states,
- * and the page writes them separately, as "1 in background" (t1238).
+ * and the page writes them separately, as "1 in background" (t1238). One that needs the person is not among them: it stands in states.
+ * states are counted by the rule "who needs the person" (tab-need.ts), so a number here is the number everywhere else.
  * The path is compared by id; in the daemon it is spelled as it was opened. The daemon has no finished terminals, so all are live.
  */
 async function counts() {
@@ -112,10 +115,15 @@ async function counts() {
     for (const s of (await client.request('list', {}, undefined, ANSWER_MS)).sessions) {
       if (!s.project) continue;
       const id = projects.projectId(s.project);
-      if (s.meta && s.meta.hidden) {
-        bg[id] = (bg[id] || 0) + 1;
-        continue;
-      }
+      const facts = factsOf(s, isHushed(s.sid));
+      const state = countedState(facts);
+      const hidden = !!(s.meta && s.meta.hidden);
+      // The terminal state (t13): code to how many of the project's terminals are in it. Empty means no state, and it is not counted.
+      if (state && (!hidden || needOf(facts) === 'you')) {
+        const m = states[id] || (states[id] = {});
+        m[state] = (m[state] || 0) + 1;
+      } else if (hidden) bg[id] = (bg[id] || 0) + 1;
+      if (hidden) continue;
       n[id] = (n[id] || 0) + 1;
       let kind = String((s.meta && s.meta.kind) || '');
       let agent = kind === 'claude' || kind === 'codex' || kind.startsWith('agent:');
@@ -129,11 +137,6 @@ async function counts() {
       const k = kinds[id] || (kinds[id] = {});
       const key = agent ? kind : 'term';
       k[key] = (k[key] || 0) + 1;
-      // The terminal state (t13): code to how many of the project's terminals are in it. Empty means no state, and it is not counted.
-      if (s.state) {
-        const m = states[id] || (states[id] = {});
-        m[s.state] = (m[s.state] || 0) + 1;
-      }
     }
   } catch (e) {
     ctx?.log(`список терминалов не получен: ${String(e)}`);
@@ -208,7 +211,9 @@ function register(c: Ctx) {
 
   const wire = (d: import('./daemon-wire.ts').DaemonClient) => {
     client = d;
-    for (const ev of ['created', 'exit', 'updated', 'state']) d.on(ev, changed);
+    // hook: a repeated answer may bring a question without a change of state; seen: the tab was opened (t1470).
+    for (const ev of ['created', 'exit', 'updated', 'state', 'seen']) d.on(ev, changed);
+    d.on('hook', (m: any) => m.reply && changed());
     d.on('close', () => {
       if (client === d) client = null;
       changed();
@@ -218,6 +223,7 @@ function register(c: Ctx) {
   if (c.link) c.link.onClient(wire);
   else c.daemon.then(wire, () => {});
   catalog.onRunning(changed);
+  onHush(changed);
 
   serveProjects('projects:list', async (e) => {
     if (!sender.allowed(e, 'projects:list')) return sender.refused();

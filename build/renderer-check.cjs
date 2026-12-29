@@ -15,6 +15,11 @@ const CSP = {
 };
 /** Text that is never in a built page or chunk: the devtools (plan §2.10), the dev addresses. */
 const FORBIDDEN = ['ui-devtools', '@effect-ui', '4774', '5174', '/node_modules/'];
+/**
+ * What the menu of the kit leaves readable beside itself (effect/ui/kit, internal/modal.ts). It names the frame of the devtools
+ * and has nothing else of them: this one list is allowed, whole.
+ */
+const KIT_LIST = '[aria-live],[role="alert"],[role="status"],[role="log"],output,[data-effect-ui-devtools]';
 /** A network call: `fetch(` by its whole name, also of window. `prefetch(` is a method of every effect/ui query. */
 const FETCH = /(?<![\w$])fetch\s*\(/;
 /** eval( and new Function: none is allowed. A file that needs one is named here with its reason. */
@@ -66,7 +71,8 @@ function rendererProblems(renderer) {
   for (const f of files) {
     if (f.endsWith('.map')) out.push(`${f}: a source map`);
     const text = fs.readFileSync(path.join(dist, f), 'utf8');
-    for (const bad of FORBIDDEN) if (text.includes(bad)) out.push(`${f}: ${bad}`);
+    const own = text.replaceAll(KIT_LIST, '');
+    for (const bad of FORBIDDEN) if (own.includes(bad)) out.push(`${f}: ${bad}`);
     if (FETCH.test(text)) out.push(`${f}: fetch(`);
     if (!EVAL_ALLOWED.includes(f) && /\beval\(|new Function\b/.test(text)) out.push(`${f}: eval or new Function`);
   }

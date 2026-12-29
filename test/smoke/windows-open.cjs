@@ -180,7 +180,7 @@ const steps = async (p, d) => {
     emit(tasks, 'plugin:event', { id: 'tasks', event: 'changed' });
   };
   const places = [
-    ['the picture at the left of the project window', '#sideProjList .tile > img', wc],
+    ['the picture at the left of the project window', '#sideProjList .ptile > img', wc],
     ['the picture in the list of projects', '#list [data-id] img', projects],
     ['the picture in "Tasks"', '.nav > img', tasks],
   ];

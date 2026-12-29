@@ -1,6 +1,7 @@
 {
   "answers": {
     "limits get": {
+      "all": true,
       "claude": {
         "status": "ok",
         "ts": 1,
@@ -117,13 +118,11 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
         ],
         "beside": [
-          "settings",
           "messages"
         ]
       }
@@ -137,13 +136,11 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
         ],
         "beside": [
-          "settings",
           "timers",
           "messages"
         ],
@@ -161,13 +158,11 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
         ],
         "beside": [
-          "settings",
           "messages"
         ],
         "asked again in": [
@@ -186,13 +181,11 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
         ],
         "beside": [
-          "settings",
           "messages"
         ]
       }
@@ -206,13 +199,11 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
         ],
         "beside": [
-          "settings",
           "messages"
         ],
         "window": {
@@ -262,7 +253,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -318,7 +308,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -375,7 +364,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -432,7 +420,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -491,7 +478,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -550,7 +536,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -609,7 +594,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -668,7 +652,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -722,7 +705,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -770,7 +752,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -831,7 +812,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -852,7 +832,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -867,7 +846,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -889,7 +867,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -940,7 +917,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -962,7 +938,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -1021,7 +996,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -1080,7 +1054,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -1141,7 +1114,6 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
@@ -1199,13 +1171,11 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
         ],
         "beside": [
-          "settings",
           "timers",
           "messages"
         ],
@@ -1264,13 +1234,11 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
         ],
         "beside": [
-          "settings",
           "timers",
           "messages"
         ],
@@ -1329,13 +1297,11 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
         ],
         "beside": [
-          "settings",
           "timers",
           "messages"
         ]
@@ -1368,13 +1334,11 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
         ],
         "beside": [
-          "settings",
           "timers",
           "messages"
         ]
@@ -1398,13 +1362,11 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
         ],
         "beside": [
-          "settings",
           "timers",
           "messages"
         ]
@@ -1419,13 +1381,11 @@
       "shows": {
         "row": [
           "claude",
-          "claude-week",
           "codex",
           "grok",
           "credits"
         ],
         "beside": [
-          "settings",
           "timers",
           "messages"
         ]

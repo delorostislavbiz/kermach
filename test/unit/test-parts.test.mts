@@ -65,10 +65,8 @@ describe('the parts of the tests', () => {
   });
   it('a name of no file, a name written twice and an empty part are named', () => {
     const gone = FILES.filter((f) => f !== NAMED);
-    expect(problems(PARTS, gone)).toEqual([
-      'the part 3 is empty',
-      `the part 3 names a file that is not there: ${NAMED}`,
-    ]);
+    expect(problems(PARTS, gone)).toEqual([`the part 3 names a file that is not there: ${NAMED}`]);
+    expect(problems(changed('3', () => ({ files: [] })))).toContain('the part 3 is empty');
     expect(problems(changed('3', (p) => ({ files: [...p.files, NAMED] })))).toEqual([
       `the part 3 names it twice: ${NAMED}`,
     ]);
@@ -125,7 +123,8 @@ describe('the parts together', () => {
   });
   it('a part without data is red, and the edges of the others are not taken for the whole', () => {
     const { line, problems: wrong } = suite((d) => (d.part === '3' ? [] : [d]));
-    expect(wrong).toEqual(['the part 3 left no data', `run by no part: ${NAMED}`]);
+    const its = PARTS.find((p) => p.name === '3')?.files ?? [];
+    expect(wrong.toSorted()).toEqual(['the part 3 left no data', ...its.map((f) => `run by no part: ${f}`)].toSorted());
     expect(line).toContain('not checked');
     expect(checkSuite(NAMES, FILES, [], allow).problems).toContain('the part quick left no data');
   });
