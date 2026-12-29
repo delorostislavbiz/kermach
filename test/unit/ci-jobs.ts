@@ -10,9 +10,9 @@ export const CI = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), '
 /** The text of each job without its comments: from its name to the next job. */
 export const JOBS = new Map(
   CI.slice(CI.indexOf('\njobs:\n'))
-    .split(/\n(?= {2}[a-z]+:\n)/)
+    .split(/\n(?= {2}[\w-]+:\n)/)
     .slice(1)
-    .map((text) => [String(/^ {2}([a-z]+):/.exec(text)?.[1]), text.replace(/^ *#.*\n/gm, '')]),
+    .map((text) => [String(/^ {2}([\w-]+):/.exec(text)?.[1]), text.replace(/^ *#.*\n/gm, '')]),
 );
 export const job = (name: string) => JOBS.get(name) ?? '';
 /** The `if:` of a job. */
@@ -22,7 +22,7 @@ const bash = ['C:\\Program Files\\Git\\bin\\bash.exe'].find((f) => fs.existsSync
 const script = (/ {8}run: \|\n([^]*)$/.exec(job('checks'))?.[1] ?? '').replace(/^ {10}/gm, '');
 /** The variables of the gate that hold the result of a job, by the name of the job. */
 export const RESULTS = new Map(
-  [...job('checks').matchAll(/^ {10}([A-Z]+): \$\{\{ needs\.([a-z]+)\.result \}\}$/gm)].map((m) => [
+  [...job('checks').matchAll(/^ {10}([A-Z]+): \$\{\{ needs\.([\w-]+)\.result \}\}$/gm)].map((m) => [
     String(m[2]),
     String(m[1]),
   ]),

@@ -147,5 +147,6 @@ describe('ci.yml', () => {
     expect(gate({ ...DOCUMENTS, SMOKE: 'skipped' })).toBe(0);
     expect(gate({ ...DOCUMENTS, SMOKE: 'failure' })).toBe(1);
     expect(gate({ ...DOCUMENTS, SMOKE: 'cancelled' })).toBe(1);
-  });
+    // A shell for each case: seconds on a busy laptop.
+  }, 30_000);
 });

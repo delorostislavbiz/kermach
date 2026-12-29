@@ -54,7 +54,8 @@ ran once, and the life edges over all the parts.
 - A new test file under `test/unit`, `test/domain` or `test/main-domain` that starts no program needs nothing: it runs
   in `static`. One under `test/golden/scenarios` runs in part 1.
 - A new test file that starts a program is named in `test/parts.cjs`, in the part with the least time. CI is red until
-  it is.
+  it is. The check sees only a file that loads `child_process` itself: one that starts a program through other code runs in
+  `static` until it is named.
 - A test file in a new folder is red too, until a part of `test/parts.cjs` takes the folder.
 - `node test/parts.cjs <part>` runs one part by hand. Part 1 starts daemons, like `test/golden/scenarios`.
 

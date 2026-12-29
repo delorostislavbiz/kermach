@@ -188,5 +188,6 @@ describe('ci.yml', () => {
       { [name]: 'skipped', CHANGES: 'failure', CODE: '' },
     ]);
     expect(gates(bad)).toEqual(bad.map(() => 1));
-  });
+    // Twenty shells: seconds on a busy laptop.
+  }, 30_000);
 });
