@@ -1,43 +1,41 @@
-// The menu "+" of the project window (docs/renderer-inventory.md P28, §7.2 N2, N3), from renderer/index.html #adds and
-// renderer/project-page.js `openMenu`, `closeMenu`, `wireItem`, the items it makes and `refreshAgents`.
-// - The items are in the page even while the menu is closed: the style sheet hides #adds until it has the class `open`.
-//   The ids, the icons and the colours are those of the legacy page; the plugins and the sessions know the items by them.
-// - Opened from "+" or "+ New tab" it has every item; from "More ›" of the empty window it has the class `rest`, which
-//   hides Claude, Codex and Terminal: they are buttons beside it (t360). A second press on the same button closes it.
-// - A press outside the menu and its button, a blur of the window, Esc and a choice close it. Esc gives the focus back to
-//   the terminal on the screen.
-// - The agents of the system, "Claude Agent · credits" and "Agents >" are read at the start, at each opening and when the
-//   settings change, one read at a time: a read asked during one runs right after it. "Turn on change history" is asked
-//   at each opening and shows only while main says that it can be turned on.
-// - The items of the plugins (`host.pages.addButton`, plugins/pages.ts) come as `buttons`: "Browser" first after the
-//   divider (t1121), the others before the divider of "Agents…" (d177), in the order they came; a press is a choice of the
-//   item, and the page calls the plugin.
-// - "Companion session…" is shown only while the "Roadmap" plugin is on the page (`roadmap`); what it opens is
+// The menu "New tab" of the project window (docs/renderer-inventory.md P28, §7.2 N2, N3; docs/design/pictures/new-tab.png).
+// - Its groups: "Agents" (Claude, Codex, the agents of the system that are found and turned on, the named ones in a menu
+//   beside it), "Without an agent" (Terminal, Browser, the other items of the plugins in a menu beside it), "Special", and
+//   "Add an agent…". A group with no items is not there. The items keep the ids they always had, as `data-id`.
+// - It is the menu of shared/menu.ts: the keys, Esc and a press outside are its own. Esc gives the focus back to the
+//   terminal on the screen; after an item that starts a tab the focus is for that tab (`leads`).
+// - From "More ›" of the empty window it has no Claude, Codex and Terminal: they are buttons beside it (t360).
+// - What it shows is read at the start, at each opening and when the settings change, one read at a time: a read asked
+//   during one runs right after it. It opens at once, with what the last read said.
+// - The items of the plugins (`host.pages.addButton`, plugins/pages.ts) come as `buttons`; the page calls the plugin.
+// - "Companion session…" is there only while the "Roadmap" plugin is on the page (`roadmap`); what it opens is
 //   companions.ts (request 18).
-import { Cause, Effect, Layer, Queue, Schema, Stream } from 'effect';
-import { Command, Component, Mount, Subscription, UiSchema } from 'effect/ui';
+import { Effect, Layer, Schema, Stream } from 'effect';
+import { Command, Component, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { SettingsClient, TerminalsClient } from '../adapter/clients.ts';
 import { EventHub } from '../adapter/events.ts';
-import { ProjectCanHistory } from '../adapter/projects.ts';
 import { Journal } from '../adapter/terminals.ts';
 import { errorText } from '../shared/error-text.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { iconView } from '../shared/icons.ts';
-import { colorOf, Look } from '../shared/look.ts';
+import { isMac } from '../shared/keys.ts';
+import { Lucide, Menu, type MenuEntry } from '../shared/menu.ts';
 import { TESTID } from '../shared/testids.ts';
 
-/** An item of a plugin: its id, its words without "+", its icon and colour. */
+/** An item of a plugin: its id, its words without "+", its icon and colour, what it does and its drawing of Lucide. */
 export const PlusButton = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
   icon: Schema.String,
   color: Schema.String,
+  note: Schema.optionalKey(Schema.String),
+  sign: Schema.optionalKey(Lucide),
 });
 export type PlusButton = typeof PlusButton.Type;
 
-/** Where the menu is open from: "+" of the strip, "+ New tab" of the left panel, "More ›" of the empty window. */
-export const PlusAt = Schema.NullOr(Schema.Literals(['plus', 'newTab', 'more']));
+/** Where the menu is open from: "+ New tab" of the left panel, "More ›" of the empty window. */
+export const PlusAt = Schema.NullOr(Schema.Literals(['newTab', 'more']));
 export type PlusAt = typeof PlusAt.Type;
 
 /** An agent of the system with an item (t183-B): found, turned on and not one of the built-in ones. */
@@ -118,14 +116,12 @@ export class AgentsRead extends Command.Service<AgentsRead>()('kermach/AgentsRea
   );
 }
 
-/** The face of an item, as the legacy `wireItem` draws it: its icon and its words. The empty window copies it. */
+/** The face of a button of the empty window: its icon and its words. */
 export const itemFace = <M>(h: Html.H<M>, icon: string, color: string, label: string) => [
   iconView(h, {}, icon, { color, size: 16 }),
   h.span.children(label),
 ];
 
-/** The grey of an item without a colour of its own, when the theme has none (`Theme.color('muted')` of the legacy page). */
-const MUTED = '#8D91A5';
 /** The three items the empty window has as buttons, with their icon and colour. */
 export const MAIN_ITEMS = [
   { id: 'addClaude', icon: 'bot', color: '#2091F6' },
@@ -133,110 +129,177 @@ export const MAIN_ITEMS = [
   { id: 'addShell', icon: 'terminal', color: '#8D91A5' },
 ] as const;
 /** The words of an item of `MAIN_ITEMS`. */
-export const mainLabel = (t: ReturnType<typeof translator>['t'], id: string): string =>
+export const mainLabel = (t: T, id: string): string =>
   id === 'addShell' ? t('page.terminal', 'Terminal') : id === 'addCodex' ? 'Codex' : 'Claude';
-const TESTIDS: Readonly<Record<string, string>> = {
-  addClaude: TESTID.projectPlusClaude,
-  addCodex: TESTID.projectPlusCodex,
-  addShell: TESTID.projectPlusShell,
+type T = ReturnType<typeof translator>['t'];
+/** The places of the plugins' items beside "Another page"; an item of another plugin comes after them. */
+const PAGES = ['addMarkdownNew', 'addMarkdownOpen', 'addPrompts', 'addGitMulti', 'addGitMultiShow'];
+const pagePlace = (id: string): number => (PAGES.includes(id) ? PAGES.indexOf(id) : PAGES.length);
+
+/** What "Another page" has, in its own line: the kinds of the built-in ones, and the names of the others. */
+const pagesNote = (t: T, pages: readonly PlusButton[]): string => {
+  const kinds = pages.map(({ id, label }) =>
+    id.startsWith('addMarkdown')
+      ? t('page.plusDocs', 'documents')
+      : id === 'addPrompts'
+        ? t('page.plusPrompts', 'prompts')
+        : id.startsWith('addGitMulti')
+          ? t('page.plusSeveral', 'several agents')
+          : label,
+  );
+  const line = [...new Set(kinds)].join(', ');
+  return line.charAt(0).toLocaleUpperCase() + line.slice(1);
 };
 
-/**
- * The work of #adds: its place under the button it is open from, and the list "Agents >" beside it, as the legacy
- * `openMenu` and `agentsItem.onclick`; and what closes it. It tells 'close' for a press outside or a blur, 'esc' for Esc.
- */
-export const PlusPlace = Mount.makeStream(
-  'PlusPlace',
-  { args: { at: Schema.String, agents: Schema.Boolean } },
-  (menu: HTMLElement, first, changes) =>
-    Stream.callback<'close' | 'esc'>((queue: Queue.Queue<'close' | 'esc', Cause.Done>) =>
-      Effect.gen(function* () {
-        const signal = yield* Effect.abortSignal;
-        const doc = menu.ownerDocument;
-        let { at, agents } = first;
-        const anchor = (): HTMLElement | null =>
-          at === 'plus' || at === 'newTab'
-            ? doc.getElementById(at)
-            : at === 'more'
-              ? doc.querySelector<HTMLElement>('#emptyBtns [data-for="more"]')
-              : null;
-        const edge = (side: 'paddingRight' | 'paddingBottom'): number =>
-          Math.max(4, parseFloat(getComputedStyle(doc.body)[side]) || 0);
-        /** By the real width of the menu and no closer to the edge than the frame of the project (d196). */
-        const place = (): void => {
-          const from = anchor();
-          if (!from) return;
-          const r = from.getBoundingClientRect();
-          menu.style.top = `${r.bottom + 4}px`;
-          const e = edge('paddingRight');
-          menu.style.left = `${Math.max(e, Math.min(r.left, window.innerWidth - menu.offsetWidth - e))}px`;
-        };
-        /** To the right of the menu, or to its left when there is no room; up when there is no room below. */
-        const placeAgents = (): void => {
-          const list = doc.getElementById('addsAgents');
-          const item = doc.getElementById('addAgents');
-          if (!list || !item) return;
-          const mr = menu.getBoundingClientRect();
-          const w = list.offsetWidth;
-          const hh = list.offsetHeight;
-          list.style.left = `${mr.right + w - 2 > window.innerWidth ? 2 - w : mr.width - 2}px`;
-          const e = edge('paddingBottom');
-          list.style.top = `${Math.max(e - mr.top, Math.min(item.offsetTop - 7, window.innerHeight - e - hh - mr.top))}px`;
-        };
-        doc.addEventListener(
-          'mousedown',
-          (ev) => {
-            const target = ev.target as Node;
-            if (at && !menu.contains(target) && !anchor()?.contains(target)) Queue.offerUnsafe(queue, 'close');
+/** What the menu is made of. */
+type Has = {
+  readonly at: 'newTab' | 'more';
+  readonly roadmap: boolean;
+  readonly buttons: readonly PlusButton[];
+  readonly credits: boolean;
+  readonly bypass: boolean;
+  readonly system: readonly (typeof SystemAgent.Type)[];
+  readonly named: readonly NamedAgent[];
+};
+
+/** The entries of the menu. */
+export const plusEntries = (t: T, has: Has): readonly MenuEntry[] => {
+  const { buttons, named } = has;
+  const main = has.at === 'newTab';
+  const asks = t('page.plusAsks', 'Asks before it changes or runs something');
+  const asksNot = t('page.plusAsksNot', 'Runs commands without asking you');
+  /** An agent of Claude with a name. */
+  const claudes = (source: NamedAgent['source']): readonly MenuEntry[] =>
+    named
+      .filter((a) => a.source === source)
+      .map((a) => ({
+        id: `addClaudeAgent-${a.name}`,
+        label: a.name,
+        ...(a.description && { note: a.description }),
+        lucide: 'bot',
+        leads: true,
+        title: t('page.claudeAgent', 'Claude, agent {name}{v2}{v3}', {
+          name: a.name,
+          v2: source === 'project' ? t('page.proekt', ' (project)') : '',
+          v3: a.description ? ` — ${a.description}` : '',
+        }),
+      }));
+  const page = ({ id, label, note, sign, icon }: PlusButton) => ({
+    id,
+    label,
+    ...(note && { note }),
+    ...(sign ? { lucide: sign } : { icon }),
+  });
+  const browser = buttons.filter((b) => b.id === 'addBrowser');
+  const pages = buttons.filter((b) => b.id !== 'addBrowser').toSorted((a, b) => pagePlace(a.id) - pagePlace(b.id));
+  /** Groups with their heads, a line between them; an empty one is left out. */
+  const groups = (list: readonly (readonly [string, readonly (MenuEntry | false)[]])[]): readonly MenuEntry[] =>
+    list
+      .map(([head, all]) => [head, all.filter((it) => it !== false)] as const)
+      .filter(([, items]) => items.length > 0)
+      .flatMap(([head, items], i) => [...(i ? ['-' as const] : []), { head }, ...items]);
+  return [
+    ...groups([
+      [
+        t('page.plusAgents', 'Agents'),
+        [
+          main && {
+            id: 'addClaude',
+            label: 'Claude',
+            note: has.bypass ? asksNot : asks,
+            warn: has.bypass,
+            agent: 'claude',
+            leads: true,
+            testid: TESTID.projectPlusClaude,
           },
-          { capture: true, signal },
-        );
-        window.addEventListener(
-          'blur',
-          () => {
-            if (at) Queue.offerUnsafe(queue, 'close');
+          main && {
+            id: 'addCodex',
+            label: 'Codex',
+            note: asks,
+            agent: 'codex',
+            leads: true,
+            testid: TESTID.projectPlusCodex,
           },
-          { signal },
-        );
-        window.addEventListener(
-          'keydown',
-          (ev) => {
-            if (ev.key !== 'Escape' || !at) return;
-            ev.preventDefault();
-            ev.stopPropagation();
-            Queue.offerUnsafe(queue, 'esc');
+          ...has.system.map((a) => ({
+            id: `addAgent-${a.id}`,
+            label: a.title,
+            note: t('page.plusFound', 'Found on this computer'),
+            agent: a.id,
+            lucide: 'bot' as const,
+            leads: true,
+          })),
+          named.length > 0 && {
+            id: 'addAgents',
+            label: t('page.plusNamed', 'A named agent'),
+            note: t('page.plusNamedNote', '{n} from your folders and this project', { n: named.length }),
+            lucide: 'bot',
+            items: groups([
+              [t('page.plusOurs', 'From this project'), claudes('project')],
+              [t('page.plusYours', 'Yours'), claudes('user')],
+            ]),
           },
-          { capture: true, signal },
-        );
-        if (at) place();
-        yield* changes.pipe(
-          Stream.runForEach((args) =>
-            Effect.sync(() => {
-              const opened = !!args.at && args.at !== at;
-              const listed = args.agents && !agents;
-              ({ at, agents } = args);
-              if (opened) place();
-              if (listed) placeAgents();
-            }),
-          ),
-          Effect.forkScoped,
-        );
-      }),
-    ),
-);
+        ],
+      ],
+      [
+        t('page.plusWithout', 'Without an agent'),
+        [
+          main && {
+            id: 'addShell',
+            label: t('page.terminal', 'Terminal'),
+            note: isMac()
+              ? t('page.plusShell', "The command line in the project's folder")
+              : t('page.plusPowerShell', "PowerShell in the project's folder"),
+            lucide: 'terminal',
+            leads: true,
+            testid: TESTID.projectPlusShell,
+          },
+          ...browser.map(page),
+          pages.length > 0 && {
+            id: 'addPages',
+            label: t('page.plusPages', 'Another page'),
+            note: pagesNote(t, pages),
+            lucide: 'files',
+            items: pages.map(page),
+          },
+        ],
+      ],
+      [
+        t('page.plusSpecial', 'Special'),
+        [
+          has.roadmap && {
+            id: 'addCompanion',
+            label: t('page.companion', 'Companion session…'),
+            note: t('page.plusCompanion', 'A second talk about one topic'),
+            lucide: 'messages-square',
+          },
+          has.credits && {
+            id: 'addCredits',
+            label: t('page.plusCredits', 'Claude on API credits'),
+            note: t('page.plusPaid', 'Paid from your key, not from the plan'),
+            lucide: 'coins',
+            leads: true,
+          },
+          {
+            id: 'addClaudeBypass',
+            label: t('page.claudeBypass', 'Claude without permission prompts'),
+            note: asksNot,
+            lucide: 'shield-off',
+            warn: true,
+            leads: true,
+          },
+        ],
+      ],
+    ]),
+    '-',
+    { id: 'addAgentsDlg', label: t('page.plusAdd', 'Add an agent…'), lucide: 'plus' },
+  ];
+};
 
 const Msg = UiSchema.TaggedEnum({
-  Opened: {},
-  Closed: {},
-  /** A read of the agents is asked, and its answer. */
+  /** A read is asked: the menu opened, or the settings changed. Then its answer. */
   Asked: {},
   Read: Read.fields,
-  KnowsHistory: { can: Schema.Boolean },
-  PressedItem: { id: Schema.String },
-  PressedAgents: {},
-  PressedHistory: {},
-  PressedDialog: {},
-  Placed: { how: Schema.Literals(['close', 'esc']) },
+  Closed: { id: Schema.NullOr(Schema.String), esc: Schema.Boolean },
   Done: {},
 });
 
@@ -245,9 +308,7 @@ export const PlusEvents = UiSchema.TaggedEnum({
   Chose: { id: Schema.String },
   /** The menu is left: `esc` gives the focus back to the terminal. */
   Left: { esc: Schema.Boolean },
-  /** "Turn on change history", for the project with this id and name. */
-  History: { id: Schema.String, name: Schema.String },
-  /** "Agents…": the window of the agents. */
+  /** "Add an agent…": the window of the agents. */
   Agents: {},
 });
 const Say = PlusEvents;
@@ -259,86 +320,41 @@ const PlusNoDeps = Html.component({
   name: 'PlusMenu',
   props: Schema.Struct({
     at: PlusAt,
+    /** It was opened by a key. */
+    keys: Schema.Boolean,
     roadmap: Schema.Boolean,
+    /** The project's own setting: its new Claude tabs ask nothing (t851). */
+    bypass: Schema.Boolean,
     buttons: Schema.Array(PlusButton),
-    /** From the frame, which asks main once, as the legacy page (project-page.js:39). */
-    project: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
   }),
   model: Schema.Struct({
-    /** The first read has answered: the divider shows, as "Claude without permission prompts" is always there. */
-    read: Schema.Boolean,
     credits: Schema.Boolean,
     system: Schema.Array(SystemAgent),
     named: Schema.Array(NamedAgent),
     /** A read is under way; another one is asked after it. */
     reading: Schema.Boolean,
     again: Schema.Boolean,
-    history: Schema.Boolean,
-    /** The list "Agents >" is open. */
-    agents: Schema.Boolean,
   }),
   message: Msg,
   events: PlusEvents,
-  reads: { lang: Lang, look: Look },
+  reads: { lang: Lang },
 }).make({
-  init: ($) =>
-    $.set({
-      read: false,
-      credits: false,
-      system: [],
-      named: [],
-      reading: true,
-      again: false,
-      history: false,
-      agents: false,
-    }).run(read()),
-  onPropsChange: (props, previous) =>
-    props.at === previous.at ? undefined : props.at === null ? Msg.Closed() : Msg.Opened(),
+  init: ($) => $.set({ credits: false, system: [], named: [], reading: true, again: false }).run(read()),
+  onPropsChange: (props, previous) => (props.at === previous.at || props.at === null ? undefined : Msg.Asked()),
   update: {
-    Opened: ($) => {
-      const { reading } = $.model;
-      const { project } = $.props;
-      const asks = project
-        ? [
-            ProjectCanHistory.make({ payload: [project.id] }).pipe(
-              Command.match({
-                onSuccess: (can) => Msg.KnowsHistory({ can: !!can && !(typeof can === 'object' && 'error' in can) }),
-                onFailure: () => Msg.Done(),
-              }),
-            ),
-          ]
-        : [];
-      const closed = { history: false, agents: false };
-      return reading
-        ? $.evolve({ ...closed, again: true }).run(...asks)
-        : $.evolve({ ...closed, reading: true }).run(...asks, read());
-    },
-    Closed: ($) => $.evolve({ agents: false }),
     Asked: ($) => ($.model.reading ? $.evolve({ again: true }) : $.evolve({ reading: true }).run(read())),
     Read: ($, { credits, system, named, error }) => {
       const { model } = $;
-      const next = {
-        read: true,
+      return $.evolve({
         credits: credits ?? model.credits,
         system: system ?? model.system,
         named: named ?? model.named,
         reading: model.again,
         again: false,
-      };
-      return $.evolve({ ...next, agents: model.agents && next.named.length > 0 }).run(
-        ...(error ? [say(`агенты из системы: ${error}`)] : []),
-        ...(model.again ? [read()] : []),
-      );
+      }).run(...(error ? [say(`агенты из системы: ${error}`)] : []), ...(model.again ? [read()] : []));
     },
-    KnowsHistory: ($, { can }) => ($.props.at ? $.evolve({ history: can }) : $.model),
-    PressedItem: ($, { id }) => $.emit(Say.Chose({ id })),
-    PressedAgents: ($) => $.evolve({ agents: !$.model.agents }),
-    PressedHistory: ($) => {
-      const p = $.props.project;
-      return p ? $.emit(Say.History({ id: p.id, name: p.name })) : $.emit(Say.Left({ esc: false }));
-    },
-    PressedDialog: ($) => $.emit(Say.Agents()),
-    Placed: ($, { how }) => $.emit(Say.Left({ esc: how === 'esc' })),
+    Closed: ($, { id, esc }) =>
+      $.emit(id === null ? Say.Left({ esc }) : id === 'addAgentsDlg' ? Say.Agents() : Say.Chose({ id })),
     Done: ($) => $.model,
   },
   subscriptions: () => [
@@ -348,110 +364,21 @@ const PlusNoDeps = Html.component({
     ),
   ],
   view: (h, model) => {
-    const { t } = translator(h.reads.lang);
-    const { at, roadmap, buttons } = h.props;
-    /** An item; `color` null is none of its own (the grey), `open` its list is open. */
-    const item = (
-      id: string,
-      icon: string,
-      color: string | null,
-      label: string,
-      msg: typeof Msg.Type,
-      { hide = false, open = false } = {},
-    ) =>
-      h.div
-        .class('item', open && 'open')
-        .id(id)
-        .attrs({
-          'data-icon': icon,
-          ...(color && { 'data-color': color }),
-          ...(TESTIDS[id] && { 'data-testid': TESTIDS[id] }),
-          ...(hide && { hidden: '' }),
-        })
-        .on('click', msg)
-        .children(...itemFace(h, icon, color ?? (colorOf(h.reads.look, 'muted') || MUTED), label));
-    const pick = (id: string) => Msg.PressedItem({ id });
-    const sep = (id: string, hide = false) =>
-      h.div
-        .class('sep')
-        .id(id)
-        .attrs(hide ? { hidden: '' } : {});
-    const [claude, codex, shell] = MAIN_ITEMS.map(({ id, icon, color }) =>
-      item(id, icon, color, mainLabel(t, id), pick(id)),
-    );
-    const { named } = model;
-    const projectOnes = named.filter((a) => a.source === 'project').length;
-    const list = h.div
-      .id('addsAgents')
-      .attrs(model.agents ? {} : { hidden: '' })
-      .children(
-        ...named.flatMap((a, i) => {
-          const el = item(`addClaudeAgent-${a.name}`, 'bot', '#2091F6', a.name, pick(`addClaudeAgent-${a.name}`))
-            .key(`agent ${a.name}`)
-            .attrs({
-              'data-claude-agent': a.name,
-              'data-source': a.source,
-              ...(a.plugin ? { 'data-plugin': a.plugin } : {}),
-              title: t('page.claudeAgent', 'Claude, agent {name}{v2}{v3}', {
-                name: a.name,
-                v2: a.source === 'project' ? t('page.proekt', ' (project)') : '',
-                v3: a.description ? ` — ${a.description}` : '',
-              }),
-            });
-          // The divider goes after the last agent of the project, when the user's come after it.
-          return i === projectOnes - 1 && projectOnes < named.length
-            ? [el, sep('addsAgentsSep').key('agents sep')]
-            : [el];
-        }),
-      );
-    const agentsItem = item('addAgents', 'bot', '#2091F6', t('page.agenty', 'Agents'), Msg.PressedAgents(), {
-      hide: named.length === 0,
-      open: model.agents,
+    const { at, keys, roadmap, bypass, buttons } = h.props;
+    // It stands in the top layer of the page: this element is only where it hangs, and has no box.
+    const place = h.div.id('adds').attr('style', 'display: contents');
+    if (!at) return place;
+    const menu = Menu(h, {
+      props: {
+        under: at === 'newTab' ? 'newTab' : 'emptyMore',
+        keys,
+        testid: TESTID.projectPlus,
+        items: plusEntries(translator(h.reads.lang).t, { ...model, at, roadmap, bypass, buttons }),
+      },
+      onEmit: { Closed: ({ id, esc }) => Msg.Closed({ id, esc: esc === true }) },
     });
-    const own = (b: PlusButton) => item(b.id, b.icon, b.color, b.label, pick(b.id)).key(`plugin ${b.id}`);
-    const browser = buttons.filter((b) => b.id === 'addBrowser').map(own);
-    const others = buttons.filter((b) => b.id !== 'addBrowser').map(own);
-    const system = model.system.map((a) =>
-      item(`addAgent-${a.id}`, 'bot', '#20A98C', a.title, pick(`addAgent-${a.id}`))
-        .key(`system ${a.id}`)
-        .attr('data-agent', a.id),
-    );
-    return h.div
-      .id('adds')
-      .class(at && 'open', at === 'more' && 'rest')
-      .attrs(at ? { 'data-testid': TESTID.projectPlus } : {})
-      .onMount(PlusPlace({ at: at ?? '', agents: model.agents }).pipe(Mount.map((how) => Msg.Placed({ how }))))
-      .children(
-        claude,
-        item(
-          'addClaudeBypass',
-          'bolt',
-          '#2091F6',
-          t('page.claudeBypass', 'Claude without permission prompts'),
-          pick('addClaudeBypass'),
-        ),
-        item('addCredits', 'bot', '#20A98C', t('page.credits', 'Claude Agent · credits'), pick('addCredits'), {
-          hide: !model.credits,
-        }),
-        codex,
-        shell,
-        item('addCompanion', 'message', '#9B7BEA', t('page.companion', 'Companion session…'), pick('addCompanion'), {
-          hide: !roadmap,
-        }),
-        sep('addsSep', !model.read && buttons.length === 0),
-        // "Agents >" after the agents of the system (refreshAgents).
-        ...(system.length ? [list, ...system, agentsItem] : [agentsItem, list]),
-        ...browser,
-        ...others,
-        sep('addsDlgSep'),
-        item('addAgentsDlg', 'gear', null, t('page.agentsDlg', 'Agents…'), Msg.PressedDialog()),
-        item('addHistory', 'clock', '#8E8E93', t('projects.history', 'Turn on change history'), Msg.PressedHistory(), {
-          hide: !model.history,
-        }),
-      );
+    return place.children(menu);
   },
 });
 
-export const PlusMenu = PlusNoDeps.pipe(
-  Component.provide(Layer.mergeAll(AgentsRead.layer, ProjectCanHistory.layer, Journal.layer)),
-);
+export const PlusMenu = PlusNoDeps.pipe(Component.provide(Layer.mergeAll(AgentsRead.layer, Journal.layer)));

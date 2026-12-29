@@ -6,7 +6,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
 import { ruT } from './ru-texts.mts';
-import { AUTO_DIR, LINK_DIR, launchSpec, type Found, type LaunchPorts } from '../../main/terminals/launch-spec.ts';
+import {
+  AUTO_DIR,
+  COPY_DIR,
+  LINK_DIR,
+  launchSpec,
+  type Found,
+  type LaunchPorts,
+} from '../../main/terminals/launch-spec.ts';
 
 const ID = '0f6a3e0e-1d2b-4c5d-8e9f-0a1b2c3d4e5f';
 const ID2 = '7c1e2d3f-4a5b-4c6d-9e8f-1a2b3c4d5e6f';
@@ -33,6 +40,7 @@ type Machine = {
   programs: Record<string, Found>;
   files: Record<string, string>;
   dirs: Set<string>;
+  copies: Set<string>;
   real: Record<string, string>;
   env: Record<string, string>;
   platform: string;
@@ -51,6 +59,7 @@ function machine(o: Partial<Machine> = {}): Machine {
     programs: { claude: CLAUDE, codex: CODEX_CMD, node: { file: 'C:/node/node.exe', pre: [] } },
     files: {},
     dirs: new Set([PROJECT]),
+    copies: new Set(),
     real: {},
     env: { SystemRoot: 'C:\\Windows' },
     platform: 'win32',
@@ -85,6 +94,7 @@ function ports(m: Machine): LaunchPorts {
       m.written.push({ dir, file, text });
     },
     dirAlive: () => m.alive,
+    copyAt: (project, dir) => (project === PROJECT && m.copies.has(String(dir)) ? String(dir) : null),
     randomUUID: () => {
       const u = m.uuids.shift();
       if (!u) throw new Error('no uuid left');
@@ -522,6 +532,34 @@ describe('the launch spec: the plugin’s parameters (checkExtra)', () => {
     });
     const gone = path.resolve('/gone');
     expect(spec(m).checkExtra('shell', { cwd: gone, [LINK_DIR]: gone }, p)).toEqual({ error: `нет папки ${gone}` });
+  });
+
+  it('the agent of a card in a copy (COPY_DIR): with its model, environment and first message', () => {
+    const dir = path.resolve('/copies/t1');
+    const s = spec(machine({ dirs: new Set([PROJECT, dir]), copies: new Set([dir]) }));
+    const env = { KERMACH_CARD: 't1', KERMACH_BOARD: path.join(PROJECT, '.kermach', 'roadmap') };
+    const o = { cwd: dir, [COPY_DIR]: dir, env, args: ['--model', 'sonnet'], prompt: 'do it' };
+    expect(s.checkExtra('claude', o, p)).toEqual({
+      ...none,
+      x: { args: ['--model', 'sonnet'], cwd: dir, copy: true, env },
+      prompt: 'do it',
+      ask: false,
+    });
+    const notCopy = (d: unknown) => ({ error: `папка ${String(d)} — не копия этого проекта` });
+    const other = path.resolve('/copies/t2');
+    expect(s.checkExtra('claude', { ...o, cwd: other, [COPY_DIR]: other }, p)).toEqual(notCopy(other));
+    expect(s.checkExtra('claude', { ...o, cwd: other }, p)).toEqual(notCopy(dir));
+    // The mark without a folder must not open a tab in the project folder.
+    expect(s.checkExtra('claude', { ...o, cwd: undefined, [COPY_DIR]: undefined }, p)).toEqual(notCopy(undefined));
+    const notCard = { error: 'в копии проекта открывается только вкладка агента карты, с доской этого проекта' };
+    for (const [kind, bad] of [
+      ['shell', { ...o, args: undefined, prompt: undefined }],
+      ['claude', { ...o, env: undefined }],
+      ['claude', { ...o, env: { KERMACH_CARD: 't1' } }],
+      ['claude', { ...o, env: { ...env, KERMACH_BOARD: dir } }],
+      ['claude', { ...o, env: { ...env, KERMACH_CARD: ' ' } }],
+    ] as const)
+      expect(s.checkExtra(kind, bad, p)).toEqual(notCard);
   });
 });
 

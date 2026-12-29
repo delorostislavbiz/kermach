@@ -11,6 +11,7 @@ import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_pro
 import protocol from '../../protocol.js';
 import * as platform from '../../src/platform.ts';
 import type { LogFn } from './Log.ts';
+import { renameWaiting, type RenameFs } from './Rename.ts';
 import { orElse } from './safe.ts';
 
 const { lineReader } = protocol;
@@ -59,6 +60,8 @@ export function makeHookFiles(o: {
   scripts: string;
   /** Stop the tree of a process by its number (Windows). The tests watch it; the daemon runs taskkill. */
   killTree?: (pid: number, done: (err: Error | null) => void) => void;
+  /** The rename of the settings file; a test gives its own. */
+  renameFs?: RenameFs;
 }): HookFiles {
   const { log } = o;
   const killTree =
@@ -128,7 +131,8 @@ export function makeHookFiles(o: {
         log(`crossSessionInbound: ${JSON.stringify(own)} из settings.json человека — accept во вкладки не кладу`);
       const inbound = own === undefined || own === 'accept' ? { crossSessionInbound: 'accept' } : {};
       fs.writeFileSync(tmp, JSON.stringify({ hooks, statusLine, ...inbound }, null, 2));
-      fs.renameSync(tmp, HOOKS_SETTINGS);
+      // Written once, at the start: without it Claude has no hooks until the next daemon.
+      renameWaiting(tmp, HOOKS_SETTINGS, o.renameFs);
       return HOOKS_SETTINGS;
     } catch (e) {
       log(`не записал ${HOOKS_SETTINGS}: ${e} — Claude будет без хуков`);

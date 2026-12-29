@@ -82,17 +82,23 @@ const run = async () => {
     const key = (keyCode) => {
       for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode });
     };
-    /** A key as a keyboard gives it: with its letter, and `repeats` more while it is held. */
-    const typed = async (keyCode, repeats = 0, held = []) => {
+    /** A key goes down, or repeats while it is down, as a keyboard gives it: with its letter. "held": the keys down with it. */
+    const down = async (keyCode, repeat = false, held = []) => {
       const char = keyCode === 'Enter' ? '\r' : keyCode === 'Space' ? ' ' : keyCode.length === 1 ? keyCode : '';
-      for (let i = 0; i <= repeats; i++) {
-        const modifiers = i ? [...held, 'isAutoRepeat'] : held;
-        wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
-        if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
-        await sleep(40);
-      }
+      const modifiers = repeat ? [...held, 'isAutoRepeat'] : held;
+      wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+      if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
+      await sleep(40);
+    };
+    /** It repeats so many times and is let go. */
+    const letGo = async (keyCode, repeats, held = []) => {
+      for (let i = 0; i < repeats; i++) await down(keyCode, true, held);
       wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers: held });
       await sleep(40);
+    };
+    const typed = async (keyCode, repeats = 0, held = []) => {
+      await down(keyCode, false, held);
+      await letGo(keyCode, repeats, held);
     };
     const rect = (sel) =>
       js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();
@@ -269,6 +275,58 @@ const run = async () => {
     );
     await typed('Escape');
     await gone('.dlg-menu');
+
+    // A menu under its button, with another one beside an item.
+    const sides = () => js(`document.querySelectorAll('.dlg-menu-side[data-open]').length`);
+    // As Enter does on a button; the key itself would count as one the page heard.
+    await js(`(() => { const b = document.getElementById('from'); b.focus(); b.click(); })()`);
+    await has('.dlg-menu');
+    await until(`document.activeElement.dataset.id === 'first'`);
+    same('the menu of a button: a key opens it on its first item', await chosen(), ['first', 'first']);
+    const [from, below] = [await rect('#from'), await rect('.dlg-menu')];
+    check(
+      'the menu of a button: it stands under it and does not cover it',
+      below.y > from.bottom && below.x === from.x,
+      `${below.x}, ${below.y} under ${from.x}, ${from.bottom}`,
+    );
+    same(
+      'the menu beside an item: the arrow opens it on its first item, the arrow back closes it to that item',
+      [await walk('Down', 'Right', 'Down', 'Up', 'Left'), await sides()],
+      [['more', 'inner', 'other', 'inner', 'more'], 0],
+    );
+    await typed('Enter');
+    await until(`document.activeElement.dataset.id === 'inner'`);
+    const [whole, beside] = [await rect('.dlg-menu'), await rect('.dlg-menu .dlg-menu')];
+    check(
+      'the menu beside an item: it stands beside the whole menu, inside the window',
+      beside.x >= whole.right && beside.right <= vw && beside.bottom <= vh,
+      `${beside.x} beside ${whole.right}`,
+    );
+    await typed('Escape');
+    same(
+      'the menu beside an item: Esc closes both, and the button has the focus again',
+      [!!(await gone('.dlg-menu')), await last(), await until(`document.activeElement.id === 'from'`)],
+      [true, 'menu:null', true],
+    );
+    await press('#from');
+    await has('.dlg-menu');
+    await sleep(80);
+    same('the menu of a button: a press opens it with no item chosen', await chosen(), ['the menu', '']);
+    await press(item('more'));
+    await has('.dlg-menu-side[data-open]');
+    same(
+      'the menu beside an item: a press opens it and chooses nothing',
+      [await last(), await sides()],
+      ['menu:null', 1],
+    );
+    await sleep(80);
+    await press(item('inner'));
+    same(
+      'the menu beside an item: a press chooses, and an item that leads to a new tab gives the focus to nobody',
+      [!!(await gone('.dlg-menu')), await last(), (await sleep(150), await js('document.activeElement.localName'))],
+      [true, 'menu:inner', 'body'],
+    );
+
     await js(`(() => { const b = document.body.appendChild(document.createElement('button')); b.id = 'brief'; b.focus();
       document.getElementById('area').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 220 })); })()`);
     await has('.dlg-menu');
@@ -552,12 +610,12 @@ const run = async () => {
     mouse(20, 20);
     mouse(vw - 20, vh - 20, 'right');
     await sleep(80);
-    const beside = [await focusAt(), await js(`document.querySelectorAll('.dlg, .dlg-menu').length`)];
+    const stayed = [await focusAt(), await js(`document.querySelectorAll('.dlg, .dlg-menu').length`)];
     await press('.dlg .msg');
     await typed('Enter');
     same(
       'a press beside a dialog or on its words answers nothing, and Enter after it agrees to nothing',
-      [...beside, await last(), await focusAt()],
+      [...stayed, await last(), await focusAt()],
       ['dialog.cancel', 1, 'menu:confirm', 'div'],
     );
     await typed('Escape');
@@ -626,6 +684,46 @@ const run = async () => {
     await gone(DIALOG);
     same('what had the focus has gone meanwhile: it goes to nothing', await focusAt(), 'body');
     same('nothing of the dialogs is left on the page', await rest(), before);
+
+    // A key that is still held chooses nothing, neither the one that opened the menu nor the one that opened the menu beside
+    // an item (divergence: D-099). These are pressed on the button itself, so the page hears them: its count is done above.
+    await js(`document.getElementById('from').focus()`);
+    /** `keyCode` is held until the item `first` has the focus and some repeats more: the item, the menus beside, the answer. */
+    const held = async (keyCode, first) => {
+      await down(keyCode);
+      await until(`document.activeElement.dataset.id === '${first}'`);
+      await letGo(keyCode, 4);
+      await sleep(100);
+      return [(await chosen())[0], await sides(), await last()];
+    };
+    for (const k of ['Enter', 'Down']) {
+      const before = await last();
+      const got = await held(k, 'first');
+      same(`the menu of a button: ${k} held on the button stays on the first item`, got, ['first', 0, before]);
+      await typed('Escape');
+      await gone('.dlg-menu');
+      await until(`document.activeElement.id === 'from'`);
+    }
+    for (const k of ['Enter', 'Space']) {
+      await typed('Enter');
+      await until(`document.activeElement.dataset.id === 'first'`);
+      await typed('Down');
+      const got = await held(k, 'inner');
+      same(`the menu beside an item: ${k} held on the item opens it and chooses nothing`, got, [
+        'inner',
+        1,
+        'menu:null',
+      ]);
+      mouse(vw - 10, vh - 10);
+      await gone('.dlg-menu');
+      const back = await until(`document.activeElement.id === 'from'`);
+      same(`the menu beside an item: after ${k} held there a press outside gives the focus back`, back, true);
+      await js(`document.getElementById('from').focus()`);
+    }
+    await typed('Enter');
+    await until(`document.activeElement.dataset.id === 'first'`);
+    await typed('Enter');
+    check('the menu of a button: a new press chooses', !!(await said('menu:first')), await last());
     check('the CSP refused nothing, no errors in the console', errors.length === 0, errors.join(' | ').slice(0, 500));
     check('the window was never visible', !w.isVisible());
     if (process.env.SMOKE_SHOTS) {

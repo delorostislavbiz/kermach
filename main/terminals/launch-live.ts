@@ -13,6 +13,7 @@ import * as alive from '../dir-alive.ts';
 import * as fp from '../find-program.ts';
 import * as i18n from '../i18n.ts';
 import { TARGETS } from '../paths.ts';
+import { copyAt } from '../worktree.ts';
 import { withHint, codexDirect, codexNoDaemon } from './codex-install.ts';
 import { claudeHome, hasConversation, conversationsDir, codexSessionsDir } from './conversations.ts';
 import { launchSpec, type LaunchPorts } from './launch-spec.ts';
@@ -36,6 +37,7 @@ export const livePorts: LaunchPorts = {
     fs.renameSync(`${file}.tmp`, file);
   },
   dirAlive: (p) => alive.ok(p),
+  copyAt: (project, dir) => copyAt(project, dir),
   randomUUID: () => crypto.randomUUID(),
   env: (name) => process.env[name],
   platform: () => process.platform,

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { configDefaults } from 'vite-plus/test/config';
 import { describe, expect, it } from 'vite-plus/test';
 import { checkSuite, type PartData } from '../suite.mts';
-import { DOCUMENTS, JOBS, RESULTS, gates, job, ruleOf } from './ci-jobs.ts';
+import { DOCUMENTS, JOBS, RESULTS, gates, job, resultsOf, ruleOf } from './ci-jobs.ts';
 
 interface Part {
   name: string;
@@ -65,10 +65,8 @@ describe('the parts of the tests', () => {
   });
   it('a name of no file, a name written twice and an empty part are named', () => {
     const gone = FILES.filter((f) => f !== NAMED);
-    expect(problems(PARTS, gone)).toEqual([
-      'the part 3 is empty',
-      `the part 3 names a file that is not there: ${NAMED}`,
-    ]);
+    expect(problems(PARTS, gone)).toEqual([`the part 3 names a file that is not there: ${NAMED}`]);
+    expect(problems(changed('3', () => ({ files: [] })))).toContain('the part 3 is empty');
     expect(problems(changed('3', (p) => ({ files: [...p.files, NAMED] })))).toEqual([
       `the part 3 names it twice: ${NAMED}`,
     ]);
@@ -125,7 +123,8 @@ describe('the parts together', () => {
   });
   it('a part without data is red, and the edges of the others are not taken for the whole', () => {
     const { line, problems: wrong } = suite((d) => (d.part === '3' ? [] : [d]));
-    expect(wrong).toEqual(['the part 3 left no data', `run by no part: ${NAMED}`]);
+    const its = PARTS.find((p) => p.name === '3')?.files ?? [];
+    expect(wrong.toSorted()).toEqual(['the part 3 left no data', ...its.map((f) => `run by no part: ${f}`)].toSorted());
     expect(line).toContain('not checked');
     expect(checkSuite(NAMES, FILES, [], allow).problems).toContain('the part quick left no data');
   });
@@ -189,5 +188,26 @@ describe('ci.yml', () => {
     ]);
     expect(gates(bad)).toEqual(bad.map(() => 1));
     // Twenty shells: seconds on a busy laptop.
+  }, 30_000);
+  it('`golden` is green only for green ported checks, or when documents only skipped them', () => {
+    expect([...resultsOf('golden')]).toEqual([
+      ['changes', 'CHANGES'],
+      ['ported', 'PORTED'],
+    ]);
+    expect(ruleOf('golden')).toBe('${{ always() }}');
+    // The one run of the checks: with the names of the app's checks, or, where the variable is empty, with none.
+    expect(job('ported')).toContain('        run: node test/golden/ported.cjs ${ONLY:+$APP_PORTED}\n');
+    const skipped = { PORTED: 'skipped', CODE: 'false' };
+    expect(gates([{}, skipped], 'golden')).toEqual([0, 0]);
+    const bad: Record<string, string>[] = [
+      { PORTED: 'failure' },
+      { PORTED: 'cancelled' },
+      { PORTED: '' },
+      { PORTED: 'skipped' },
+      { ...skipped, CODE: '' },
+      { ...skipped, CHANGES: 'failure' },
+      { ...skipped, PORTED: 'cancelled' },
+    ];
+    expect(gates(bad, 'golden')).toEqual(bad.map(() => 1));
   }, 30_000);
 });

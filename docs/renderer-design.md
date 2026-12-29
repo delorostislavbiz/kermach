@@ -590,11 +590,14 @@ window is covered by the second driver (`project-three-tabs`) and the twin of T2
 - **The shell reads the places** with a `MutationObserver` in the mount, turned into messages: the plugin rows that
   make the right-panel tabs and the header sections (P8, P9, `kermach:rtabs`).
 - **The bottom line (P12, request 16 of S7)** is not read back into the model: its mount (`project/bottom.ts`) puts the
-  two own items of the legacy page into `#bottom` by hand, `#cacheLeft` first and `#tabCount` last, as
-  `project-page.js:189-217` and `:917-929` do, because the view may give the place no children. It draws them with each
-  change of the page and every 15 s for the cache countdown, hides the line when it has no visible child (the loader's
+  two own items of the page into `#bottom` by hand, the button `#needYou` and `#cacheLeft`, because the view may give the
+  place no children. Where all the parts stand is said by `order` in the style sheet, not by who came first. It draws them with
+  each change of the page and every 15 s for the cache countdown, hides the line when it has no visible child (the loader's
   rule), and toggles the class `waiting` of the body. The terminal area measures itself (`terminal/fit.ts`), so whether
   the line is seen is not a message: nothing in the model reads it.
+  Since 1.5.0 (D-101) the same mount makes the line work for a person (`project/bottom-parts.ts`): the hint of a part from its
+  `data-tip`, one stop of Tab with ← → Home End, and `data-room`, the step of less room, which is measured. Git and Limits draw
+  plain elements, so the `Toolbar`, `Tooltip` and `Meter` of the kit, which draw only their own, are not used here.
 - **The header sections (P8, request 16 of S7)** come from `#sideFoot`: its mount (`project/nav.ts` `SideRows`) hides
   the place once, reads the rows `#plugin-tasks` and `#plugin-automations` (their text on one line, the dot `.dot` of a
   new result, none when the row is hidden or not there) after each change of the place, and tells them to the frame. It
@@ -604,7 +607,9 @@ window is covered by the second driver (`project-three-tabs`) and the twin of T2
 - **`host.pages.addTab`, `removeTab`, `setTab`, `show` and `isActive`** are messages into the shell's tab model. A page
   tab gets a `.pane` element from the shell, in the panes list of 5.5, and the plugin gets it as `tab.pane`: the browser,
   credits and git write into it.
-- **`addButton` and `removeButton`** are items of the "+" menu in the model (P28, B12).
+- **`addButton` and `removeButton`** are items of the menu "New tab" in the model (P28, B12). Since 1.5.0 (D-103) "Browser" stands
+  by itself and the others in the menu beside "Another page". `note` (the line under the name) and `sign` (a drawing of Lucide)
+  are optional: an item without them has its name and its `icon`, as before.
 
 ### 6.3 The page surface beyond the host
 

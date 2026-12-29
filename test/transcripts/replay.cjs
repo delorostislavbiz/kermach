@@ -56,7 +56,9 @@
 //       takes away nothing is refused. Or [{ "id": "D-0xx", "session", "launch", "step", "win", "ch", "insert": { "field", "after",
 //       "keys": {...} } }]: the answer's object "field" has these keys now, after the key "after" (D-039: new texts in
 //       the dictionary of settings:dict). One that inserts nothing, or a key the baseline has, is refused. And the other
-//       way, "remove": { "field", "keys": [...] } (D-090): these keys are gone; one the baseline has not is refused. Or [{ "id": "D-0xx",
+//       way, "remove": { "field", "keys": [...] } (D-090): these keys are gone; one the baseline has not is refused. And
+//       "change": { "field", "keys": {...} } (D-100): these keys have another value now, each named with it; one the
+//       baseline has not, or has with that value, is refused. Or [{ "id": "D-0xx",
 //       "session", "size": ["term:list", …] }] (D-094): the size of a terminal in these calls of the project windows is not compared
 //       (page-size.cjs); one that finds no size in the baseline is refused. "pages": "next" in an entry is a note: the
 //       difference is of the new pages, not of main. A divergence is visible here, never made by editing a baseline.
@@ -332,6 +334,20 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
         `divergences.json: a remove without the launch, win, ch, field or keys: ${JSON.stringify(d).slice(0, 200)}`,
       );
   const removed = new Map(removes.map((d) => [d, 0]));
+  // Keys an object of an answer has with another value now (D-100: a text of the dictionary said in other words).
+  const changes = divs.filter((d) => d.session === session && d.change);
+  for (const d of changes)
+    if (
+      typeof d.launch !== 'number' ||
+      typeof d.win !== 'string' ||
+      typeof d.ch !== 'string' ||
+      typeof d.change.field !== 'string' ||
+      !Object.keys(d.change.keys || {}).length
+    )
+      throw new Error(
+        `divergences.json: a change without the launch, win, ch, field or keys: ${JSON.stringify(d).slice(0, 200)}`,
+      );
+  const changed = new Map(changes.map((d) => [d, 0]));
   let step = '';
   let launch = 0;
   const out = [];
@@ -393,7 +409,7 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
       }
     }
     for (const d of divs) {
-      if (d.add || d.drop || d.relog || d.unlog || d.insert || d.remove) continue;
+      if (d.add || d.drop || d.relog || d.unlog || d.insert || d.remove || d.change) continue;
       if (
         d.session === session &&
         (d.steps ? d.steps.includes(step) : d.step === step) &&
@@ -435,11 +451,26 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
       r = { ...r, answer: { ...r.answer, [d.remove.field]: Object.fromEntries(kept) } };
       removed.set(d, (removed.get(d) || 0) + 1);
     }
+    for (const d of changes) {
+      if (r.k !== 'ipc' || d.launch !== launch || d.step !== step || d.win !== r.win || d.ch !== r.ch) continue;
+      const old = r.answer && r.answer[d.change.field];
+      if (!old || typeof old !== 'object') continue;
+      const { keys } = d.change;
+      const wrong = Object.keys(keys).filter((k) => !(k in old) || JSON.stringify(old[k]) === JSON.stringify(keys[k]));
+      if (wrong.length)
+        throw new Error(
+          `divergences.json: a change of keys the baseline has not, or has with that value: ${wrong.join(', ')}`,
+        );
+      r = { ...r, answer: { ...r.answer, [d.change.field]: { ...old, ...keys } } };
+      changed.set(d, (changed.get(d) || 0) + 1);
+    }
     out.push(r);
   }
   flush();
   for (const [d, n] of removed)
     if (!n) throw new Error(`divergences.json: a remove that removes nothing: ${JSON.stringify(d).slice(0, 200)}`);
+  for (const [d, n] of changed)
+    if (!n) throw new Error(`divergences.json: a change that changes nothing: ${JSON.stringify(d).slice(0, 200)}`);
   for (const [d, n] of inserted)
     if (!n) throw new Error(`divergences.json: an insert that inserts nothing: ${JSON.stringify(d).slice(0, 200)}`);
   for (const [d, n] of dropped)

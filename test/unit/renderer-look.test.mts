@@ -112,9 +112,7 @@ describe('renderer/next: the terminal states against the record of states.js', (
       }
     }
   });
-  it('S5: the drawings without a theme, and the colours by the roles of each theme', () => {
-    const drawn = names.map((s) => [s, STATES[s].svg.replaceAll('{c}', stateColor(null, s))]);
-    record.same('drawings', Object.fromEntries(drawn));
+  it('S5: the colours by the roles of each theme', () => {
     const themes = Object.entries(record.get<Record<string, { window: any; colors: string[] }>>('colors'));
     expect(themes.map(([name]) => name)).toEqual(LOOKS.map(([name]) => name));
     for (const [name, { window, colors }] of themes)
@@ -126,6 +124,23 @@ describe('renderer/next: the terminal states against the record of states.js', (
 });
 
 describe('renderer/next: the terminal states', () => {
+  it('a state is known by its shape, without the colour; only the ring of "working" turns', () => {
+    const shapes = Object.entries(STATES).map(([name, s]) => [name, s.svg] as const);
+    // A tab that did not start has the octagon of an error: its words say the difference.
+    expect(new Set(shapes.map(([, svg]) => svg)).size).toBe(shapes.length - 1);
+    expect(STATES.failed.svg).toBe(STATES.error.svg);
+    for (const [name, svg] of shapes) {
+      expect(svg, name).toContain('{c}');
+      expect(svg, name).not.toMatch(/#[0-9a-f]{3}/i);
+      expect(svg.includes('k-turn'), name).toBe(name === 'working');
+    }
+  });
+  it('the ring stands still in a hidden window and with reduced motion', () => {
+    const css = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'renderer', 'ui-kermach.css'), 'utf8');
+    expect(css).toMatch(/html\.k-hidden :is\([^)]*\.k-turn[^)]*\) \{ animation-play-state: paused; \}/);
+    const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced).toMatch(/:is\([^)]*\.k-turn[^)]*\) \{ animation: none; \}/);
+  });
   it('S5: the English of the code is the entry of en.json', () => {
     const en = langOf('en').dict;
     for (const s of Object.values(STATES)) for (const w of s.words) expect(w.en, w.key).toBe(en[w.key]);

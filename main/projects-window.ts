@@ -24,6 +24,8 @@ import * as i18n from './i18n.ts';
 import * as windowButtons from './window-buttons.ts';
 import * as catalog from './agents.ts';
 import * as worktree from './worktree.ts';
+import { isHushed, onHush } from './sound.ts';
+import { countedState, factsOf, needOf } from './tab-need.ts';
 import { pollCopies } from './copies-poll.ts';
 import * as newProject from './new-project.ts';
 // The daemon's reply timeout for list (t2022): if the daemon hangs, the window shows projects without tab counts and does not wait forever.
@@ -98,7 +100,8 @@ const changed = () => {
  * kinds is the same by kind: terminal kind to number, { claude: 2, codex: 1, 'agent:grok': 1, term: 1 }; term is everything that is not an agent.
  * The page draws the agent icons from kinds (t325).
  * bg are the hidden tabs (meta.hidden, t1059: the Roadmap plugin's background maps): project id to number. They are not included in n, agents, kinds, states,
- * and the page writes them separately, as "1 in background" (t1238).
+ * and the page writes them separately, as "1 in background" (t1238). One that needs the person is not among them: it stands in states.
+ * states are counted by the rule "who needs the person" (tab-need.ts), so a number here is the number everywhere else.
  * The path is compared by id; in the daemon it is spelled as it was opened. The daemon has no finished terminals, so all are live.
  */
 async function counts() {
@@ -112,10 +115,15 @@ async function counts() {
     for (const s of (await client.request('list', {}, undefined, ANSWER_MS)).sessions) {
       if (!s.project) continue;
       const id = projects.projectId(s.project);
-      if (s.meta && s.meta.hidden) {
-        bg[id] = (bg[id] || 0) + 1;
-        continue;
-      }
+      const facts = factsOf(s, isHushed(s.sid));
+      const state = countedState(facts);
+      const hidden = !!(s.meta && s.meta.hidden);
+      // The terminal state (t13): code to how many of the project's terminals are in it. Empty means no state, and it is not counted.
+      if (state && (!hidden || needOf(facts) === 'you')) {
+        const m = states[id] || (states[id] = {});
+        m[state] = (m[state] || 0) + 1;
+      } else if (hidden) bg[id] = (bg[id] || 0) + 1;
+      if (hidden) continue;
       n[id] = (n[id] || 0) + 1;
       let kind = String((s.meta && s.meta.kind) || '');
       let agent = kind === 'claude' || kind === 'codex' || kind.startsWith('agent:');
@@ -129,11 +137,6 @@ async function counts() {
       const k = kinds[id] || (kinds[id] = {});
       const key = agent ? kind : 'term';
       k[key] = (k[key] || 0) + 1;
-      // The terminal state (t13): code to how many of the project's terminals are in it. Empty means no state, and it is not counted.
-      if (s.state) {
-        const m = states[id] || (states[id] = {});
-        m[s.state] = (m[s.state] || 0) + 1;
-      }
     }
   } catch (e) {
     ctx?.log(`список терминалов не получен: ${String(e)}`);
@@ -208,7 +211,9 @@ function register(c: Ctx) {
 
   const wire = (d: import('./daemon-wire.ts').DaemonClient) => {
     client = d;
-    for (const ev of ['created', 'exit', 'updated', 'state']) d.on(ev, changed);
+    // hook: a repeated answer may bring a question without a change of state; seen: the tab was opened (t1470).
+    for (const ev of ['created', 'exit', 'updated', 'state', 'seen']) d.on(ev, changed);
+    d.on('hook', (m: any) => m.reply && changed());
     d.on('close', () => {
       if (client === d) client = null;
       changed();
@@ -218,6 +223,7 @@ function register(c: Ctx) {
   if (c.link) c.link.onClient(wire);
   else c.daemon.then(wire, () => {});
   catalog.onRunning(changed);
+  onHush(changed);
 
   serveProjects('projects:list', async (e) => {
     if (!sender.allowed(e, 'projects:list')) return sender.refused();
@@ -443,48 +449,8 @@ function register(c: Ctx) {
       copying.delete(p.id);
     }
   });
-  // "Turn on change history" (t1171, the git design document (b), stage 7): the item is visible while the project has no points, both without .git and with its own git (answer 1a).
-  // The canHistory answer is { git } for the confirmation text, or false. git comes from the launch thread (exec-worker.js), and the folder walk runs in a thread of its own.
   let hx: ReturnType<typeof import('./exec-worker').execWorker> | null = null;
   const hrun = () => (hx || (hx = require('./exec-worker').execWorker(c.log))).run;
-  serveProjects('projects:canHistory', async (e, id) => {
-    if (!sender.allowed(e, 'projects:canHistory')) return sender.refused();
-    const p = data?.projects.find((x) => x.id === String(id));
-    if (!p || (await alive.state(p.path)) !== 'dir') return false;
-    const s = await require('../plugins/git/enable')
-      .state(p.path, hrun())
-      .catch(() => null);
-    return s && !s.enabled ? { git: s.git } : false;
-  });
-  serveProjects('projects:enableHistory', async (e, id) => {
-    if (!sender.allowed(e, 'projects:enableHistory')) return sender.refused();
-    const p = data?.projects.find((x) => x.id === String(id));
-    if (!p) return { error: i18n.t('projects.err8', 'no project {id}', { id }) };
-    const r = await (require('../plugins/git/enable') as typeof import('../plugins/git/enable.js')).enable(p.path, {
-      run: hrun(),
-      log: c.log,
-    });
-    if ('ok' in r) {
-      changed();
-      return r;
-    }
-    if (r.code === 'big')
-      return {
-        error:
-          r.error === 'files'
-            ? i18n.t(
-                'projects.historyBig',
-                'The folder is too big for history: more than {n} files. Turn on history in a subfolder with code.',
-                { n: '50 000' },
-              )
-            : i18n.t(
-                'projects.historyBytes',
-                'The folder is too big for history: more than 2 GB. Turn on history in a subfolder with code.',
-              ),
-      };
-    c.log(`история ${p.path}: не включена — ${r.error}`);
-    return { error: r.error };
-  });
   // "New project" (t1174, the git design document (d)): the variants come from project-setup.md, and the default folder is the projectsBase setting or the home folder, plus <name>.
   serveProjects('projects:presets', (e) => {
     if (!sender.allowed(e, 'projects:presets')) return sender.refused();

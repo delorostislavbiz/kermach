@@ -1,21 +1,23 @@
-// The bottom line of the project window (docs/renderer-inventory.md P12), from renderer/project-page.js `paintCache` and
-// the end of `paint` (:189-217, :917-929): the cache countdown of the tab on the screen first, the items of the plugins
-// (Limits, Git: `host.bottom`), and the counter of the terminals last ("N terminals · N waiting for you").
+// The bottom line of the project window (docs/renderer-inventory.md P12, plan 1.5.0 §4.4): git at the left, at the right the
+// time of the cache of the tab on the screen and the limits. Git and Limits are plugins and draw their own parts
+// (`host.bottom`); two parts are the page's: "N need you" (#needYou), only while the panel at the left is hidden, because
+// the list there says it, and the countdown of the cache (#cacheLeft).
 // - #bottom is a place of the plugins (plugins/places.ts): the view gives it no children and controls none of its
-//   attributes. So the two own items are put in by this mount, by hand, as the legacy page puts them: #cacheLeft first,
-//   #tabCount last (the style sheets know them by their ids, `#bottom > #tabCount` in ui-kermach-project.css), and at the
-//   first list, not before (project-page.js:192, :921): by then the plugins have put in theirs, and these stand between
-//   the two.
+//   attributes. So the two are put in by this mount, by hand, at the first list. Where a part stands is said by the sheet
+//   (ui-kermach-project.css, `order`), not by who came first.
 // - The line is hidden when it has no visible child, the rule of the loader too (loader.ts `visible`).
 // - The body has the class `waiting` while a tab waits (d234: the Frame plugin makes the frame blink by it).
 // - The countdown is drawn again every 15 s and with each change of the page; the texts come from the view, so a new
 //   language draws them again.
+// - The keys, the hints and what goes when there is less room: bottom-parts.ts.
 // - The terminal area measures itself (terminal/fit.ts), so the page is not told whether the line is seen.
-import { Effect, Schema, Stream } from 'effect';
-import { Component, Mount } from 'effect/ui';
+import { type Cause, Effect, Queue, Schema, Stream } from 'effect';
+import { Mount } from 'effect/ui';
 import type { Translator } from '../shared/i18n.ts';
-import type { Pane } from './tabs.ts';
+import { STATES } from '../shared/states.ts';
+import { workLine } from './bottom-parts.ts';
 import { stateOf } from './tabrow.ts';
+import type { Pane } from './tabs.ts';
 
 /** The cache lives an hour after the last request (t2131, as the warm-up: WARM_MIN 50 < 60); the last 5 minutes warn. */
 export const CACHE_TTL = 3600000;
@@ -68,9 +70,9 @@ export const cacheLabel = (
 };
 
 export const BottomArgs = Schema.Struct({
-  /** "2 terminals · 1 waiting for you"; `terms` the live ones, 0 hides it. */
-  count: Schema.String,
-  terms: Schema.Finite,
+  /** "2 need you" and its hint; '' while the list says it, or when no tab does. */
+  need: Schema.String,
+  needHint: Schema.String,
   /** A tab of the strip waits. */
   waiting: Schema.Boolean,
   /** The tab on the screen, null when it is not a terminal. */
@@ -81,28 +83,28 @@ export const BottomArgs = Schema.Struct({
 });
 export type BottomArgs = typeof BottomArgs.Type;
 
-/** The args of the line: the strip of the page (the same panes as the count over the list, tab-list.ts `liveCount`). */
+/** The args of the line: the strip of the page, and how many tabs need the person when the list does not say it. */
 export const bottomArgs = (
   strip: readonly Pane[],
   active: string,
-  { t, form }: Translator,
+  { t, n }: Translator,
   ready: boolean,
+  needs: number,
 ): BottomArgs => {
   const agents = strip.filter((p) => !p.page);
-  // Ended tabs are not counted (d407, t1274).
-  const terms = agents.filter((p) => p.alive).length;
-  const need = agents.filter((p) => stateOf(p) === 'waiting').length;
-  const word = [
-    t('page.tabCount.one', '{n} terminal', { n: terms }),
-    t('page.tabCount.few', '{n} terminals', { n: terms }),
-    t('page.tabCount.many', '{n} terminals', { n: terms }),
-  ][form(terms)];
   const open = agents.find((p) => p.sid === active);
   return {
-    count: need ? `${word} · ${t('page.tabCount.waiting', '{n} waiting for you', { n: need })}` : (word ?? ''),
-    terms,
+    need: needs ? n('page.railNeed', needs, ['{n} needs you', '{n} need you', '{n} need you']) : '',
+    needHint: needs
+      ? n('page.needHint', needs, [
+          '{n} tab needs you. A press shows the list of the tabs.',
+          '{n} tabs need you. A press shows the list of the tabs.',
+          '{n} tabs need you. A press shows the list of the tabs.',
+        ])
+      : '',
     drawn: ready || agents.length > 0,
-    waiting: need > 0,
+    // The frame blinks for an answer that is waited for, as before: not for an error, and not for a question of the main session.
+    waiting: agents.some((p) => stateOf(p) === 'waiting' && !p.hushed),
     tab: open
       ? {
           kind: open.kind,
@@ -128,75 +130,83 @@ export const bottomArgs = (
   };
 };
 
-/** What the paint needs of an element and of the document. */
-type Item = {
-  id: string;
-  hidden: boolean;
-  textContent: string | null;
-  title: string;
-  dataset: Record<string, string | undefined>;
-  style: { color: string; marginLeft: string };
-};
-type Line = Item & {
-  readonly children: ArrayLike<Item>;
-  prepend: (c: Item) => void;
-  append: (c: Item) => void;
-};
-type Doc = {
-  createElement: (tag: 'div') => Item;
-  body: { classList: { toggle: (c: string, on: boolean) => unknown } };
-};
+const own = (line: HTMLElement, id: string) =>
+  Array.from(line.children).find((c) => c.id === id) as HTMLElement | undefined;
+/** The sign of "needs you" of the list, in the colour of the words beside it. */
+const NEED_SIGN = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${STATES.waiting.svg.replaceAll('{c}', 'currentColor')}</svg>`;
 
-const own = (line: Line, id: string): Item | undefined => Array.from(line.children).find((c) => c.id === id);
-
-/** Draws the two own items of the line and its `hidden`; an item changes only when its text or look differs. */
-export const paintBottom = (line: Line, doc: Doc, a: BottomArgs, now: number): void => {
+/** Draws the two own parts of the line and its `hidden`; a part changes only when its words or look differ. */
+export const paintBottom = (line: HTMLElement, doc: Document, a: BottomArgs, now: number, toList: () => void): void => {
   if (!a.drawn) return;
   let cache = own(line, 'cacheLeft');
   if (!cache) {
     cache = doc.createElement('div');
     cache.id = 'cacheLeft';
     cache.hidden = true;
+    cache.dataset['part'] = '';
+    cache.setAttribute('role', 'note');
     line.prepend(cache);
   }
-  let count = own(line, 'tabCount');
-  if (!count) {
-    count = doc.createElement('div');
-    count.id = 'tabCount';
-    count.style.marginLeft = 'auto';
-    line.append(count);
+  let need = own(line, 'needYou');
+  if (!need) {
+    need = doc.createElement('button');
+    need.id = 'needYou';
+    need.hidden = true;
+    need.setAttribute('type', 'button');
+    need.innerHTML = `${NEED_SIGN}<span></span>`;
+    need.onclick = toList;
+    line.prepend(need);
   }
-  if (count.textContent !== a.count) count.textContent = a.count;
-  count.hidden = !a.terms;
+  if (need.dataset['words'] !== a.need || need.dataset['tip'] !== a.needHint) {
+    need.dataset['words'] = a.need;
+    need.dataset['tip'] = a.needHint;
+    need.lastElementChild!.textContent = a.need;
+    need.setAttribute('aria-label', a.needHint);
+    need.hidden = !a.need;
+  }
   const { text, kind, tip } = cacheLabel(a.tab, now, a.words);
-  if (cache.textContent !== text || cache.dataset['kind'] !== kind || cache.title !== tip) {
+  if (cache.textContent !== text || cache.dataset['kind'] !== kind || cache.dataset['tip'] !== tip) {
     cache.textContent = text;
     cache.dataset['kind'] = kind;
-    cache.title = tip;
-    cache.style.color = kind === 'warn' ? '#E0A040' : '';
+    cache.dataset['tip'] = tip;
+    cache.setAttribute('aria-label', `${text}. ${tip}`);
     cache.hidden = !text;
   }
-  line.hidden = !Array.from(line.children).some((c) => !c.hidden);
+  line.hidden = !Array.from(line.children).some((c) => !(c as HTMLElement).hidden);
   doc.body.classList.toggle('waiting', a.waiting);
 };
 
+/** What the line asks of the page: `list` to show the list of the tabs and go to it, `leave` to give the focus back. */
+export type BottomTold = 'list' | 'leave';
+
 /** #bottom: the line is drawn from the first list on, after each change of the page, and every 15 s for the countdown. */
-export const BottomLine = Mount.make('BottomLine', { args: BottomArgs.fields }, (node: HTMLElement, first, changes) =>
-  Effect.gen(function* () {
-    let now = first;
-    const paint = () => paintBottom(node as never, document as never, now, Date.now());
-    paint();
-    const timer = setInterval(paint, CACHE_EVERY_MS);
-    yield* Effect.addFinalizer(() => Effect.sync(() => clearInterval(timer)));
-    yield* changes.pipe(
-      Stream.runForEach((next) =>
-        Effect.sync(() => {
-          now = next;
-          paint();
-        }),
-      ),
-      Effect.forkScoped,
-    );
-    return Component.noop;
-  }),
+export const BottomLine = Mount.makeStream(
+  'BottomLine',
+  { args: BottomArgs.fields },
+  (node: HTMLElement, first, changes) =>
+    Stream.callback<BottomTold>((queue: Queue.Queue<BottomTold, Cause.Done>) =>
+      Effect.gen(function* () {
+        let now = first;
+        const tell = (told: BottomTold) => void Queue.offerUnsafe(queue, told);
+        const paint = () => paintBottom(node, document, now, Date.now(), () => tell('list'));
+        paint();
+        const stop = workLine(node, () => tell('leave'));
+        const timer = setInterval(paint, CACHE_EVERY_MS);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            clearInterval(timer);
+            stop();
+          }),
+        );
+        yield* changes.pipe(
+          Stream.runForEach((next) =>
+            Effect.sync(() => {
+              now = next;
+              paint();
+            }),
+          ),
+          Effect.forkScoped,
+        );
+      }),
+    ),
 );

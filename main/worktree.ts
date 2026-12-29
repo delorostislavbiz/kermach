@@ -379,13 +379,15 @@ async function baseOf(
  * The copy is made from the working folder with unsaved edits (baseOf, t1172), not from the last commit.
  * Files outside git are copied asynchronously (fs.promises) so windows do not freeze: only settings (SETTINGS), each up to 5 MB, 20 MB in total (t1065).
  * exposed: those of them that git sees in the copy, because no .gitignore there names them; the merge refuses until one does.
+ * fromHead: from the last commit, without the edits and new files of the person: a merge would write a snapshot of them into the history.
+ * A settings file that git sees in the project is not brought then; main/pilot-copies.ts names it before the copy is made.
  * @param {string} dir the project folder
- * @param {{ now?: Date, log?: (m: string) => void, name?: string }} [opt] name is a custom name for the copy and the branch (kermach copy new name)
- * @returns {Promise<{ path: string, branch: string, copied: string[], exposed: string[], skipped: string[], changed: number, nested: string[], untracked: number } | { error: string }>}
+ * @param {{ now?: Date, log?: (m: string) => void, name?: string, fromHead?: boolean }} [opt] name is a custom name for the copy and the branch (kermach copy new name)
+ * @returns {Promise<{ path: string, branch: string, copied: string[], exposed: string[], skipped: string[], changed: number, nested: string[], untracked: number } | { error: string, taken?: true }>} taken: there is a copy or a branch of this name
  */
 async function create(
   dir: string,
-  opt: { now?: Date; log?: (m: string) => void; name?: string } = {},
+  opt: { now?: Date; log?: (m: string) => void; name?: string; fromHead?: boolean } = {},
 ): Promise<
   | {
       path: string;
@@ -397,7 +399,7 @@ async function create(
       nested: string[];
       untracked: number;
     }
-  | { error: string }
+  | { error: string; taken?: true }
 > {
   if (!isGit(dir)) return { error: i18n.t('worktree.err2', 'not a git project') };
   const head = await git(['rev-parse', '--verify', 'HEAD'], dir);
@@ -408,14 +410,24 @@ async function create(
   if (fs.existsSync(t.dir))
     return {
       error: i18n.t('worktree.err4', 'a copy named {name} already exists: {dir}', { name: t.name, dir: t.dir }),
+      taken: true,
     };
   if ((await git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], dir)).code === 0)
-    return { error: i18n.t('worktree.err5', 'branch {branch} already exists — choose another name', { branch }) };
-  const from = await baseOf(dir, t.name);
+    return {
+      error: i18n.t('worktree.err5', 'branch {branch} already exists — choose another name', { branch }),
+      taken: true,
+    };
+  const from = opt.fromHead
+    ? { base: head.out.trim(), changed: 0, nested: [], untracked: 0, settings: [] }
+    : await baseOf(dir, t.name);
   if ('error' in from) return from;
   fs.mkdirSync(t.root, { recursive: true });
   const add = await git(['worktree', 'add', '-b', branch, t.dir, from.base], dir);
-  if (add.code !== 0) return { error: add.err.trim().split('\n').pop() || 'git worktree add не удался' };
+  if (add.code !== 0) {
+    const error = add.err.trim().split('\n').pop() || 'git worktree add не удался';
+    // Someone took the name after the look above. By the words of git: a hook that fails leaves a folder and a branch too, but these are our own.
+    return /already exists/.test(error) ? { error, taken: true } : { error };
+  }
   const log = opt.log || (() => {});
   if (from.nested.length) log(`пропущены вложенные git без коммитов (в копию не попадают): ${from.nested.join(', ')}`);
   if (from.untracked)
@@ -504,12 +516,14 @@ async function rmTree(p: string) {
  * The caller stops the copy's tabs before the call: an open folder cannot be renamed (the answer is "folder is busy", busy: true).
  * The kermach/… branch is deleted only if merged (git branch -d); an unmerged one stays.
  * @param {string} copyDir the copy folder
- * @param {{ force?: boolean }} [opt] force means delete even with unsaved edits
+ * @param {{ force?: boolean, made?: string[] }} [opt] force means delete even with unsaved edits; made are the folders the preparation of the
+ *   copy put there, from its root: they and any node_modules are no work (madeFolders), everything else unsaved still stops the removal,
+ *   and so do commits that no branch has
  * @returns {Promise<{ removed: true, branch: string, branchDeleted: boolean } | { error: string, dirty?: string[], busy?: boolean, leftover?: string }>}
  */
 async function remove(
   copyDir: string,
-  opt: { force?: boolean } = {},
+  opt: { force?: boolean; made?: string[] } = {},
 ): Promise<
   | { removed: true; branch: string; branchDeleted: boolean }
   | { error: string; dirty?: string[]; busy?: boolean; leftover?: string }
@@ -531,7 +545,7 @@ async function remove(
   const gitDir = common.out.trim();
   if (path.basename(gitDir) !== '.git') return { error: i18n.t('worktree.err8', 'main project not found: ') + gitDir };
   const main = path.dirname(gitDir);
-  const dirty = await leftovers(copyDir);
+  const dirty = await leftovers(copyDir, opt.made);
   if (!dirty) return { error: i18n.t('projects.removeCopyGit', 'git status did not answer in the copy') };
   if (dirty.length && !opt.force)
     return { error: i18n.t('projects.removeCopyDirty', 'The copy has unsaved changes'), dirty };
@@ -572,16 +586,68 @@ async function remove(
 }
 
 /**
+ * Tells the folder made by the preparation of a copy that a path lies in: one of the named, or node_modules at any depth; '' when in none.
+ * A folder that has files under git was not made by it, whatever its name is.
+ * @param {string[]} named paths from the root; what is not a folder inside it is left out @param {string[]} tracked files under git
+ * @returns {(f: string) => string} takes a path from the root with forward slashes, of a folder with a slash at the end; gives the folder with one
+ */
+function madeFolders(named: string[], tracked: Iterable<string>): (f: string) => string {
+  // One folder for Windows, whatever the case. Elsewhere Build is not build, and its files must not go away as those of the preparation.
+  const nameOf = (f: string) => (process.platform === 'win32' ? keyOf(f) : f);
+  const own = new Set(
+    named
+      .map((f) => path.posix.normalize(f.replaceAll('\\', '/')).replace(/\/$/, ''))
+      .filter((f) => f && f !== '.' && !/^(\.\.(\/|$)|\/|[a-z]:)/i.test(f))
+      .map(nameOf),
+  );
+  const under = new Set<string>();
+  for (const f of tracked)
+    for (let i = f.lastIndexOf('/'); i > 0; i = f.lastIndexOf('/', i - 1)) {
+      const folder = keyOf(f.slice(0, i));
+      if (under.has(folder)) break;
+      under.add(folder);
+    }
+  return (f) => {
+    for (let i = f.indexOf('/'); i > 0; i = f.indexOf('/', i + 1)) {
+      const folder = f.slice(0, i);
+      const name = nameOf(folder);
+      if ((own.has(name) || /(^|\/)node_modules$/.test(name)) && !under.has(keyOf(folder))) return `${folder}/`;
+    }
+    return '';
+  };
+}
+
+/**
  * What will vanish with the copy (t1080): the edits from git status and, below them, the files from .gitignore, including the global one.
  * Without --ignored git is silent about SESSION.md and the agents' notes, and the window said "no edits". The session journal goes first on a line of its own,
  * so as not to fall beyond the list cut. So do the settings files the project has no more (lastOnes). Empty means it can be deleted without a question; if git did not answer, null.
- * @param {string} dir @returns {Promise<string[] | null>}
+ * With made the commits that would go with the copy are first: nobody is by to know that the agent left its branch.
+ * @param {string} dir @param {string[]} [made] the folders of the preparation (remove): they do not count
+ * @returns {Promise<string[] | null>}
  */
-async function leftovers(dir: string): Promise<string[] | null> {
-  const lines = await statusOf(dir, ['-c', 'core.quotePath=false', 'status', '--porcelain', '--ignored']);
+async function leftovers(dir: string, made?: string[]): Promise<string[] | null> {
+  const ask = ['-c', 'core.quotePath=false', 'status', '--porcelain', '--ignored'];
+  // With made nobody asks a person, so new files are asked for by name: his status.showUntrackedFiles may hide them.
+  const lines = await statusOf(dir, made ? [...ask, '--untracked-files=normal'] : ask);
   if (!lines) return null;
   const main = await projectOf(dir);
+  let inMade: ((f: string) => string) | undefined;
+  let commits: string[] = [];
+  if (made) {
+    const alone = ['HEAD', '--not', '--branches', '--tags', '--remotes'];
+    const log = await git(['log', '--no-show-signature', '--no-color', '-n', '20', '--format=%h %s', ...alone], dir);
+    if (log.code !== 0) return null;
+    commits = log.out.split('\n').filter(Boolean);
+    const ls = await git(['ls-files', '-z'], dir);
+    if (ls.code !== 0) return null;
+    // Not the index alone: the agent may have taken the files of a folder out of git and put new ones there.
+    const known = await knownTo(dir, await headOf(main), 'HEAD');
+    if ('error' in known) return null;
+    inMade = madeFolders(made, [...known, ...zList(ls.out)]);
+  }
+  let brought: Set<string> | undefined;
   // Does not vanish without a trace: a link (a junction to node_modules, the target stays intact) and a file identical to the one in the main project (the settings from create).
+  // With made also one that is as create brought it, when the person has changed his since. When he has none any more, the copy has the last one, and it counts.
   // git collapses a folder into one line (".claude/"), so we check the folder by its files, no more than 200, and beyond that we count it as vanishing.
   // Reading through fs.promises (d318): up to 200 files of 5 MB read synchronously would hold the main process.
   let budget = 200;
@@ -591,6 +657,8 @@ async function leftovers(dir: string): Promise<string[] | null> {
     const p = path.join(dir, rel);
     const st = await fsp.lstat(p);
     if (st.isSymbolicLink()) return true;
+    // git names a file of a folder of the preparation by itself when a line of .gitignore is about the file and not the folder.
+    if (inMade?.(rel.split(path.sep).join('/') + (st.isDirectory() ? '/' : ''))) return true;
     if (!main || --budget < 0) return false;
     if (st.isDirectory()) {
       for (const n of await fsp.readdir(p)) if (!(await same(path.join(rel, n)))) return false;
@@ -598,6 +666,11 @@ async function leftovers(dir: string): Promise<string[] | null> {
     }
     if (st.size > MAX_COPY_BYTES) return false; // create does not copy above the limit, so we do not compare with the main one and do not read into memory
     const m = path.join(main, rel);
+    if (inMade) {
+      await fsp.stat(m); // an error when the person has no such file any more
+      brought ||= await untouched(dir);
+      if (brought.has(keyOf(rel.split(path.sep).join('/')))) return true;
+    }
     if ((await fsp.stat(m)).size !== st.size) return false;
     const [a, b] = await Promise.all([fsp.readFile(m), fsp.readFile(p)]);
     return a.equals(b);
@@ -612,7 +685,9 @@ async function leftovers(dir: string): Promise<string[] | null> {
   const changed = await withoutBrought(
     dir,
     lines.filter((x) => !x.startsWith('!! ')),
+    inMade,
   );
+  changed.unshift(...commits);
   const ignored: string[] = [];
   for (const f of lines.filter((l) => l.startsWith('!! ')).map((l) => l.slice(3))) if (await lost(f)) ignored.push(f);
   // Git sees such a file as new, and it is no edit: withoutBrought is silent about it.
@@ -663,6 +738,12 @@ async function projectOf(copy: string): Promise<string | null> {
   return other && samePath(other, gitDir) ? beside : main;
 }
 
+/** The last commit of the project (projectOf), for git in its copy; main-worktree/HEAD is how git names the one of the main folder there. @param {string | null} project */
+async function headOf(project: string | null): Promise<string> {
+  const head = project ? await git(['rev-parse', '--verify', 'HEAD'], project) : null;
+  return head?.code === 0 ? head.out.trim() : 'main-worktree/HEAD';
+}
+
 /** @param {string} a @param {string} b */
 const samePath = (a: string, b: string) =>
   process.platform === 'win32'
@@ -679,6 +760,55 @@ function sameFolder(a: string, b: string): boolean {
     return samePath(fs.realpathSync.native(a), fs.realpathSync.native(b));
   } catch {
     return false;
+  }
+}
+
+/** The text of a small file of git, '' when it cannot be read. @param {string} file */
+function gitNote(file: string): string {
+  try {
+    return fs.readFileSync(file, 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
+/** Git's own folder of a working folder: .git itself, or the folder its file .git names; '' when there is none. @param {string} dir */
+function gitDirOf(dir: string): string {
+  const at = path.join(dir, '.git');
+  if (isDir(at)) return at;
+  const m = /^gitdir:\s*(.+)$/.exec(gitNote(at));
+  return m ? path.resolve(dir, m[1]!) : '';
+}
+
+/**
+ * Whether a folder is a copy of this very project, by the records of git and without starting it: terminals/launch-spec.ts asks before it opens
+ * a tab outside of the project, `kermach roadmap` before it takes the board of the project. Both sides must agree: the folder names a record in
+ * the repository of the project, and the record names the folder. A link is not a copy, neither in the place of it nor of the folder of the copies.
+ * The disk is not touched until the path itself is that of a copy. Not a copy: null. A copy: its path in the spelling of the project.
+ * @param {string} project @param {unknown} dir @returns {string | null}
+ */
+function copyAt(project: string, dir: unknown): string | null {
+  if (typeof dir !== 'string' || dir.includes('\0') || !path.isAbsolute(dir) || dir.split(/[\\/]+/).includes('..'))
+    return null;
+  const { root } = target(path.resolve(project), new Date(), 'copy');
+  if (!samePath(path.dirname(path.resolve(dir)), root)) return null;
+  try {
+    // lstat: a junction of Windows is a link here, not a folder.
+    if (!fs.lstatSync(root).isDirectory() || !fs.lstatSync(dir).isDirectory()) return null;
+    const real = fs.realpathSync.native(dir);
+    const file = path.join(real, '.git');
+    if (!fs.lstatSync(file).isFile()) return null;
+    const home = gitDirOf(project);
+    if (!home) return null;
+    // A project that is a linked working folder itself: commondir leads to the repository.
+    const common = path.resolve(home, gitNote(path.join(home, 'commondir')) || '.');
+    const record = fs.realpathSync.native(gitDirOf(real));
+    if (!samePath(path.dirname(record), path.join(fs.realpathSync.native(common), 'worktrees'))) return null;
+    const back = gitNote(path.join(record, 'gitdir'));
+    if (!back || !samePath(fs.realpathSync.native(path.resolve(record, back)), file)) return null;
+    return path.join(root, path.basename(real));
+  } catch {
+    return null; // something of it is not there
   }
 }
 
@@ -802,7 +932,7 @@ async function untouched(copy: string): Promise<Set<string>> {
 
 /**
  * Those of the files create brought that the project has no more: the copy has the last one there is. One the agent has edited counts too: git status
- * does not always show it (status.showUntrackedFiles). An empty file in the project is a loss, an empty one in the copy is not.
+ * does not always show it (status.showUntrackedFiles, a folder of the preparation). An empty file in the project is a loss, an empty one in the copy is not.
  * @param {string} copy @param {string | null} main the project folder @returns {Promise<string[]>}
  */
 async function lastOnes(copy: string, main: string | null): Promise<string[]> {
@@ -843,18 +973,18 @@ async function statusOf(dir: string, args: string[]): Promise<string[] | null> {
 /**
  * The lines of statusOf without the settings files create brought: they are not the work of the copy while nobody edited them.
  * git gives a new folder as one line with a slash; it goes when every new file in it is such a file.
- * @param {string} dir @param {string[]} lines
+ * @param {string} dir @param {string[]} lines @param {(f: string) => string} [inMade] madeFolders: what lies in them is no work either
  */
-async function withoutBrought(dir: string, lines: string[]): Promise<string[]> {
+async function withoutBrought(dir: string, lines: string[], inMade?: (f: string) => string): Promise<string[]> {
   if (!lines.some((l) => l.startsWith('?? '))) return lines;
   const quiet = await untouched(dir);
-  if (!quiet.size) return lines;
+  if (!quiet.size && !inMade) return lines;
   const fresh = await untrackedOf(dir);
   return lines.filter((l) => {
     if (!l.startsWith('?? ')) return true;
     const p = l.slice(3);
     const inside = p.endsWith('/') ? fresh.filter((f) => f.startsWith(p)) : [p];
-    return !inside.length || inside.some((f) => !quiet.has(keyOf(f)));
+    return !inside.length || inside.some((f) => !quiet.has(keyOf(f)) && !inMade?.(f));
   });
 }
 
@@ -942,6 +1072,18 @@ async function logOf(dir: string, what: string[]): Promise<Map<string, Set<strin
   const ask = ['log', '--no-show-signature', '--format=', '--raw', '--no-abbrev', '--no-renames', '--root', '-m', '-z'];
   const log = await git([...ask, ...what], dir, { GIT_LITERAL_PATHSPECS: '1' });
   return log.code === 0 ? writtenIn(log.out) : { error: `git log: ${failText(log)}` };
+}
+
+/** The files the project has under git: in its commit H and in the common base with the copy's commit B. @param {string} dir where git runs */
+async function knownTo(dir: string, H: string, B: string): Promise<Set<string> | { error: string }> {
+  const known = new Set<string>();
+  const mb = await git(['merge-base', H, B], dir);
+  for (const c of [H, ...(mb.code === 0 ? [mb.out.trim()] : [])]) {
+    const t = await git(['ls-tree', '-r', '--name-only', '--full-tree', '-z', c], dir);
+    if (t.code !== 0) return { error: `git ls-tree: ${failText(t)}` };
+    for (const f of zList(t.out)) known.add(f);
+  }
+  return known;
 }
 
 /** What settingsIn gives. */
@@ -1419,6 +1561,7 @@ async function agentSide(
  * A file where the person has the same as in the result (the copy carries a Kermach commit with his edits, baseOf, d366) does not count as an edit:
  * git merge would refuse because of it, so we merge ourselves: a merge commit (commit-tree, two parents), HEAD moved to it,
  * and into the working folder and the index we write out only the files the merge changes; the person's other edits and his index are not touched.
+ * The list of a card closed from the copy, which has the paths of the project there, is no such edit either (copy-lists.ts).
  * Before the merge, a point "Before merging the copy <name>" (the Russian label), if history is on.
  * Settings files of the project (settingsIn) in a commit of the copy, or no longer ignored after the merge, are a refusal too.
  * @param {string} main @param {{ name: string, path: string, branch: string }} c
@@ -1472,8 +1615,26 @@ async function mergeCopy(
   if ('error' in w) return w;
   const side = await agentSide(main, H, B, w.tree);
   if ('error' in side) return side;
+  const both = await (require('./copy-lists') as typeof import('./copy-lists.ts')).sides(
+    main,
+    H,
+    side.commit,
+    w.tree,
+    c.path,
+  );
+  if ('error' in both) return both;
   const mt = await git(
-    ['-c', 'core.quotePath=false', 'merge-tree', '--write-tree', '--name-only', '-z', '--no-messages', H, side.commit],
+    [
+      '-c',
+      'core.quotePath=false',
+      'merge-tree',
+      '--write-tree',
+      '--name-only',
+      '-z',
+      '--no-messages',
+      both.ours,
+      both.theirs,
+    ],
     main,
   );
   if (mt.code !== 0 && mt.code !== 1) return { error: `git merge-tree: ${mt.err.trim().split('\n').pop()}` };
@@ -1674,14 +1835,25 @@ async function mergeCopy(
 }
 
 export {
+  MAX_COPY_BYTES,
+  MAX_TOTAL_BYTES,
+  git,
+  failText,
+  zList,
+  madeFolders,
+  logOf,
+  knownTo,
+  settingsIn,
   snapshotsOf,
   isGit,
   create,
   remove,
   extras,
   isSettings,
+  isSecret,
   writeCarried,
   target,
+  copyAt,
   slug,
   leftovers,
   placeOf,

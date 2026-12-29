@@ -24,13 +24,15 @@ import {
 
 /** The project's colour and its icon or picture. */
 const picture = <M>(h: Html.H<M>, p: Project, size: number) =>
-  h.div.class('pic').children(
-    h.div.class('strip').style({ background: safeColor(p.color) }),
-    ProjectArt(h, {
-      key: p.id,
-      props: { icon: p.icon, image: p.image, color: p.color, size },
-    }),
-  );
+  h.div
+    .class('pic', 'ptile')
+    .style({ '--p': safeColor(p.color) })
+    .children(
+      ProjectArt(h, {
+        key: p.id,
+        props: { icon: p.icon, image: p.image, color: p.color, size },
+      }),
+    );
 
 /** The names of the columns. In a narrow list the sign stands for the word, which stays in the tooltip (t2171). */
 export const tableHead = <M>(h: Html.H<M>, d: Draw) => {

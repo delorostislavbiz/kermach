@@ -86,6 +86,21 @@ export async function state(p: string): Promise<State> {
   return check(p);
 }
 
+/**
+ * Ask the network folders that answered last time, or were never asked, and wait for them, each with the limit of check(). Right after it
+ * ok() is fresh, and a synchronous read does not come to a server that went off since the last question. A folder known as dead is not
+ * waited for: ok() asks about it in the background. Outside Electron it does nothing: there ok() is existsSync.
+ */
+export async function refresh(paths: Iterable<string>): Promise<void> {
+  if (!process.versions.electron) return;
+  const asked = new Map<string, Promise<State>>();
+  for (const p of paths) {
+    const was = isNet(p) && !asked.has(key(p)) ? (cache.get(key(p))?.state ?? 'dir') : 'missing';
+    if (was === 'dir' || was === 'file') asked.set(key(p), check(p));
+  }
+  await Promise.all(asked.values());
+}
+
 /** Subscribe to a change of a network folder's answer. */
 export const onChange = (fn: (p: string, s: State) => void): void => {
   listeners.push(fn);

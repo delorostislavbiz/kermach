@@ -3,6 +3,8 @@
 // - It goes where the last letters went. The press that opens a menu has often taken it from there already: a press on a
 //   row, a button or a panel moves it, and the menu comes after. So the page remembers what had it when the press began.
 // - A press that puts it into a field or a terminal is a choice of the person, and stays.
+// - After an item with `leads` it goes nowhere: a new tab comes a while later and takes it, and the letters typed until then
+//   are not for the tab before.
 import { Effect, Stream } from 'effect';
 import { Mount } from 'effect/ui';
 import { isOpen, whenFree } from './surface.ts';
@@ -48,8 +50,8 @@ export const giveBackTo = (doc: Document): readonly Element[] => {
 };
 
 /**
- * The repeats of a key that is still down when the menu or the dialog goes are for nobody: they would go on into the
- * terminal, or answer the dialog that an item opens. The next press ends it.
+ * The repeats of a key that is still down when the menu or the dialog comes or goes are for nobody: they would choose the
+ * first item of a menu, go on into the terminal, or answer the dialog that an item opens. The next press ends it.
  */
 const dropRepeats = (doc: Document): void => {
   const win = doc.defaultView;
@@ -61,6 +63,9 @@ const dropRepeats = (doc: Document): void => {
   win?.addEventListener('keydown', key, { capture: true });
 };
 
+/** What an item is chosen by: a press, a click of a program, a key. */
+const CHOOSING = ['pointerup', 'click', 'keydown'] as const;
+
 /**
  * What the kit leaves to the page. The focus goes back to where the letters went before it, when no menu and no dialog
  * is open any more (D-051, D-053), and only if nobody has taken it since. A key it took stays in it: Enter closes a
@@ -68,13 +73,28 @@ const dropRepeats = (doc: Document): void => {
  * `beforeCommit`: the kit moves the focus after the commit.
  */
 export const GiveBack = Mount.makeStream('GiveBack', { beforeCommit: true }, (node: HTMLElement) =>
-  Stream.callback<never>(() =>
-    Effect.acquireRelease(
+  Stream.callback<never>(() => {
+    let leads = false;
+    const chosen = (ev: Event): void => {
+      const on = ev.target as Element | null;
+      const key = ev instanceof KeyboardEvent ? ev : null;
+      const chooses = !key || key.key === 'Enter' || key.key === ' ';
+      // The press that opened the menu beside an item has put the focus on the first item there: held on, it would choose it.
+      if (chooses && key?.repeat && on?.closest?.('[role="menuitem"]')) {
+        key.preventDefault();
+        return key.stopPropagation();
+      }
+      leads = chooses && !!on?.closest?.('[data-leads]');
+    };
+    return Effect.acquireRelease(
       Effect.sync(() => {
         // It goes with the element, not before: the press that closes the menu is still on its way then.
         node.addEventListener('keydown', (ev) => {
           if (ev.defaultPrevented) ev.stopPropagation();
         });
+        dropRepeats(node.ownerDocument);
+        // Heard on the window, before the kit: it chooses in the same event, and the menu has gone after it.
+        for (const type of CHOOSING) node.ownerDocument.defaultView?.addEventListener(type, chosen, { capture: true });
         const now = node.ownerDocument.activeElement;
         const before = [...giveBackTo(node.ownerDocument)];
         // A dialog that takes longer to come than the menu that opened it: the menu has given the focus back meanwhile.
@@ -89,6 +109,7 @@ export const GiveBack = Mount.makeStream('GiveBack', { beforeCommit: true }, (no
       (before) =>
         Effect.sync(() => {
           const doc = node.ownerDocument;
+          for (const type of CHOOSING) doc.defaultView?.removeEventListener(type, chosen, { capture: true });
           // The terminal of a tab that has left the screen takes no focus: then the next one is asked.
           const back = (): void => {
             if (isOpen(doc)) return wait();
@@ -99,9 +120,9 @@ export const GiveBack = Mount.makeStream('GiveBack', { beforeCommit: true }, (no
           // After this update: an item of the menu may open a dialog in it, and that one is waited for too. And again after
           // the last of them has gone from the page: another may have come in its place. A plugin's own question, which
           // `whenFree` does not know, keeps the focus.
-          queueMicrotask(wait);
+          if (!leads) queueMicrotask(wait);
           dropRepeats(doc);
         }),
-    ),
-  ),
+    );
+  }),
 );

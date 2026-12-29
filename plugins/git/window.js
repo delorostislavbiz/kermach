@@ -259,8 +259,8 @@ function gitMultiSetup(host, icon, esc) {
 
   /** The "+" menu items. "Compare solutions" appears only when there is a launch. */
   function buttons() {
-    host.pages.addButton('addGitMulti', I18n.t('git.multiButton', 'Task for several agents'), ask, { icon: 'layers', color: COLOR });
-    if (runs.length) host.pages.addButton('addGitMultiShow', I18n.t('git.multiCompare', 'Compare solutions'), () => openPage(runs[0].id), { icon: 'layers', color: COLOR });
+    host.pages.addButton('addGitMulti', I18n.t('git.multiButton', 'Task for several agents'), ask, { icon: 'layers', color: COLOR, sign: 'layers', note: I18n.t('git.multiNote', 'Each works in a copy of its own') });
+    if (runs.length) host.pages.addButton('addGitMultiShow', I18n.t('git.multiCompare', 'Compare solutions'), () => openPage(runs[0].id), { icon: 'layers', color: COLOR, sign: 'columns-2', note: I18n.t('git.multiCompareNote', 'What came out of such a task') });
     else host.pages.removeButton('addGitMultiShow');
   }
 
@@ -638,6 +638,33 @@ function gitMultiSetup(host, icon, esc) {
   };
 }
 
+/** `git-branch` of Lucide (docs/design/README.md "Signs"). */
+const GIT_SIGN = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>';
+
+/**
+ * What the bottom line says of git, and its hint in full sentences. "Not read" is not "no changes" (t2148); with new folders shown
+ * as one line there are at least as many files as rows.
+ * @param {any} last the answer of `status` @returns {{ text: string, tip: string, unread: string }}  `unread` is why there is no state, or ''
+ */
+function gitLine(last) {
+  const n = last.total;
+  const unread = !last.unread ? '' : last.unread === 'git' ? I18n.t('git.neOtvetil', 'Git did not answer: {why}', { why: last.why || '' }) : I18n.t('git.neProchMnogo', 'Git state not read: too many changes');
+  const state = unread || (!n ? I18n.t('git.bezIzmeneniy', 'no changes')
+    : last.folded ? I18n.n('git.changedMin', n, ['at least {n} changed file', 'at least {n} changed files', 'at least {n} changed files'])
+      : I18n.n('git.changed', n, ['{n} changed file', '{n} changed files', '{n} changed files']));
+  const head = last.branch ? `${last.branch}${last.ahead ? ` ↑${last.ahead}` : ''}${last.behind ? ` ↓${last.behind}` : ''}, ` : '';
+  // t1673 (d131): the project folder is inside a foreign repository, and the branch is its own, so that is what we write.
+  const outer = last.outer ? I18n.t('git.vnutriRepo', 'folder inside repository {name}', { name: last.outer }) : '';
+  const tip = [
+    !last.branch ? '' : last.upstream ? I18n.t('git.tipTracks', 'The branch {branch} tracks {upstream}', { branch: last.branch, upstream: last.upstream })
+      : I18n.t('git.tipAlone', 'The branch {branch} has no remote branch', { branch: last.branch }),
+    last.ahead ? I18n.n('git.tipAhead', last.ahead, ['{n} commit is not pushed yet', '{n} commits are not pushed yet', '{n} commits are not pushed yet']) : '',
+    last.behind ? I18n.n('git.tipBehind', last.behind, ['{n} commit is not pulled yet', '{n} commits are not pulled yet', '{n} commits are not pulled yet']) : '',
+    state, outer, I18n.t('git.tipPress', 'A press shows or hides the changes'),
+  ].filter(Boolean).join('\n');
+  return { text: head + state + (outer ? `, ${outer}` : ''), tip, unread };
+}
+
 /** @param {any} host */
 function gitSetup(host) {
   const api = { status: (/** @type {boolean} */ force) => host.call('status', { force }) };
@@ -647,10 +674,21 @@ function gitSetup(host) {
   style.id = 'plugin-git-style';
   style.textContent = GIT_CSS;
   document.head.appendChild(style);
-  const bar = document.createElement('span');
+  // The part of the bottom line (plan 1.5.0 §4.4): the sign, then the words, which are cut last when there is less room.
+  const bar = document.createElement('button');
+  bar.type = 'button';
   bar.id = 'plugin-git';
-  bar.style.cssText = 'white-space:nowrap;cursor:pointer';
   bar.hidden = true;
+  bar.innerHTML = GIT_SIGN;
+  const words = document.createElement('span');
+  bar.append(words);
+  /** @param {string} text @param {string} tip */
+  const sayBar = (text, tip) => {
+    if (words.textContent !== text) words.textContent = text;
+    if (bar.dataset.tip === tip) return;
+    bar.dataset.tip = tip;
+    bar.setAttribute('aria-label', tip);
+  };
   host.bottom.insertBefore(bar, host.bottom.firstChild);
   host.bottom.hidden = false;
   const panel = document.createElement('div');
@@ -946,14 +984,10 @@ function gitSetup(host) {
     if (!last || !last.repo) { drawNone(); return; }
     panel.classList.remove('none');
     bar.hidden = false;
+    const { text, tip, unread } = gitLine(last);
+    sayBar(text, tip);
     const n = last.total;
-    // t2148: "not read" is not "no changes"; new folders as one line mean there are at least as many files as rows.
-    const unread = !last.unread ? '' : last.unread === 'git' ? I18n.t('git.neOtvetil', 'Git did not answer: {why}', { why: last.why || '' }) : I18n.t('git.neProchMnogo', 'Git state not read: too many changes');
     const plus = last.folded ? '+' : '';
-    bar.textContent = unread ? (last.branch ? `${I18n.t('git.vetkaZag', 'Branch {branch}', { branch: last.branch })} · ${unread}` : unread) : I18n.t('git.vetka', 'Branch: {branch}{v2}{v3} · {v4}', { branch: last.branch, v2: last.ahead ? ` ↑${last.ahead}` : '', v3: last.behind ? ` ↓${last.behind}` : '', v4: n && last.folded ? I18n.t('git.neMenshe', 'files changed: at least {n}', { n }) : n ? I18n.t('git.izmenenoFaylov', 'files changed: {n}', { n: n }) : I18n.t('git.bezIzmeneniy', 'no changes') });
-    // t1673 (d131): the project folder is inside a foreign repository, and the branch is its own, so that is what we write.
-    if (last.outer) bar.textContent += ` · ${I18n.t('git.vnutriRepo', 'folder inside repository {name}', { name: last.outer })}`;
-    bar.title = unread || (last.upstream ? I18n.t('git.v', 'tracking {upstream}', { upstream: last.upstream }) : I18n.t('git.bezUdalennoyVetki', 'no remote branch'));
     panel.hidden = !open;
     showRight();
     // A closed panel is empty (t1178): otherwise after a language change the hidden DOM keeps labels in the previous language.
@@ -1255,5 +1289,5 @@ function gitSetup(host) {
   };
 }
 
-if (typeof module === 'object' && module.exports) module.exports = { gitWord, gitLetter, gitTree };
+if (typeof module === 'object' && module.exports) module.exports = { gitWord, gitLetter, gitTree, gitLine };
 if (typeof kermachPlugin === 'function') kermachPlugin(gitSetup);

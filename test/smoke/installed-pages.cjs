@@ -23,6 +23,7 @@ const { spawn, spawnSync, execFileSync } = require('child_process');
 
 const guard = require('../guard.cjs');
 const { CSP } = require('../../build/renderer-check.cjs');
+const newTabMenu = require('./new-tab.cjs');
 
 const arg = (k, d = '') => {
   const i = process.argv.indexOf(k);
@@ -304,7 +305,7 @@ const under = (root) => {
         }
       };
       const typed = path.join(PROJECT, 'typed-in-the-terminal.txt');
-      await onPage("document.getElementById('plus').click(); document.getElementById('addShell').click(); true");
+      await onPage(newTabMenu.choose('addShell'));
       const prompt = await until(async () => {
         const t = await onPage(TERMINAL);
         return t && t.left > 0 ? t : null;

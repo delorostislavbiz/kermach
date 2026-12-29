@@ -32,8 +32,10 @@ const NO_CYRILLIC = [
   'layout.grid4',
   'layout.one2',
   'limits.console',
-  'limits.note',
+  'page.grpHead',
   'page.kbdClose',
+  'page.rowFor',
+  'page.rowWhy',
   'page.rtGit',
   'page.shell',
   'projects.menuGit',
@@ -103,13 +105,8 @@ describe('the Russian texts of renderer/icons.js', () => {
 });
 
 describe('the Russian texts of the project window (Migration 05 S7, request 18b)', () => {
-  it('the word of the shell, and the count under the strip: its key is built at run time', () => {
+  it('the word of the shell', () => {
     expect(ru['page.shell']).toBe('Shell');
-    expect([ru['page.tabCount.one'], ru['page.tabCount.few'], ru['page.tabCount.many']]).toEqual([
-      '{n} терминал',
-      '{n} терминала',
-      '{n} терминалов',
-    ]);
   });
 
   it('every page.* key the new project window calls is in ru.json, en.json and uk.json', () => {
@@ -136,12 +133,26 @@ describe('the Russian texts of the project window (Migration 05 S7, request 18b)
 describe('the keys the legacy pages had a Russian text for', () => {
   const record = recordedCases('ru-texts');
   const GROUPS = ['dialogs', 'icons', 'layout', 'page', 'projects', 'states', 'term', 'the rest'];
+  /**
+   * divergence: D-100. The words that went in 1.5.0: "New tab ▾" (the plus is an icon now) and the bare "N waiting" of a project.
+   * divergence: D-101. The count of the terminals under the page is no more: the list has it, or "N need you".
+   * divergence: D-103. The menu "New tab" has groups: "A named agent", "Add an agent…", "Claude on API credits" are new words.
+   */
+  const GONE = [
+    'page.agentsDlg',
+    'page.agenty',
+    'page.credits',
+    'page.newTabBtn',
+    'page.railWaitN',
+    'page.tabCount.waiting',
+  ];
   for (const group of GROUPS)
     it(`the group "${group}": every recorded key has a text in ru.json`, () => {
       const keys = record.want(group) as string[];
       const texts = (k: string) => [ru[k] ?? ''].flat();
       expect(keys.length).toBeGreaterThan(0);
-      expect(keys.filter((k) => texts(k).some((x) => !x.trim()))).toEqual([]);
+      const lacking = keys.filter((k) => texts(k).some((x) => !x.trim()));
+      expect(lacking).toEqual(GONE.filter((k) => keys.includes(k)));
     });
 });
 
@@ -232,6 +243,24 @@ describe('main/i18n.ts under Russian', () => {
     );
     expect(uk.firstDict()?.lang).toBe('uk');
     expect(uk.firstDict()).toEqual(uk.dict());
+  });
+
+  // main/find-program.ts `notFound` had a Russian "и" between the two names in every language; the row of the tab shows it.
+  it('names the two files a program can have on Windows with the word of the language', () => {
+    const said = (lang: string) => {
+      const i = make(
+        deps(lang, { plugins: () => [{ id: 'translate', dir: DIR, defaultOn: true }], pluginOn: () => true }),
+      );
+      const list = i.t('find.pair', '{c}.exe or {c}.cmd', { c: 'codex' });
+      return i.t('find.notWin', 'no {list} in PATH', { list });
+    };
+    expect(['en', 'de', 'uk', ''].map(said)).toEqual([
+      'no codex.exe or codex.cmd in PATH',
+      'kein codex.exe oder codex.cmd in PATH',
+      'немає codex.exe і codex.cmd у PATH',
+      'нет codex.exe и codex.cmd в PATH',
+    ]);
+    expect(fs.readFileSync(path.join(ROOT, 'main', 'find-program.ts'), 'utf8')).not.toMatch(CYR);
   });
 
   it('does not read the Russian file again and again, and a missing file leaves the English texts', () => {

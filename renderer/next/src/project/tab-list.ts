@@ -1,29 +1,31 @@
-// The list of the tabs on the left (docs/renderer-inventory.md P13, P14, P16, P22, P38), from renderer/project-page.js
-// `render`: the group "Agents" with its count and "N waiting", then a row for each tab. A row has the tile tinted by the
-// tab's colour, the name with its signs, the state word (with the reason of a tab that did not start), and the cross.
-// The parts a row and a tab of the strip share are here too (strip.ts takes them).
-// - Every row has `data-sid`: main looks for it before `term:show` (P38, main/project-window.ts:186).
+// The list of the tabs on the left (plan 1.5.0 §4.3, docs/design/README.md; docs/renderer-inventory.md P13, P14, P16, P22, P38):
+// the groups "Needs you", "Working", "Quiet", then "Pages" and "In background"; an empty one is not drawn. A row has the sign of
+// the state, the name with its marks, the state in words, and at the right the name of the agent with the tab's own colour and icon.
+// - What a row says and in which group it belongs is tab-words.ts; that no row jumps under the hand, tab-places.ts (`ListRows`).
+// - Every row has `data-sid`: main looks for it before `term:show` (P38, main/project-window.ts). A row of a tab in the
+//   background has `data-bgsid`: it has no pane to show, a click on it sends `term:unhide` (P23).
 // - A click shows the tab; a click on its cross closes it without showing it (P16, P18). The cross is the innermost
 //   element with a handler, so the row does not get its click. A right click opens the menu of the tab (P17).
-// - The chosen row is scrolled into view when it or the number of tabs changes, with the head of its group (t2108).
-// - The page tabs of the plugins are the group "Pages" after "Agents" (t2108): the row has the class `site` and the address
-//   as its second line, not a state; a page where an agent is at work has `busy` (t1961), here and in the strip.
-// - The live tabs in the background are the group "In background" last (P23, project-page.js:896-898): a row `bgrow` with the
-//   name, the state and "show"; a click on it sends `term:unhide` (:2187-2190). The themes of the frame show it.
+// - A page where an agent is at work says so in the place of the agent's name (t1961).
+// - The keyboard: one row is the Tab stop (`ListStop`), the arrows, Home and End move it. Enter does what a click does, the Menu
+//   key and Shift+F10 open the menu at the row, Esc goes back to the terminal. F2 is a key of the window (keys.ts). Left folds the
+//   group of the row and stands on its head; the head of a folded group is a stop too, Right or Enter opens it.
 // Folding the groups is here (P13, side-prefs.ts); the star of the main tab and the diamond of a companion are `marks` (P30).
-import { Effect, Schema, Stream } from 'effect';
-import { Component, Mount } from 'effect/ui';
-import type { Html } from 'effect/ui/html';
+import { Mount } from 'effect/ui';
+import { Html } from 'effect/ui/html';
 import { msg, type Text, type Translator } from '../shared/i18n.ts';
-import { DEFAULT_COLOR, iconView, type Own, safeColor } from '../shared/icons.ts';
+import { DEFAULT_COLOR, iconView, lucide, type Own, safeColor } from '../shared/icons.ts';
 import { colorOf, type LookValue } from '../shared/look.ts';
-import { stateShapes, stateColor, stateWord, type StateName } from '../shared/states.ts';
+import { stateSign, stateWord } from '../shared/states.ts';
 import { TESTID } from '../shared/testids.ts';
 import { sign } from '../shared/sign.ts';
 import type { Mate } from './companions.ts';
 import { markClasses, type Marks } from './drag.ts';
 import { stateOf, tabColor } from './tabrow.ts';
+import { factOf, type GroupName, headOf, inGroups, ListRows, type Rows } from './tab-places.ts';
+import { pageSign, signOf, wordsOf } from './tab-signs.ts';
 import type { Bg, Pane } from './tabs.ts';
+import { agentOf, isBold, rowWords } from './tab-words.ts';
 
 /** What the parts of a tab draw with. */
 export type TabLook = {
@@ -54,22 +56,6 @@ export const frameColor = (p: Pane): string => {
 /** The colour a tab is drawn in. */
 export const colorOfTab = (p: Pane): string => tabColor({ ...p, color: safeColor(p.color) });
 
-/** The reason a tab did not start; it already begins with the state word, or it gets it (t349). */
-const failHint = (tr: Translator, why: string): string => {
-  const word = stateWord(tr, 'failed');
-  return why.toLowerCase().startsWith(word.toLowerCase()) ? why : `${word}: ${why}`;
-};
-/** The tooltip of a state: its word, for a tab that did not start its reason too. */
-export const stateHint = (tr: Translator, p: Pane, k: StateName): string =>
-  k === 'failed' ? failHint(tr, p.why ?? '') : stateWord(tr, k);
-
-/** The drawing of a state (`glyph`). */
-export const glyph = <M>(h: Html.H<M>, look: LookValue, k: StateName) =>
-  h
-    .el('svg')
-    .attrs({ class: 'sg', width: '12', height: '12', viewBox: '0 0 12 12' })
-    .children(...stateShapes(h, look, k));
-
 /** The header of a terminal in a part of a layout (`.phead`, D-9): the colour dot, the name and "· state" (project-page.js:903). */
 export const paneHead = <M>(h: Html.H<M>, tr: Translator, p: Pane) => {
   const k = stateOf(p);
@@ -81,13 +67,6 @@ export const paneHead = <M>(h: Html.H<M>, tr: Translator, p: Pane) => {
       ...(k ? [h.span.children('·'), h.span.children(stateWord(tr, k))] : []),
     );
 };
-
-/** The classes of the chosen one, of one in view in another part of a layout (t397), of one that needs a reply. */
-export const tabClasses = (p: Pane, k: StateName | '', active: string, parts: readonly string[] = []) => [
-  p.sid === active ? 'on' : parts.includes(p.sid) && 'vis',
-  k === 'waiting' && 'need',
-  p.page?.busy && 'busy',
-];
 
 /** Why a warm-up was skipped (t2046), by the daemon's code (daemon/next/core/warm.ts `mayWarm`). */
 const WARM_WHY: Readonly<Record<string, Text>> = {
@@ -107,7 +86,14 @@ const WARM_WHY: Readonly<Record<string, Text>> = {
 };
 const two = (n: number): string => String(n).padStart(2, '0');
 
-/** The cache warm-up sign (t1795) with the outcome of the last warm-up (t2046): grey with "!" and the reason when skipped. */
+/** A mark after the name: quiet, or amber when it warns; the words are its hint. */
+const mark = <M>(h: Html.H<M>, name: Parameters<typeof lucide>[1], cls: string, title: string, warns = false) =>
+  h.span
+    .class('mk', cls, warns && 'warns')
+    .attrs({ title })
+    .children(lucide(h, name));
+
+/** The cache warm-up sign (t1795) with the outcome of the last warm-up (t2046): with "!" and the reason when skipped. */
 const warmMark = <M>(h: Html.H<M>, { t, say }: Translator, p: Pane) => {
   const last = p.warmLast;
   if (last && last.how === 'skip') {
@@ -115,73 +101,45 @@ const warmMark = <M>(h: Html.H<M>, { t, say }: Translator, p: Pane) => {
     const why = w ? say(w) : last.why;
     const tip = `${t('page.warmSkipHint', 'Cache warm-up skipped, the conversation cache may go cold. Reason')}: ${why}`;
     return h.span
-      .class('warm', 'skip')
-      .attrs({ 'data-why': last.why, title: tip, style: 'margin-left:4px;color:#8E8E8E' })
-      .children(
-        '♨',
-        h.span.attr('style', 'color:#E0A040;font-weight:700;font-size:10px;margin-left:1px').children('!'),
-      );
+      .class('mk', 'warm', 'skip')
+      .attrs({ 'data-why': last.why, title: tip })
+      .children(lucide(h, 'flame'), h.b.children('!'));
   }
   let tip = t('page.warmOnHint', 'Cache warm-up is on: the tab does not sleep and the conversation cache stays warm');
   if (last && last.how === 'sent' && last.at) {
     const d = new Date(last.at);
     tip += `. ${t('page.warmSentAt', 'Last warm-up sent at')} ${two(d.getHours())}:${two(d.getMinutes())}`;
   }
-  return h.span
-    .class('warm')
-    .attrs({ 'data-why': '', title: tip, style: 'margin-left:4px;color:#E07A3C' })
-    .children('♨');
+  return mark(h, 'flame', 'warm', tip).attr('data-why', '');
 };
 
 /** The star of the main tab (t1485), the diamond of a companion (t1486) and its "nobody to tell" (t1514). */
-const mateMarks = <M>(h: Html.H<M>, { t }: Translator, mate: Mate, sid: string) => [
-  ...(sid === mate.main
-    ? [
-        h.span
-          .class('mainmark')
-          .attrs({ title: t('page.mainTab', 'Main: card messages go here'), style: 'margin-left:4px;color:#ECA855' })
-          .children('★'),
-      ]
-    : []),
-  ...(mate.comps.some((c) => c.sid === sid)
-    ? [
-        h.span
-          .class('compmark')
-          .attrs({
-            title: `${t('page.companionTab', 'Companion session')}: ${mate.comps.find((c) => c.sid === sid)?.topic ?? ''}`,
-            style: 'margin-left:4px;color:#9B7BEA',
-          })
-          .children('◇'),
-      ]
-    : []),
-  ...(mate.held.includes(sid)
-    ? [
-        h.span
-          .class('compheld')
-          .attrs({
-            title: t(
+const mateMarks = <M>(h: Html.H<M>, { t }: Translator, mate: Mate, sid: string) => {
+  const comp = mate.comps.find((c) => c.sid === sid);
+  return [
+    ...(sid === mate.main ? [mark(h, 'star', 'mainmark', t('page.mainTab', 'Main: card messages go here'))] : []),
+    ...(comp ? [mark(h, 'diamond', 'compmark', `${t('page.companionTab', 'Companion session')}: ${comp.topic}`)] : []),
+    ...(mate.held.includes(sid)
+      ? [
+          mark(
+            h,
+            'triangle-alert',
+            'compheld',
+            t(
               'page.companionHeld',
               'Nobody to tell: the main session did not get the line of this session. It goes to the new main session when one is marked',
             ),
-            style: 'margin-left:3px;color:#E0A040',
-          })
-          .children('⚠'),
-      ]
-    : []),
-];
+            true,
+          ),
+        ]
+      : []),
+  ];
+};
 
-/** The signs after the name: the lightning of Claude without permission questions (t851), the warm-up (t1795). */
-export const marks = <M>(h: Html.H<M>, { tr, own, mate }: TabLook, p: Pane) => [
+/** The marks after the name: Claude without permission questions (t851), the warm-up (t1795), the main tab and companions. */
+export const marks = <M>(h: Html.H<M>, { tr, mate }: TabLook, p: Pane) => [
   ...(p.bypass
-    ? [
-        h.span
-          .class('by')
-          .attrs({
-            title: tr.t('page.claudeBypass', 'Claude without permission prompts'),
-            style: 'display:inline-flex;vertical-align:-2px;margin-left:4px',
-          })
-          .children(iconView(h, own, 'bolt', { color: '#ECA855', size: 12 })),
-      ]
+    ? [mark(h, 'shield-off', 'by', tr.t('page.claudeBypass', 'Claude without permission prompts'), true)]
     : []),
   ...(p.warm ? [warmMark(h, tr, p)] : []),
   ...(mate ? mateMarks(h, tr, mate, p.sid) : []),
@@ -195,118 +153,169 @@ export const closeX = <M>(h: Html.H<M>, { tr, look, own }: TabLook, p: Pane, act
     .on('click', () => acts.close(p.sid))
     .children(iconView(h, own, 'close', { color: colorOf(look, 'muted') || '#8D91A5', size: 12, width: 2 }));
 
-/** The second line of a row: "connecting…", the state with its drawing, or nothing (the line keeps the height). */
-const stateLine = <M>(h: Html.H<M>, { tr, look }: TabLook, p: Pane, k: StateName | '') => {
-  if (p.connecting) return h.div.class('st').children(tr.t('page.podklyuchaetsya', 'connecting…'));
-  if (!k) return h.div.class('st');
-  return h.div
-    .class('st')
-    .attrs({
-      'data-state': k,
-      style: `color:${stateColor(look, k)}`,
-      ...(k === 'failed' && { title: stateHint(tr, p, k) }),
-    })
-    .children(glyph(h, look, k), stateWord(tr, k));
+/** The colour and the icon a document gets by itself (plugins/markdown); it is the one page whose look the person changes (P17). */
+const DOC = { color: '#E0A458', icon: 'file' };
+/** Whether the tab has a colour or an icon of its own: the small tile says it. */
+const ownLook = (p: Pane): boolean =>
+  p.page ? !!p.page.look && (safeColor(p.color).toUpperCase() !== DOC.color || p.icon !== DOC.icon) : !!p.ownLook;
+const ownTile = <M>(h: Html.H<M>, own: Own, p: Pane) => {
+  const c = colorOfTab(p);
+  return h.span
+    .class('own', 'ptile')
+    .attr('style', `--p:${c}`)
+    .children(iconView(h, own, p.icon, { color: c, size: 12, width: 2 }));
 };
 
-/** A row of the list. */
-const row = <M>(h: Html.H<M>, look: TabLook, p: Pane, active: string, acts: TabActs<M>) => {
-  const k = stateOf(p);
-  const c = colorOfTab(p);
+/** The right end of a row: the own tile and the name of the agent. A page says that an agent is at work in it. */
+const who = <M>(h: Html.H<M>, look: TabLook, p: Pane) => {
+  const name = p.page ? '' : agentOf(p);
+  const busy = p.page?.busy
+    ? [stateSign(h, look.look, 'working'), look.tr.t('page.rowAgent', 'agent')]
+    : name
+      ? [name]
+      : [];
+  return h.span.class('who').children(...(ownLook(p) ? [ownTile(h, look.own, p)] : []), ...busy);
+};
+
+/** The row Tab goes to: the keys give it the focus, and the menu opens at it. */
+export const ListStop = Html.ref('ProjectListStop', 'div');
+/** What a key on a row says: go to another row; fold or open its group; open its menu; go back to the terminal. */
+export type RowKeys<M> = {
+  readonly stop: string;
+  readonly walk: (from: string, key: string) => M;
+  /** `sid`: the row the focus stays on when the group opens, '' its first one. */
+  readonly fold: (g: string, off: boolean, sid: string) => M;
+  readonly menu: (sid: string) => M;
+  readonly leave: M;
+};
+const WALKS = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
+/** `press`: what Enter does, as a click on the row; null when there is nothing to do. `off`: its group is folded. */
+const byKeys = <M>(
+  line: ReturnType<Html.H<M>['div']['key']>,
+  { sid, g, off }: { readonly sid: string; readonly g: string; readonly off: boolean },
+  on: boolean,
+  keys: RowKeys<M>,
+  press: M | null,
+) => {
+  const stop = sid === keys.stop;
+  const row = line.attrs({ role: 'option', 'aria-selected': `${on}`, tabindex: stop ? '0' : '-1' }).on(
+    'keydown',
+    (e) => {
+      if (e.alt || e.ctrl || e.meta) return undefined;
+      if (e.key === 'Enter' || e.key === ' ') return press ?? undefined;
+      if (e.key === 'ContextMenu' || (e.shift && e.key === 'F10')) return keys.menu(sid);
+      if (e.key === 'Escape') return keys.leave;
+      if (e.key === 'ArrowLeft' && g !== 'you') return keys.fold(g, true, sid);
+      if (e.key === 'ArrowRight' && off) return keys.fold(g, false, sid);
+      return WALKS.includes(e.key) ? keys.walk(sid, e.key) : undefined;
+    },
+    { preventDefault: true },
+  );
+  return stop ? row.ref(ListStop) : row;
+};
+
+/** A row of the list. `g`: the group it stands in. */
+const row = <M>(h: Html.H<M>, look: TabLook, p: Pane, g: string, now: number, active: string, acts: TabActs<M>) => {
+  const says = rowWords(look.tr, p, now);
   const url = p.page?.url ?? '';
   return h.div
     .key(p.sid)
-    .class('term', p.page && 'site', ...tabClasses(p, k, active, look.parts), ...markClasses(look.marks, p.sid))
-    .attrs({ 'data-sid': p.sid, 'data-g': p.page ? 'pages' : 'agents', 'data-testid': TESTID.projectRow })
+    .class(
+      'term',
+      p.page && 'site',
+      p.sid === active ? 'on' : look.parts?.includes(p.sid) && 'vis',
+      p.page?.busy && 'busy',
+      !p.page && isBold(p) && 'bold',
+      ...markClasses(look.marks, p.sid),
+    )
+    .attrs({ 'data-sid': p.sid, 'data-g': g, 'data-testid': TESTID.projectRow })
     .on('click', () => acts.pick(p.sid))
     .on('contextmenu', ({ x, y }) => acts.menu(p.sid, x, y), { preventDefault: 'always' })
     .children(
-      h.div
-        .class('tile')
-        .children(
-          h.div.class('strip').attr('style', `background:${c}`),
-          iconView(h, look.own, p.icon, { color: c, size: 18 }),
-        ),
-      h.div.class('text').children(
-        h.div.class('n').children(p.title, ...marks(h, look, p)),
-        p.page
-          ? h.div
-              .class('st', 'url')
-              .attr('title', url)
-              .children(url.replace(/^https?:\/\//i, ''))
-          : stateLine(h, look, p, k),
-      ),
+      h.span.class('sign').children(p.page ? pageSign(h, look.own, p) : signOf(h, look.look, says.sign)),
+      h.div.class('n').children(h.span.class('name').attr('title', p.title).children(p.title), ...marks(h, look, p)),
+      who(h, look, p),
+      p.page
+        ? h.div
+            .class('st', 'url')
+            .attr('title', url)
+            .children(url.replace(/^https?:\/\//i, ''))
+        : wordsOf(h, look.look, says),
       closeX(h, look, p, acts),
     );
 };
 
-/** The head of a group: its name, the count, and how many wait for a reply. */
+/** The row of a tab in the background: in "Needs you" it says where it is; a click brings the tab back. */
+const bgRow = <M>(
+  h: Html.H<M>,
+  { tr, look, mate }: TabLook,
+  x: Bg,
+  g: string,
+  now: number,
+  unhide: ((sid: string) => M) | undefined,
+) => {
+  const says = rowWords(tr, x, now, true);
+  const line = h.div
+    .key(`bg ${x.sid}`)
+    .class('term', 'bgrow', isBold(x) && 'bold')
+    .attrs({ 'data-bgsid': x.sid, 'data-g': g, 'data-testid': TESTID.projectRow })
+    .children(
+      h.span.class('sign').children(signOf(h, look, says.sign)),
+      h.div
+        .class('n')
+        .children(
+          h.span.class('name').attr('title', x.title).children(x.title),
+          ...(mate ? mateMarks(h, tr, mate, x.sid) : []),
+        ),
+      h.span.class('who').children(agentOf(x)),
+      wordsOf(h, look, says),
+    );
+  return unhide ? line.on('click', unhide(x.sid)) : line;
+};
+
+/** The head of a folded group for the keyboard: a stop among the rows, with the name and the count for a reader of the screen. */
+const headByKeys = <M>(head: ReturnType<Html.H<M>['div']['key']>, g: string, keys: RowKeys<M>) => {
+  const at = headOf(g);
+  const stop = at === keys.stop;
+  const line = head
+    .attrs({ role: 'option', 'aria-selected': 'false', 'aria-expanded': 'false', tabindex: stop ? '0' : '-1' })
+    .on(
+      'keydown',
+      (e) => {
+        if (e.alt || e.ctrl || e.meta) return undefined;
+        if (['Enter', ' ', 'ArrowRight'].includes(e.key)) return keys.fold(g, false, '');
+        if (e.key === 'Escape') return keys.leave;
+        return WALKS.includes(e.key) ? keys.walk(at, e.key) : undefined;
+      },
+      { preventDefault: true },
+    );
+  return stop ? line.ref(ListStop) : line;
+};
+
+/** The head of a group: its name and the count; a press folds it. "Needs you" cannot be folded. */
 const group = <M>(
   h: Html.H<M>,
   { t }: Translator,
   g: string,
   name: string,
-  n: number | null,
-  wait: number,
+  n: number,
   off: boolean,
-  fold: () => M,
-) =>
-  h.div
-    .key(`grp ${g}`)
+  fold: M | null,
+  keys: RowKeys<M>,
+) => {
+  const line = h.div
+    .key(headOf(g))
     .class('grp', off && 'off')
-    .attr('data-grp', g)
-    .on('click', fold)
-    .children(
-      h.span.class('ch').children(sign(h, off ? 'chevR' : 'chevD', 8)),
-      name,
-      h.span.class('k').children(`${n ?? ''}${wait ? ` · ${t('page.grpWait', '{n} waiting', { n: wait })}` : ''}`),
-    );
-
-/** The place of `el` in `box` across (the strip) or down (the list); the first row of a group keeps its head in view. */
-export const revealIn = (box: HTMLElement, el: HTMLElement, across: boolean): void => {
-  const b = box.getBoundingClientRect();
-  const r = el.getBoundingClientRect();
-  const before = el.previousElementSibling;
-  const head = !across && before && before.classList.contains('grp') ? before.getBoundingClientRect() : null;
-  const lo = across ? r.left - b.left : (head ? head.top - 6 : r.top) - b.top;
-  const hi = across ? r.right - b.right : r.bottom - b.bottom;
-  if (lo < 0) box[across ? 'scrollLeft' : 'scrollTop'] += lo;
-  else if (hi > 0) box[across ? 'scrollLeft' : 'scrollTop'] += Math.min(hi, lo);
+    .attr('data-grp', g);
+  const head = off ? headByKeys(line, g, keys) : line;
+  const words = h.span.class('k').children(t('page.grpHead', '{name}, {n}', { name, n }));
+  return fold !== null
+    ? head.on('click', fold).children(words, h.span.class('ch').children(sign(h, off ? 'chevR' : 'chevD', 12)))
+    : head.children(words);
 };
-/**
- * The chosen one into view, at once: a mount hears its args after the host has committed the redraw, so the chosen tab is
- * there. As the legacy `revealActive` inside `render`: a reveal a frame later would undo a wheel that came in between.
- */
-export const reveal = (box: HTMLElement, across: boolean): void => {
-  const el = box.querySelector<HTMLElement>('.on[data-sid]');
-  if (el) revealIn(box, el, across);
-};
-
-/** The list brings its chosen row into view when it or the number of tabs changes, not on other redraws. */
-export const ListReveal = Mount.make(
-  'ListReveal',
-  { args: { key: Schema.String } },
-  (box: HTMLElement, first, changes) =>
-    Effect.gen(function* () {
-      let key = first.key;
-      reveal(box, false);
-      yield* changes.pipe(
-        Stream.runForEach((next) =>
-          Effect.sync(() => {
-            if (next.key === key) return;
-            key = next.key;
-            reveal(box, false);
-          }),
-        ),
-      );
-      return Component.noop;
-    }),
-);
 
 export type TabListProps<M> = TabLook & {
   readonly panes: readonly Pane[];
-  /** Main has told the tabs: until then no count is drawn, a "0" would say that there are none (D-065). */
-  readonly listed: boolean;
   readonly active: string;
   readonly acts: TabActs<M>;
   /** The groups folded (P13), and a click on the head of one. */
@@ -315,90 +324,62 @@ export type TabListProps<M> = TabLook & {
   /** The live tabs in the background, and a click on the row of one (P23). */
   readonly bg?: readonly Bg[];
   readonly unhide?: (sid: string) => M;
+  /** Where the rows stand and what time it is, and how the list tells it (tab-places.ts). */
+  readonly rows: Rows;
+  readonly told: (rows: Rows) => M;
+  readonly keys: RowKeys<M>;
 };
 
-/** The states a row of "In background" draws (project-page.js:897). */
-const BG_STATES = new Set<string>(['waiting', 'error', 'working', 'done']);
+/** The groups that fold. */
+const FOLDS = ['work', 'quiet', 'pages', 'bg'];
 
-/** A row of the group "In background". */
-const bgRow = <M>(h: Html.H<M>, { tr, look }: TabLook, x: Bg, unhide: ((sid: string) => M) | undefined) => {
-  const k = BG_STATES.has(x.state) ? (x.state as StateName) : '';
-  const row = h.div
-    .key(`bg ${x.sid}`)
-    .class('term', 'bgrow', k === 'waiting' && 'need')
-    .attrs({ 'data-bgsid': x.sid, 'data-g': 'bg' })
-    .children(
-      h.div.class('text').children(
-        h.div.class('n').children(x.title),
-        k
-          ? h.div
-              .class('st')
-              .attr('style', `color:${stateColor(look, k)}`)
-              .children(glyph(h, look, k), stateWord(tr, k))
-          : h.div.class('st'),
-      ),
-      h.span.class('show').attr('data-bgsid', x.sid).children(tr.t('page.bgShow', 'show')),
-    );
-  return unhide ? row.on('click', unhide(x.sid)) : row;
-};
-
-/** #list: the group "Agents" and its rows, in the order of the tabs, then the group "Pages" when there are pages. */
+/** #list: the rows in their groups; inside a group they have the order of the tabs. */
 export const tabList = <M>(
   h: Html.H<M>,
-  { panes, listed, active, acts, folded, fold, bg = [], unhide, ...look }: TabListProps<M>,
+  { panes, active, acts, folded, fold, bg = [], unhide, rows, told, keys, ...look }: TabListProps<M>,
 ) => {
-  const agents = panes.filter((p) => !p.page);
-  const pages = panes.filter((p) => p.page);
-  const wait = agents.filter((p) => stateOf(p) === 'waiting').length;
+  const { t } = look.tr;
+  const names: Readonly<Record<GroupName, string>> = {
+    you: t('page.grpNeed', 'Needs you'),
+    work: t('page.grpWork', 'Working'),
+    quiet: t('page.grpQuiet', 'Quiet'),
+    pages: t('page.grpPages', 'Pages'),
+    bg: t('page.grpBg', 'In background'),
+  };
   return h.div
     .id('list')
-    .class(...['agents', 'pages', 'bg'].map((g) => folded[g] && `g-${g}`))
-    .onMount(ListReveal({ key: `${active}|${panes.length}` }))
+    .class(...FOLDS.map((g) => folded[g] && `g-${g}`))
+    .attrs({ role: 'listbox', 'aria-label': t('page.vkladki', 'Tabs') })
+    .onMount(
+      ListRows({
+        key: `${active}|${panes.length}`,
+        open: active,
+        tabs: [...panes.filter((p) => !p.page), ...bg].map(factOf),
+      }).pipe(Mount.map(told)),
+    )
     .children(
-      group(
-        h,
-        look.tr,
-        'agents',
-        look.tr.t('page.agenty', 'Agents'),
-        listed || agents.length ? agents.length : null,
-        wait,
-        folded['agents'] === true,
-        () => fold('agents'),
-      ),
-      ...agents.map((p) => row(h, look, p, active, acts)),
-      ...(pages.length
-        ? [
-            group(
-              h,
-              look.tr,
-              'pages',
-              look.tr.t('page.grpPages', 'Pages'),
-              pages.length,
-              0,
-              folded['pages'] === true,
-              () => fold('pages'),
-            ),
-            ...pages.map((p) => row(h, look, p, active, acts)),
-          ]
-        : []),
-      ...(bg.length
-        ? [
-            group(
-              h,
-              look.tr,
-              'bg',
-              look.tr.t('page.grpBg', 'In background'),
-              bg.length,
-              bg.filter((x) => x.state === 'waiting').length,
-              folded['bg'] === true,
-              () => fold('bg'),
-            ),
-            ...bg.map((x) => bgRow(h, look, x, unhide)),
-          ]
-        : []),
+      ...inGroups(panes, bg, rows).flatMap(({ g, rows: items }) => {
+        const off = g !== 'you' && folded[g] === true;
+        return [
+          group(h, look.tr, g, names[g], items.length, off, g === 'you' ? null : fold(g), keys),
+          ...items.map((r) =>
+            'pane' in r
+              ? byKeys(
+                  row(h, look, r.pane, g, rows.now, active, acts),
+                  { sid: r.pane.sid, g, off },
+                  r.pane.sid === active,
+                  keys,
+                  acts.pick(r.pane.sid),
+                )
+              : byKeys(
+                  bgRow(h, look, r.back, g, rows.now, unhide),
+                  { sid: r.back.sid, g, off },
+                  false,
+                  keys,
+                  unhide ? unhide(r.back.sid) : null,
+                ),
+          ),
+        ];
+      }),
     );
 };
-
-/** The number of the terminals in the head of the list (t1708): the ones that live, not the pages. */
-export const liveCount = (panes: readonly Pane[], listed: boolean): string =>
-  listed || panes.length ? String(panes.filter((p) => p.alive && !p.page).length) : '';

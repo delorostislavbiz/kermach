@@ -17,11 +17,13 @@ import * as projects from './projects.ts';
 import * as projectsWindow from './projects-window.ts';
 import * as dashboardWindow from './dashboard-window.ts';
 import * as projectWindow from './project-window.ts';
+import * as projectHistory from './project-history.ts';
 import * as terminals from './terminals.ts';
 import * as plugins from './plugins.ts';
 import * as pasteFiles from './paste-files.ts';
 import * as codexLimits from './codex-limits.ts';
 import * as sound from './sound.ts';
+import { factsOf, needOf } from './tab-need.ts';
 import * as notify from './notify.ts';
 import * as settings from './settings.ts';
 import * as agents from './agents.ts';
@@ -299,6 +301,7 @@ function start(asked: string) {
   // The Dashboard (t1402): one window for all pinned projects, with its button in the Projects window.
   dashboardWindow.register(ctx);
   rail(ctx);
+  projectHistory.register({ log, data: ctx.data, changed: projectsWindow.changed });
   // The Projects section in the project window header (t2108): bring the Projects window forward or open it.
   serveWindows('projects:window', (e) => {
     if (!sender.allowed(e, 'projects:window')) return sender.refused();
@@ -326,7 +329,8 @@ function start(asked: string) {
       }, RAIL_MS);
     };
     link.onClient((d) => {
-      for (const ev of ['created', 'exit', 'state']) d.on(ev, poke);
+      for (const ev of ['created', 'exit', 'state', 'seen']) d.on(ev, poke);
+      d.on('hook', (m: any) => m.reply && poke());
       d.on('close', poke);
       poke();
     });
@@ -346,14 +350,16 @@ function start(asked: string) {
       if (cl) {
         try {
           for (const s of (await cl.request('list', {}, undefined, 5000)).sessions) {
-            if (!s.project || (s.meta && s.meta.hidden)) continue;
+            if (!s.project) continue;
+            // One rule for every count (tab-need.ts). A hidden tab counts only when it needs the person (plan 1.5.0 §4.3).
+            const need = needOf(factsOf(s, sound.isHushed(s.sid)));
+            const hidden = !!(s.meta && s.meta.hidden);
+            if (hidden && need !== 'you') continue;
             const id = projects.projectId(s.project);
             const m = st[id] || (st[id] = { waiting: 0, working: 0, tabs: 0 });
-            m.tabs++;
-            // The card's question is now with the main session (t2125, hush from the Roadmap plugin), so it is not "waiting for an answer" for the person.
-            if (s.state === 'waiting') {
-              if (!sound.isHushed(s.sid)) m.waiting++;
-            } else if (s.state === 'working') m.working++;
+            if (!hidden) m.tabs++;
+            if (need === 'you') m.waiting++;
+            else if (need === 'work') m.working++;
           }
         } catch (err) {
           log(`проекты слева: список терминалов не получен: ${String(err)}`);

@@ -96,8 +96,8 @@ flowchart LR
 ## 4. Daemon protocol (`daemon/protocol.js`)
 
 The wire of v1.0.9, unchanged by the cutover: every scenario talks to the daemon through the client of the app,
-`daemon/client.js`, on both daemons, and `test/golden/scenarios/cross-version.test.mts` lets the two daemons replace
-each other on one data folder.
+`daemon/client.js`, and the installer smoke (`build/smoke-install.cjs`) updates the published 1.0.9 while its legacy daemon
+runs with a tab open.
 
 - Transport: Windows named pipe `\\.\pipe\kermach-<user>`, in channel `next` `kermach-next-<user>` (Unix socket on
   macOS), JSON object per line.
@@ -233,7 +233,7 @@ removed `daemon/daemon.js` from the app.
   runs beside the stable app and shares nothing with it (`docs/channel-next.md`).
 - **Tests** (`test/`): scenarios on a real daemon and pty (`golden/scenarios`, harness `golden/harness.ts`), the
   maintainer's checks (`golden/ported`), unit tests (`unit`), app smoke (`smoke`; CI runs it in parallel legs, `smoke/legs.cjs`, and `pnpm run test:smoke` in
-  one row). The scenarios run against both daemons.
+  one row). The scenarios run in Node and in Electron-as-Node.
   `pnpm run test` runs the scenarios, `unit`, `domain` and `main-domain` in one row; CI runs the same files in parts
   (`test/parts.cjs`) and checks them together (`test/suite.mts`, the job `suite`).
 - **The daemon** (`daemon/next/`, bundled to `dist/daemon-next.cjs`), the only one since the cutover (ADR 0005);
@@ -245,7 +245,7 @@ removed `daemon/daemon.js` from the app.
   | `main.ts`, `Daemon.ts` | entry and wiring; the daemon program: pipe, channel key, hello, hook receiver, one queue of signals applied by one fiber, shutdown |
   | `core/` | pure code: a tab as data (`tab.ts`) and as one function (`update.ts`: a tab, a message and the facts of the turn give a new tab and commands), the rules of a tab by group (life, sleep, wake, warm, agent state, Codex turn line, input, title, redraw), hook parsers, input field, tab environment, pty arguments, meta merge, constants of states |
   | `domain/` | `Tab.ts` — a tab at work: holds the record, runs the commands of `update` (the one interpreter); `TabShell.ts` — what of a tab is not data: the process, the copy of the screen, the subscribers; `TabRuntime.ts` — the Scope of a tab with its timers; hook handling |
-  | `infra/` | `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig`, `HookFiles`, `Pty`, `Screen` and `keep-cursor` (xterm is touched here only), `TabFiles`, `PipeServer`, `HookServer` — what touches the system, with fakes in unit and domain tests |
+  | `infra/` | `Log`, `ProcessTree`, `Rename`, `SessionStore`, `DaemonConfig`, `HookFiles`, `Pty`, `Screen` and `keep-cursor` (xterm is touched here only), `TabFiles`, `PipeServer`, `HookServer` — what touches the system, with fakes in unit and domain tests |
 
   Of the weak spots in section 12 the daemon addresses 1 and, in part, 3 and 4 for the daemon only: the
   process tree kill and the sessions file have one owner each and tests; outside `infra/` there is no empty catch,
@@ -316,8 +316,8 @@ requires the same helpers built one file each into `daemon/<name>.js` (`build/pa
 `claude-statusline.js` and `codex-hook.js` in `daemon/` as the scripts the agents run; both are built from
 `daemon/src/*.ts` too.
 The wire — the pipe protocol, the hook bodies, `sessions.json`, the files of the data folder — is the one of
-section 4 and section 8, unchanged; `test/golden/scenarios/cross-version.test.mts` runs both daemons on one data
-folder.
+section 4 and section 8, unchanged; the installer smoke (`build/smoke-install.cjs`) lets it take over the data folder of
+a running 1.0.9.
 
 **Where it differs from legacy on purpose**: `docs/divergence-register.md`, D-001…D-013. **What is known and
 left**: `docs/port-gaps.md`; one value for the whole model (`docs/daemon-core-design.md` §2) is not built; a quiet

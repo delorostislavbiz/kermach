@@ -1,5 +1,5 @@
 // .github/workflows/ci.yml for the tests that hold it against the lists it is split by (smoke-legs.test.mts,
-// test-parts.test.mts): the text of each job, and the words of the gate `checks`, run as they are.
+// test-parts.test.mts): the text of each job, and the words of the gates `checks` and `golden`, run as they are.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,24 +19,28 @@ export const job = (name: string) => JOBS.get(name) ?? '';
 export const ruleOf = (name: string) => /^ {4}if: (.*)$/m.exec(job(name))?.[1];
 
 const bash = ['C:\\Program Files\\Git\\bin\\bash.exe'].find((f) => fs.existsSync(f)) ?? 'bash';
-const script = (/ {8}run: \|\n([^]*)$/.exec(job('checks'))?.[1] ?? '').replace(/^ {10}/gm, '');
-/** The variables of the gate that hold the result of a job, by the name of the job. */
-export const RESULTS = new Map(
-  [...job('checks').matchAll(/^ {10}([A-Z]+): \$\{\{ needs\.([\w-]+)\.result \}\}$/gm)].map((m) => [
-    String(m[2]),
-    String(m[1]),
-  ]),
-);
+type Gate = 'checks' | 'golden';
+const scriptOf = (name: Gate) => (/ {8}run: \|\n([^]*)$/.exec(job(name))?.[1] ?? '').replace(/^ {10}/gm, '');
+/** The variables of a gate that hold the result of a job, by the name of the job. */
+export const resultsOf = (name: Gate) =>
+  new Map(
+    [...job(name).matchAll(/^ {10}([A-Z]+): \$\{\{ needs\.([\w-]+)\.result \}\}$/gm)].map((m) => [
+      String(m[2]),
+      String(m[1]),
+    ]),
+  );
+export const RESULTS = resultsOf('checks');
 
 /**
- * The codes the gate `checks` ends with, one for each case, all from one start of bash. In a case every job succeeded and
- * every file changed, but for what it says itself.
+ * The codes a gate ends with, one for each case, all from one start of bash. In a case every job succeeded and every file
+ * changed, but for what it says itself.
  */
-export const gates = (cases: readonly Record<string, string>[]): number[] => {
-  const all = Object.fromEntries([...RESULTS.values()].map((v) => [v, 'success']));
+export const gates = (cases: readonly Record<string, string>[], name: Gate = 'checks'): number[] => {
+  const script = scriptOf(name);
+  const all = Object.fromEntries([...resultsOf(name).values()].map((v) => [v, 'success']));
   const one = (over: Record<string, string>) => {
     const values = Object.entries({ ...all, CODE: 'true', DAEMON: 'true', ...over });
-    return `(${values.map(([name, value]) => `${name}='${value}'`).join(' ')}; set -e\n${script}\n) >/dev/null; echo $?`;
+    return `(${values.map(([key, value]) => `${key}='${value}'`).join(' ')}; set -e\n${script}\n) >/dev/null; echo $?`;
   };
   const r = spawnSync(bash, ['-s'], { input: cases.map(one).join('\n'), encoding: 'utf8' });
   return r.stdout.trim().split('\n').map(Number);

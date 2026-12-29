@@ -289,7 +289,9 @@ const goOff = async (from) => {
 /** An item of the menu of the button "New tab". */
 const plus = async (id) => {
   await press('#newTab');
-  await press(`#adds #${id}`);
+  // The item of a plugin stands in the menu beside "Another page".
+  if (id !== 'addBrowser') await press('#adds [data-id="addPages"]');
+  await press(`#adds [data-id="${id}"]`);
 };
 /** The row of a plugin: it is not on the screen but in the menu of the right panel, which is opened for it. */
 const row = async (id) => {
@@ -842,6 +844,9 @@ const limits = async () => {
   const at = (name, act, read = shows) => step('limits', name, act, read);
   const GET = answers['limits get'];
   const DLG = '#plugin-limits-dlg';
+  /** The window by the menu of the limits (plan 1.5.0 §4.4): beside them it is only while something is turned on. */
+  const openWindow = () =>
+    press('#plugin-limits [data-key="claude"]').then(() => press('.dlg-menu .item[data-id="continue"]'));
   /** What is beside the row. */
   const BESIDE = {
     settings: '#limitsContinueOpen',
@@ -904,7 +909,7 @@ const limits = async () => {
     asked,
   );
   await at('the console of the credits', () => press('#plugin-limits [data-key="credits"] a'));
-  await at('the window opens', () => press(BESIDE.settings));
+  await at('the window opens', openWindow);
   await at('it is turned on', () => press('#limitsContinueOn'));
   await at('its text', async () => {
     await type('#limitsContinueText', 'Go on, please');
@@ -962,7 +967,7 @@ const limits = async () => {
   });
   /** The focus stays in the field, so only the closing of the window can save it. */
   const typedAndClosed = async (part, text) => {
-    if (!(await inPage(`return !!one('${DLG}');`))) await press(BESIDE.settings);
+    if (!(await inPage(`return !!one('${DLG}');`))) await openWindow();
     await type(of(part), text);
     key('Escape');
     await gone(DLG);
@@ -970,7 +975,7 @@ const limits = async () => {
   await at('Escape keeps the text of a tab', () => typedAndClosed('lctab-text', 'Typed for the tab'));
   await at('Escape keeps the text of a timer', () => typedAndClosed('lctimer-text', 'Typed for the timer'));
   await at('Escape keeps the minutes of a timer', () => typedAndClosed('lctimer-m', '45'));
-  await at('a press beside the window closes it', () => press(BESIDE.settings).then(() => press(DLG)));
+  await at('a press beside the window closes it', () => openWindow().then(() => press(DLG)));
 };
 
 /** "Credits": the tasks, each button of a task in each state, the batches and the form of a new batch. */

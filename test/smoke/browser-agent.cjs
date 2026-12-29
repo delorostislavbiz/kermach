@@ -32,7 +32,7 @@ const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
 const SECOND = path.join(path.dirname(PROJECT), 'project-second');
 
 const steps = async (p, d) => {
-  const { js, press, hit, w } = p;
+  const { js, press, pick, hit, w } = p;
 
   // --- The command, aimed at this run only. The first thing of all: a wrong channel ends the run before any command.
   const cli = require(path.join(ROOT, 'plugins', 'browser', 'cli.js'));
@@ -86,10 +86,11 @@ const steps = async (p, d) => {
 
   // --- The strip and the panel of a tab, in any window.
   const pane = (sid) => `#panes > .pane[data-sid="${sid}"]`;
-  const tabAt = (sid) => `#tabs .tab[data-sid="${sid}"]`;
-  const stripOf = (page) => page.js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
+  const tabAt = (sid) => `#list .term[data-sid="${sid}"]`;
+  const stripOf = (page) =>
+    page.js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
   const strip = () => stripOf(p);
-  const current = () => js("(document.querySelector('#tabs .tab.on') || {}).dataset?.sid || ''");
+  const current = () => js("(document.querySelector('#list .term.on') || {}).dataset?.sid || ''");
   const show = async (sid) => {
     await press(tabAt(sid));
     return settled(current, (s) => s === sid);
@@ -107,7 +108,7 @@ const steps = async (p, d) => {
   /** A tab of the person with a page: "+", the address, Enter. */
   const personTab = async (page, address) => {
     const before = await stripOf(page);
-    await page.press('#addBrowser');
+    await page.pick('addBrowser');
     const sid = (
       await settled(
         () => stripOf(page),
@@ -580,13 +581,13 @@ const steps = async (p, d) => {
     JSON.stringify(wiped),
   );
 
-  // --- B9: the icon of the tab blinks.
+  // --- B9: the row of the tab has the ring of "working", which turns; it stands still where the system asks for less motion.
   const blink = () =>
     js(`(() => {
       const t = document.querySelector('${tabAt(mine)}');
-      const svg = t.querySelector('.tt svg');
-      const cs = svg && getComputedStyle(svg);
-      return { busy: t.classList.contains('busy'), drawn: !!cs && (cs.animationName !== 'none' || cs.outlineStyle !== 'none') };
+      const ring = t.querySelector('.who .k-turn');
+      const turns = !!ring && (getComputedStyle(ring).animationName !== 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches);
+      return { busy: t.classList.contains('busy'), drawn: turns && ring.getClientRects().length > 0 };
     })()`);
   await settled(blink, (b) => !b.busy);
   const idle = await blink();
@@ -622,7 +623,7 @@ const steps = async (p, d) => {
   const offAfter = offAt - ends[1];
   seen('the icon', { idle, began, between, codes: codes(waited), end: await blink() });
   check(
-    'B9: the icon blinks while a command runs, the end of the first of two does not stop it',
+    'B9: the ring turns while a command runs, the end of the first of two does not stop it',
     !idle.busy && !idle.drawn && began.busy && began.drawn && between.busy && between.drawn && between.ends === 1,
     JSON.stringify({ idle, began, between }),
   );
@@ -833,7 +834,7 @@ const steps = async (p, d) => {
     const out = path.join(PROJECT, 'from-tab.txt');
     const were = await strip();
     const from = Date.now();
-    await press('#addShell');
+    await pick('addShell');
     const terminal = (await settled(strip, (o) => o.length === were.length + 1)).find((sid) => !were.includes(sid));
     await d.own(terminal, from);
     await until(async () => prompted(String((await d.c.request('read', { sid: terminal })).text)), 300);

@@ -666,16 +666,6 @@
 .dlg .agt .alist {
   margin-bottom: 14px;
 }
-/* Выключатель строки — k-switch: в темах Kermach и Termius он того же вида, что в окошке «Агенты» (ui-kermach.css), в остальных — галочка 16 px, как .fixed. */
-.dlg .agt .arow > input {
-  margin: 0;
-  flex-shrink: 0;
-}
-html:not(:is([data-ui='kermach'], [data-ui='termius'])) .dlg .agt .arow > input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--accent);
-}
 .dlg .agt .arow > .txt {
   flex: 1;
   min-width: 0;
@@ -1153,6 +1143,110 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .ghead {
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .sep {
   margin: 4px 0;
   background: var(--line);
+}
+/* Where one item has the tick, or a menu has notes, the words of the items without an icon stand under the words of the others. */
+.dlg-menu .item > .noicon {
+  width: 14px;
+  flex-shrink: 0;
+}
+/* The menu beside an item, in the top layer: the box of the kit around it has no look of its own. */
+.dlg-menu-side {
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  background: none;
+}
+.dlg-menu-side > .dlg-menu {
+  position: static;
+}
+.dlg-menu-side > .dlg-menu:focus,
+.dlg-menu.rich:focus {
+  outline: none;
+}
+/* The menu with a line under each name: docs/design/README.md, "Menu". It is never higher than the window. */
+html .dlg-menu.rich {
+  width: 22rem;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  flex-shrink: 0;
+  border-color: var(--muted);
+}
+html .dlg-menu-side > .dlg-menu.rich {
+  width: 20rem;
+  max-height: calc(100vh - 16px);
+}
+html .dlg-menu.rich .item {
+  height: auto;
+  min-height: 2.25rem;
+  flex-shrink: 0;
+  gap: 12px;
+  padding: 5px 9px;
+  cursor: default;
+}
+html .dlg-menu.rich .item > :is(svg, .logo, .noicon) {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+}
+html .dlg-menu.rich .item > svg {
+  color: var(--muted);
+}
+html .dlg-menu.rich .logo > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+html .dlg-menu.rich .words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+html .dlg-menu.rich .words > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html .dlg-menu.rich .words > :first-child {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+html .dlg-menu.rich .note {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  color: var(--muted);
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+html .dlg-menu.rich .item.warn > svg,
+html .dlg-menu.rich .item.warn .note {
+  color: var(--warn);
+}
+html .dlg-menu.rich .item > svg.to {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted);
+}
+html .dlg-menu.rich .item:focus {
+  outline: none;
+}
+html .dlg-menu.rich .item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+html .dlg-menu.rich .ghead {
+  padding: 6px 9px 2px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+html .dlg-menu.rich .sep {
+  flex-shrink: 0;
 }
 /* Появление меню: прозрачность и масштаб от угла у курсора, .18 s. Сдвига на 4 px из макета нет: он заводил бы меню на точку щелчка (step3-10). */
 @keyframes dlgPop {

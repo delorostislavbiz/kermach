@@ -1,8 +1,6 @@
 // The "+" menu, the empty window and a new tab of the new project page (docs/renderer-inventory.md P6, P26, P27, P28,
-// P29 and §7.2 N2, N3; m05 S7, request 9), over the fake bridge. The items of the menu are held to those of the
-// legacy page (test/fixtures/legacy-pages/plus-menu.json).
-// Not here: the items of the plugins (`host.pages.addButton`, request 16); "Companion session…" is shown only while the
-// "Roadmap" plugin is on the page (`roadmapOn`), so it stays hidden while the plugin is off (what it opens: renderer-project-companions.test.mts).
+// P29 and §7.2 N2, N3; m05 S7, request 9), over the fake bridge. The keys of the menu and its place are those of every menu:
+// renderer-dialogs.test.mts and test/smoke/dialogs-next.cjs. What "Companion session…" opens: renderer-project-companions.test.mts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer } from 'effect';
 import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
@@ -10,12 +8,11 @@ import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
+import { plusEntries } from '../../renderer/next/src/project/plus.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
-import { recorded } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
 
-type Item = { readonly id: string; readonly icon: string; readonly color: string; readonly label: string };
-type Entry = Item & { readonly hidden: boolean };
+type Entry = { readonly id: string; readonly label: string };
 
 /** A tab as main lists it. */
 const tab = (sid: string, more: Record<string, unknown> = {}) => ({
@@ -59,18 +56,24 @@ type Page = {
   readonly args: (ch: string) => readonly (readonly unknown[])[];
   readonly measured: () => Effect.Effect<void>;
   readonly byId: (id: string) => TestHost.TestElement | undefined;
-  /** The children of an element with this id: their id (or `data-for`), `hidden`, icon and colour, and words. */
-  readonly kids: (id: string) => readonly Entry[];
+  /** The buttons of the empty window: their `data-for` and words. */
+  readonly buttons: () => readonly Entry[];
+  /** The ids of the open menu's items, those of the menus beside it too, in their order; null while it is closed. */
+  readonly menu: () => readonly string[] | null;
+  /** An item of the menu. */
+  readonly item: (id: string) => TestHost.TestElement | undefined;
   readonly press: (id: string) => Effect.Effect<void>;
-  /** The menu "+" tells the page that a press outside, a blur or Esc closes it. */
+  /** A key on a button. */
+  readonly key: (id: string, name: string) => Effect.Effect<void>;
+  /** The menu tells the page that a press outside or Esc closes it. */
   readonly leaves: (how: 'close' | 'esc') => Effect.Effect<void>;
   readonly panes: () => readonly (readonly [string | undefined, boolean])[];
   readonly given: (sid: string) => any;
   /** What the mount of the plugins was last given. */
   readonly plugins: () => any;
   readonly questions: () => readonly string[];
-  /** The tooltips of the state "failed". */
-  readonly tips: () => readonly (string | undefined)[];
+  /** What the rows of the list say of a tab that did not start. */
+  readonly tips: () => readonly string[];
   readonly answer: (yes: boolean) => Effect.Effect<void>;
   readonly wait: (ms?: number) => Effect.Effect<void>;
 };
@@ -112,6 +115,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
           .filter((m) => m.mount.name === name && (sid === undefined || (m.mount.args as any).sid === sid))
           .at(-1);
       const byId = (id: string) => page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined;
+      const itemOf = (id: string) => page.all(Locator.attr('data-id', id))[0] as TestHost.TestElement | undefined;
       const all = (id: string) => page.all(Locator.testId(id)) as readonly TestHost.TestElement[];
       return yield* use({
         fake,
@@ -123,30 +127,34 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
             return wait();
           }),
         byId,
-        kids: (id) =>
-          (byId(id)?.children ?? []).flatMap((c) =>
-            c._tag === 'Element'
-              ? [
-                  {
-                    id: c.attrs['id'] ?? c.attrs['data-for'] ?? '',
-                    icon: c.attrs['data-icon'] ?? '',
-                    color: c.attrs['data-color'] ?? '',
-                    label: words(c),
-                    hidden: 'hidden' in c.attrs,
-                  },
-                ]
-              : [],
-          ),
+        buttons: () =>
+          (page.all(Locator.tag('button')) as readonly TestHost.TestElement[])
+            .filter((b) => b.attrs['data-for'])
+            .map((b) => ({ id: b.attrs['data-for'] ?? '', label: words(b) })),
+        menu: () => {
+          const [menu] = all('project.plus');
+          return menu ? Locator.elements(menu).flatMap((e) => e.attrs['data-id'] ?? []) : null;
+        },
+        item: itemOf,
         press: (id) =>
           Effect.suspend(() => {
-            const el = byId(id) ?? (page.all(Locator.attr('data-for', id))[0] as TestHost.TestElement | undefined);
+            const el =
+              byId(id) ?? itemOf(id) ?? (page.all(Locator.attr('data-for', id))[0] as TestHost.TestElement | undefined);
             if (!el) throw new Error(`no element ${id}`);
-            Locator.fire(el, 'click', {});
+            // As a key presses it: a mouse opens the menu beside an item by resting on it.
+            Locator.fire(el, 'click', { pointerType: '', clickCount: 0 });
+            return wait();
+          }),
+        key: (id, name) =>
+          Effect.suspend(() => {
+            const el = byId(id);
+            if (!el) throw new Error(`no element ${id}`);
+            Locator.fire(el, 'keydown', { key: name });
             return wait();
           }),
         leaves: (how) =>
           Effect.suspend(() => {
-            mount('PlusPlace')?.answer(how);
+            mount('Surface')?.answer(how);
             return wait();
           }),
         panes: () =>
@@ -155,7 +163,9 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         plugins: () => mount('Plugins')?.mount.args,
         questions: () => all('dialog.root').map(Locator.textOf),
         tips: () =>
-          page.all(Locator.attr('data-state', 'failed')).map((e) => (e as TestHost.TestElement).attrs['title']),
+          (page.all(Locator.attr('data-state', 'failed')) as readonly TestHost.TestElement[])
+            .filter((el) => el.parent?._tag !== 'Element' || el.parent.attrs['id'] !== 'curTab')
+            .map(Locator.textOf),
         answer: (yes) =>
           Effect.suspend(() => {
             const [button] = all(yes ? 'dialog.ok' : 'dialog.cancel');
@@ -170,112 +180,168 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
     return Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
   };
 
-  const plusRecord = recorded('plus-menu');
-  it('P28, N2: the recorded items of the "+" menu: order, icons, colours, words, and which start hidden', async () => {
-    await open({}, (page) =>
-      Effect.gen(function* () {
-        yield* page.measured();
-        const now = page.kids('adds').map(({ id, icon, color, label, hidden }) => {
-          // Shown at once: "Claude without permission prompts" is always below the divider.
-          if (id === 'addsSep') expect(hidden).toBe(false);
-          return [id, { icon, color, label, hidden: id === 'addsSep' || hidden }] as const;
-        });
-        plusRecord.sameAll(Object.fromEntries(now));
-      }),
+  /** The ids of the entries, a head as its words, the items beside one in a list after it. */
+  const outline = (entries: ReturnType<typeof plusEntries>): readonly unknown[] =>
+    entries.flatMap((it): readonly unknown[] =>
+      it === '-' ? [it] : 'head' in it ? [it.head] : it.items ? [it.id, outline(it.items)] : [it.id],
     );
+  const en = (_: string, text: string, v: Record<string, unknown> = {}) =>
+    text.replace(/\{(\w+)\}/g, (_all, k: string) => String(v[k]));
+  const button = (id: string) => ({ id, label: id, icon: 'plus', color: '#8D91A5' });
+  const NONE = {
+    at: 'newTab',
+    roadmap: false,
+    buttons: [],
+    credits: false,
+    bypass: false,
+    system: [],
+    named: [],
+  } as const;
+
+  it('P28, N2, N3: every item, each in its group, and when it is there (D-103)', () => {
+    // Always there.
+    expect(outline(plusEntries(en, NONE))).toEqual([
+      'Agents',
+      'addClaude',
+      'addCodex',
+      '-',
+      'Without an agent',
+      'addShell',
+      '-',
+      'Special',
+      'addClaudeBypass',
+      '-',
+      'addAgentsDlg',
+    ]);
+    // With a key, "Roadmap", an agent of the system, named ones, and the plugins, of which one is not ours.
+    const PLUGINS = ['addGitMultiShow', 'addOwn', 'addPrompts', 'addMarkdownOpen', 'addBrowser', 'addGitMulti'];
+    const all = {
+      at: 'newTab',
+      roadmap: true,
+      credits: true,
+      bypass: false,
+      system: [
+        {
+          id: 'grok',
+          title: 'Grok',
+        },
+      ],
+      named: NAMED.map(
+        (a) =>
+          ({
+            ...a,
+            plugin: '',
+            source: a.source === 'project' ? 'project' : 'user',
+          }) as const,
+      ),
+      buttons: [...PLUGINS, 'addMarkdownNew'].map(button),
+    } as const;
+    const named = [
+      'addAgents',
+      [
+        'From this project',
+        'addClaudeAgent-reviewer',
+        '-',
+        'Yours',
+        'addClaudeAgent-writer',
+        'addClaudeAgent-tools:helper',
+      ],
+    ];
+    const pages = [
+      'addPages',
+      ['addMarkdownNew', 'addMarkdownOpen', 'addPrompts', 'addGitMulti', 'addGitMultiShow', 'addOwn'],
+    ];
+    const special = ['-', 'Special', 'addCompanion', 'addCredits', 'addClaudeBypass', '-', 'addAgentsDlg'];
+    expect(outline(plusEntries(en, all))).toEqual([
+      'Agents',
+      'addClaude',
+      'addCodex',
+      'addAgent-grok',
+      ...named,
+      '-',
+      'Without an agent',
+      'addShell',
+      'addBrowser',
+      ...pages,
+      ...special,
+    ]);
+    // From "More ›" of the empty window: Claude, Codex and Terminal are buttons beside it.
+    expect(outline(plusEntries(en, { ...all, at: 'more' }))).toEqual([
+      'Agents',
+      'addAgent-grok',
+      ...named,
+      '-',
+      'Without an agent',
+      'addBrowser',
+      ...pages,
+      ...special,
+    ]);
+    expect(outline(plusEntries(en, { ...NONE, at: 'more' }))).toEqual([
+      'Special',
+      'addClaudeBypass',
+      '-',
+      'addAgentsDlg',
+    ]);
   });
 
-  it('P28: "Claude Agent · credits" only with a key, "Turn on change history" only while main says it can be turned on', async () => {
+  it('every item says in a line what it does, and a project without permission prompts says so at Claude', () => {
+    const noted = (has: Partial<Parameters<typeof plusEntries>[1]>) =>
+      new Map(
+        plusEntries(en, { ...NONE, ...has }).flatMap((it) =>
+          it === '-' || 'head' in it ? [] : [[it.id, [it.note, it.warn === true]] as const],
+        ),
+      );
+    const usual = noted({ buttons: ['addPrompts', 'addGitMulti', 'addGitMultiShow', 'addOwn'].map(button) });
+    expect(usual.get('addClaude')).toEqual(['Asks before it changes or runs something', false]);
+    expect(usual.get('addClaudeBypass')).toEqual(['Runs commands without asking you', true]);
+    expect(usual.get('addPages')).toEqual(['Prompts, several agents, addOwn', false]);
+    expect([...usual].filter(([, [note]]) => !note).map(([id]) => id)).toEqual(['addAgentsDlg']);
+    const free = noted({ bypass: true });
+    expect(free.get('addClaude')).toEqual(['Runs commands without asking you', true]);
+    expect(free.get('addCodex')).toEqual(['Asks before it changes or runs something', false]);
+  });
+
+  it('P28: what main says is in the menu: the key, the agents found, turned on and not built in, the setting of the project', async () => {
+    const project = { id: 'p1', name: 'Shop', path: 'D:/work/shop', color: '#3366cc', icon: 'folder', bypass: true };
     await open(
       {
         'apikey:get': () => ({ has: true, masked: 'sk-…', cmd: '', budget: 0, model: '' }),
-        'projects:canHistory': () => ({ git: false }),
+        'agents:list': () => SYSTEM,
+        'project:info': () => project,
       },
       (page) =>
         Effect.gen(function* () {
           yield* page.measured();
-          const hiddenOf = (id: string) => page.kids('adds').find((e) => e.id === id)?.hidden;
-          expect(hiddenOf('addCredits')).toBe(false);
-          // History is asked when the menu opens, not before.
-          expect(hiddenOf('addHistory')).toBe(true);
-          yield* page.press('plus');
-          expect(page.args('projects:canHistory')).toEqual([['p1']]);
-          expect(hiddenOf('addHistory')).toBe(false);
-          expect(page.kids('adds').at(-1)?.id).toBe('addHistory');
+          expect(page.menu()).toBeNull();
+          yield* page.press('newTab');
+          expect(page.menu()).toEqual([
+            'addClaude',
+            'addCodex',
+            'addAgent-grok',
+            'addShell',
+            'addCredits',
+            'addClaudeBypass',
+            'addAgentsDlg',
+          ]);
+          expect(words(page.item('addClaude')!)).toBe('ClaudeRuns commands without asking you');
+          yield* page.press('addAgent-grok');
+          expect(page.args('term:create')).toEqual([['agent:grok', 120, 40, { human: true }]]);
         }),
     );
   });
 
-  it('P28: the agents of the system after the divider, found and turned on and not built in; "Agents >" after them', async () => {
-    await open({ 'agents:list': () => SYSTEM, 'agents:named': () => NAMED }, (page) =>
-      Effect.gen(function* () {
-        yield* page.measured();
-        const ids = page.kids('adds').map((e) => e.id);
-        // The legacy page puts them before #addsDlgSep and then moves "Agents >" after the last of them.
-        expect(ids.slice(ids.indexOf('addsSep'), ids.indexOf('addsDlgSep') + 1)).toEqual([
-          'addsSep',
-          'addsAgents',
-          'addAgent-grok',
-          'addAgents',
-          'addsDlgSep',
-        ]);
-        expect(page.kids('adds').find((e) => e.id === 'addAgent-grok')).toMatchObject({
-          icon: 'bot',
-          color: '#20A98C',
-          label: 'Grok',
-          hidden: false,
-        });
-        yield* page.press('addAgent-grok');
-        expect(page.args('term:create')).toEqual([['agent:grok', 120, 40, { human: true }]]);
-      }),
-    );
-  });
-
-  it('N3: an item with no colour of its own is drawn in the grey of the theme (project-page.js:1673)', async () => {
-    const drawn = (page: Page) =>
-      JSON.stringify(page.byId('addAgentsDlg')?.children[0], (k, v) => (k === 'parent' ? undefined : v));
-    const look = { id: 'x', kind: 'dark', ui: 'kermach', window: { muted: '#123456' }, terminal: null };
-    const first = () => ({ look, dict: null, tabIcons: [], prefs: { imported: true } });
-    await open({ 'agents:named': () => NAMED, 'settings:first': first }, (page) =>
-      Effect.sync(() => expect(drawn(page)).toContain('#123456')),
-    );
-  });
-
-  it('N3: "Agents >": the agents of the project, a divider, the others; each opens Claude with --agent, by a person', async () => {
+  it('N3: a named agent opens Claude with --agent, by a person; its hint has its whole description', async () => {
     await open({ 'agents:named': () => NAMED }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
-        expect(page.kids('adds').find((e) => e.id === 'addAgents')?.hidden).toBe(false);
-        yield* page.press('plus');
-        yield* page.press('addAgents');
-        expect(page.byId('addsAgents')?.attrs['hidden']).toBeUndefined();
-        expect(page.kids('addsAgents').map((e) => e.id)).toEqual([
-          'addClaudeAgent-reviewer',
-          'addsAgentsSep',
-          'addClaudeAgent-writer',
-          'addClaudeAgent-tools:helper',
-        ]);
-        const first = page.byId('addClaudeAgent-reviewer');
-        expect(first?.attrs).toMatchObject({
-          'data-claude-agent': 'reviewer',
-          'data-source': 'project',
-          'data-icon': 'bot',
-          'data-color': '#2091F6',
+        yield* page.press('newTab');
+        expect(page.item('addClaudeAgent-reviewer')?.attrs).toMatchObject({
           title: 'Claude, agent reviewer (project) — reads the diff',
         });
-        expect(page.byId('addClaudeAgent-tools:helper')?.attrs).toMatchObject({ 'data-plugin': 'tools' });
+        yield* page.press('addAgents');
         yield* page.press('addClaudeAgent-writer');
         expect(page.args('term:create')).toEqual([['claude', 120, 40, { agent: 'writer', human: true }]]);
-        expect(page.byId('adds')?.attrs['class'] ?? '').not.toContain('open');
-      }),
-    );
-  });
-
-  it('N3: without named agents there is no "Agents >"', async () => {
-    await open({}, (page) =>
-      Effect.gen(function* () {
-        yield* page.measured();
-        expect(page.kids('adds').find((e) => e.id === 'addAgents')?.hidden).toBe(true);
+        expect(page.menu()).toBeNull();
       }),
     );
   });
@@ -284,18 +350,13 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
     await open({}, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
-        const reads = ['apikey:get', 'agents:list', 'agents:named', 'projects:canHistory'];
+        const reads = ['apikey:get', 'agents:list', 'agents:named'];
         expect(page.calls(...reads)).toEqual(['apikey:get', 'agents:list', 'agents:named']);
-        yield* page.press('plus');
-        expect(page.calls(...reads).slice(3)).toEqual([
-          'projects:canHistory',
-          'apikey:get',
-          'agents:list',
-          'agents:named',
-        ]);
+        yield* page.press('newTab');
+        expect(page.calls(...reads).slice(3)).toEqual(['apikey:get', 'agents:list', 'agents:named']);
         page.fake.fire('settings:changed', { uiZoom: 100, termFont: 17, plugins: {}, agents: {} });
         yield* page.wait();
-        expect(page.calls(...reads).slice(7)).toEqual(['apikey:get', 'agents:list', 'agents:named']);
+        expect(page.calls(...reads).slice(6)).toEqual(['apikey:get', 'agents:list', 'agents:named']);
       }),
     );
   });
@@ -317,49 +378,33 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
           // A read whose call fails is tried twice more, 100 ms apart (adapter/call.ts).
           yield* page.wait(400);
           expect(reads).toBe(4);
-          const shown = page
-            .kids('adds')
-            .filter((e) => !e.hidden)
-            .map((e) => e.id);
-          expect(shown).toContain('addAgent-grok');
-          expect(shown).toContain('addCredits');
           expect(page.args('term:log')).toContainEqual([expect.stringMatching(/^агенты из системы: .*no link/)]);
           expect(page.calls('agents:named')).toHaveLength(1);
+          yield* page.press('newTab');
+          expect(page.menu()).toContain('addAgent-grok');
+          expect(page.menu()).toContain('addCredits');
         }),
     );
   });
 
-  it('N2: "+" and "+ New tab" open the menu, a second press closes it, the other one takes it; Esc, a press outside or a blur close it', async () => {
+  it('N2: "New tab" opens the menu and says that it is open; Esc and a press outside close it', async () => {
     await open({}, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
-        const cls = (id: string) => (page.byId(id)?.attrs['class'] ?? '').split(' ').filter(Boolean);
-        const tested = () => page.byId('adds')?.attrs['data-testid'];
-        expect(cls('adds')).toEqual([]);
-        expect(tested()).toBeUndefined();
-        yield* page.press('plus');
-        expect(cls('adds')).toEqual(['open']);
-        expect(tested()).toBe('project.plus');
-        expect(cls('plus')).toContain('open');
-        yield* page.press('plus');
-        expect(cls('adds')).toEqual([]);
-        expect(cls('plus')).not.toContain('open');
+        const said = () => page.byId('newTab')?.attrs['aria-expanded'];
+        expect([page.menu(), said()]).toEqual([null, 'false']);
         yield* page.press('newTab');
-        expect(cls('adds')).toEqual(['open']);
-        expect(cls('newTab')).toContain('open');
-        yield* page.press('plus');
-        expect(cls('adds')).toEqual(['open']);
-        expect(cls('newTab')).not.toContain('open');
-        expect(cls('plus')).toContain('open');
+        expect(page.menu()).toContain('addClaude');
+        expect(said()).toBe('true');
         const shown = page.given('a').focus;
         yield* page.leaves('esc');
-        expect(cls('adds')).toEqual([]);
-        // Esc gives the focus back to the terminal on the screen; a press outside and a blur do not.
+        expect([page.menu(), said()]).toEqual([null, 'false']);
+        // Esc gives the focus to the terminal on the screen, wherever the button was pressed from.
         expect(page.given('a').focus).not.toBe(shown);
         yield* page.press('newTab');
         const again = page.given('a').focus;
         yield* page.leaves('close');
-        expect(cls('adds')).toEqual([]);
+        expect(page.menu()).toBeNull();
         expect(page.given('a').focus).toBe(again);
         expect(page.args('term:create')).toEqual([]);
       }),
@@ -371,7 +416,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
       Effect.gen(function* () {
         yield* page.measured();
         for (const id of ['addClaude', 'addClaudeBypass', 'addCredits', 'addCodex', 'addShell']) {
-          yield* page.press('plus');
+          yield* page.press('newTab');
           yield* page.press(id);
         }
         expect(page.args('term:create')).toEqual([
@@ -390,14 +435,14 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
       Effect.gen(function* () {
         yield* page.measured();
         const lists = page.args('term:list').length;
-        yield* page.press('plus');
+        yield* page.press('newTab');
         yield* page.press('addCodex');
         expect(page.panes()).toEqual([
           ['a', false],
           ['new-codex', true],
         ]);
         expect(page.args('term:list')).toHaveLength(lists);
-        expect(page.byId('adds')?.attrs['class'] ?? '').not.toContain('open');
+        expect(page.menu()).toBeNull();
       }),
     );
   });
@@ -406,7 +451,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
     await open({ 'term:create': () => ({ error: 'claude.exe not found' }) }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
-        yield* page.press('plus');
+        yield* page.press('newTab');
         yield* page.press('addClaude');
         const panes = page.panes();
         expect(panes).toHaveLength(2);
@@ -415,8 +460,8 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         expect(on).toBe(true);
         expect(page.given(sid ?? '')).toMatchObject({ failure: 'claude.exe not found', notice: '' });
         expect(page.byId('curTab')?.children.map(words).join('')).toContain('Error');
-        // P14: the reason stands in the tooltip of the state, in the strip and in the list (project-page.js:866-868).
-        expect(page.tips()).toEqual(['failed to start: claude.exe not found', 'failed to start: claude.exe not found']);
+        // P14: the reason stands in the words of the row.
+        expect(page.tips()).toEqual(['Did not start: claude.exe not found']);
         expect(page.args('term:log')).toContainEqual(['не открыл claude: claude.exe not found']);
         expect(page.args('term:attach').map(([s]) => s)).not.toContain(sid);
       }),
@@ -431,10 +476,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         expect(panes).toHaveLength(1);
         expect(panes[0]?.[1]).toBe(true);
         expect(page.given(panes[0]?.[0] ?? '')).toMatchObject({ failure: 'the daemon did not start' });
-        expect(page.tips()).toEqual([
-          'failed to start: the daemon did not start',
-          'failed to start: the daemon did not start',
-        ]);
+        expect(page.tips()).toEqual(['Did not start: the daemon did not start']);
         expect(page.byId('empty')?.attrs['hidden']).toBe('');
         expect(page.args('app:autostart')).toEqual([]);
       }),
@@ -519,11 +561,12 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         yield* page.wait();
         expect(page.byId('empty')?.attrs['hidden']).toBeUndefined();
         expect(page.args('app:autostart')).toEqual([[]]);
-        const buttons = page.kids('emptyBtns');
-        const items = page.kids('adds');
-        expect(buttons.map((b) => b.id)).toEqual(['addClaude', 'addCodex', 'addShell', 'more']);
-        for (const b of buttons.slice(0, 3)) expect(b.label).toBe(items.find((i) => i.id === b.id)?.label);
-        expect(buttons[3]?.label).toBe('More ›');
+        expect(page.buttons()).toEqual([
+          { id: 'addClaude', label: 'Claude' },
+          { id: 'addCodex', label: 'Codex' },
+          { id: 'addShell', label: 'Terminal' },
+          { id: 'more', label: 'More ›' },
+        ]);
         yield* page.press('addShell');
         expect(page.args('term:create')).toEqual([['shell', 120, 40, { human: true }]]);
         expect(page.byId('empty')?.attrs['hidden']).toBe('');
@@ -536,11 +579,24 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
       Effect.gen(function* () {
         yield* page.measured();
         yield* page.press('more');
-        expect((page.byId('adds')?.attrs['class'] ?? '').split(' ').sort()).toEqual(['open', 'rest']);
-        yield* page.press('more');
-        expect(page.byId('adds')?.attrs['class'] ?? '').toBe('');
+        expect(page.menu()).toEqual(['addClaudeBypass', 'addAgentsDlg']);
+        expect(page.byId('emptyMore')?.attrs['aria-expanded']).toBe('true');
       }),
     );
+  });
+
+  it('P27, P28: the down key opens the menu from "New tab" and from "More ›", another key does not', async () => {
+    for (const id of ['newTab', 'emptyMore'])
+      await open({ 'term:list': () => ({ sessions: [] }) }, (page) =>
+        Effect.gen(function* () {
+          yield* page.measured();
+          yield* page.key(id, 'ArrowRight');
+          expect([id, page.menu()]).toEqual([id, null]);
+          yield* page.key(id, 'ArrowDown');
+          expect([id, page.menu()?.includes('addAgentsDlg')]).toEqual([id, true]);
+          expect(page.byId(id)?.attrs['aria-expanded']).toBe('true');
+        }),
+      );
   });
 
   it('P27: with KERMACH_AUTOSTART an empty window opens that kind itself, and shows no buttons', async () => {
@@ -554,35 +610,14 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
     );
   });
 
-  it('P28: "Turn on change history" asks as the Projects window does, then turns it on', async () => {
-    await open(
-      {
-        'projects:canHistory': () => ({ git: true }),
-        'projects:enableHistory': () => ({ ok: true, files: 3, n: 1, own: true }),
-      },
-      (page) =>
-        Effect.gen(function* () {
-          yield* page.measured();
-          yield* page.press('plus');
-          yield* page.press('addHistory');
-          const [words] = page.questions();
-          expect(words).toContain('Keep change history in “Shop”?');
-          expect(words).toContain('The project has its own git.');
-          yield* page.answer(true);
-          expect(page.args('projects:enableHistory')).toEqual([['p1']]);
-          expect(page.args('term:log')).toContainEqual(['история изменений включена из окна проекта']);
-        }),
-    );
-  });
-
-  it('P28: "Agents…" opens the window of the agents', async () => {
+  it('P28: "Add an agent…" opens the window of the agents', async () => {
     await open({}, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
-        yield* page.press('plus');
+        yield* page.press('newTab');
         yield* page.press('addAgentsDlg');
         expect(page.questions()).toHaveLength(1);
-        expect(page.byId('adds')?.attrs['class'] ?? '').toBe('');
+        expect(page.menu()).toBeNull();
       }),
     );
   });
@@ -597,7 +632,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
       Effect.gen(function* () {
         yield* page.measured();
         expect(page.args('term:list')[0]).toEqual([{ open: true, cols: 70, rows: 100 }]);
-        yield* page.press('plus');
+        yield* page.press('newTab');
         yield* page.press('addShell');
         expect(page.args('term:create')).toEqual([['shell', 70, 100, { human: true }]]);
         // `host.openTab` measures in the mount of the plugins, with the part the page gives it.

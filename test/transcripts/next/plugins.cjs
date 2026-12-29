@@ -53,10 +53,10 @@ for (const id of calls.PLUGINS)
       const w = await projectWin(h);
       const at = `[data-id="${id}"]`;
       const box = el(h.next.sel('settings.plugin-switch', at));
-      const was = await h.js(w, `${box} ? ${box}.checked : null`);
-      if (was === null) throw new Error(`no checkbox for the plugin ${id}`);
+      const was = await h.js(w, `${box} ? ${box}.ariaChecked === 'true' : null`);
+      if (was === null) throw new Error(`no switch for the plugin ${id}`);
       if (was !== on) await h.next.click(w, 'settings.plugin-switch', at);
-      await h.until(w, `${box}.checked === ${on}`, 5000);
+      await h.until(w, `${box}.ariaChecked === '${on}'`, 5000);
     };
 
 /** The steps in the projects window; those of the windows of the plugins are the session's. */

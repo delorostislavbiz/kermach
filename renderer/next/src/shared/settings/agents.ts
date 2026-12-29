@@ -16,6 +16,7 @@ import { logoOf, logoView } from '../agents.ts';
 import { errorText } from '../error-text.ts';
 import { Lang, translator } from '../i18n.ts';
 import { Settings, SettingsChange } from '../settings.ts';
+import { Switch } from '../switch.ts';
 import { TESTID } from '../testids.ts';
 import { SectionProps, pane } from './section.ts';
 
@@ -149,11 +150,15 @@ const AgentsSectionView = Html.component({
         .children(
           a.builtin
             ? h.span.class('fixed')
-            : h.input
-                .class('k-switch')
-                .attrs({ 'data-testid': TESTID.settingsAgentSwitch, 'data-id': a.id, type: 'checkbox', title: a.title })
-                .checked(on)
-                .on('change', ({ checked }) => Msg.Switched({ id: a.id, on: checked })),
+            : Switch(h, {
+                key: a.id,
+                props: {
+                  on,
+                  kind: 'k-switch',
+                  attrs: { 'data-testid': TESTID.settingsAgentSwitch, 'data-id': a.id, title: a.title },
+                },
+                onEmit: { Changed: (event) => Msg.Switched({ id: a.id, on: event.on }) },
+              }),
           logo,
           text,
           manage,

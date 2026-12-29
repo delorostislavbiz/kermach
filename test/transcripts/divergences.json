@@ -3150,6 +3150,53 @@
     }
   },
   {
+    "id": "D-089",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.check.noCheck",
+      "keys": {
+        "roadmap.check.noCheckRun": "{id}: немає команди перевірки (check_run) і немає причини, чому командою не перевірити (check_by)"
+      }
+    }
+  },
+  {
+    "id": "D-092",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "close.copyStale",
+      "keys": {
+        "close.copyProof": "докази з копії не потрапили до проєкту: {err}. Що зробити: усуньте причину й закрийте картку знову",
+        "close.copyMany": "у доказах картки {n} файлів або понад 1 ГБ — стільки з копії до проєкту не переноситься. Що зробити: залиште в {dir} тільки докази, до {max} файлів, і закрийте картку знову"
+      }
+    }
+  },
+  {
+    "id": "D-092",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "term.linkDir",
+      "keys": {
+        "term.copyDir": "папка {dir} — не копія цього проєкту",
+        "term.copyCard": "у копії проєкту відкривається тільки вкладка агента картки, з дошкою цього проєкту"
+      }
+    }
+  },
+  {
     "id": "D-091",
     "session": "settings",
     "launch": 0,
@@ -29767,6 +29814,23 @@
     "size": ["term:list"]
   },
   {
+    "id": "D-095",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "close.linkNoLine",
+      "keys": {
+        "answer.badArg": "не зрозумів аргумент {a}. Відповідь пишіть одним текстом у лапках. Довідка — kermach roadmap --help",
+        "answer.badWord": "не зрозумів аргумент {a}. Якщо це і є відповідь, запишіть її у файл: «{cmd} --text-file відповідь.md», або подайте на вхід команди: «{cmd} -». Лапки навколо одного слова не допомагають. Довідка — kermach roadmap --help",
+        "answer.textFilePlace": "roadmap answer: --text-file ставиться одразу після номера картки, без іншого тексту, наприклад kermach roadmap answer t12 --text-file відповідь.md. Довідка — kermach roadmap --help"
+      }
+    }
+  },
+  {
     "id": "D-097",
     "session": "settings",
     "launch": 0,
@@ -29825,6 +29889,508 @@
         "roadmap.creditsCopy": "Тека {dir} із завдання на кредитах {job} — не копія цього проєкту, зроблена для цього завдання. Kermach нічого з нею не робить.",
         "roadmap.creditsCopyAsk": "Git не відповів, чи є тека {dir} із завдання на кредитах {job} копією цього проєкту: {why}."
       }
+    }
+  },
+  {
+    "id": "D-100",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "page.oshibka",
+      "keys": {
+        "page.rowCommand": "Просить запустити команду",
+        "page.rowPermission": "Просить дозволу",
+        "page.rowQuestion": "Ставить запитання",
+        "page.rowWaits": "Чекає вашої відповіді",
+        "page.rowEnded": "Закінчив запитанням",
+        "page.rowMain": "Чекає на головну сесію",
+        "page.rowError": "Зупинився з помилкою",
+        "page.rowFailed": "Не запустився",
+        "page.rowWhy": "{what}: {why}",
+        "page.rowConnecting": "Підключається…",
+        "page.rowLost": "Немає зв’язку",
+        "page.rowWorking": "Працює",
+        "page.rowReady": "Готовий",
+        "page.rowFinished": "Завершено",
+        "page.rowFor": "{what}, {time}",
+        "page.rowAgo": "{what}, {time} тому",
+        "page.rowBg": "{what}, у фоні",
+        "page.ageMin": "{n} хв",
+        "page.ageHour": "{n} год",
+        "page.ageDay": "{n} дн.",
+        "page.grpNeed": "Чекають на вас",
+        "page.grpWork": "Працюють",
+        "page.grpQuiet": "Тихо",
+        "page.grpHead": "{name}, {n}",
+        "page.rowAgent": "агент"
+      }
+    }
+  },
+  {
+    "id": "D-100",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "page.railQuiet",
+      "keys": {
+        "page.railNeed": ["{n} чекає на вас", "{n} чекають на вас", "{n} чекають на вас"],
+        "page.railBusy": ["{n} працює", "{n} працюють", "{n} працюють"]
+      }
+    }
+  },
+  {
+    "id": "D-100",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "remove": {
+      "field": "dict",
+      "keys": ["page.newTabBtn", "page.railWaitN"]
+    }
+  },
+  {
+    "id": "D-100",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "change": {
+      "field": "dict",
+      "keys": {
+        "dashboard.lane.wait": "Чекає на вас",
+        "dashboard.lane.done": "Закінчив, ви ще не дивилися",
+        "dashboard.sum.wait": "Чекає на вас: {n}",
+        "dashboard.said": "Ви написали о {hm}:"
+      }
+    }
+  },
+  {
+    "id": "D-101",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "git.bezIzmeneniy",
+      "keys": {
+        "git.changed": ["{n} змінений файл", "{n} змінені файли", "{n} змінених файлів"],
+        "git.changedMin": [
+          "щонайменше {n} змінений файл",
+          "щонайменше {n} змінені файли",
+          "щонайменше {n} змінених файлів"
+        ],
+        "git.tipTracks": "Гілка {branch} стежить за {upstream}",
+        "git.tipAlone": "Гілка {branch} не має віддаленої гілки",
+        "git.tipAhead": ["{n} коміт ще не надіслано", "{n} коміти ще не надіслано", "{n} комітів ще не надіслано"],
+        "git.tipBehind": ["{n} коміт ще не отримано", "{n} коміти ще не отримано", "{n} комітів ще не отримано"],
+        "git.tipPress": "Натискання показує або ховає зміни"
+      }
+    }
+  },
+  {
+    "id": "D-101",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "limits.continueSome",
+      "keys": {
+        "limits.cancelTip": "Не надсилати повідомлення у вкладку {tab}",
+        "limits.menuHead": "Ліміти в цьому рядку",
+        "limits.menuOne": "Агент цієї вкладки",
+        "limits.menuAll": "Усі агенти",
+        "limits.menuContinue": "Продовжувати після скидання ліміту…",
+        "limits.shortNow": "<1 хв",
+        "limits.shortMin": "{n} хв",
+        "limits.shortHour": "{n} год",
+        "limits.shortDay": "{n} д",
+        "limits.short5h": "5 год",
+        "limits.short1d": "1 д",
+        "limits.short7d": "7 д",
+        "limits.short30d": "30 д",
+        "limits.name5h": "5-годинного",
+        "limits.name1d": "добового",
+        "limits.name7d": "7-денного",
+        "limits.name30d": "30-денного",
+        "limits.usedTip": "{label}: використано {n} % {win} ліміту",
+        "limits.resetTip": "До скидання {win} ліміту {label}: {left}, о {time}",
+        "limits.goneShort": "{win}: скидання було о {time}",
+        "limits.goneTip": "Скидання {win} ліміту {label} було о {time}",
+        "limits.asOf": "на {time}",
+        "limits.asOfTip": "Це цифри на {time}",
+        "limits.noTime": "час невідомий",
+        "limits.noTimeTip": "Невідомо, коли прочитано ці цифри",
+        "limits.failedTip": "Останнє читання не вдалося: {why}",
+        "limits.nextClaude": "Нові цифри прийдуть із наступною відповіддю Claude",
+        "limits.nextPoll": "Нові цифри прийдуть під час наступного опитування {label}"
+      }
+    }
+  },
+  {
+    "id": "D-101",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "page.railNeed",
+      "keys": {
+        "page.bottomLine": "Стан проєкту",
+        "page.needHint": [
+          "{n} вкладка чекає на вас. Натискання показує список вкладок.",
+          "{n} вкладки чекають на вас. Натискання показує список вкладок.",
+          "{n} вкладок чекають на вас. Натискання показує список вкладок."
+        ]
+      }
+    }
+  },
+  {
+    "id": "D-101",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "remove": {
+      "field": "dict",
+      "keys": [
+        "git.bezUdalennoyVetki",
+        "git.izmenenoFaylov",
+        "git.v",
+        "git.vetka",
+        "git.neMenshe",
+        "limits.continueOff",
+        "limits.5Chasov",
+        "limits.cifryNa",
+        "limits.ispolzovano",
+        "limits.ispolzovano2",
+        "limits.izrashodovano",
+        "limits.na",
+        "limits.nedelya",
+        "limits.nedelya2",
+        "limits.nedelya3",
+        "limits.mesyac",
+        "limits.30Dney",
+        "limits.nedelyaNetDannyh",
+        "limits.otkudaClaude",
+        "limits.otkudaCodex",
+        "limits.otkudaAgent",
+        "limits.zaNedelyu",
+        "limits.zaSutki",
+        "limits.sutki",
+        "limits.doSbrosa",
+        "limits.cifryPosleOtveta",
+        "limits.nedelyaNote",
+        "limits.note",
+        "limits.netDannyh2",
+        "limits.posledniyOprosNeUdalsya",
+        "limits.sbros",
+        "limits.sbrosByl",
+        "limits.sbrosCherez",
+        "limits.v",
+        "limits.vremyaNeizvestno",
+        "limits.vremyaSbrosaNeizvestno",
+        "page.tabCount.one",
+        "page.tabCount.few",
+        "page.tabCount.many",
+        "page.tabCount.waiting"
+      ]
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "browser.brauzer",
+      "keys": {
+        "browser.plusNote": "Сторінка поруч із вашою роботою"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "git.multiButton",
+      "keys": {
+        "git.multiNote": "Кожен працює у власній копії"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "git.multiCompare",
+      "keys": {
+        "git.multiCompareNote": "Що вийшло з такого завдання"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "md.novyyDokumentMd",
+      "keys": {
+        "md.newNote": "Порожній документ у проєкті"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "md.otkrytMd2",
+      "keys": {
+        "md.openNote": "Прочитати й змінити документ"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "page.novayaVkladka",
+      "keys": {
+        "page.plusAgents": "Агенти",
+        "page.plusWithout": "Без агента",
+        "page.plusSpecial": "Особливе",
+        "page.plusAsks": "Питає, перш ніж щось змінити чи запустити",
+        "page.plusAsksNot": "Виконує команди, не питаючи вас",
+        "page.plusFound": "Знайдено на цьому комп'ютері",
+        "page.plusNamed": "Агент з іменем",
+        "page.plusNamedNote": "Усього {n}: з ваших папок і цього проєкту",
+        "page.plusOurs": "З цього проєкту",
+        "page.plusYours": "Ваші",
+        "page.plusPowerShell": "PowerShell у папці проєкту",
+        "page.plusShell": "Командний рядок у папці проєкту",
+        "page.plusPages": "Інша сторінка",
+        "page.plusDocs": "документи",
+        "page.plusPrompts": "промпти",
+        "page.plusSeveral": "кілька агентів",
+        "page.plusCompanion": "Друга розмова про одну тему",
+        "page.plusCredits": "Claude на кредитах API",
+        "page.plusPaid": "Оплата з вашого ключа, а не з підписки",
+        "page.plusAdd": "Додати агента…"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "prompts.nazvanie",
+      "keys": {
+        "prompts.plusNote": "Що агент читає перед початком роботи"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "remove": {
+      "field": "dict",
+      "keys": ["page.agentsDlg", "page.agenty", "page.credits"]
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:canHistory",
+      "kind": "invoke",
+      "args": [7],
+      "answer": false
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:canHistory",
+      "kind": "invoke",
+      "args": [null],
+      "answer": false
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:canHistory",
+      "kind": "invoke",
+      "args": [
+        {
+          "crooked": true
+        }
+      ],
+      "answer": false
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:canHistory",
+      "kind": "invoke",
+      "args": ["<x × 100000>"],
+      "answer": false
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:enableHistory",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "нет проекта 7"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:enableHistory",
+      "kind": "invoke",
+      "args": [null],
+      "answer": {
+        "error": "нет проекта undefined"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:enableHistory",
+      "kind": "invoke",
+      "args": [
+        {
+          "crooked": true
+        }
+      ],
+      "answer": {
+        "error": "нет проекта [object Object]"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "projects:enableHistory",
+      "kind": "invoke",
+      "args": ["<x × 100000>"],
+      "answer": {
+        "error": "нет проекта <x × 100000>"
+      }
+    }
+  },
+  {
+    "id": "D-103",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов projects:canHistory: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов projects:enableHistory: данные не по договору ([0]: Expected string) — обработан как пришёл"
+      ]
     }
   }
 ]
