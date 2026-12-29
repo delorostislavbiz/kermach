@@ -832,6 +832,15 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu:where(:not(:has([data
 html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item.danger { color: var(--danger) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .item[data-kbd]::after { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .dlg-menu .sep { background: var(--line) }
+.dlg-menu-side { border: 0; background: none }
+.dlg-menu-side > .dlg-menu:focus,.dlg-menu.rich:focus { outline: none }
+html .dlg-menu.rich { border-color: var(--muted) }
+html .dlg-menu.rich .item > svg { color: var(--muted) }
+html .dlg-menu.rich .note { color: var(--muted) }
+html .dlg-menu.rich .item.warn > svg,html .dlg-menu.rich .item.warn .note { color: var(--warn) }
+html .dlg-menu.rich .item > svg.to { color: var(--muted) }
+html .dlg-menu.rich .item:focus { outline: none }
+html .dlg-menu.rich .item:focus-visible { outline: var(--focus) }
 @keyframes dlgPop | from { opacity: 0 }
 @keyframes dlgPop | to { opacity: 1 }
 

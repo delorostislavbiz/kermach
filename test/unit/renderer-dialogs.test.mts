@@ -18,7 +18,7 @@ import { langAtom } from '../../renderer/next/src/shared/i18n.ts';
 import { BUILTIN, PALETTE, acceptOwn, ownAtom } from '../../renderer/next/src/shared/icons.ts';
 import * as cases from '../../renderer/next/src/shared/dialogs.cases.ts';
 import { giveBackTo, rememberPresses } from '../../renderer/next/src/shared/give-back.ts';
-import { Menu, Place, placeOf } from '../../renderer/next/src/shared/menu.ts';
+import { Menu, Place, placeOf, placeUnder } from '../../renderer/next/src/shared/menu.ts';
 import { IMAGE_MAX, readPicture } from '../../renderer/next/src/shared/picture.ts';
 import { Rename } from '../../renderer/next/src/shared/rename.ts';
 import { Surface, whenFree } from '../../renderer/next/src/shared/surface.ts';
@@ -147,6 +147,7 @@ describe('renderer/next: the menu (S7)', () => {
           'div class=ghead | Group',
           'div class=sep',
           'div class=item off title=Not in this look data-testid=menu.item data-id=off aria-disabled=true | Not now',
+          'span class=noicon',
           'span | Not now',
           'div class=item data-testid=menu.item data-id=more | More',
           'svg width=14 data-own=my-0123abcd viewBox=0 0 10 10',
@@ -155,6 +156,7 @@ describe('renderer/next: the menu (S7)', () => {
           'svg width=9 stroke=currentColor viewBox=5 5 14 14',
           'path',
           'div class=item danger data-testid=menu.item data-id=remove | Remove',
+          'span class=noicon',
           'span | Remove',
         ]);
       }),
@@ -169,6 +171,43 @@ describe('renderer/next: the menu (S7)', () => {
     expect(at(0, 0)).toEqual({ left: 4, top: 4, origin: 'top left' });
     // Taller than the window: the top edge stays in it.
     expect(placeOf({ x: 5, y: 300, width: 200, height: 900, vw: 800, vh: 600, edge: 4 }).top).toBe(4);
+  });
+  it('the place under a button: below it, above it where only there is more room, and never over it', () => {
+    const at = (top: number, height: number) => placeUnder({ top, bottom: top + 40, height, vh: 600, edge: 4 });
+    expect(at(12, 300)).toEqual({ top: 58, max: 538 });
+    expect(at(12, 900)).toEqual({ top: 58, max: 538 });
+    expect(at(500, 300)).toEqual({ bottom: 106, max: 490 });
+    expect(at(280, 900)).toEqual({ top: 326, max: 270 });
+  });
+  it('an item with a menu beside it: a press opens that one, and its item is the answer', async () => {
+    const nested = HtmlPlay.make(Menu, {
+      x: 10,
+      y: 20,
+      items: [
+        {
+          id: 'more',
+          label: 'More',
+          note: 'Two of them',
+          items: [
+            { id: 'inner', label: 'Inner' },
+            { id: 'more', label: 'Twin' },
+          ],
+        },
+      ],
+    });
+    await page(
+      Effect.gen(function* () {
+        const play = yield* nested;
+        const beside = () => play.root.get(Locator.attr('aria-haspopup', 'menu')).attrs?.['aria-expanded'];
+        expect(beside()).toBe('false');
+        // By a program, as a screen reader presses it: a mouse opens it by resting on it (test/smoke/dialogs-next.cjs).
+        yield* play.fire(Locator.attr('aria-haspopup', 'menu'), 'click', { pointerType: '' });
+        expect(beside()).toBe('true');
+        expect(play.root.emitted).toEqual([]);
+        yield* play.click(Locator.text('Twin'));
+        expect(play.root.emitted.map((e) => e.id)).toEqual(['more']);
+      }),
+    ).run;
   });
 });
 
@@ -734,7 +773,7 @@ describe('renderer/next: the cases of the workbench', () => {
       ...Object.values(ConfirmCases).map((c) => HtmlPlay.fromCase(c)),
       ...Object.values(ColorIconCases).map((c) => HtmlPlay.fromCase(c)),
     ];
-    expect(mounts).toHaveLength(8);
+    expect(mounts).toHaveLength(9);
     for (const mount of mounts)
       await page(Effect.scoped(Effect.flatMap(mount, (play) => play.expect(cover).toExist()))).run;
   });

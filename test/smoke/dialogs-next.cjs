@@ -269,6 +269,58 @@ const run = async () => {
     );
     await typed('Escape');
     await gone('.dlg-menu');
+
+    // A menu under its button, with another one beside an item.
+    const sides = () => js(`document.querySelectorAll('.dlg-menu-side[data-open]').length`);
+    // As Enter does on a button; the key itself would count as one the page heard.
+    await js(`(() => { const b = document.getElementById('from'); b.focus(); b.click(); })()`);
+    await has('.dlg-menu');
+    await until(`document.activeElement.dataset.id === 'first'`);
+    same('the menu of a button: a key opens it on its first item', await chosen(), ['first', 'first']);
+    const [from, below] = [await rect('#from'), await rect('.dlg-menu')];
+    check(
+      'the menu of a button: it stands under it and does not cover it',
+      below.y > from.bottom && below.x === from.x,
+      `${below.x}, ${below.y} under ${from.x}, ${from.bottom}`,
+    );
+    same(
+      'the menu beside an item: the arrow opens it on its first item, the arrow back closes it to that item',
+      [await walk('Down', 'Right', 'Down', 'Up', 'Left'), await sides()],
+      [['more', 'inner', 'other', 'inner', 'more'], 0],
+    );
+    await typed('Enter');
+    await until(`document.activeElement.dataset.id === 'inner'`);
+    const [whole, beside] = [await rect('.dlg-menu'), await rect('.dlg-menu .dlg-menu')];
+    check(
+      'the menu beside an item: it stands beside the whole menu, inside the window',
+      beside.x >= whole.right && beside.right <= vw && beside.bottom <= vh,
+      `${beside.x} beside ${whole.right}`,
+    );
+    await typed('Escape');
+    same(
+      'the menu beside an item: Esc closes both, and the button has the focus again',
+      [!!(await gone('.dlg-menu')), await last(), await until(`document.activeElement.id === 'from'`)],
+      [true, 'menu:null', true],
+    );
+    await press('#from');
+    await has('.dlg-menu');
+    await sleep(80);
+    same('the menu of a button: a press opens it with no item chosen', await chosen(), ['the menu', '']);
+    await press(item('more'));
+    await has('.dlg-menu-side[data-open]');
+    same(
+      'the menu beside an item: a press opens it and chooses nothing',
+      [await last(), await sides()],
+      ['menu:null', 1],
+    );
+    await sleep(80);
+    await press(item('inner'));
+    same(
+      'the menu beside an item: a press chooses, and an item that leads to a new tab gives the focus to nobody',
+      [!!(await gone('.dlg-menu')), await last(), (await sleep(150), await js('document.activeElement.localName'))],
+      [true, 'menu:inner', 'body'],
+    );
+
     await js(`(() => { const b = document.body.appendChild(document.createElement('button')); b.id = 'brief'; b.focus();
       document.getElementById('area').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 220 })); })()`);
     await has('.dlg-menu');
