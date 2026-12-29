@@ -22,10 +22,11 @@ import {
   reviveBegun,
   type Wc,
 } from './state.ts';
-import { AUTO_DIR, LINK_DIR, mcpFileOf, isCardExtra, ctxWinOk } from './launch-spec.ts';
+import { AUTO_DIR, COPY_DIR, LINK_DIR, boardOf, mcpFileOf, isCardExtra, ctxWinOk } from './launch-spec.ts';
 import { checkExtra, bypassOff, launchWith, wakeOf, bypassOffText } from './launch-live.ts';
 import { mcpHold, mcpRelease, mcpDrop } from './mcp-files.ts';
 import { armFirstList, attachTo } from './dispatch.ts';
+import { movedTo, remember } from './moved.ts';
 import { hasConversation, UUID_RE, conversationsDir, codexSessionsDir } from './conversations.ts';
 import { codexPrep, codexHintOnce } from './codex-install.ts';
 import * as tabs from '../tabs.ts';
@@ -110,6 +111,7 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
               mcp: saved.mcp,
               ...(saved.auto === true ? { [AUTO_DIR]: saved.cwd } : {}),
               ...(saved.link === true ? { [LINK_DIR]: saved.cwd } : {}),
+              ...(saved.copy === true ? { [COPY_DIR]: saved.cwd } : {}),
             }
           : undefined,
         p,
@@ -239,6 +241,7 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
             continue;
           }
           tabs.replace(c.dataDir, p.id, t.sid, entryOf(s), c.log);
+          remember(p.id, t.sid, s.sid);
           notices.delete(t.sid);
           exits.delete(t.sid);
           fresh.delete(t.sid);
@@ -504,11 +507,37 @@ export async function openFromPlugin(
   o: any,
   from?: { core: boolean; task?: boolean },
 ) {
+  return openAsked(p, o, from);
+}
+/**
+ * The tab of a card's agent in a copy of the project: as openFromPlugin of a plugin that ships with the program, but the folder is the copy dir (the COPY_DIR mark,
+ * the copyCwd check). The tab belongs to the project and comes back after a restart, while the folder is still a copy of it. The board in its environment is the one of
+ * the project. It is called only by the Roadmap plugin's main part directly (require), and is not exposed in the plugin bridge.
+ */
+
+export async function openCardInCopy(
+  p: { id: string; path: string; bypass?: boolean },
+  dir: string,
+  o: any,
+): Promise<{ session: any } | { error: string }> {
+  const env = o && o.env && typeof o.env === 'object' ? o.env : {};
+  const asked = { ...o, env: { KERMACH_BOARD: boardOf(p.path), ...env } };
+  return openAsked(p, asked, { core: true }, { dir });
+}
+/** What openFromPlugin and openCardInCopy have in common. copy: the folder of the copy as it was asked for, only from openCardInCopy. */
+async function openAsked(
+  p: { id: string; path: string; bypass?: boolean },
+  o: any,
+  from?: { core: boolean; task?: boolean },
+  copy?: { dir: unknown },
+): Promise<{ session: any } | { error: string }> {
   if (!state.ctx) return { error: i18n.t('term.notReady', 'terminals are not ready yet') };
   if (!o || typeof o !== 'object') return { error: 'параметры вкладки: ждал объект' };
   const { kind, focus, followBypass, hidden, logPath, ...rest } = o;
   delete rest[AUTO_DIR]; // a folder outside the project is set only by openAutoContinue (t1937), not by a plugin's parameters
   delete rest[LINK_DIR]; // and by openLinkTerminal (t2188)
+  delete rest[COPY_DIR]; // and by openCardInCopy
+  if (copy) Object.assign(rest, { cwd: copy.dir, [COPY_DIR]: copy.dir });
   if (followBypass !== undefined && !(from && from.core))
     return {
       error: i18n.t(
@@ -688,6 +717,7 @@ export async function writeTab(
  * A project's live tabs for a plugin's main part (t276, ctx.terminals): the same as the window receives about a terminal (pick).
  * waiting (t582) means the old sids of tabs that revive will still restart: if revive is running, it is its queue; if the window has not yet asked for the list, the tabs from the file without a live terminal;
  * otherwise empty. A failed start leaves the queue (revive, finally), and the tab is closed for the plugin.
+ * moved means the tabs that came back under a new sid since the start of the program: the earlier sid to the present one.
  * If the daemon did not answer within ANSWER_MS, { error } (t1999): the Roadmap reconciliation does not stall, and the next call will ask again.
  */
 
@@ -708,7 +738,7 @@ export async function projectTabs(projectId: string) {
         .map((t) => t.sid);
       if (waiting.length) armFirstList(w.webContents, projectId);
     }
-    return { tabs: live.map(pick), waiting };
+    return { tabs: live.map(pick), waiting, moved: movedTo(projectId, new Set(live.map((s: any) => s.sid))) };
   } catch (err) {
     return { error: String((err as any).message || err) };
   }

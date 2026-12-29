@@ -347,7 +347,8 @@ export function start(c: Ctx, win: TermWindows) {
       '',
     );
     const body = shell ? clean.replace(/[\t\n]/g, ' ') : clean.replace(/\n/g, '\r');
-    if (!state.client || !subs.get(wc.id)?.has(sid)) return false;
+    // Told to end, it still takes the text for a moment and loses it: the window says that the tab is closed (#385).
+    if (!state.client || state.client.ending.has(sid) || !subs.get(wc.id)?.has(sid)) return false;
     state.client.send('write', { sid, data: `\x1b[200~${body}\x1b[201~` });
     return true;
   }
