@@ -28,7 +28,7 @@ Written on 28.12.2026, on `main` = `7e5e166` (1.4.0, published the same evening)
 | 4 | CI: `static` in parts (§6.1) | new | on green CI, **before 5, 6 and 7** | done, #456 |
 | 5 | `kermach code` for Rust, CSS and HTML (§5.1) | #449 | after our word | |
 | 6 | The board of Roadmap (§5.2) | `improve/board` | after our word | a draft |
-| 7 | The board by state, the check command (§5.3) | `improve/window` | after our word | |
+| 7 | The board by state, the check command (§5.3) | `improve/window` | after our word | a draft |
 | 8 | The menu on the kit (§4.2) | `parts/kit` | after our word | |
 | 9 | The dialogs on the kit (§4.2) | `parts/kit` | on green CI | |
 | 10 | The list of tabs (§4.3) | new | after our word | |

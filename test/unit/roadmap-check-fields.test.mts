@@ -246,6 +246,10 @@ const roadmap = (project: string, ...args: string[]): SpawnSyncReturns<string> =
     timeout: 30000,
   });
 
+let helped = '';
+/** The help of the command: the same for every question about it, so it is started once. */
+const helpOf = () => (helped ||= roadmap(newBoard('ru').project, '--help').stdout);
+
 const newCard = (project: string, ...args: string[]): SpawnSyncReturns<string> => roadmap(project, 'new', 't', ...args);
 
 describe('kermach roadmap new t', { timeout: 120000 }, () => {
@@ -284,12 +288,12 @@ describe('kermach roadmap new t', { timeout: 120000 }, () => {
     for (const args of [['--check-run'], ['--check-run', ' '], ['--check-by', '']])
       expect(newCard(project, 'New', ...args).status).toBe(1);
     expect(fs.readdirSync(folder)).toEqual([]);
-    const help = roadmap(project, '--help').stdout;
+    const help = helpOf();
     for (const f of ['--check-run "', '--check-by ', '--check-heavy']) expect(help).toContain(f);
   });
 
   it('the help says who runs the command, and when', { timeout: 60000 }, () => {
-    const help = roadmap(newBoard('ru').project, '--help').stdout.replace(/\s+/g, ' ');
+    const help = helpOf().replace(/\s+/g, ' ');
     expect(help).toContain('Программа запускает команду сама, когда карту закрывают');
     expect(help).toContain('Карту на кредитах программа проверяет так же, сразу после агента');
     expect(help).toContain('Команду сперва утверждает человек');
@@ -735,7 +739,7 @@ describe('the words about a card without a check', () => {
   });
 
   it('the help of roadmap check names it', { timeout: 60000 }, () => {
-    const help = roadmap(newBoard('ru').project, '--help').stdout.replace(/\s+/g, ' ');
+    const help = helpOf().replace(/\s+/g, ' ');
     expect(help).toContain('при «checks: да» в паспорте — карта без команды (check_run) и без причины (check_by)');
   });
 });
