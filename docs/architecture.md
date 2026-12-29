@@ -234,6 +234,8 @@ removed `daemon/daemon.js` from the app.
 - **Tests** (`test/`): scenarios on a real daemon and pty (`golden/scenarios`, harness `golden/harness.ts`), the
   maintainer's checks (`golden/ported`), unit tests (`unit`), app smoke (`smoke`; CI runs it in parallel legs, `smoke/legs.cjs`, and `pnpm run test:smoke` in
   one row). The scenarios run against both daemons.
+  `pnpm run test` runs the scenarios, `unit`, `domain` and `main-domain` in one row; CI runs the same files in parts
+  (`test/parts.cjs`) and checks them together (`test/suite.mts`, the job `suite`).
 - **The daemon** (`daemon/next/`, bundled to `dist/daemon-next.cjs`), the only one since the cutover (ADR 0005);
   `daemonEntry()` in `daemon/client.js` names the file. It was built beside legacy as a second daemon and chosen per
   channel until 11.12:

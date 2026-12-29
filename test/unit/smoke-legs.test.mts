@@ -1,11 +1,11 @@
 // The app smoke of CI is split into legs (test/smoke/legs.cjs, the job `smoke` of .github/workflows/ci.yml). Nothing may be lost by
 // the split: the legs run exactly the scripts of `test:smoke`, the run in channel "next" and the updater, each once, and the
 // gate `checks` is red when a leg is not green.
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { CI, DOCUMENTS, JOBS, gate, job, ruleOf } from './ci-jobs.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -97,16 +97,6 @@ describe('a leg', () => {
   });
 });
 
-/** The text of a job of ci.yml: from its name to the next job. */
-const CI = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8').replaceAll('\r\n', '\n');
-const JOBS = new Map(
-  CI.slice(CI.indexOf('\njobs:\n'))
-    .split(/\n(?= {2}[a-z]+:\n)/)
-    .slice(1)
-    .map((text) => [String(/^ {2}([a-z]+):/.exec(text)?.[1]), text.replace(/^ *#.*\n/gm, '')]),
-);
-const job = (name: string) => JOBS.get(name) ?? '';
-
 describe('ci.yml', () => {
   it('starts every leg, and the smoke from nowhere else', () => {
     const legs = /^ {8}leg: \[(.*)\]$/m.exec(job('smoke'))?.[1]?.split(', ').map(Number);
@@ -130,8 +120,7 @@ describe('ci.yml', () => {
     );
   });
   it('a leg has what the job `static` has around its tests', () => {
-    const rule = (text: string) => /^ {4}if: (.*)$/m.exec(text)?.[1];
-    expect(rule(job('smoke'))).toBe(rule(job('static')));
+    expect(ruleOf('smoke')).toBe(ruleOf('static'));
     for (const step of [
       'uses: ./.github/actions/setup',
       'run: pnpm run build:daemon',
@@ -143,25 +132,6 @@ describe('ci.yml', () => {
       expect(job('smoke')).toContain(step);
     }
   });
-
-  // The words of the step are run as they are, with the results GitHub would put into the variables.
-  const bash = ['C:\\Program Files\\Git\\bin\\bash.exe'].find((f) => fs.existsSync(f)) ?? 'bash';
-  const script = (/ {8}run: \|\n([^]*)$/.exec(job('checks'))?.[1] ?? '').replace(/^ {10}/gm, '');
-  const gate = (over: Record<string, string>) =>
-    spawnSync(bash, ['-e', '-c', script], {
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        CHANGES: 'success',
-        CODE: 'true',
-        DAEMON: 'true',
-        STATIC: 'success',
-        SMOKE: 'success',
-        SCENARIOS: 'success',
-        TRANSCRIPTS: 'success',
-        ...over,
-      },
-    }).status;
   it('the gate `checks` waits for the smoke and knows its result', () => {
     expect(job('checks')).toMatch(/needs: \[[^\]]*\bsmoke\b[^\]]*\]/);
     expect(job('checks')).toContain('SMOKE: ${{ needs.smoke.result }}');
@@ -174,15 +144,9 @@ describe('ci.yml', () => {
     expect(gate({ SMOKE: '' })).toBe(1);
     expect(gate({ SMOKE: 'skipped' })).toBe(1);
     expect(gate({ SMOKE: 'skipped', CHANGES: 'failure', CODE: '' })).toBe(1);
-    const documents = {
-      CODE: 'false',
-      DAEMON: 'false',
-      STATIC: 'skipped',
-      SCENARIOS: 'skipped',
-      TRANSCRIPTS: 'skipped',
-    };
-    expect(gate({ ...documents, SMOKE: 'skipped' })).toBe(0);
-    expect(gate({ ...documents, SMOKE: 'failure' })).toBe(1);
-    expect(gate({ ...documents, SMOKE: 'cancelled' })).toBe(1);
-  });
+    expect(gate({ ...DOCUMENTS, SMOKE: 'skipped' })).toBe(0);
+    expect(gate({ ...DOCUMENTS, SMOKE: 'failure' })).toBe(1);
+    expect(gate({ ...DOCUMENTS, SMOKE: 'cancelled' })).toBe(1);
+    // A shell for each case: seconds on a busy laptop.
+  }, 30_000);
 });
