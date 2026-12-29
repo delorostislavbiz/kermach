@@ -22,9 +22,12 @@ give as a number, or a part that has no picture. Do not take its browser to meas
 | Header: its height | 55 px | 54 px | yes, by adding up | yes, at once |
 | Header: signs of the window's buttons | 14 px, quiet | 10 px, colour of the text | yes | yes |
 | Line: side padding of "Layout" | 10 px | 8 px | yes | yes |
-| Line: arrow of "Layout" | 16 px, 6 px after the word | 12 px, 8 px after it | yes | yes |
+| Line: box of the arrow of "Layout" | 16 px, 6 px after the word | 12 px, 8 px after it | yes | yes |
 | Line: colour of that arrow | quiet | colour of the text | yes | no |
 | Line: width of the button "…" | 32 px | 34 px | yes | yes |
+
+**Numbers alone mislead.** We set the box of the arrow to 16 px, and our arrow became much bigger than the drawn one: ours has no empty edge
+inside its box. Only the two pictures side by side showed it.
 
 The rest is the same, and pen.dev alone found nothing. The font differs on purpose. "Tasks", "Automations", "Panel" and the globe are not
 in this `Case`, so neither way compared them.
