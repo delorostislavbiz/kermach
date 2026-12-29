@@ -628,11 +628,24 @@ const run = async () => {
     await typed('Down');
     check('the same project is chosen again', (await chosen()) === stood);
 
-    // A menu of a button, all by the keys. Enter that opens the menu does not choose in it, held down or not.
+    // A menu of a button: the press has taken the focus from the search, and the menu gives it back there.
     await press('#addMenu');
     await need('the menu "+ Project"', has('.dlg-menu .item'));
     await typed('Escape');
     await gone('.dlg-menu');
+    await typed('x');
+    same('the menu of a button closed by Esc: the next letter goes into the search again', await field(), [
+      'q',
+      'ox',
+      2,
+      2,
+    ]);
+    await typed('Backspace');
+    await typed('Down');
+    check('the same project is chosen once more', (await chosen()) === stood);
+
+    // The same menu, all by the keys. Enter that opens the menu does not choose in it, held down or not.
+    await js(`document.getElementById('addMenu').focus()`);
     const button = await focus();
     await typed('Return', 3);
     same(

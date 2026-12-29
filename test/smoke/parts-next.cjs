@@ -30,6 +30,9 @@ if (!TEMP || fs.realpathSync.native(os.tmpdir()).toLowerCase() !== fs.realpathSy
 /** What the page told the daemon it looked at (`term:seen`), in order. */
 const looked = [];
 ipcMain.on('term:seen', (_e, a) => looked.push(a && a.sid));
+/** What the page sent to the programs of the tabs. */
+const typed = [];
+ipcMain.on('term:write', (_e, a) => typed.push(a));
 const REFUSAL = 'the list is refused by the check';
 const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
 
@@ -580,7 +583,9 @@ const unsaved = async (p, t) => {
   );
 };
 
-// N7, in the look with the new frame: the menu "⋯" of the right panel closed without a choice.
+// N7, in the look with the new frame: a menu of the right panel closed without a choice. The press that opens it takes the
+// focus from the terminal, and nobody but the menu gives it back (divergence: D-099). The presses and the keys are those of
+// the window: a click by script leaves the focus where it is, and shows nothing.
 const more = async (p, d) => {
   const { js, hit, wc } = p;
   const t = tools(p);
@@ -591,41 +596,82 @@ const more = async (p, d) => {
   const button = '[data-act="more"]';
   const there = await until(() => js(`!!document.querySelector('${button}')?.offsetParent`));
   const menu = () => js("[...document.querySelectorAll('.dlg-menu .item')].map((x) => x.textContent.trim())");
-  const closed = async (how) => {
-    // The focus is in the terminal before the press, as after work in it.
-    await hit(`${t.pane(one)} .xterm-screen`);
+  const key = (keyCode) => {
+    wc.sendInputEvent({ type: 'keyDown', keyCode });
+    if (keyCode.length === 1) wc.sendInputEvent({ type: 'char', keyCode });
+    wc.sendInputEvent({ type: 'keyUp', keyCode });
+  };
+  const click = ({ x, y }, side = 'left') => {
+    for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button: side, clickCount: 1 });
+  };
+  const terminal = `${t.pane(one)} .xterm-screen`;
+  const WAYS = {
+    Esc: () => key('Escape'),
+    Tab: () => key('Tab'),
+    'a press outside': () => click({ x: 4, y: 4 }),
+    'a press on the terminal': async () => click(await p.middle(terminal)),
+  };
+  /** The menu at `sel`, opened by the button `side` after work at `from` and closed by `how`; then a letter is typed. */
+  const closed = async (from, sel, side, how) => {
+    await hit(from);
     await sleep(300);
     const before = await t.focused();
-    await hit(button);
+    click(await p.middle(sel), side);
     const items = await until(async () => {
       const x = await menu();
       return x.length && x;
     });
     await sleep(200);
     const during = await t.focused();
-    if (how === 'Esc') {
-      wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
-      wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
-    } else {
-      wc.sendInputEvent({ type: 'mouseDown', x: 4, y: 4, button: 'left', clickCount: 1 });
-      wc.sendInputEvent({ type: 'mouseUp', x: 4, y: 4, button: 'left', clickCount: 1 });
-    }
+    await WAYS[how]();
     const gone = await until(async () => !(await menu()).length);
-    await sleep(500);
-    return { items, before, during, after: await t.focused(), gone: !!gone };
+    await sleep(300);
+    const after = await t.focused();
+    typed.length = 0;
+    key('x');
+    await sleep(200);
+    // A program may ask to hear of the focus: that is not a key.
+    const got = typed.filter(({ data }) => data !== '\x1b[I' && data !== '\x1b[O');
+    return { items, before, during, after, gone: !!gone, got: got.map(({ sid, data }) => [sid === one, data]) };
+  };
+  const back = async (name, sel, side, how) => {
+    const got = await closed(terminal, sel, side, how);
+    seen(`N7, ${name}, ${how}`, got);
+    check(
+      `N7: ${name} closed by ${how} gives the focus back to the terminal, and its program gets the next letter (D-099)`,
+      !!got.items &&
+        got.gone &&
+        got.during === 'DIV.dlg-menu' &&
+        got.before.includes(one) &&
+        got.after === got.before &&
+        JSON.stringify(got.got) === '[[true,"x"]]',
+      JSON.stringify(got),
+    );
   };
   if (there) {
-    for (const how of ['Esc', 'a press outside']) {
-      const got = await closed(how);
-      seen(`N7, ${how}`, got);
-      // A press outside leaves the focus on the body in the legacy page of 1.3.0 too: it is printed only.
-      if (how !== 'Esc') continue;
+    for (const how of Object.keys(WAYS)) await back('the menu "⋯"', button, 'left', how);
+    const panel = async (op, sel) => {
+      await hit(`#rtabs [data-op="${op}"]`);
+      return until(() => js(`!!document.querySelector('${sel}')?.offsetParent`));
+    };
+    // A press on a row of "Files" leaves the focus on nothing; the panel of "History" takes it itself.
+    const row = '.ftree .frow';
+    if (await panel('plugin-files', row)) {
+      for (const how of ['Esc', 'a press outside']) await back('the menu of a row of "Files"', row, 'right', how);
+      await back('the menu "⋯" of "Files"', '.fmore', 'left', 'Esc');
+    } else check('N7: the panel "Files" has rows', false);
+    if (await panel('plugin-history', '.hmore')) {
+      for (const how of ['Esc', 'a press outside']) await back('the menu "⋯" of "History"', '.hmore', 'left', how);
+      const field = '#plugin-history-panel input[type="text"]';
+      const got = await closed(field, '.hmore', 'left', 'Esc');
+      const value = await js(`document.querySelector('${field}').value`);
+      seen('N7, after work in the search of "History"', { ...got, value });
       check(
-        `N7: the menu "⋯" closed by ${how} gives the focus back to the terminal`,
-        !!got.items && got.gone && got.before.includes(one) && got.after === got.before,
-        JSON.stringify(got),
+        'N7: a menu opened after work in the search of "History" gives the focus back to the search (D-099)',
+        got.gone && got.before.startsWith('INPUT') && got.after === got.before && !got.got.length && value === 'x',
+        JSON.stringify({ ...got, value }),
       );
-    }
+    } else check('N7: the panel "History" has "⋯"', false);
   } else
     check('N7: the right panel has "⋯"', false, await js("document.getElementById('right')?.outerHTML.slice(0, 200)"));
   await outside(p, t, one);
