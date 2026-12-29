@@ -1,7 +1,8 @@
 import path from 'node:path';
 import * as agents from '../agents.ts';
 import * as i18n from '../i18n.ts';
-import { lookOf, kindOf, KINDS, shownTitle } from '../tab-look.ts';
+import { isHushed } from '../sound.ts';
+import { agentOf, lookOf, kindOf, KINDS, shownTitle } from '../tab-look.ts';
 import { resumeIdOf } from './conversations.ts';
 import { ctxWinOk, isCardExtra } from './launch-spec.ts';
 import { notices, exits } from './state.ts';
@@ -10,6 +11,7 @@ import { notices, exits } from './state.ts';
  * pics is the recipient of a snapshot and a page element: the agent understands a picture by its path (pics in the agents.js catalogue, t416). */
 export function pick(s: any) {
   const k = lookOf(kindOf(s));
+  const other = (a: unknown, b: string) => typeof a === 'string' && a !== '' && a.toLowerCase() !== b.toLowerCase();
   return {
     sid: s.sid,
     kind: kindOf(s),
@@ -54,8 +56,21 @@ export function pick(s: any) {
         : undefined,
     // A question as text at the end of the last answer (t1483, the daemon's askOf): the Roadmap plugin does not close such a tab (t1717). It does not go to the tabs file: entryOf.
     reply: s.reply && s.reply.ask ? { ask: String(s.reply.ask) } : undefined,
+    // For the rule "who needs the person" (tab-need.ts): the turn ended and the tab was not opened since (t1470), and the question is with
+    // the main session (t2125). Only when it is so, and not in the tabs file: entryOf.
+    ...(s.unseen ? { unseen: true } : {}),
+    ...(isHushed(s.sid) ? { hushed: true } : {}),
+    // For the row of the list: the name of a system agent from the catalogue (the page knows Claude and Codex), and whether the colour or the
+    // icon are not those of the kind. Not in the tabs file either.
+    ...agentNameOf(kindOf(s)),
+    ...(other(s.color, k.color) || other(s.icon, k.icon) ? { ownLook: true } : {}),
   };
 }
+/** The name of a system agent ('agent:<id>') as the window shows it; Claude, Codex and a plain terminal give none. */
+const agentNameOf = (kind: string): { agentName?: string } => {
+  const a = agentOf(kind);
+  return a ? { agentName: String(a.title) } : {};
+};
 /**
  * What the window receives about a live terminal: pick, and an agent started by hand in a plain terminal (t406, agents.runningIn) as runs,
  * its icon and colour instead of the terminal icon. An icon and colour chosen by hand stay. It does not go to the tabs file: entryOf does that.
@@ -68,6 +83,7 @@ export function pickLive(s: any) {
   return {
     ...o,
     runs,
+    ...agentNameOf(runs),
     pics: agents.takesPics(runs),
     icon: o.icon === KINDS.shell.icon ? k.icon : o.icon,
     color: o.color === KINDS.shell.color ? k.color : o.color,
@@ -121,6 +137,10 @@ export function pickConnecting(t: import('../tabs.ts').TabEntry, dir: string) {
 export const entryOf = (s: any) => ({
   ...pick(s),
   reply: undefined,
+  unseen: undefined,
+  hushed: undefined,
+  agentName: undefined,
+  ownLook: undefined,
   title: s.title || lookOf(kindOf(s)).title,
   // The name for other sessions (t2005) is not a theme: it is not written to the tabs file, and one corrupted before t2005 leaves the file.
   autoTitle: isTabNameEcho(s.project, s.autoTitle) ? undefined : s.autoTitle,

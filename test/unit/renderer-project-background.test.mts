@@ -1,6 +1,6 @@
 // The tabs in the background on the new project page (docs/renderer-inventory.md P23, the menu row N5; m05 S7, request
-// 12), over the fake bridge, against renderer/project-page.js `paintBg` (:1937-1980), the group "In background" of
-// `render` (:891-898) and its click (:2187-2190); and the "looked at" mark the page sends (P24, `markSeen`, :80-90, :851). The whole of it with a live daemon is test/smoke/term-next.cjs.
+// 12), over the fake bridge, against the group "In background" of renderer/project-page.js `render` (:891-898) and its
+// click (:2187-2190). The button "in background: N" with its list went with 1.5.0 (D-100): the group is what is left; and the "looked at" mark the page sends (P24, `markSeen`, :80-90, :851). The whole of it with a live daemon is test/smoke/term-next.cjs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer } from 'effect';
 import { TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
@@ -24,23 +24,13 @@ const OK = () => ({ ok: true });
 type Page = {
   readonly fake: Fake;
   readonly args: (ch: string) => readonly (readonly unknown[])[];
-  /** The text of each row of the list, in its order. */
-  readonly rows: () => readonly string[];
-  /** The tabs of the strip, in its order. */
-  readonly strip: () => readonly string[];
-  /** The button "in background: N": its text and title, its classes, and whether it is hidden; undefined: none. */
-  readonly button: () => { text: string; title: string; cls: string; hidden: boolean } | undefined;
-  /** The rows of its list: the name, the word, the button; [] when the list is closed. */
-  readonly items: () => readonly string[];
+  /** The tabs that are not in the background, in the order of the list. */
+  readonly shown: () => readonly string[];
   /** The rows of the group "In background" on the left, and the text of its head. */
   readonly bgRows: () => readonly string[];
   readonly bgHead: () => string;
-  readonly click: (testId: string, i?: number) => Effect.Effect<void>;
-  /** A click on the element with this id, or on the first one with this class. */
-  readonly press: (id: string) => Effect.Effect<void>;
-  readonly pressClass: (name: string, i?: number) => Effect.Effect<void>;
-  /** A press of the mouse outside the list and its button. */
-  readonly outside: () => Effect.Effect<void>;
+  /** A click on the row of a tab in the background. */
+  readonly bring: (sid: string) => Effect.Effect<void>;
   /** The island of a tab tells the page something. */
   readonly tells: (sid: string, told: object) => Effect.Effect<void>;
   readonly questions: () => readonly string[];
@@ -86,58 +76,26 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
       yield* wait();
       const { fire, testId, textOf } = Locator;
       const all = (id: string) => page.all(testId(id)) as readonly TestHost.TestElement[];
-      const byId = (id: string) => page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined;
       const then = (f: () => void) =>
         Effect.suspend(() => {
           f();
           return wait();
         });
-      const bgList = () => byId('bgList');
       return yield* use({
         fake,
         args: (ch) => fake.calls.filter((c) => c.ch === ch).map((c) => c.args),
-        rows: () => all('project.row').map((r) => textOf(r)),
-        strip: () => all('project.tab').map((r) => r.attrs['data-sid'] ?? ''),
-        button: () => {
-          const b = all('project.bg')[0];
-          return b
-            ? {
-                text: textOf(b),
-                title: b.attrs['title'] ?? '',
-                cls: b.attrs['class'] ?? '',
-                hidden: b.attrs['hidden'] !== undefined,
-              }
-            : undefined;
-        },
-        items: () => {
-          const l = bgList();
-          if (!l || l.attrs['hidden'] !== undefined) return [];
-          return page
-            .all(Locator.inside(Locator.attr('id', 'bgList'), Locator.className('item')))
-            .map((el) => textOf(el as TestHost.TestElement));
-        },
+        shown: () => all('project.row').flatMap((r) => r.attrs['data-sid'] ?? []),
         bgRows: () => page.all(Locator.className('bgrow')).map((el) => textOf(el as TestHost.TestElement)),
         bgHead: () =>
           page
             .all(Locator.attr('data-grp', 'bg'))
             .map((el) => textOf(el as TestHost.TestElement))
             .join(''),
-        click: (id, i = 0) =>
+        bring: (sid) =>
           then(() => {
-            const el = all(id)[i];
+            const el = page.all(Locator.attr('data-bgsid', sid))[0] as TestHost.TestElement | undefined;
             if (el) fire(el, 'click', {});
           }),
-        press: (id) =>
-          then(() => {
-            const el = byId(id);
-            if (el) fire(el, 'click', {});
-          }),
-        pressClass: (name, i = 0) =>
-          then(() => {
-            const el = page.all(Locator.className(name))[i] as TestHost.TestElement | undefined;
-            if (el) fire(el, 'click', {});
-          }),
-        outside: () => then(() => mount('BgOutside')?.answer('close')),
         glance: (focused, refocus = false) => then(() => mount('Looked')?.answer({ focused, refocus })),
         tells: (sid, what) =>
           then(() => {
@@ -152,12 +110,13 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
     return Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
   };
 
-  it('P23, N5: two tabs hidden — "in background: 2", a list of two, "show" sends term:unhide, and the tab comes back at its place', async () => {
+  // divergence: D-100
+  it('P23, N5: two tabs hidden are rows of the list, a click on one sends term:unhide, and the tab comes back at its place', async () => {
     let sessions = [tab('a'), tab('b', { title: 'Build' }), tab('c', { kind: 'claude', title: 'Fix' }), tab('d')];
     await open({ 'term:list': () => ({ sessions }), 'term:unhide': OK }, (page) =>
       Effect.gen(function* () {
         yield* page.wait(50);
-        expect(page.button()?.hidden ?? true).toBe(true);
+        expect(page.bgHead()).toBe('');
         page.fake.fire('term:hide', 'b');
         page.fake.fire('term:hide', 'c');
         sessions = [
@@ -168,26 +127,12 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
         ];
         page.fake.fire('term:changed');
         yield* page.wait(300);
-        expect(page.strip()).toEqual(['a', 'd']);
-        // project-page.js:1953-1956: the count, the title, and `ask` when one of them waits or stopped.
-        expect(page.button()).toEqual({
-          text: 'in background: 2',
-          title: 'Hidden tabs: agents working in the background',
-          cls: 'ask',
-          hidden: false,
-        });
-        expect(page.items()).toEqual([]);
-        yield* page.click('project.bg');
-        expect(page.button()?.cls).toBe('ask open');
-        expect(page.items()).toEqual(['Buildshow', 'Fixwaiting for replyshow']);
-        // The same rows are the group "In background" on the left, with its head (project-page.js:896-898).
-        expect(page.bgHead()).toBe('In background2 · 1 waiting');
-        expect(page.bgRows()).toHaveLength(2);
-        yield* page.click('project.bg.item', 0);
+        expect(page.shown()).toEqual(['a', 'd']);
+        expect(page.bgHead()).toBe('In background, 1');
+        // The one that waits stands in "Needs you" and says where it is.
+        expect(page.bgRows()).toEqual(['FixClaudeWaits for your answer, in background', 'Build']);
+        yield* page.bring('b');
         expect(page.args('term:unhide')).toEqual([['b']]);
-        // The list closes with the click (project-page.js:1969-1970).
-        expect(page.items()).toEqual([]);
-        expect(page.button()?.cls).toBe('ask');
         sessions = [
           tab('a'),
           tab('b', { title: 'Build' }),
@@ -197,37 +142,31 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
         page.fake.fire('term:show', 'b');
         page.fake.fire('term:changed');
         yield* page.wait(300);
-        expect(page.strip()).toEqual(['a', 'b', 'd']);
-        expect(page.button()?.text).toBe('in background: 1');
-        // "show" in the group on the left sends the same.
-        yield* page.pressClass('show');
+        expect(page.shown()).toEqual(['a', 'b', 'd']);
+        expect(page.bgHead()).toBe('');
+        // The one in "Needs you" is brought back the same way.
+        yield* page.bring('c');
         expect(page.args('term:unhide')).toEqual([['b'], ['c']]);
       }),
     );
   });
 
-  it('P23: a press outside closes the list; the last tab back closes it and hides the button; a refusal is in the journal', async () => {
+  it('P23: a refusal of main is in the journal, and the tab stays in the background; the last one back takes the group away', async () => {
     let sessions = [tab('a'), tab('b', { hidden: true })];
     await open({ 'term:list': () => ({ sessions }), 'term:unhide': () => ({ error: 'no link' }) }, (page) =>
       Effect.gen(function* () {
         yield* page.wait(300);
-        expect(page.button()).toMatchObject({ text: 'in background: 1', cls: '', hidden: false });
-        yield* page.click('project.bg');
-        expect(page.items()).toEqual(['bshow']);
-        yield* page.outside();
-        expect(page.items()).toEqual([]);
-        expect(page.button()?.cls).toBe('');
-        yield* page.click('project.bg');
-        yield* page.click('project.bg.item', 0);
+        expect([page.bgHead(), page.bgRows()]).toEqual(['In background, 1', ['b']]);
+        yield* page.bring('b');
         expect(page.args('term:unhide')).toEqual([['b']]);
         yield* page.wait(50);
-        expect(page.args('term:log').map((a) => a[0])).toContain('вкладка b из «в фоне» не показана: no link');
-        yield* page.click('project.bg');
+        expect(page.args('term:log').map((a) => a[0])).toContain('вкладка b из «В фоне» не показана: no link');
+        expect(page.bgRows()).toEqual(['b']);
         sessions = [tab('a'), tab('b')];
         page.fake.fire('term:changed');
         yield* page.wait(300);
-        expect(page.button()?.hidden).toBe(true);
-        expect(page.items()).toEqual([]);
+        expect([page.bgHead(), page.bgRows()]).toEqual(['', []]);
+        expect(page.shown()).toEqual(['a', 'b']);
       }),
     );
   });

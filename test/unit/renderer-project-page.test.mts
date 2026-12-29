@@ -337,12 +337,12 @@ describe('renderer/next: the minimal project page', () => {
       Effect.gen(function* () {
         yield* page.measured();
         expect(page.args('project:info')).toHaveLength(1);
-        expect(page.textOf('pName')).toBe('Shop');
+        expect(page.textOf('sideName')).toBe('Shop');
         project = { ...PROJECT, name: 'Store' };
         page.fake.fire('project:changed');
         yield* page.wait(60);
         expect(page.args('project:info')).toHaveLength(2);
-        expect(page.textOf('pName')).toBe('Store');
+        expect(page.textOf('sideName')).toBe('Store');
       }),
     );
   });
@@ -838,15 +838,24 @@ describe('renderer/next: the minimal project page', () => {
   const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
   /** The ids of the page, in the order of the document, as the legacy page had them; test/smoke/ reads them too. */
   const idsRecord = recorded('project-ids');
+  /** divergence: D-100. The parts that went in 1.5.0: the strip of tabs, the old head and buttons of the list, the plain name, the strip of colour in the head. */
+  const GONE = [
+    ...['termCount', 'sideAdds', 'sideSet', 'tabs', 'plus', 'bgBtn'],
+    ...['sideTint', 'pColor', 'pIcon', 'pName', 'bgList'],
+  ];
 
-  it('P25, P1, P2, P5, P7, P8, P11, P23, P28: the cases "three tabs" and "empty" draw every recorded id, in its order', async () => {
+  it('P25, P1, P2, P5, P7, P8, P11, P23, P28: the cases "three tabs" and "empty" draw every recorded id but those of D-100, in its order', async () => {
     for (const drawn of [ProjectFrameCases.threeTabs, ProjectFrameCases.empty])
       await Effect.runPromise(
         Effect.gen(function* () {
           const page = yield* HtmlPlay.fromCase(drawn);
           yield* sleep(30);
           yield* TestHost.settle;
-          idsRecord.sameAll({ ids: page.root.all(Locator.attr('id')).map((el) => el.attrs['id']) });
+          const legacy = idsRecord.get<string[]>('ids');
+          expect(legacy.filter((id) => GONE.includes(id))).toEqual(GONE);
+          expect(page.root.all(Locator.attr('id')).map((el) => el.attrs['id'])).toEqual(
+            legacy.filter((id) => !GONE.includes(id)),
+          );
         }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
       );
   });
@@ -901,23 +910,13 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
-  it('P2: the title and the head of the side panel have the colour, the icon, the name and the path of the project', async () => {
+  it('P2: the head of the window has the colour, the icon, the name and the path of the project', async () => {
     await open({ [LIST]: () => ({ sessions: [] }) }, (page) =>
       Effect.sync(() => {
-        expect([page.textOf('pName'), page.textOf('sideName'), page.textOf('sidePath')]).toEqual([
-          'Shop',
-          'Shop',
-          'D:/work/shop',
-        ]);
+        expect([page.textOf('sideName'), page.textOf('sidePath')]).toEqual(['Shop', 'D:/work/shop']);
         expect(page.byId('sidePath')?.attrs['title']).toBe('D:/work/shop');
-        for (const id of ['pColor', 'sideTint']) expect(page.byId(id)?.attrs['style'], id).toMatch(/#3366cc/i);
-        // The icon of the project, drawn in its colour, in both places.
-        for (const id of ['pIcon', 'sideIcon'])
-          expect(
-            page.byId(id)?.children.some((c) => (c as TestHost.TestElement).tag === 'svg'),
-            id,
-          ).toBe(true);
-        expect(page.textOf('title')).toContain('— Kermach');
+        expect(page.byId('sideIcon')?.attrs['style']).toMatch(/--p: ?#3366cc/i);
+        expect(page.byId('sideIcon')?.children.some((c) => (c as TestHost.TestElement).tag === 'svg')).toBe(true);
       }),
     );
   });
@@ -926,12 +925,12 @@ describe('renderer/next: the minimal project page', () => {
     let project = PROJECT;
     await open({ [LIST]: () => ({ sessions: [] }), 'project:info': () => project }, (page) =>
       Effect.gen(function* () {
-        expect(page.textOf('pName')).toBe('Shop');
+        expect(page.textOf('sideName')).toBe('Shop');
         project = { ...PROJECT, name: 'Bakery', color: '#e0883a' };
         page.fake.fire('project:changed');
         yield* page.wait(50);
-        expect([page.textOf('pName'), page.textOf('sideName')]).toEqual(['Bakery', 'Bakery']);
-        expect(page.byId('pColor')?.attrs['style']).toMatch(/#e0883a/i);
+        expect(page.textOf('sideName')).toBe('Bakery');
+        expect(page.byId('sideIcon')?.attrs['style']).toMatch(/--p: ?#e0883a/i);
       }),
     );
   });
@@ -962,13 +961,13 @@ describe('renderer/next: the minimal project page', () => {
     await open({ [LIST]: () => ({ sessions: [] }), 'project:info': () => null }, (page) =>
       Effect.gen(function* () {
         yield* page.wait(50);
-        expect([page.textOf('pName'), page.textOf('sideName')]).toEqual(['', '']);
+        expect(page.textOf('sideName')).toBe('');
         expect(page.args('win:icon')).toEqual([]);
       }),
     );
   });
 
-  it('P5: "Settings" at the bottom of the left panel opens the dialog of the settings', async () => {
+  it('P5: "Settings" of the header opens the dialog of the settings', async () => {
     const main = {
       ...mainOf(),
       'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
@@ -979,14 +978,14 @@ describe('renderer/next: the minimal project page', () => {
     await open(main, (page) =>
       Effect.gen(function* () {
         expect(page.questions()).toEqual([]);
-        expect(page.textOf('sideSet')).toBe('Settings');
-        yield* page.press('sideSet');
+        expect(page.textOf('hdrSet')).toBe('Settings');
+        yield* page.press('hdrSet');
         expect(page.questions()).toHaveLength(1);
       }),
     );
   });
 
-  it('P11: the line above the terminal: the colour, the name and the state of the open tab, and the layout', async () => {
+  it('P11: the line above the terminal: the sign, the name and the state of the open tab, as its row has them, and the layout', async () => {
     const sessions = [
       tab('a', { title: 'Claude', kind: 'claude', color: '#2091F6', state: 'working' }),
       tab('b', { title: 'Codex', kind: 'codex', color: '#ECA855', state: 'waiting' }),
@@ -994,28 +993,30 @@ describe('renderer/next: the minimal project page', () => {
     ];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>
       Effect.gen(function* () {
-        const dot = () => (page.byId('curTab')?.children[0] as TestHost.TestElement | undefined)?.attrs['style'];
+        const parts = () => (page.byId('curTab')?.children ?? []) as readonly TestHost.TestElement[];
+        const words = () => parts().map(Locator.textOf);
+        const state = () => parts()[2]?.attrs['data-state'];
         expect(page.textOf('curTab')).toBe('');
         yield* page.measured();
-        expect(page.textOf('curTab')).toBe('Claude· working');
-        expect(page.byId('curTab')?.children.map((c) => (c as TestHost.TestElement).tag)).toEqual(['i', 'b', 'span']);
-        expect(dot()).toMatch(/#2091F6/i);
-        // Codex with the colour of its kind is drawn in its own (project-page.js tabColor).
+        expect(words()).toEqual(['', 'Claude', 'Working']);
+        expect(parts()[0]?.attrs['class']).toBe('sign');
+        expect(state()).toBe('working');
         page.fake.fire('term:show', 'b');
         yield* page.wait();
-        expect(page.textOf('curTab')).toBe('Codex· needs a reply');
-        expect(dot()).toMatch(/#9B7BEA/i);
+        expect(words()).toEqual(['', 'Codex', 'Waits for your answer']);
+        expect(state()).toBe('waiting');
         page.fake.fire('term:show', 'c');
         yield* page.wait();
-        expect(page.textOf('curTab')).toBe('Old· failed to start');
+        expect(words()).toEqual(['', 'Old', 'Did not start: no such file']);
+        expect(state()).toBe('failed');
         expect(page.textOf('layoutBtn')).toBe('Layout: single');
       }),
     );
   });
 
-  it('P39, t2117: an own icon that comes later is drawn on its tab, in the strip and in the list', async () => {
+  it('P39, t2117: an own icon that comes later is drawn on the row of its tab', async () => {
     const icon = { id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 9 9', body: '<circle r="4"/>' };
-    await open({ [LIST]: () => ({ sessions: [tab('a', { icon: icon.id }), tab('b')] }) }, (page) =>
+    await open({ [LIST]: () => ({ sessions: [tab('a', { icon: icon.id, ownLook: true }), tab('b')] }) }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
         const own = (id: string) => {
@@ -1025,10 +1026,10 @@ describe('renderer/next: the minimal project page', () => {
           const at = page.byId(id);
           return at ? inside(at) : -1;
         };
-        expect([own('tabs'), own('list')]).toEqual([0, 0]);
+        expect(own('list')).toBe(0);
         page.fake.fire('tabIcons:changed', [icon]);
         yield* page.wait();
-        expect([own('tabs'), own('list')]).toEqual([1, 1]);
+        expect(own('list')).toBe(1);
       }),
     );
   });
@@ -1087,10 +1088,6 @@ describe('renderer/next: the journal lines of the project window (P40)', () => {
       'kermachPlugin: тег {} вставлен не окном — пропущен',
       'kermachPluginCore: тег {} вставлен не окном — пропущен',
     ],
-    'вкладка {} из «{}» не показана: {}': [
-      'вкладка {} из «в фоне» не показана: {}',
-      'вкладка {} из «В фоне» не показана: {}',
-    ],
   };
   /** A journal line of the new page that the legacy page has not got -> its record: a D of the register, or an answer of the owners. */
   const OWN: Record<string, string> = {
@@ -1099,6 +1096,8 @@ describe('renderer/next: the journal lines of the project window (P40)', () => {
   };
   /** A legacy line the new page writes in other words -> those words and their record. */
   const OTHER_WORDS: Record<string, [string, string]> = {
+    // The button "in background: N" went with its list; the group "In background" has the other line.
+    'вкладка {} из «в фоне» не показана: {}': ['вкладка {} из «В фоне» не показана: {}', 'D-100'],
     // The dialog «Агенты» is a part of the page (shared/agents-dialog.ts, the part 'agents' of the frame): it has no
     // promise of `Dialogs.agents` to fail, and its failure is the line of a failed part.
     'окошко «Агенты» не открылось: {}': ['часть окна {} не нарисована: {}', 'docs/answers-05-s7.md §4'],

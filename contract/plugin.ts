@@ -429,6 +429,12 @@ export interface BuiltInHost {
   readonly side: PageElement;
   readonly terminals: () => ReadonlyArray<WindowTab>;
   readonly onTerminals: (cb: () => void) => void;
+  /**
+   * The agent of the tab on the screen, also of one started by hand in a terminal; with a page or a plain terminal there, the
+   * agent whose tab was open last. `kind` as tabs have it ('claude', 'codex', 'agent:grok'), '' when none was open yet.
+   * `onTerminals` is called when it changes.
+   */
+  readonly openAgent: () => { readonly kind: string; readonly name: string };
   readonly log: (text: string) => void;
   readonly caps: Caps;
   /** Page tabs in the shared strip and items of the "+" menu (addTab, removeTab, setTab, show, isActive, addButton, removeButton). */

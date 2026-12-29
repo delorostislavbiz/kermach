@@ -82,6 +82,18 @@ const run = async () => {
     const key = (keyCode) => {
       for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode });
     };
+    /** A key as a keyboard gives it: with its letter, and `repeats` more while it is held. */
+    const typed = async (keyCode, repeats = 0) => {
+      const char = keyCode === 'Enter' ? '\r' : keyCode === 'Space' ? ' ' : keyCode.length === 1 ? keyCode : '';
+      for (let i = 0; i <= repeats; i++) {
+        const modifiers = i ? ['isAutoRepeat'] : [];
+        wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+        if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
+        await sleep(40);
+      }
+      wc.sendInputEvent({ type: 'keyUp', keyCode });
+      await sleep(40);
+    };
     const rect = (sel) =>
       js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();
         return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom }; })()`);
@@ -148,6 +160,125 @@ const run = async () => {
     mouse(10, 10);
     check('the menu: a press outside closes it', !!(await gone('.dlg-menu')));
     same('the menu: no click of it reached the page', await js(`document.getElementById('area').dataset.reached`), '0');
+
+    // The keys of an open menu (divergence: D-099). Where the focus and the next key go after it: term-next.cjs, pages-menu.cjs.
+    const pointed = async () => {
+      mouse(200, 220, 'right');
+      await has('.dlg-menu');
+      await sleep(80);
+    };
+    /** The item of the keys: the one with the focus and the one that is lit. */
+    const chosen = () =>
+      js(`(() => { const a = document.activeElement;
+        return [a.matches('.dlg-menu') ? 'the menu' : a.dataset.id || a.dataset.testid || a.localName,
+          [...document.querySelectorAll('.dlg-menu .item')].filter((e) => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)').map((e) => e.dataset.id).join()]; })()`);
+    const walk = async (...keys) => {
+      const went = [];
+      for (const k of keys) {
+        await typed(k);
+        went.push((await chosen())[0]);
+      }
+      return went;
+    };
+    await pointed();
+    same('the menu: it has the focus, and no item is chosen yet', await chosen(), ['the menu', '']);
+    same(
+      'the menu: its roles, and an item that cannot be chosen says so',
+      await js(
+        `[document.querySelector('.dlg-menu').role, ...[...document.querySelectorAll('.dlg-menu > *')].map((e) => e.role + (e.ariaDisabled ? ' off' : ''))]`,
+      ),
+      ['menu', 'menuitem', 'menuitem', 'separator', 'null', 'menuitem off', 'menuitem', 'menuitem'],
+    );
+    same(
+      'the menu: the arrows, Home and End go over the items, round the ends, and stop at a disabled one too',
+      await walk('Down', 'Down', 'Down', 'Down', 'Down', 'Down', 'Up', 'Home', 'Up', 'End'),
+      ['rename', 'confirm', 'off', 'color', 'long', 'rename', 'long', 'rename', 'long', 'long'],
+    );
+    same('the menu: the item of the keys is lit, and only it', await chosen(), ['long', 'long']);
+    await sleep(600);
+    same(
+      'the menu: a letter goes to the item that begins with it, more letters to the nearer one',
+      await walk('n', 'o'),
+      ['off', 'off'],
+    );
+    await typed('Enter');
+    await typed('Space');
+    same('the menu: Enter and the space bar do not choose a disabled item', await chosen(), ['off', '']);
+    const [px, py] =
+      await js(`(() => { const r = document.querySelector(${JSON.stringify(item('color'))}).getBoundingClientRect();
+      return [Math.round(r.x + 20), Math.round(r.y + 10)]; })()`);
+    for (const dx of [0, 4]) {
+      wc.sendInputEvent({ type: 'mouseMove', x: px + dx, y: py });
+      await wc.capturePage();
+      await sleep(80);
+    }
+    same('the menu: the item under the pointer is the lit one', await chosen(), ['color', 'color']);
+    await typed('Down');
+    same('the menu: then a key goes on from it, and one item is lit though the pointer rests', await chosen(), [
+      'long',
+      'long',
+    ]);
+    // The kit has a state of its own until the first frames are drawn, and they are now.
+    await press(item('off'));
+    same(
+      'the menu: a press on a disabled item leaves it open after its first frames too',
+      await js(`!!document.querySelector('.dlg-menu')`),
+      true,
+    );
+    await typed('Tab');
+    check('the menu: Tab closes it', !!(await gone('.dlg-menu')) && (await last()) === 'menu:null', await last());
+    await pointed();
+    await typed('Enter');
+    await typed('Space');
+    same('the menu: Enter and the space bar with no item chosen do nothing', await chosen(), ['the menu', '']);
+    await typed('Down');
+    await typed('Down');
+    await typed('Enter', 3);
+    same(
+      'the menu: Enter chooses the item; held down it does not answer the dialog that the item opens',
+      [await last(), (await chosen())[0]],
+      ['menu:confirm', 'dialog.cancel'],
+    );
+    await typed('Escape', 3);
+    check('the dialog: Esc closes it', !!(await gone(DIALOG)) && (await last()) === 'confirm:false', await last());
+    await pointed();
+    await typed('End');
+    await typed('Space');
+    same('the menu: the space bar chooses the item', [await last(), !!(await has(DIALOG))], ['menu:long', true]);
+    await typed('Escape');
+    await gone(DIALOG);
+    await pointed();
+    await typed('Escape', 3);
+    check(
+      'the menu: Esc held down closes it',
+      !!(await gone('.dlg-menu')) && (await last()) === 'menu:null',
+      await last(),
+    );
+    same('the menu: the page heard none of these keys', await js(`document.getElementById('area').dataset.keys`), '0');
+    await pointed();
+    mouse(420, 300, 'right');
+    await until(`document.querySelector('.dlg-menu')?.getBoundingClientRect().x === 420`);
+    same(
+      'the menu: a right click beside it opens it there, and there is one',
+      [
+        (await rect('.dlg-menu')).x,
+        (await rect('.dlg-menu')).y,
+        await js(`document.querySelectorAll('.dlg-menu').length`),
+      ],
+      [420, 300, 1],
+    );
+    await typed('Escape');
+    await gone('.dlg-menu');
+    await js(`(() => { const b = document.body.appendChild(document.createElement('button')); b.id = 'brief'; b.focus();
+      document.getElementById('area').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 220 })); })()`);
+    await has('.dlg-menu');
+    await js(`document.getElementById('brief').remove()`);
+    await typed('Escape');
+    check(
+      'the menu: what had the focus has gone meanwhile: the menu closes, the focus goes to nothing',
+      !!(await gone('.dlg-menu')) && (await chosen())[0] === 'body',
+      (await chosen())[0],
+    );
 
     // "Rename", opened by an item of the menu with one field of the model for both.
     await open('rename');

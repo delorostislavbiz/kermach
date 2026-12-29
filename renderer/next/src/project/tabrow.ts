@@ -1,17 +1,21 @@
 // The row above the terminals (docs/renderer-inventory.md P11), from renderer/index.html #tabrow and
-// renderer/project-page.js `paintFrame`: "Show sidebar", the line of the open tab (a colour dot, the name, "· state"),
-// the strip of the tabs, "+", "Layout: single ▾", the place of the right panel's button, "…" and "Browser".
-// The strip is strip.ts; "+" opens the menu "+" (plus.ts), "Layout" the menu of the layouts (layout-view.ts).
+// renderer/project-page.js `paintFrame`: "Show sidebar", the line of the open tab (the sign and the words of its row in the
+// list, tab-signs.ts, with the name between them; the address of a page stands in its own bar and not here),
+// "Layout: single ▾", the place of the right panel's button, "…" and "Browser".
+// "Layout" opens the menu of the layouts (layout-view.ts).
 // "…" opens the menu of the tab on the screen under it, as a right click (P17); it stays pressed while the menu or its
-// dialog is open. "in background: N" stands after "Layout" (P23, background.ts).
+// dialog is open. The strip of tabs, its "+" and "in background: N" went with 1.5.0: the list on the left has them.
 import { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
-import { isState, stateWord, type StateName } from '../shared/states.ts';
+import type { Own } from '../shared/icons.ts';
+import type { LookValue } from '../shared/look.ts';
+import { isState, type StateName } from '../shared/states.ts';
 import { sign } from '../shared/sign.ts';
-import { bgButton } from './background.ts';
-import { lineIcon, panelIcon, plusIcon } from './side.ts';
-import { strip, type StripProps } from './strip.ts';
-import type { Bg, Pane } from './tabs.ts';
+import { lineIcon, panelIcon } from './side.ts';
+import { type Need, needOf } from '../../../../main/tab-need.ts';
+import { pageSign, signOf, wordsOf } from './tab-signs.ts';
+import { rowWords } from './tab-words.ts';
+import type { Pane } from './tabs.ts';
 
 /** The state of a tab as its words say it (project-page.js `stateOf`); '' none. */
 export const stateOf = (p: Pane): StateName | '' =>
@@ -29,14 +33,19 @@ export const stateOf = (p: Pane): StateName | '' =>
             ? p.state
             : '';
 
+/**
+ * Whether a tab needs the person, by the one rule of the program (main/tab-need.ts). A lost link changes nothing: the
+ * state is the last one known. A page needs nobody.
+ */
+export const paneNeed = (p: Pane): Need =>
+  p.page || p.connecting ? 'quiet' : needOf(p.alive || p.failed || p.state === 'error' ? p : { ...p, state: 'exited' });
+
 /** The colour of a tab: Codex keeps its own colour when it has the one of Claude's kind (project-page.js `tabColor`). */
 export const tabColor = (p: Pane): string =>
   (p.kind === 'codex' || p.runs === 'codex') && p.color.toUpperCase() === '#ECA855' ? '#9B7BEA' : p.color;
 
 /** "…": the root measures it, for the place of the menu. */
 export const TabMore = Html.ref('ProjectTabMore', 'div');
-/** "+": the root measures it, for the place of the menu of a companion's agent (P30). */
-export const PlusRef = Html.ref('ProjectPlusRef', 'div');
 
 /** The names of the layouts (project-page.js `LAYOUT_NAMES`). */
 export const layoutName = ({ t }: Translator, kind: string): string =>
@@ -50,13 +59,13 @@ export const layoutName = ({ t }: Translator, kind: string): string =>
 
 export type TabRowProps<M> = {
   readonly tr: Translator;
-  /** The tab on the screen. */
+  readonly look: LookValue;
+  readonly own: Own;
+  /** The tab on the screen, and the time its words are counted from (tab-places.ts). */
   readonly open: Pane | undefined;
+  readonly now: number;
   /** The kind of the layout; `one` until the layouts are here. */
   readonly layout: string;
-  /** "+" was pressed; the menu "+" is open from it. */
-  readonly plus: M;
-  readonly plusOpen: boolean;
   /** "…" was pressed; the menu of the tab is open from it. */
   readonly more: M;
   readonly moreOpen: boolean;
@@ -72,20 +81,17 @@ export type TabRowProps<M> = {
   readonly rightBadge: { readonly text: string; readonly title: string } | null;
   readonly onRightShow: M;
   readonly onBadge: M;
-  /** The tabs of #tabs. */
-  readonly tabs: StripProps<M>;
-  /** "in background: N" (background.ts), after "Layout"; absent: none. */
-  readonly bg?: { readonly rows: readonly Bg[]; readonly open: boolean; readonly press: M };
 };
 
 export const tabrow = <M>(
   h: Html.H<M>,
   {
     tr,
+    look,
+    own,
     open,
+    now,
     layout,
-    plus,
-    plusOpen,
     onLayout,
     layoutOpen,
     more,
@@ -96,12 +102,10 @@ export const tabrow = <M>(
     rightBadge,
     onRightShow,
     onBadge,
-    tabs,
-    bg,
   }: TabRowProps<M>,
 ) => {
   const { t } = tr;
-  const state = open ? stateOf(open) : '';
+  const says = open && !open.page ? rowWords(tr, open, now) : null;
   const tb = h.div
     .id('tbBrowser')
     .attr('title', t('browser.brauzer', 'Browser'))
@@ -123,20 +127,12 @@ export const tabrow = <M>(
       .children(
         ...(open
           ? [
-              h.i.style({ background: tabColor(open) }),
-              h.b.children(open.title),
-              ...(state ? [h.span.children(`· ${stateWord(tr, state)}`)] : []),
+              h.span.class('sign').children(says ? signOf(h, look, says.sign) : pageSign(h, own, open)),
+              h.b.attr('title', open.title).children(open.title),
+              ...(says?.words ? [wordsOf(h, look, says)] : []),
             ]
           : []),
       ),
-    strip(h, tabs),
-    h.div
-      .id('plus')
-      .ref(PlusRef)
-      .class(plusOpen && 'open')
-      .attr('title', t('page.novayaVkladka', 'New tab'))
-      .on('click', plus)
-      .children(plusIcon(h, 14)),
     h.div
       .id('layoutBtn')
       .class(layoutOpen && 'open')
@@ -160,12 +156,8 @@ export const tabrow = <M>(
           ),
         h.span
           .class('lt')
-          .children(
-            `${t('layout.title', 'Layout')}: ${layoutName(tr, layout).toLowerCase()}`,
-            sign(h, 'chevD', 9, ' margin-left: 5px;'),
-          ),
+          .children(`${t('layout.title', 'Layout')}: ${layoutName(tr, layout).toLowerCase()}`, sign(h, 'chevD', 12)),
       ),
-    ...(bg ? [bgButton(h, { tr, ...bg })] : []),
     h.div
       .id('rightShow')
       .attr('hidden', rightShow ? undefined : '')

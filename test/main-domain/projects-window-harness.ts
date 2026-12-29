@@ -47,6 +47,7 @@ const adapter = require('../../dist/main/ipc/adapter.js') as typeof import('../.
 const projectsWindow = require('../../dist/main/projects-window.js') as typeof import('../../main/projects-window.ts');
 
 type ProjectsData = NonNullable<Parameters<typeof projectsWindow.openFolder>[0]['data']>;
+type ProjectsDaemon = Awaited<Parameters<typeof projectsWindow.openFolder>[0]['daemon']>;
 /** A handler as the adapter registered it. */
 export type Handler = (e: unknown, ...args: unknown[]) => unknown;
 
@@ -64,7 +65,12 @@ const from = (url: string) => {
  * Register the Projects window's handlers once, over the given project list and data folder. Returns the handlers by
  * channel and the journal lines main wrote.
  */
-export async function serveProjectsWindow(o: { dataDir: string; projects: ReadonlyArray<Record<string, unknown>> }) {
+export async function serveProjectsWindow(o: {
+  dataDir: string;
+  projects: ReadonlyArray<Record<string, unknown>>;
+  /** The client of the daemon; without it there is none, as before it answers. */
+  daemon?: ProjectsDaemon;
+}) {
   const handlers = new Map<string, Handler>();
   const logs: string[] = [];
   adapter._use({
@@ -83,7 +89,7 @@ export async function serveProjectsWindow(o: { dataDir: string; projects: Readon
     {
       dataDir: o.dataDir,
       log: (m) => logs.push(m),
-      daemon: new Promise(() => {}),
+      daemon: o.daemon ? Promise.resolve(o.daemon) : new Promise(() => {}),
       data: list as unknown as ProjectsData,
     },
     path.join(o.dataDir, 'no-such-folder'),

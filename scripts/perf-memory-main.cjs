@@ -128,7 +128,7 @@ function leak() {
   const kept = [];
   const seen = new Set();
   new MutationObserver(() => {
-    for (const tab of document.querySelectorAll('#tabs .tab')) {
+    for (const tab of document.querySelectorAll('#list .term[data-sid]')) {
       if (seen.has(tab.dataset.sid)) continue;
       seen.add(tab.dataset.sid);
       kept.push(Array.from({ length: 1000000 }, () => 0.5));
@@ -162,7 +162,7 @@ const press = (selector) =>
   js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (el) el.click(); return !!el; })()`);
 const ready = () =>
   until(() => js("!!window.__pmTimers && !!document.getElementById('addShell') && !!document.getElementById('plus')"));
-const tabsNow = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
+const tabsNow = () => js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
 
 async function sample(minute, phase) {
   const send = (method) => page.debugger.sendCommand(method);
@@ -190,7 +190,7 @@ async function sample(minute, phase) {
     pending: timers.pending,
     nodes: metrics.Nodes,
     tabs: (await tabsNow()).length,
-    active: await js("document.querySelector('#tabs .tab.on')?.dataset.sid || ''"),
+    active: await js("document.querySelector('#list .term.on')?.dataset.sid || ''"),
   };
   // The run has a home of its own and makes no conversation: the history of a settled sample is empty, or the page read
   // the journals of someone and the numbers are of no use.
@@ -212,7 +212,7 @@ const mine = [];
 
 async function openTab(client) {
   const before = new Set(await tabsNow());
-  await press('#plus');
+  await press('#newTab');
   await press('#addShell');
   const sid = await until(async () => (await tabsNow()).find((s) => !before.has(s)));
   if (!sid) throw new Error('a new tab did not come');
@@ -225,7 +225,7 @@ async function openTab(client) {
 }
 
 async function closeTab(sid) {
-  await press(`#tabs .tab[data-sid="${String(sid)}"] [data-close]`);
+  await press(`#list .term[data-sid="${String(sid)}"] [data-close]`);
   if (!(await until(async () => !(await tabsNow()).includes(sid)))) throw new Error('a tab did not close');
   closed++;
 }
@@ -255,9 +255,9 @@ async function cycle(client) {
   }
   floods++;
   // A switch to the oldest tab and back: hidden terminals are shown again.
-  await press(`#tabs .tab[data-sid="${mine[0]}"]`);
+  await press(`#list .term[data-sid="${mine[0]}"]`);
   await sleep(500);
-  await press(`#tabs .tab[data-sid="${String(sid)}"]`);
+  await press(`#list .term[data-sid="${String(sid)}"]`);
   await sleep(1500);
   while (mine.length > OPEN) await closeTab(mine.shift());
 }

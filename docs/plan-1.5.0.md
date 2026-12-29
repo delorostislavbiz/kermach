@@ -27,15 +27,15 @@ Written on 28.12.2026, on `main` = `7e5e166` (1.4.0, published the same evening)
 | 3 | Two lines of style (§4.1) | new | on green CI | done, #457 |
 | 4 | CI: `static` in parts (§6.1) | new | on green CI, **before 5, 6 and 7** | done, #456 |
 | 5 | `kermach code` for Rust, CSS and HTML (§5.1) | #449 | after our word | |
-| 6 | The board of Roadmap (§5.2) | `improve/board` | after our word | |
+| 6 | The board of Roadmap (§5.2) | `improve/board` | after our word | a draft |
 | 7 | The board by state, the check command (§5.3) | `improve/window` | after our word | |
-| 8 | The menu on the kit (§4.2) | `parts/kit` | after our word | |
+| 8 | The menu on the kit (§4.2) | `parts/kit` | after our word | a draft |
 | 9 | The dialogs on the kit (§4.2) | `parts/kit` | on green CI | |
-| 10 | The list of tabs (§4.3) | new | after our word | |
-| 11 | The bottom line (§4.4) | new | after our word | |
+| 10 | The list of tabs (§4.3) | new | after our word | a draft |
+| 11 | The bottom line (§4.4) | new | after our word | a draft |
 | 12 | "New tab" in groups (§4.5) | new | on green CI | |
 | 13 | The select list and the switch (§4.2) | `parts/kit` | on green CI | |
-| 14 | Fewer old tests (§6.3) | new, several | on green CI | items 2 and 3: done, #PRn |
+| 14 | Fewer old tests (§6.3) | new, several | on green CI | item 2: done, #464; item 3: done, #468 |
 | 15 | The release (§8) | | the owners make it | |
 
 Three lines of work go side by side: the tests (4, 14), Roadmap (5, 6, 7, in this order) and the windows (8 to 13, in this order).
@@ -275,13 +275,16 @@ Only when small. None of them holds the release.
    would end it; its licence must allow that.
 2. #354 (a rename that fails once leaves `sessions.json` old), #385 (marks for an agent that is being closed), #412 (the hint of a
    link).
+   **Done:** #354 and #385. #412 waits: xterm keeps the cell of the last link in a private field, there is no small way.
 3. The reason why an agent did not start has a Russian «и» in the other three languages too: "no codex.exe и codex.cmd in PATH"
    (`main/find-program.ts:139`). With step 10, which shows the reason in the row.
 4. Automations of a project with a network path can hold the whole program for about 20 seconds when the server does not answer:
    the path is read in the main process. Read it outside the main process, with a limit of time.
+   **Done:** the server is asked first, for 3 seconds at most; a silent one is left out of the round.
 5. After a restart of the program the tab of a card can come back under a new id. The board knows the tab by its id: when the
    checker returns the card for rework, it does not find the tab and gives the card to the person, and the agent does not go on by
    itself. Nothing is lost. 1.3.0 did the same. The board follows the tab to its new id.
+   **Done:** the program tells the board the old id and the new one of each tab that came back.
 
 ## 10. Not in 1.5.0
 

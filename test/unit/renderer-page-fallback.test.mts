@@ -65,9 +65,13 @@ describe('renderer/next: a view that throws (#262)', () => {
     return Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(layer)));
   };
 
-  it('the project frame with a session without color shows the text of the fallback and writes the cause once', async () => {
+  it('the project frame with a session whose title is no text shows the text of the fallback and writes the cause once', async () => {
     const got = await open(
-      { 'term:list': () => ({ sessions: [{ sid: 'a', kind: 'codex', title: 'a', alive: true }] }) },
+      {
+        'term:list': () => ({
+          sessions: [{ sid: 'a', kind: 'codex', title: { no: 'text' }, color: '#9B7BEA', alive: true }],
+        }),
+      },
       true,
     );
     expect(got.crashed).toBe(true);
@@ -77,7 +81,7 @@ describe('renderer/next: a view that throws (#262)', () => {
     ]);
     const said = got.lines.filter((l) => l.startsWith('страница Project не нарисована: '));
     expect(said).toHaveLength(1);
-    expect(said[0]).toMatch(/toUpperCase/);
+    expect(said[0]).toMatch(/TypeError/);
     expect(said[0]).not.toMatch(/\n/);
   });
 

@@ -42,11 +42,7 @@ export const tile = <M>(h: Html.H<M>, d: Draw, p: Project, act: ProjectActs<M>) 
         ? [
             h.div
               .class('top')
-              .children(
-                h.div.class('tpic').children(h.div.class('strip').style({ background: color }), art),
-                name,
-                badge,
-              ),
+              .children(h.div.class('tpic', 'ptile').style({ '--p': color }).children(art), name, badge),
             h.div.class('tpath').children(...pathParts(h, p.path)),
             h.div.class('tline').children(who, what),
           ]

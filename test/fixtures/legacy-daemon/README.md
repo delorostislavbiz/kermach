@@ -14,8 +14,8 @@ Copied byte for byte from commit `a8385bd` of `kermach-next`.
 | `daemon/claude-statusline.js`, `daemon/codex-hook.js` | `daemon.js` gives their paths, beside itself, to Claude and Codex |
 | `package.json` | `platform.js` reads the channel from the `package.json` one level above `daemon/`. Written for this folder, not copied: no `channel` field, as in a working tree |
 
-The client of the tests is the living `daemon/client.js`, not a copy: an old daemon and today's window are one of the
-things that are checked.
+The client of the tests is the living `daemon/client.js`, not a copy: a run by hand (`GOLDEN_IMPL=legacy`)
+checks an old daemon with today's window. CI does not run it any more.
 
 `node-pty` and `@xterm/*` come from `node_modules` of the repository, so their version is today's.
 

@@ -6,8 +6,8 @@
 /** The row of a project, as `document.querySelector` takes it. */
 const rowOf = (id) => `[data-testid="projects.row"][data-id="${id}"]`;
 
-/** The tab of a terminal in the strip of the project window. */
-const tabOf = (sid) => `[data-testid="project.tab"][data-sid="${sid}"]`;
+/** The row of a tab in the list of the project window. */
+const tabOf = (sid) => `[data-testid="project.row"][data-sid="${sid}"]`;
 
 /** An item of an open menu of the project window, by its `data-id`; `''`: any item. */
 const menuItemOf = (id) => `[data-testid="menu.item"]${id ? `[data-id="${id}"]` : ''}`;

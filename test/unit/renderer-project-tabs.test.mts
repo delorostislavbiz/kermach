@@ -13,10 +13,12 @@ import {
   lost,
   NO_TABS,
   refused,
+  sameBackground,
   shown,
   type Tabs,
   updated,
 } from '../../renderer/next/src/project/tabs.ts';
+import { paneNeed } from '../../renderer/next/src/project/tabrow.ts';
 
 const tab = (sid: string, more: Partial<Tab> = {}): Tab => ({
   sid,
@@ -70,6 +72,20 @@ describe('the tabs of the project page', () => {
     const tabs = after([tab('a'), tab('b'), tab('c')], [tab('c'), tab('a')]);
     expect(inStrip(tabs).map((p) => p.sid)).toEqual(['c', 'a', 'b']);
     expect(inStrip(NO_TABS)).toEqual([]);
+  });
+
+  it('what the rule "who needs the person" reads goes with each list, on a pane and in the background', () => {
+    const asks = { state: 'done', unseen: true, asks: true };
+    const tabs = after([tab('a', asks), tab('b', { ...asks, hidden: true })]);
+    expect(tabs.panes[0]).toMatchObject(asks);
+    expect(tabs.background[0]).toMatchObject(asks);
+    expect(paneNeed(tabs.panes[0]!)).toBe('you');
+    // It was opened: the keys go away, so the background is not the same and its row is drawn anew.
+    const seen = listed(tabs, [tab('a', { state: 'done' }), tab('b', { state: 'done', hidden: true })]);
+    expect(seen.panes[0]).not.toHaveProperty('unseen');
+    expect(seen.panes[0]).not.toHaveProperty('asks');
+    expect(sameBackground(tabs.background, seen.background)).toBe(false);
+    expect(paneNeed(seen.panes[0]!)).toBe('quiet');
   });
 
   it('P38: any other tab that left the list stays, with its text', () => {
