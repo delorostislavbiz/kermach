@@ -61,6 +61,10 @@ const Probe = Html.component({
       .on('contextmenu', ({ x: cx, y: cy }) => Msg.Asked({ x: cx, y: cy }), { preventDefault: true })
       .on('click', Msg.Reached())
       .children(
+        h.button
+          .attrs({ id: 'ask', type: 'button', style: 'position:absolute;left:0;bottom:0' })
+          .on('click', Msg.Chose({ id: 'confirm' }))
+          .children('Remove'),
         open === 'menu'
           ? Menu(h, {
               props: {

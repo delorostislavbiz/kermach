@@ -530,12 +530,25 @@ const run = async () => {
     );
     await typed('Escape');
     await gone(DIALOG);
+    // The browser shows the ring by what was pressed before: after a press on a button or in a field a question came without it.
+    const ringed = () =>
+      js(`(() => { const a = document.activeElement;
+        return [a.dataset.testid, a.matches(':focus-visible'), getComputedStyle(a).outlineStyle]; })()`);
+    const RINGED = ['dialog.cancel', true, 'solid'];
+    for (const { name, asks } of [
+      { name: 'a button', asks: () => press('#ask') },
+      { name: 'a field, then the menu', asks: () => press('#under').then(() => open('confirm')) },
+    ]) {
+      await asks();
+      await has(DIALOG);
+      for (let i = 0; i < 3; i++) await wc.capturePage();
+      await sleep(60);
+      same(`a question after a press on ${name} shows which button Enter presses`, await ringed(), RINGED);
+      await typed('Escape');
+      await gone(DIALOG);
+    }
     await over('confirm', true);
-    same(
-      'a question opened with the mouse shows which button Enter presses',
-      await js(`document.activeElement.matches(':focus-visible')`),
-      true,
-    );
+    same('a question opened with the mouse shows which button Enter presses', await ringed(), RINGED);
     mouse(20, 20);
     mouse(vw - 20, vh - 20, 'right');
     await sleep(80);

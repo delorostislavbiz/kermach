@@ -4,7 +4,7 @@
 //   the field under the cursor nor a shortcut of the page gets them. While one is open, the page's shortcuts
 //   (HtmlSubscription) see `modal: true`.
 // - Esc closes; Enter agrees, where the dialog asks for it, but not on a button: that one is pressed by itself.
-// - The focus goes to the element with `data-focus` (the text of a field is selected), else to the dialog.
+// - The focus goes to the element with `data-focus`, with its ring (the text of a field is selected), else to the dialog.
 // - A new menu or dialog closes the one before it, which answers as if cancelled.
 // - What is under them may ask for the focus only by `whenFree`: a key meant for the question must not go elsewhere.
 import { Effect, Queue, Schema, Stream } from 'effect';
@@ -57,12 +57,12 @@ const hold = (node: HTMLElement, enter: boolean, say: (what: SurfaceSays) => voi
   doc.addEventListener('keydown', key, { capture: true });
   const first = node.querySelector<HTMLElement>('[data-focus]') ?? node.querySelector<HTMLElement>('.dlg');
   // After this commit: what gets the focus in it, the kit takes for the browser's own, and moves the focus again a frame
-  // later, without the ring that shows which button Enter presses.
+  // later, without the ring.
   queueMicrotask(() => {
     if (opened.get(doc) !== me) return;
-    // From nowhere it has its ring by the rules of the browser, but a press on a menu before it may leave it without one.
-    const nowhere = !doc.activeElement || doc.activeElement === doc.body;
-    first?.focus(nowhere ? { focusVisible: true } : {});
+    // Always with the ring, which shows the button that Enter presses. The browser shows it by what was pressed before: after a
+    // press on a button or in a field it would not (D-102).
+    first?.focus({ focusVisible: true });
     if (first?.tagName === 'INPUT') (first as HTMLInputElement).select();
   });
   return () => {
