@@ -96,7 +96,7 @@ svg {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   padding: 0 6px;
 }
 /* A row of the list (docs/design/README.md "Sizes"): the sign, the name with its marks and the agent, and under them the words of the
@@ -270,7 +270,7 @@ html[data-mode='light']
   align-items: center;
   justify-content: space-between;
   flex-shrink: 0;
-  margin-top: 14px;
+  margin-top: 10px;
   padding: 4px 8px;
   border-radius: var(--corner, 6px);
   font-size: 0.8125rem;

@@ -40,6 +40,8 @@
     el.style.opacity = focused ? '1' : String(DIM);
     document.body.style.boxSizing = 'border-box';
     document.body.style.padding = `${px}px`;
+    // For what reaches the corner of the window over the frame: the window buttons (renderer/ui-kermach-project.css).
+    document.body.style.setProperty('--frame', `${px}px`);
     // A maximized window (d195): the top screen edge is the place to drag the window, and below it is the body padding, not the header.
     // The drag strip of the frame thickness exists only for a maximized window: for a normal window that is the edge used for resizing.
     // It stands in the markup before the header: the window buttons' no-drag comes later and overlaps it, and the corner point stays "Close" (t761).
@@ -100,6 +102,7 @@
       el = null;
       grip = null;
       document.body.style.padding = '';
+      document.body.style.removeProperty('--frame');
       document.body.style.boxSizing = '';
     };
   });

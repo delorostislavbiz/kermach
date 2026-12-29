@@ -1181,7 +1181,7 @@ html .dlg-menu.rich .item {
   min-height: 2.25rem;
   flex-shrink: 0;
   gap: 12px;
-  padding: 5px 9px;
+  padding: 6px 10px;
   cursor: default;
 }
 html .dlg-menu.rich .item > :is(svg, .logo, .noicon) {

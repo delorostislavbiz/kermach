@@ -294,7 +294,9 @@ filesSetup | at | --d: $(depth)
 filesSetup | add | --d: $(depth)
 
 ## plugins/frame/window.js
+paint | --frame
 textContent | @keyframes project-frame-pulse | 50% { opacity: 0.25 }
+--frame
 
 ## plugins/git/window.js
 GIT_COLOR | #62B0FA
