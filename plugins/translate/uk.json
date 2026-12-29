@@ -705,7 +705,6 @@
  "files.textCut": "прочитано {n} МБ — далі не шукав",
  "find.notUnix": "немає {list} у PATH, ~/.local/bin, {extra}",
  "find.notWin": "немає {list} у PATH",
- "find.pair": "{exe} і {cmd}",
  "find.pair": "{c}.exe і {c}.cmd",
  "git.bezIzmeneniy": "без змін",
  "git.vnutriRepo": "тека всередині репозиторію {name}",

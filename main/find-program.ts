@@ -137,7 +137,7 @@ export function notFound(names: string[], platform: string = process.platform): 
   const i18n: typeof import('./i18n.ts') = require('./i18n');
   if (platform === 'win32')
     return i18n.t('find.notWin', 'no {list} in PATH', {
-      list: names.map((c) => i18n.t('find.pair', '{exe} or {cmd}', { exe: `${c}.exe`, cmd: `${c}.cmd` })).join(', '),
+      list: names.map((c) => i18n.t('find.pair', '{c}.exe or {c}.cmd', { c })).join(', '),
     });
   return i18n.t('find.notUnix', 'no {list} in PATH, ~/.local/bin, {extra}', {
     list: names.join(', '),

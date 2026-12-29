@@ -3,7 +3,9 @@
 // test of the same id, does what the row says (test/unit/renderer-project-rows.test.mts). The workbench lists them too.
 import { Layer } from 'effect';
 import { Case } from 'effect/ui/testing';
+import { pageLayer } from '../mount.ts';
 import { startShell } from '../shared/shell.ts';
+import { LOOK } from '../workbench-theme.ts';
 import { measured, projectPage, session } from './frame.cases.ts';
 import { ProjectFrame } from './frame.ts';
 
@@ -48,7 +50,7 @@ export const L7 = projectPage([session('shell', 'Shell')], {
 });
 /** P39: what main gives of the look, the words and the own icons; the Play changes it and says so. */
 export const P39Main = {
-  first: { look: null, dict: null, tabIcons: [], prefs: { imported: true } } as Record<string, unknown>,
+  first: { look: LOOK, dict: null, tabIcons: [], prefs: { imported: true } } as Record<string, unknown>,
 };
 const p39 = projectPage(
   [session('claude', 'Fix', { kind: 'claude', state: 'waiting', icon: 'my-0bac85e62bad', ownLook: true })],
@@ -56,10 +58,13 @@ const p39 = projectPage(
     'settings:first': () => P39Main.first,
   },
 );
-/** With the start of the page (mount.ts), which is what hears `settings:changed` and `tabIcons:changed`. */
+/**
+ * With the start of the page (mount.ts), which is what hears `settings:changed` and `tabIcons:changed`. It reads the look
+ * itself, so its registry has none before.
+ */
 export const P39 = {
   fake: p39.fake,
-  layer: Layer.effectDiscard(startShell('Project')).pipe(Layer.provideMerge(p39.layer)),
+  layer: Layer.effectDiscard(startShell('Project')).pipe(Layer.provideMerge(pageLayer(p39.fake.layer))),
 };
 
 export const ProjectRowCases = Case.make(ProjectFrame, {

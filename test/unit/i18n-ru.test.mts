@@ -246,7 +246,7 @@ describe('main/i18n.ts under Russian', () => {
       const i = make(
         deps(lang, { plugins: () => [{ id: 'translate', dir: DIR, defaultOn: true }], pluginOn: () => true }),
       );
-      const list = i.t('find.pair', '{exe} or {cmd}', { exe: 'codex.exe', cmd: 'codex.cmd' });
+      const list = i.t('find.pair', '{c}.exe or {c}.cmd', { c: 'codex' });
       return i.t('find.notWin', 'no {list} in PATH', { list });
     };
     expect(['en', 'de', 'uk', ''].map(said)).toEqual([

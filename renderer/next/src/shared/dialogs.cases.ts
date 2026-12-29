@@ -1,6 +1,8 @@
 // The states of the menu and the dialogs as `Case`s (docs/renderer-design.md §8.3): the workbench shows each at
 // /__workbench/<Component>/<key>. Fixtures only, no data of a person.
 import { Case } from 'effect/ui/testing';
+import { makeFake } from '../adapter/fake.ts';
+import { casePage } from '../workbench-theme.ts';
 import { ColorIcon } from './color-icon.ts';
 import { Confirm } from './confirm.ts';
 import { Menu } from './menu.ts';
@@ -32,8 +34,10 @@ export const ConfirmCases = Case.make(Confirm, {
   plain: { props: { title: 'Restart?', text: 'Restart now?', ok: 'Restart' } },
 });
 const LOOK = { name: 'One', sub: 'D:/one', color: '#C87814', icon: 'cpu' };
+/** It changes the settings when a person adds an icon, so it needs the services of a page. */
+const layer = casePage(makeFake().layer);
 export const ColorIconCases = Case.make(ColorIcon, {
-  tab: { props: LOOK },
-  project: { props: { ...LOOK, image: '' } },
-  added: { props: { ...LOOK, color: '#123456', image: '', rename: true } },
+  tab: { props: LOOK, layer },
+  project: { props: { ...LOOK, image: '' }, layer },
+  added: { props: { ...LOOK, color: '#123456', image: '', rename: true }, layer },
 });

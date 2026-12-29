@@ -1211,6 +1211,10 @@ closeX | color | #8D91A5
 DOC | color | #E0A458
 ownTile | style | --p: $(c)
 
+## renderer/next/src/project/tab-signs.ts
+wordsOf | style | --c: $()
+wordsOf | style | stateColor(connecting, done)
+
 ## renderer/next/src/project/tabrow.ts
 tabColor | #ECA855
 tabColor | #9B7BEA
@@ -1484,6 +1488,10 @@ THEME | brightBlue | #62B0FA
 THEME | brightMagenta | #D45CA0
 THEME | brightCyan | #20A98C
 THEME | brightWhite | #C9D0DC
+
+## renderer/next/src/workbench-setup.ts
+cssText | background: Canvas
+color | CanvasText
 
 ## renderer/theme.js
 VARS | bg | --bg

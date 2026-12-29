@@ -22,10 +22,10 @@ Written on 28.12.2026, on `main` = `7e5e166` (1.4.0, published the same evening)
 
 | Step | What | Where it is | You merge it | Status |
 |---|---|---|---|---|
-| 1 | The pin of 1.4.0, the number 1.5.0 | #448 | now, we have read it | |
-| 2 | The effort of a card in any language | #450 | now, we have read it | |
-| 3 | Two lines of style (§4.1) | new | on green CI | |
-| 4 | CI: `static` in parts (§6.1) | new | on green CI, **before 5, 6 and 7** | |
+| 1 | The pin of 1.4.0, the number 1.5.0 | #448 | now, we have read it | done, #448 |
+| 2 | The effort of a card in any language | #450 | now, we have read it | done, #450 |
+| 3 | Two lines of style (§4.1) | new | on green CI | done, #457 |
+| 4 | CI: `static` in parts (§6.1) | new | on green CI, **before 5, 6 and 7** | done, #456 |
 | 5 | `kermach code` for Rust, CSS and HTML (§5.1) | #449 | after our word | |
 | 6 | The board of Roadmap (§5.2) | `improve/board` | after our word | |
 | 7 | The board by state, the check command (§5.3) | `improve/window` | after our word | |
