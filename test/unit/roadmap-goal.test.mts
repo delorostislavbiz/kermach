@@ -1885,8 +1885,10 @@ describe('roadmap check and the conditions of the goal', { timeout: 60000 }, () 
   it('a done card closed after the change of the goal is of the new one: its wrong number is named', () => {
     const { project } = newProject('ru', { 'g1.md': BEFORE, 'g2.md': small(condition('c1'), NOW) });
     putCard(project, 't1', DONE, 'closed: 2026-12-20 10:00', 'goal: c1, c99');
-    const { out } = roadmap(project, 'check');
-    expect(out).toBe(`${NO_ERRORS}\n${LINKS.ru.notes}\n- t1: goal: c99 — такого условия в цели g2 нет\n`);
+    const r = roadmap(project, 'check');
+    expect(r.out).toBe(`${NO_ERRORS}\n${LINKS.ru.notes}\n- t1: goal: c99 — такого условия в цели g2 нет\n`);
+    // Remarks alone are no failure of the command.
+    expect([r.status, r.err]).toEqual([0, '']);
   });
 
   it('a done card is not compared when there is no goal in force', () => {
