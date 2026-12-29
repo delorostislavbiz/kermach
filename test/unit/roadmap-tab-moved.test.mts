@@ -38,7 +38,15 @@ afterEach(async () => {
 afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
 const TITLE = 't1 Card';
-const tab = (sid: string) => ({ sid, kind: 'claude', ownTitle: TITLE, title: TITLE, state: 'done', alive: true, pid: 1 });
+const tab = (sid: string) => ({
+  sid,
+  kind: 'claude',
+  ownTitle: TITLE,
+  title: TITLE,
+  state: 'done',
+  alive: true,
+  pid: 1,
+});
 let made = 0;
 
 /** A window of a project whose card t1 is "done" and was made in the tab "old". `list` is what the program says of the tabs. */
@@ -57,7 +65,11 @@ const openWindow = (list: () => any) => {
     file,
     '---\nid: t1\nphase: f1\nstatus: готово\nagent: claude\ndepends: []\ncreated: 2026-11-30 10:00\nclosed: 2026-12-01 10:00\n---\n# Card\nЧто сделать: x\nЗачем: y\nКак проверить: x\n\n## Что сделано\nx\n',
   );
-  for (const a of [['init', '-q'], ['add', '-A'], ['commit', '-q', '-m', 'start']])
+  for (const a of [
+    ['init', '-q'],
+    ['add', '-A'],
+    ['commit', '-q', '-m', 'start'],
+  ])
     execFileSync('git', a, { cwd: dir, stdio: 'pipe', windowsHide: true });
   const key = process.platform === 'win32' ? path.resolve(dir).toLowerCase() : path.resolve(dir);
   let bag: any = { runs: { [key]: { t1: { sid: 'old', started: 1, title: TITLE, kind: 'claude' } } } };
