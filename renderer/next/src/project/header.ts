@@ -198,12 +198,10 @@ const HeaderNoDeps = Html.component({
         .on('contextmenu', ({ x, y }) => Msg.AskedMenu({ x, y }), { preventDefault: 'always' })
         .children(
           h.div
-            .class('tile')
-            .style(known)
-            .children(
-              h.i.id('sideTint').style(p ? { background: color } : {}),
-              h.span.id('sideIcon').children(...art('side', 17)),
-            ),
+            .id('sideIcon')
+            .class('ptile')
+            .style(p ? { '--p': color } : known)
+            .children(...art('side', 20)),
           h.div.class('pt').children(
             h.div.id('sideName').children(p?.name ?? ''),
             h.div

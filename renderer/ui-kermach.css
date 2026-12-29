@@ -92,6 +92,15 @@ html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field):foc
 /* A list to choose from in Settings is a field too. Its element has a style of its own (section.ts), which only !important wins over. */
 html:is([data-ui="kermach"], [data-ui="termius"]) .set-pane select { height: 30px !important; font-size: 12px !important; }
 
+/* The tile of a project, in both windows, and the small one of a tab with a colour of its own (docs/design/README.md "Colours").
+   --p is the colour. The size and the corners are given by the place. The drawing has its colour as an attribute (shared/icons.ts);
+   the tile gives it one that is seen on it, at least 5 to 1. A picture of the project stays as it is. */
+.ptile { display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; background: oklch(from var(--p) calc(.30 + .22 * l) calc(c * .8) h); }
+.ptile svg { color: color-mix(in oklab, var(--p) 35%, white); }
+.ptile svg[stroke] { stroke: currentColor; }
+html[data-mode="light"] .ptile { background: oklch(from var(--p) calc(.72 + .14 * l) calc(c * .5) h); }
+html[data-mode="light"] .ptile svg { color: color-mix(in oklab, var(--p) 35%, black); }
+
 /* --- Анимации (t654, ключевые кадры прототипа) ---
    Только transform и opacity. Бесконечные — k-turn, k-sweep, k-blink, k-frame: стоят при скрытом окне (класс k-hidden ставит theme.js)
    и выключены при prefers-reduced-motion. Разовые — k-in, k-win, k-side, k-pop, k-fill. */

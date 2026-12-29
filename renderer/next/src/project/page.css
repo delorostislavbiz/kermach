@@ -127,7 +127,12 @@ svg {
   display: flex;
   color: var(--muted);
 }
-.term .sign svg {
+#curTab .sign {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+:is(.term, #curTab) .sign svg {
   width: 1.25rem;
   height: 1.25rem;
 }
@@ -183,30 +188,15 @@ svg {
   width: 0.875rem;
   height: 0.875rem;
 }
-/* The small tile of a tab with a colour or an icon of its own; --p is the colour. */
+/* The small tile of a tab with a colour or an icon of its own; its colours are .ptile (ui-kermach.css). */
 .term .own {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: 1.125rem;
   height: 1.125rem;
   border-radius: var(--corner, 4px);
-  background: oklch(from var(--p) calc(0.3 + 0.22 * l) calc(c * 0.8) h);
 }
-/* The drawing has its colour as an attribute (shared/icons.ts); the tile gives it one that is seen on it. */
 .term .own svg {
   width: 0.75rem;
   height: 0.75rem;
-  color: color-mix(in oklab, var(--p) 35%, white);
-}
-.term .own svg[stroke] {
-  stroke: currentColor;
-}
-html[data-mode='light'] .term .own {
-  background: oklch(from var(--p) calc(0.72 + 0.14 * l) calc(c * 0.5) h);
-}
-html[data-mode='light'] .term .own svg {
-  color: color-mix(in oklab, var(--p) 35%, black);
 }
 .term .st {
   grid-area: words;
@@ -219,11 +209,13 @@ html[data-mode='light'] .term .own svg {
 .term .st:empty {
   display: none;
 }
-.term .st[data-tone] {
+.term .st[data-tone],
+#tabrow #curTab .st[data-tone] {
   color: var(--c);
 }
 /* The colours of the states are too pale for words in Light: there only the sign has them. */
-html[data-mode='light'] :is(.term .st[data-tone], .term.busy .who, #list > .grp[data-grp='you']) {
+html[data-mode='light']
+  :is(.term .st[data-tone], #tabrow #curTab .st[data-tone], .term.busy .who, #list > .grp[data-grp='you']) {
   color: var(--text);
 }
 .term .st.url {
@@ -257,6 +249,12 @@ html[data-mode='light'] :is(.term .st[data-tone], .term.busy .who, #list > .grp[
 }
 .term > .x:hover {
   background: rgba(var(--muted-rgb), 0.2);
+}
+/* Where the panel narrows (#side above), the name of the tab needs the place more than the name of its agent. */
+@media (max-width: 760px) {
+  .term:not(.busy) > .who {
+    display: none;
+  }
 }
 /* The row the keyboard is at. */
 .term:focus {

@@ -15,15 +15,16 @@ import { Html } from 'effect/ui/html';
 import { msg, type Text, type Translator } from '../shared/i18n.ts';
 import { DEFAULT_COLOR, iconView, lucide, type Own, safeColor } from '../shared/icons.ts';
 import { colorOf, type LookValue } from '../shared/look.ts';
-import { connectingSign, stateSign, stateColor, stateWord, type StateName } from '../shared/states.ts';
+import { stateSign, stateWord, type StateName } from '../shared/states.ts';
 import { TESTID } from '../shared/testids.ts';
 import { sign } from '../shared/sign.ts';
 import type { Mate } from './companions.ts';
 import { markClasses, type Marks } from './drag.ts';
 import { stateOf, tabColor } from './tabrow.ts';
 import { factOf, type GroupName, inGroups, ListRows, type Rows } from './tab-places.ts';
+import { pageSign, signOf, wordsOf } from './tab-signs.ts';
 import type { Bg, Pane } from './tabs.ts';
-import { agentOf, isBold, type RowWords, rowWords } from './tab-words.ts';
+import { agentOf, isBold, rowWords } from './tab-words.ts';
 
 /** What the parts of a tab draw with. */
 export type TabLook = {
@@ -167,30 +168,6 @@ export const closeX = <M>(h: Html.H<M>, { tr, look, own }: TabLook, p: Pane, act
     .on('click', () => acts.close(p.sid))
     .children(iconView(h, own, 'close', { color: colorOf(look, 'muted') || '#8D91A5', size: 12, width: 2 }));
 
-/** The states whose words stand out; in Light they take the colour of the text, the sheet does it by `data-tone`. */
-const LOUD = new Set<string>(['waiting', 'error', 'failed', 'lost', 'working']);
-
-/** The sign of a row; a plain terminal, and a page, have the one of their kind. */
-const signOf = <M>(h: Html.H<M>, look: LookValue, sign: RowWords['sign']) =>
-  sign === ''
-    ? lucide(h, 'terminal', 'sg')
-    : sign === 'connecting'
-      ? connectingSign(h, look)
-      : stateSign(h, look, sign);
-
-/** The words under the name. */
-const wordsOf = <M>(h: Html.H<M>, look: LookValue, { sign, words }: RowWords) => {
-  const line = h.div.class('st');
-  if (!sign) return line;
-  return line
-    .attrs({
-      'data-state': sign,
-      ...(LOUD.has(sign) && { 'data-tone': 'loud' }),
-      style: `--c:${stateColor(look, sign === 'connecting' ? 'done' : sign)}`,
-    })
-    .children(words);
-};
-
 /** The colour and the icon a document gets by itself (plugins/markdown); it is the one page whose look the person changes (P17). */
 const DOC = { color: '#E0A458', icon: 'file' };
 /** Whether the tab has a colour or an icon of its own: the small tile says it. */
@@ -199,18 +176,10 @@ const ownLook = (p: Pane): boolean =>
 const ownTile = <M>(h: Html.H<M>, own: Own, p: Pane) => {
   const c = colorOfTab(p);
   return h.span
-    .class('own')
+    .class('own', 'ptile')
     .attr('style', `--p:${c}`)
     .children(iconView(h, own, p.icon, { color: c, size: 12, width: 2 }));
 };
-
-/** The sign of a page: the globe of a site, the sheet of a document, else the icon its plugin gave it. */
-const pageSign = <M>(h: Html.H<M>, own: Own, p: Pane) =>
-  p.page?.look || p.icon === 'file'
-    ? lucide(h, 'file-text', 'sg')
-    : p.icon === 'globe'
-      ? lucide(h, 'globe', 'sg')
-      : iconView(h, own, p.icon, { size: 20, width: 2 });
 
 /** The right end of a row: the own tile and the name of the agent. A page says that an agent is at work in it. */
 const who = <M>(h: Html.H<M>, look: TabLook, p: Pane) => {

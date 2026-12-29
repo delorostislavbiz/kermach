@@ -92,7 +92,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 
 /** The parts of the legacy page that went with the list of tabs (D-100). */
-const GONE = ['termCount', 'sideAdds', 'sideSet', 'tabs', 'plus', 'bgBtn', 'pColor', 'pIcon', 'pName', 'bgList'];
+const GONE = [
+  ...['termCount', 'sideAdds', 'sideSet', 'tabs', 'plus', 'bgBtn', 'pColor', 'pIcon', 'pName', 'bgList'],
+  'sideTint',
+];
 /**
  * The ids of the legacy page in the order of the document, as recorded, but those of D-100: those of its markup and those that
  * its script made as it started. test/unit/renderer-project-page.test.mts holds the page to the same record.
@@ -1130,7 +1133,7 @@ const run = async () => {
     const railNow = () =>
       w.webContents.executeJavaScript(`(() => {
         const rows = [...document.querySelectorAll('#sideProjList .prow')];
-        return { rows: rows.length, on: rows.filter((r) => r.classList.contains('on')).map((r) => r.querySelector('.k').textContent),
+        return { rows: rows.length, on: rows.filter((r) => r.classList.contains('on')).map((r) => r.title),
           cap: (document.querySelector('#sideProjCap .tx') || {}).textContent || '' };
       })()`);
     let rail = await railNow();
@@ -1139,8 +1142,8 @@ const run = async () => {
       rail = await railNow();
     }
     check(
-      'P7: the section "Projects" has the projects of main, the row of this window marked with the number of its tabs',
-      rail.rows >= 1 && rail.on.length === 1 && /^\d+$/.test(rail.on[0]) && rail.cap.endsWith(` · ${rail.rows}`),
+      'P7: the section "Projects" has the projects of main, the row of this window marked, with the number of its tabs in its hint',
+      rail.rows >= 1 && rail.on.length === 1 && /: \d+ \(/.test(rail.on[0]) && rail.cap.endsWith(`, ${rail.rows}`),
       JSON.stringify(rail),
     );
     check('the drag strip of the Frame plugin is just before #title (t761)', s.grip === 'project-frame-grip', s.grip);

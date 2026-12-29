@@ -690,7 +690,7 @@ describe('renderer/next: the rows of the project window, played from their cases
             yield* wait(50);
           });
         const head = () => [text('layoutBtn'), text('curTab')];
-        expect(head()).toEqual(['Layout: single', 'Fix· needs a reply']);
+        expect(head()).toEqual(['Layout: single', 'FixWaits for your answer']);
         expect(yield* font).toBe(17);
         const before = tree(row);
         expect(before).not.toContain('#ff0000');
@@ -703,11 +703,11 @@ describe('renderer/next: the rows of the project window, played from their cases
               'layout.title': 'Розкладка',
               'layout.one': 'Одна',
               'common.close': 'Закрити',
-              'states.trebuetOtveta': 'чекає',
+              'page.rowWaits': 'Чекає на вашу відповідь',
             },
           },
         });
-        expect(head()).toEqual(['Розкладка: одна', 'Fix· чекає']);
+        expect(head()).toEqual(['Розкладка: одна', 'FixЧекає на вашу відповідь']);
         expect(all(root, byId('close'))[0]?.attrs['title']).toBe('Закрити');
         // The settings: the font of the terminals.
         yield* changed({}, 21);

@@ -1,15 +1,20 @@
 // The row above the terminals (docs/renderer-inventory.md P11), from renderer/index.html #tabrow and
-// renderer/project-page.js `paintFrame`: "Show sidebar", the line of the open tab (a colour dot, the name, "· state"),
+// renderer/project-page.js `paintFrame`: "Show sidebar", the line of the open tab (the sign and the words of its row in the
+// list, tab-signs.ts, with the name between them; the address of a page stands in its own bar and not here),
 // "Layout: single ▾", the place of the right panel's button, "…" and "Browser".
 // "Layout" opens the menu of the layouts (layout-view.ts).
 // "…" opens the menu of the tab on the screen under it, as a right click (P17); it stays pressed while the menu or its
 // dialog is open. The strip of tabs, its "+" and "in background: N" went with 1.5.0: the list on the left has them.
 import { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
-import { isState, stateWord, type StateName } from '../shared/states.ts';
+import type { Own } from '../shared/icons.ts';
+import type { LookValue } from '../shared/look.ts';
+import { isState, type StateName } from '../shared/states.ts';
 import { sign } from '../shared/sign.ts';
 import { lineIcon, panelIcon } from './side.ts';
 import { type Need, needOf } from '../../../../main/tab-need.ts';
+import { pageSign, signOf, wordsOf } from './tab-signs.ts';
+import { rowWords } from './tab-words.ts';
 import type { Pane } from './tabs.ts';
 
 /** The state of a tab as its words say it (project-page.js `stateOf`); '' none. */
@@ -54,8 +59,11 @@ export const layoutName = ({ t }: Translator, kind: string): string =>
 
 export type TabRowProps<M> = {
   readonly tr: Translator;
-  /** The tab on the screen. */
+  readonly look: LookValue;
+  readonly own: Own;
+  /** The tab on the screen, and the time its words are counted from (tab-places.ts). */
   readonly open: Pane | undefined;
+  readonly now: number;
   /** The kind of the layout; `one` until the layouts are here. */
   readonly layout: string;
   /** "…" was pressed; the menu of the tab is open from it. */
@@ -79,7 +87,10 @@ export const tabrow = <M>(
   h: Html.H<M>,
   {
     tr,
+    look,
+    own,
     open,
+    now,
     layout,
     onLayout,
     layoutOpen,
@@ -94,7 +105,7 @@ export const tabrow = <M>(
   }: TabRowProps<M>,
 ) => {
   const { t } = tr;
-  const state = open ? stateOf(open) : '';
+  const says = open && !open.page ? rowWords(tr, open, now) : null;
   const tb = h.div
     .id('tbBrowser')
     .attr('title', t('browser.brauzer', 'Browser'))
@@ -116,9 +127,9 @@ export const tabrow = <M>(
       .children(
         ...(open
           ? [
-              h.i.style({ background: tabColor(open) }),
-              h.b.children(open.title),
-              ...(state ? [h.span.children(`· ${stateWord(tr, state)}`)] : []),
+              h.span.class('sign').children(says ? signOf(h, look, says.sign) : pageSign(h, own, open)),
+              h.b.attr('title', open.title).children(open.title),
+              ...(says?.words ? [wordsOf(h, look, says)] : []),
             ]
           : []),
       ),
@@ -145,10 +156,7 @@ export const tabrow = <M>(
           ),
         h.span
           .class('lt')
-          .children(
-            `${t('layout.title', 'Layout')}: ${layoutName(tr, layout).toLowerCase()}`,
-            sign(h, 'chevD', 9, ' margin-left: 5px;'),
-          ),
+          .children(`${t('layout.title', 'Layout')}: ${layoutName(tr, layout).toLowerCase()}`, sign(h, 'chevD', 12)),
       ),
     h.div
       .id('rightShow')

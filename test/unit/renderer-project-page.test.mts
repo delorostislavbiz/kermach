@@ -838,8 +838,11 @@ describe('renderer/next: the minimal project page', () => {
   const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
   /** The ids of the page, in the order of the document, as the legacy page had them; test/smoke/ reads them too. */
   const idsRecord = recorded('project-ids');
-  /** divergence: D-100. The parts that went in 1.5.0: the strip of tabs, the old head and buttons of the list, the plain name. */
-  const GONE = ['termCount', 'sideAdds', 'sideSet', 'tabs', 'plus', 'bgBtn', 'pColor', 'pIcon', 'pName', 'bgList'];
+  /** divergence: D-100. The parts that went in 1.5.0: the strip of tabs, the old head and buttons of the list, the plain name, the strip of colour in the head. */
+  const GONE = [
+    ...['termCount', 'sideAdds', 'sideSet', 'tabs', 'plus', 'bgBtn'],
+    ...['sideTint', 'pColor', 'pIcon', 'pName', 'bgList'],
+  ];
 
   it('P25, P1, P2, P5, P7, P8, P11, P23, P28: the cases "three tabs" and "empty" draw every recorded id but those of D-100, in its order', async () => {
     for (const drawn of [ProjectFrameCases.threeTabs, ProjectFrameCases.empty])
@@ -912,7 +915,7 @@ describe('renderer/next: the minimal project page', () => {
       Effect.sync(() => {
         expect([page.textOf('sideName'), page.textOf('sidePath')]).toEqual(['Shop', 'D:/work/shop']);
         expect(page.byId('sidePath')?.attrs['title']).toBe('D:/work/shop');
-        expect(page.byId('sideTint')?.attrs['style']).toMatch(/#3366cc/i);
+        expect(page.byId('sideIcon')?.attrs['style']).toMatch(/--p: ?#3366cc/i);
         expect(page.byId('sideIcon')?.children.some((c) => (c as TestHost.TestElement).tag === 'svg')).toBe(true);
       }),
     );
@@ -927,7 +930,7 @@ describe('renderer/next: the minimal project page', () => {
         page.fake.fire('project:changed');
         yield* page.wait(50);
         expect(page.textOf('sideName')).toBe('Bakery');
-        expect(page.byId('sideTint')?.attrs['style']).toMatch(/#e0883a/i);
+        expect(page.byId('sideIcon')?.attrs['style']).toMatch(/--p: ?#e0883a/i);
       }),
     );
   });
@@ -982,7 +985,7 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
-  it('P11: the line above the terminal: the colour, the name and the state of the open tab, and the layout', async () => {
+  it('P11: the line above the terminal: the sign, the name and the state of the open tab, as its row has them, and the layout', async () => {
     const sessions = [
       tab('a', { title: 'Claude', kind: 'claude', color: '#2091F6', state: 'working' }),
       tab('b', { title: 'Codex', kind: 'codex', color: '#ECA855', state: 'waiting' }),
@@ -990,20 +993,22 @@ describe('renderer/next: the minimal project page', () => {
     ];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>
       Effect.gen(function* () {
-        const dot = () => (page.byId('curTab')?.children[0] as TestHost.TestElement | undefined)?.attrs['style'];
+        const parts = () => (page.byId('curTab')?.children ?? []) as readonly TestHost.TestElement[];
+        const words = () => parts().map(Locator.textOf);
+        const state = () => parts()[2]?.attrs['data-state'];
         expect(page.textOf('curTab')).toBe('');
         yield* page.measured();
-        expect(page.textOf('curTab')).toBe('Claude· working');
-        expect(page.byId('curTab')?.children.map((c) => (c as TestHost.TestElement).tag)).toEqual(['i', 'b', 'span']);
-        expect(dot()).toMatch(/#2091F6/i);
-        // Codex with the colour of its kind is drawn in its own (project-page.js tabColor).
+        expect(words()).toEqual(['', 'Claude', 'Working']);
+        expect(parts()[0]?.attrs['class']).toBe('sign');
+        expect(state()).toBe('working');
         page.fake.fire('term:show', 'b');
         yield* page.wait();
-        expect(page.textOf('curTab')).toBe('Codex· needs a reply');
-        expect(dot()).toMatch(/#9B7BEA/i);
+        expect(words()).toEqual(['', 'Codex', 'Waits for your answer']);
+        expect(state()).toBe('waiting');
         page.fake.fire('term:show', 'c');
         yield* page.wait();
-        expect(page.textOf('curTab')).toBe('Old· failed to start');
+        expect(words()).toEqual(['', 'Old', 'Did not start: no such file']);
+        expect(state()).toBe('failed');
         expect(page.textOf('layoutBtn')).toBe('Layout: single');
       }),
     );

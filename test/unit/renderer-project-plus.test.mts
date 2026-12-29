@@ -69,7 +69,7 @@ type Page = {
   /** What the mount of the plugins was last given. */
   readonly plugins: () => any;
   readonly questions: () => readonly string[];
-  /** What the rows say of a tab that did not start. */
+  /** What the rows of the list say of a tab that did not start. */
   readonly tips: () => readonly string[];
   readonly answer: (yes: boolean) => Effect.Effect<void>;
   readonly wait: (ms?: number) => Effect.Effect<void>;
@@ -155,7 +155,9 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         plugins: () => mount('Plugins')?.mount.args,
         questions: () => all('dialog.root').map(Locator.textOf),
         tips: () =>
-          (page.all(Locator.attr('data-state', 'failed')) as readonly TestHost.TestElement[]).map(Locator.textOf),
+          (page.all(Locator.attr('data-state', 'failed')) as readonly TestHost.TestElement[])
+            .filter((el) => el.parent?._tag !== 'Element' || el.parent.attrs['id'] !== 'curTab')
+            .map(Locator.textOf),
         answer: (yes) =>
           Effect.suspend(() => {
             const [button] = all(yes ? 'dialog.ok' : 'dialog.cancel');

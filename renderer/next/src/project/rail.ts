@@ -1,6 +1,7 @@
 // The section "Projects" of the left panel (docs/renderer-inventory.md P7, the menu §7.2 "Projects section "...""), from
-// renderer/project-page.js:252-422 (t2073, t2084): every project with the dot of its state and the number of its tabs, a
-// dash when it has no window. A click on a row brings that project's window forward or opens it (`projects:railOpen`);
+// renderer/project-page.js:252-422 (t2073, t2084), with the look of 1.5.0 (plan §4.3, point 9): every project with its tile, its
+// name, and in words how many of its tabs need the person, or else work. The number of all its tabs, or that it has no window,
+// is in the hint. A click on a row brings that project's window forward or opens it (`projects:railOpen`);
 // the row of this window does nothing. Ctrl+1...9 (Cmd on the Mac) pick the rows 1...9 in the order of the section: the
 // key is keys.ts, the row is here (`railRows`).
 // - The list is main's (`projects:rail`, the query ProjectsRail): asked again on `projects:railChanged` (its Reactivity
@@ -9,7 +10,8 @@
 //   `prefs:changed` from another window, D-036); the legacy page keeps them in its localStorage (`kermach.rail`) and hears
 //   the other windows by `storage`. The old `kermach.railOff` came over with the import (main/window-prefs.ts cleanRail).
 // - The "..." menu has three groups with one item checked in each; with a height of its own (the handle) no height is
-//   checked. A click on the heading folds the section to it and opens it again at the height before (`back`).
+//   checked. A click on the heading folds the section to it and opens it again at the height before (`back`). Folded, the
+//   heading says how many tabs of all the projects need the person, as nothing else there would.
 // - The handle above the heading drags the height: the tab list above keeps 72 px, the section keeps its heading. The
 //   height is drawn while the mouse moves and written once, when it is let go (`RailGrip`).
 // The ids and classes are those of the legacy page: its style sheets know the section by them.
@@ -21,9 +23,7 @@ import { AdapterError } from '../adapter/errors.ts';
 import { ProjectsRail } from '../adapter/projects.ts';
 import type { Translator } from '../shared/i18n.ts';
 import { ProjectArt, safeColor } from '../shared/icons.ts';
-import type { LookValue } from '../shared/look.ts';
 import type { MenuEntry } from '../shared/menu.ts';
-import { stateSign } from '../shared/states.ts';
 import { sign } from '../shared/sign.ts';
 
 /** The settings of the section, as main keeps them (contract/shapes.ts Rail). */
@@ -171,7 +171,7 @@ export const RailGrip = Mount.makeStream('RailGrip', { args: {} }, (grip: HTMLEl
           const y0 = ev.clientY;
           const h0 = box.getBoundingClientRect().height;
           const room = Math.max(0, (doc.getElementById('list')?.getBoundingClientRect().height ?? 0) - 72);
-          const min = grip.offsetHeight + (doc.getElementById('sideProjCap')?.offsetHeight ?? 0) + 4;
+          const min = grip.offsetHeight + (doc.getElementById('sideProjCap')?.offsetHeight ?? 0) + 17;
           const max = Math.max(min, h0 + room);
           let px = Math.round(h0);
           Queue.offerUnsafe(queue, { phase: 'down', px });
@@ -195,7 +195,6 @@ export const RailGrip = Mount.makeStream('RailGrip', { args: {} }, (grip: HTMLEl
 
 export type RailProps<M> = {
   readonly tr: Translator;
-  readonly look: LookValue;
   readonly rail: Rail;
   readonly cfg: RailCfg;
   /** The handle is held. */
@@ -210,13 +209,23 @@ export type RailProps<M> = {
   readonly grip: (grab: Grab) => M;
 };
 
-/** #sideProj: the handle, the heading with "..." and the rows, as the legacy `paintRail` writes them. */
+/** How many tabs of a project need the person, and of one where none does, how many work; '' none. */
+const need = (tr: Translator, n: number): string =>
+  tr.n('page.railNeed', n, ['{n} needs you', '{n} need you', '{n} need you']);
+const saysOf = (tr: Translator, r: RailRow): string =>
+  r.waiting
+    ? need(tr, r.waiting)
+    : r.working
+      ? tr.n('page.railBusy', r.working, ['{n} working', '{n} working', '{n} working'])
+      : '';
+
+/** #sideProj: the handle, the heading with "..." and the rows. */
 export const railView = <M>(h: Html.H<M>, p: RailProps<M>) => {
   const { t } = p.tr;
   const rows = railRows(p.rail, p.cfg);
-  const waiting = p.rail.all.filter((r) => r.waiting > 0).length;
+  const waiting = p.rail.all.reduce((sum, r) => sum + r.waiting, 0);
   const { height } = p.cfg;
-  // Main's list has come: it names the project of the window. Until then no "· 0" (D-065).
+  // Main's list has come: it names the project of the window. Until then no ", 0" (D-065).
   const listed = p.rail.me !== '' || rows.length > 0;
   const row = (r: RailRow, i: number) => {
     const c = safeColor(r.color);
@@ -241,21 +250,17 @@ export const railView = <M>(h: Html.H<M>, p: RailProps<M>) => {
       .on('click', p.open(r.id))
       .children(
         h.span
-          .class('tile')
-          .attr('style', `--pc:${c}`)
-          .children(
-            h.i,
-            ProjectArt(h, { key: `art-${r.id}`, props: { icon: r.icon, image: r.image, color: c, size: 13 } }),
-          ),
+          .class('ptile')
+          .attr('style', `--p:${c}`)
+          .children(ProjectArt(h, { key: `art-${r.id}`, props: { icon: r.icon, image: r.image, color: c, size: 16 } })),
         h.span.class('n').children(r.name),
-        h.span.class('d').children(code ? stateSign(h, p.look, code, 16) : null),
-        h.span.class('k').children(has ? String(r.tabs || 0) : '–'),
+        h.span.class('k').children(saysOf(p.tr, r)),
       );
   };
   return h.div
     .id('sideProj')
     .class(`h-${height}`, height === 'cap' && 'off', p.dragging && 'drag')
-    .attr('style', height === 'px' ? `height: ${p.cfg.px}px` : undefined)
+    .attr('style', `--rows: ${rows.length}${height === 'px' ? `; --own: ${p.cfg.px}px; height: ${p.cfg.px}px` : ''}`)
     .children(
       h.div
         .class('grip')
@@ -269,16 +274,22 @@ export const railView = <M>(h: Html.H<M>, p: RailProps<M>) => {
         .attr('role', 'button')
         .on('click', p.fold)
         .children(
-          h.span.class('ch').children(sign(h, 'chevD', 9)),
-          h.span.class('tx').children(`${t('page.railProjects', 'Projects')}${listed ? ` · ${rows.length}` : ''}`),
-          h.span.class('w').children(waiting ? t('page.railWaitN', '{n} waiting', { n: waiting }) : ''),
+          h.span
+            .class('tx')
+            .children(
+              listed
+                ? t('page.grpHead', '{name}, {n}', { name: t('page.railProjects', 'Projects'), n: rows.length })
+                : t('page.railProjects', 'Projects'),
+            ),
+          h.span.class('w').children(height === 'cap' && waiting ? need(p.tr, waiting) : ''),
           h.span
             .class('more')
             .id('sideProjMore')
             .ref(RailMore)
             .attrs({ role: 'button', title: t('page.railSettings', 'Section settings') })
             .on('click', p.more)
-            .children(sign(h, 'more', 15)),
+            .children(sign(h, 'more', 16)),
+          h.span.class('ch').children(sign(h, height === 'cap' ? 'chevR' : 'chevD', 12)),
         ),
       h.div.id('sideProjList').children(...rows.map(row)),
     );

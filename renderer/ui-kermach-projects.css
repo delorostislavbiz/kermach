@@ -78,9 +78,8 @@ html:is([data-ui="kermach"], [data-ui="termius"]) .group.turn.shut .chev { anima
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row { height: 48px; gap: 12px; padding: 0 10px; border-radius: var(--corner, 7px); transition: background .15s, padding .2s; }
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row:not(.need):hover { background: var(--selected); }
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row:hover { padding-left: 14px; }
-/* Плитка 30×30 радиус 8 с тинтом цвета проекта: .strip — на всю плитку с прозрачностью --tint-a, её фон — цвет проекта (по нему step3-6 узнаёт цвет). */
-html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row .pic { position: relative; width: 30px; height: 30px; border-radius: var(--corner, 8px); overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row .pic .strip { position: absolute; inset: 0; width: auto; height: auto; border-radius: 0; opacity: var(--tint-a, .18); }
+/* Плитка 30×30, радиус 8. Её цвет — .ptile в ui-kermach.css, один для обоих окон. */
+html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row .pic { position: relative; width: 30px; height: 30px; border-radius: var(--corner, 8px); }
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row .pic svg { position: relative; width: 16px; height: 16px; }
 /* Имя и подпись строки — только окна «Проекты» (t1678, d388): в окне проекта у имени вкладки свои 13/16 px (index.html .term .n). */
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools)) .text { gap: 2px; }
@@ -266,7 +265,6 @@ html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile:hover { background: var(--selected); border-color: var(--line-strong); }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .top { gap: 8px; min-width: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .tpic { position: relative; width: 24px; height: 24px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--corner, 6px); overflow: hidden; }
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .tpic .strip { position: absolute; inset: 0; width: auto; height: auto; border-radius: 0; opacity: var(--tint-a, .18); }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .tpic :is(svg, img) { position: relative; width: 14px; height: 14px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .n { font-size: var(--fs-name, 13px); font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .tpath { display: flex; min-width: 0; padding-left: 32px; font-size: var(--fs-cap, 11px); color: var(--muted); white-space: nowrap; overflow: hidden; }

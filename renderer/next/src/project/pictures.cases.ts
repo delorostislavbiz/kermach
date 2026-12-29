@@ -1,7 +1,7 @@
 // The pictures of docs/design as `Case`s, with the same made-up names and numbers, so that the picture and the real part
 // can stand side by side (plan 1.5.0 §4). `listOfTabs` is list-of-tabs.png: a row of each kind in the list on the left.
 import { Case } from 'effect/ui/testing';
-import { measured, projectPage, session } from './frame.cases.ts';
+import { measured, projectPage, railProject, session } from './frame.cases.ts';
 import { ProjectFrame, ProjectMessage } from './frame.ts';
 import { PAGE_END } from './tabs.ts';
 
@@ -73,11 +73,20 @@ const MATES: Readonly<Record<string, unknown>> = {
   },
 };
 
+/** The projects of window-termius-dark.png, this window's first. */
+const PROJECTS = [
+  railProject('p1', 'shop-backend', 0, { color: '#FF8A00', icon: 'cart', open: true, tabs: 15, waiting: 2 }),
+  railProject('p2', 'mobile-app', 1, { color: '#A000A0', icon: 'phone', open: true, tabs: 3, waiting: 1 }),
+  railProject('p3', 'landing-page', 2, { color: '#2091F6', icon: 'globe', open: true, tabs: 2, working: 2 }),
+];
+
 export const PictureCases = Case.make(ProjectFrame, {
   listOfTabs: {
     props: {},
-    layer: projectPage(PICTURE_TABS, { 'plugin:call': (_id: unknown, cmd: unknown) => MATES[String(cmd)] ?? null })
-      .layer,
+    layer: projectPage(PICTURE_TABS, {
+      'plugin:call': (_id: unknown, cmd: unknown) => MATES[String(cmd)] ?? null,
+      'projects:rail': () => ({ current: 'p1', projects: PROJECTS }),
+    }).layer,
     messages: listOfTabs,
   },
 });

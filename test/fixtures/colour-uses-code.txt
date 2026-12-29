@@ -1161,7 +1161,7 @@ ProjectNoDeps | style | --tab-c: own
 
 ## renderer/next/src/project/header.ts
 svgOf | stroke | currentColor
-HeaderNoDeps | style | background: color
+HeaderNoDeps | style | --p: color
 HeaderNoDeps | background | var(--accent)
 
 ## renderer/next/src/project/keys.ts
@@ -1190,7 +1190,8 @@ PlusNoDeps | view | item(#9B7BEA)
 PlusNoDeps | view | item(#8E8E93)
 
 ## renderer/next/src/project/rail.ts
-railView | style | --pc: $(c)
+railView | style | --p: $(c)
+railView | style | --rows: $(rows.length)$()
 
 ## renderer/next/src/project/right-view.ts
 badgeStyle | background | var(--wait-badge)
@@ -1207,15 +1208,12 @@ KIND_COLORS | #20A98C
 paneHead | style | background: $(colorOfTab(p))
 closeX | color | colorOf(muted)
 closeX | color | #8D91A5
-wordsOf | style | --c: $()
-wordsOf | style | stateColor(connecting, done)
 DOC | color | #E0A458
 ownTile | style | --p: $(c)
 
 ## renderer/next/src/project/tabrow.ts
 tabColor | #ECA855
 tabColor | #9B7BEA
-tabrow | style | background: tabColor(open)
 tabrow | stroke | currentColor
 tabrow | background | var(--wait-badge)
 tabrow | color | #111
@@ -1265,7 +1263,7 @@ agents | tinted(bot, muted, #8D91A5)
 state | style | color: stateColor(d.look, name)
 
 ## renderer/next/src/projects/row.ts
-picture | style | background: safeColor(p.color)
+picture | style | --p: safeColor(p.color)
 tableHead | stateIcon(waiting)
 tableHead | stateIcon(working)
 tableHead | stateIcon(done)
@@ -1287,7 +1285,7 @@ sideButton | tinted(sidebar, text, #C9D0DC)
 
 ## renderer/next/src/projects/tile.ts
 tile | style | --c: color
-tile | style | background: color
+tile | style | --p: color
 
 ## renderer/next/src/shared/agent-logos-data.ts
 AGENT_LOGOS | markup | fill: #D97757

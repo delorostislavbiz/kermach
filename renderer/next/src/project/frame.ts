@@ -1893,7 +1893,6 @@ const ProjectNoDeps = Html.component({
               foot: SideRows({ press: model.navPress }).pipe(Mount.map((rows) => Msg.NavRowsGot(rows))),
               projects: railView(h, {
                 tr,
-                look: h.reads.look,
                 rail: model.rail,
                 cfg: model.prefs.rail,
                 dragging: model.railDrag,
@@ -1911,7 +1910,10 @@ const ProjectNoDeps = Html.component({
               .children(
                 tabrow(h, {
                   tr,
+                  look: h.reads.look,
+                  own: h.reads.own,
                   open: panes.find((p) => p.sid === active),
+                  now: model.rows.now,
                   layout: lay?.kind ?? 'one',
                   onLayout: Msg.OpenedLayout(),
                   layoutOpen: layoutUi.menu !== null,

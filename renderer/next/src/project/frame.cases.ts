@@ -54,7 +54,7 @@ export const EVERY_STATE = [
 ];
 
 /** A project of the section "Projects" as main lists it (main/app.ts `projects:rail`). */
-const railProject = (id: string, name: string, place: number, more: Record<string, unknown> = {}) => ({
+export const railProject = (id: string, name: string, place: number, more: Record<string, unknown> = {}) => ({
   id,
   name,
   color: '#3366cc',
