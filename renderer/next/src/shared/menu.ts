@@ -9,7 +9,8 @@
 // - An item with `items` opens another menu beside it: by the pointer, by a press, Enter or →, and ← closes it. That menu
 //   is of the kit too, in the top layer, so a menu that scrolls does not cut it. `Closed` says the item chosen in it.
 // - With a `note` at one of the items the menu is a wide one, of a name and a line under it (docs/design/README.md, "Menu").
-// - The kit puts the focus into the menu, and gives it back only to a button of its own: `GiveBack` does that here.
+// - The kit puts the focus into the menu, and gives it back only to a button of its own: `GiveBack` does that here. The kit
+//   takes the repeats of a held key for new presses; `GiveBack` keeps them from choosing an item.
 import { Effect, Schema } from 'effect';
 import { Component, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';

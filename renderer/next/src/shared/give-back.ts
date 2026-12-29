@@ -48,8 +48,8 @@ export const giveBackTo = (doc: Document): readonly Element[] => {
 };
 
 /**
- * The repeats of a key that is still down when the menu goes are for nobody: they would go on into the
- * terminal, or answer the dialog that an item opens. The next press ends it.
+ * The repeats of a key that is still down when the menu comes or goes are for nobody: they would choose its first item, go
+ * on into the terminal, or answer the dialog that an item opens. The next press ends it.
  */
 const dropRepeats = (doc: Document): void => {
   const win = doc.defaultView;
@@ -74,8 +74,15 @@ export const GiveBack = Mount.makeStream('GiveBack', { beforeCommit: true }, (no
   Stream.callback<never>(() => {
     let leads = false;
     const chosen = (ev: Event): void => {
-      const chooses = !(ev instanceof KeyboardEvent) || ev.key === 'Enter' || ev.key === ' ';
-      leads = chooses && !!(ev.target as Element | null)?.closest?.('[data-leads]');
+      const on = ev.target as Element | null;
+      const key = ev instanceof KeyboardEvent ? ev : null;
+      const chooses = !key || key.key === 'Enter' || key.key === ' ';
+      // The press that opened the menu beside an item has put the focus on the first item there: held on, it would choose it.
+      if (chooses && key?.repeat && on?.closest?.('[role="menuitem"]')) {
+        key.preventDefault();
+        return key.stopPropagation();
+      }
+      leads = chooses && !!on?.closest?.('[data-leads]');
     };
     return Effect.acquireRelease(
       Effect.sync(() => {
@@ -83,6 +90,7 @@ export const GiveBack = Mount.makeStream('GiveBack', { beforeCommit: true }, (no
         node.addEventListener('keydown', (ev) => {
           if (ev.defaultPrevented) ev.stopPropagation();
         });
+        dropRepeats(node.ownerDocument);
         // Heard on the window, before the kit: it chooses in the same event, and the menu has gone after it.
         for (const type of CHOOSING) node.ownerDocument.defaultView?.addEventListener(type, chosen, { capture: true });
         return giveBackTo(node.ownerDocument);
