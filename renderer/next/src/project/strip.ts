@@ -13,18 +13,9 @@ import { Component, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { iconView, safeColor } from '../shared/icons.ts';
 import { TESTID } from '../shared/testids.ts';
-import {
-  closeX,
-  colorOfTab,
-  glyph,
-  marks,
-  reveal,
-  stateHint,
-  type TabActs,
-  tabClasses,
-  type TabLook,
-} from './tab-list.ts';
+import { closeX, colorOfTab, glyph, marks, stateHint, type TabActs, tabClasses, type TabLook } from './tab-list.ts';
 import { markClasses } from './drag.ts';
+import { reveal } from './reveal.ts';
 import { stateOf } from './tabrow.ts';
 import type { Pane } from './tabs.ts';
 

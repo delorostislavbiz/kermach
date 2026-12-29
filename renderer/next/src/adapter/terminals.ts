@@ -56,6 +56,10 @@ export const Tab = Schema.Struct({
   unseen: Schema.optional(Schema.Boolean),
   hushed: Schema.optional(Schema.Boolean),
   asks: Schema.optional(Schema.Boolean),
+  /** For its row: the tool a waiting agent asks permission for, the name of a system agent, a look of its own. */
+  perm: Schema.optional(Schema.String),
+  agentName: Schema.optional(Schema.String),
+  ownLook: Schema.optional(Schema.Boolean),
   /** The conversations of the tab's agents, as the plugins' hosts give them (`host.terminals()`); absent: none. */
   claudeSessionId: Schema.optional(Schema.String),
   codexSessionId: Schema.optional(Schema.String),
@@ -71,11 +75,16 @@ export const conversations = (s: {
   ...(s.codexSessionId ? { codexSessionId: s.codexSessionId } : {}),
 });
 
-/** What the rule "who needs the person" (main/tab-need.ts) reads beside the state; each only when it is so. */
-const needFacts = (s: typeof Session.Type): { unseen?: true; hushed?: true; asks?: true } => ({
+/** What the row of a tab reads beside the state (main/tab-need.ts, project/tab-words.ts); each only when it is so. */
+const rowFacts = (
+  s: typeof Session.Type,
+): { unseen?: true; hushed?: true; asks?: true; perm?: string; agentName?: string; ownLook?: true } => ({
   ...(s.unseen ? { unseen: true } : {}),
   ...(s.hushed ? { hushed: true } : {}),
   ...(s.reply?.ask ? { asks: true } : {}),
+  ...(s.state === 'waiting' && s.hook?.event === 'PermissionRequest' && s.hook.tool ? { perm: s.hook.tool } : {}),
+  ...(s.agentName ? { agentName: s.agentName } : {}),
+  ...(s.ownLook ? { ownLook: true } : {}),
 });
 
 export const tabOf = (s: typeof Session.Type): Tab => ({
@@ -99,7 +108,7 @@ export const tabOf = (s: typeof Session.Type): Tab => ({
   failed: !!s.failed,
   notice: s.notice ?? '',
   ...(s.pics ? { pics: true } : {}),
-  ...needFacts(s),
+  ...rowFacts(s),
   ...conversations(s),
 });
 

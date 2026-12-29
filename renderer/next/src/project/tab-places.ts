@@ -3,9 +3,12 @@
 // - while the pointer moves over the list, and for a second after, nothing moves;
 // - the row of the open tab does not move because the person looks at it, only when its state changes.
 // Inside a group the order is the person's own: it is the order of the strip, and nothing here changes it.
-import { Schema } from 'effect';
+// The mount of #list keeps the places and the clock of the words; the page keeps what it told last.
+import { type Cause, Effect, Queue, Schema, Stream } from 'effect';
+import { Mount } from 'effect/ui';
 import type { Need } from '../../../../main/tab-need.ts';
-import { groupOf, type RowFacts } from './tab-words.ts';
+import { ageParts, groupOf, type RowFacts } from './tab-words.ts';
+import { reveal } from './reveal.ts';
 
 /** How long a state holds before its row moves, and how long the list stands still after the pointer, in ms. */
 export const HOLD_MS = 1000;
@@ -66,14 +69,93 @@ export const settle = (
   return { places, again };
 };
 
-/** Whether two sets of places draw the same list. */
-export const samePlaces = (a: Places, b: Places): boolean => {
-  const sids = Object.keys(a);
-  return (
-    sids.length === Object.keys(b).length &&
-    sids.every((sid) => {
-      const [x, y] = [a[sid], b[sid]];
-      return !!x && !!y && x.group === y.group && x.state === y.state && x.to === y.to && x.since === y.since;
-    })
-  );
-};
+/** What the page knows of the rows: the group of each, and the time their words are said for (ms). */
+export const Rows = Schema.Struct({ groups: Schema.Record(Schema.String, Group), now: Schema.Finite });
+export type Rows = typeof Rows.Type;
+export const NO_PLACES: Rows = { groups: {}, now: 0 };
+
+const Flag = Schema.optional(Schema.Boolean);
+const Fact = Schema.Struct({
+  sid: Schema.String,
+  state: Schema.String,
+  alive: Flag,
+  connecting: Flag,
+  failed: Flag,
+  unseen: Flag,
+  hushed: Flag,
+  asks: Flag,
+  stateAt: Schema.optional(Schema.String),
+});
+/** What the mount reads of a tab: a pane, or a tab in the background. */
+export const factOf = (x: PlacedTab): typeof Fact.Type => ({
+  sid: x.sid,
+  state: x.state,
+  ...(x.alive === false ? { alive: false } : {}),
+  ...(x.connecting ? { connecting: true } : {}),
+  ...(x.failed ? { failed: true } : {}),
+  ...(x.unseen ? { unseen: true } : {}),
+  ...(x.hushed ? { hushed: true } : {}),
+  ...(x.asks ? { asks: true } : {}),
+  ...(x.stateAt ? { stateAt: x.stateAt } : {}),
+});
+
+/** How often the words are looked at again: the timer of the bottom line (bottom.ts). */
+const CLOCK_MS = 15_000;
+
+/**
+ * #list: tells the groups of the rows and the time when the list has to be drawn anew, and nothing when it would say the same. It
+ * brings the chosen row into view when it or the number of tabs changes (`key`), not on other redraws: a row that only changed its
+ * group does not move the list.
+ */
+export const ListRows = Mount.makeStream(
+  'ListRows',
+  { args: { key: Schema.String, open: Schema.String, tabs: Schema.Array(Fact) } },
+  (box: HTMLElement, first, changes) =>
+    Stream.callback<Rows>((queue: Queue.Queue<Rows, Cause.Done>) =>
+      Effect.gen(function* () {
+        const signal = yield* Effect.abortSignal;
+        let args = first;
+        let places: Places = {};
+        let stillUntil = 0;
+        let later: ReturnType<typeof setTimeout> | undefined;
+        let told = '';
+        const look = (): void => {
+          clearTimeout(later);
+          const now = Date.now();
+          const next = settle(places, args.tabs, { now, open: args.open, stillUntil });
+          ({ places } = next);
+          if (next.again) later = setTimeout(look, next.again);
+          const groups = Object.fromEntries(Object.entries(places).map(([sid, p]) => [sid, p.group]));
+          const says = JSON.stringify([groups, args.tabs.map((x) => ageParts(x.stateAt, now))]);
+          if (says === told) return;
+          told = says;
+          Queue.offerUnsafe(queue, { groups, now });
+        };
+        const still = (): void => {
+          stillUntil = Date.now() + HOLD_MS;
+        };
+        box.addEventListener('pointermove', still, { passive: true, signal });
+        box.addEventListener('wheel', still, { passive: true, signal });
+        reveal(box, false);
+        look();
+        const clock = setInterval(look, CLOCK_MS);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            clearInterval(clock);
+            clearTimeout(later);
+          }),
+        );
+        yield* changes.pipe(
+          Stream.runForEach((next) =>
+            Effect.sync(() => {
+              const moved = next.key !== args.key;
+              args = next;
+              look();
+              if (moved) reveal(box, false);
+            }),
+          ),
+          Effect.forkScoped,
+        );
+      }),
+    ),
+);

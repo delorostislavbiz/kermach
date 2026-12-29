@@ -1287,6 +1287,8 @@
  "page.grpNeed": "Нужны вы",
  "page.grpWork": "Работают",
  "page.grpQuiet": "Тихо",
+ "page.grpHead": "{name}, {n}",
+ "page.rowAgent": "агент",
  "page.podklyuchaetsya": "подключается…",
  "page.pokazatPanel": "Показать панель",
  "page.proekt": " (проект)",

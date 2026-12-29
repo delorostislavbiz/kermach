@@ -68,6 +68,10 @@ export const Pane = Schema.Struct({
   unseen: Schema.optional(Schema.Boolean),
   hushed: Schema.optional(Schema.Boolean),
   asks: Schema.optional(Schema.Boolean),
+  /** For its row: the tool a waiting agent asks permission for, the name of a system agent, a look of its own. */
+  perm: Schema.optional(Schema.String),
+  agentName: Schema.optional(Schema.String),
+  ownLook: Schema.optional(Schema.Boolean),
 });
 export type Pane = typeof Pane.Type;
 /** A page tab of a plugin, not a terminal. */
@@ -90,6 +94,11 @@ export const Bg = Schema.Struct({
   unseen: Schema.optional(Schema.Boolean),
   hushed: Schema.optional(Schema.Boolean),
   asks: Schema.optional(Schema.Boolean),
+  /** For its row: the tool a waiting agent asks permission for, the name of a system agent, a look of its own. */
+  perm: Schema.optional(Schema.String),
+  agentName: Schema.optional(Schema.String),
+  runs: Schema.optional(Schema.String),
+  stateAt: Schema.optional(Schema.String),
 });
 export type Bg = typeof Bg.Type;
 
@@ -172,11 +181,13 @@ const cacheTimes = (tab: Tab, before: number) => {
   return { ...(tab.stateAt ? { stateAt: tab.stateAt } : {}), ...(warmSentAt ? { warmSentAt } : {}) };
 };
 
-/** What the rule "who needs the person" reads beside the state, each only when it is so (main/tab-need.ts). */
-const needFacts = (t: Pick<Tab, 'unseen' | 'hushed' | 'asks'>) => ({
+/** What the row of a tab reads beside the state, each only when it is so (main/tab-need.ts, tab-words.ts). */
+const rowFacts = (t: Pick<Tab, 'unseen' | 'hushed' | 'asks' | 'perm' | 'agentName'>) => ({
   ...(t.unseen ? { unseen: true } : {}),
   ...(t.hushed ? { hushed: true } : {}),
   ...(t.asks ? { asks: true } : {}),
+  ...(t.perm ? { perm: t.perm } : {}),
+  ...(t.agentName ? { agentName: t.agentName } : {}),
 });
 
 /** A pane after a new list in which its tab is `tab`. */
@@ -185,13 +196,14 @@ const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   if (!tab) return p.lost ? { ...p, lost: false, alive: false } : p;
   const { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card, state, connecting } = tab;
   const { claudeSessionId: _c, codexSessionId: _x, stateAt: _s, warmSentAt: before, pics: _p, ...kept } = p;
-  const { unseen: _u, hushed: _h, asks: _a, ...rest } = kept;
+  const { unseen: _u, hushed: _h, asks: _a, perm: _r, agentName: _n, ownLook: _l, ...rest } = kept;
   p = {
     ...rest,
     ...conversations(tab),
     ...cacheTimes(tab, before ?? 0),
     ...(tab.pics ? { pics: true } : {}),
-    ...needFacts(tab),
+    ...rowFacts(tab),
+    ...(tab.ownLook ? { ownLook: true } : {}),
   };
   const look = { title, color, runs, icon, bypass, warm, warmLast, ctxWin, ctxRun, card };
   // The words on the lost link are forgotten, so that a second loss writes them again.
@@ -246,7 +258,8 @@ export const paneOf = ({
   ...cacheTimes({ warmLast, ...ids } as Tab, 0),
   ...conversations(ids),
   ...(ids.pics ? { pics: true } : {}),
-  ...needFacts(ids),
+  ...rowFacts(ids),
+  ...(ids.ownLook ? { ownLook: true } : {}),
 });
 
 /**
@@ -279,7 +292,15 @@ export const taken = (now: Tabs, list: readonly Tab[], making = false): Tabs => 
   const order = [...listed, ...left];
   const background = list
     .filter((t) => t.hidden && t.alive && !has(now.panes, t.sid))
-    .map((t) => ({ sid: t.sid, title: t.title || t.sid, state: t.state, kind: t.kind, ...needFacts(t) }));
+    .map((t) => ({
+      sid: t.sid,
+      title: t.title || t.sid,
+      state: t.state,
+      kind: t.kind,
+      ...(t.runs ? { runs: t.runs } : {}),
+      ...(t.stateAt ? { stateAt: t.stateAt } : {}),
+      ...rowFacts(t),
+    }));
   const active = has(panes, now.active) ? now.active : '';
   // An agent recognised in a terminal that was shown later than the agent shown last takes its place (project-page.js:2232).
   let { agent } = now;
@@ -313,7 +334,7 @@ export const listed = (now: Tabs, list: readonly Tab[], making = false): Tabs =>
   return sid ? onScreen(next, sid) : next;
 };
 
-/** Whether two lists of the background say the same: the tabs in their order, each with its name, state and kind, and what the rule of need reads. */
+/** Whether two lists of the background say the same: the tabs in their order, each with its name, state and kind, and what its row says. */
 export const sameBackground = (a: readonly Bg[], b: readonly Bg[]): boolean =>
   a.length === b.length &&
   a.every((x, i) => {
@@ -326,7 +347,11 @@ export const sameBackground = (a: readonly Bg[], b: readonly Bg[]): boolean =>
       x.kind === y.kind &&
       x.unseen === y.unseen &&
       x.hushed === y.hushed &&
-      x.asks === y.asks
+      x.asks === y.asks &&
+      x.perm === y.perm &&
+      x.agentName === y.agentName &&
+      x.runs === y.runs &&
+      x.stateAt === y.stateAt
     );
   });
 

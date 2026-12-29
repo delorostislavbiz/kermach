@@ -46,6 +46,8 @@ export type TabDragSays = typeof TabDragSays.Type;
 export const Drag = Schema.Struct({
   sid: Schema.String,
   at: Schema.Finite,
+  /** The row or the tab the line is drawn at. */
+  place: Place,
   part: Schema.Finite,
   parted: Schema.Boolean,
 });
@@ -86,7 +88,7 @@ export const aimed = (d: Drag, spot: Spot, keys: readonly string[], lay: Layout 
   const part = partOf(lay, spot);
   if (part >= 0) return { ...d, part, parted: true };
   const parted = spot.over ? false : d.parted;
-  return { ...d, part: -1, parted, at: parted ? d.at : indexOf(keys, spot.place) };
+  return { ...d, part: -1, parted, ...(parted ? {} : { at: indexOf(keys, spot.place), place: spot.place }) };
 };
 
 /** What a release does: a part takes the tab, the tab moves to its place, or nothing. */
@@ -105,12 +107,10 @@ export const ended = (
 /** The marks of a drag (`markAt`, `drag-src`): the tab carried, and the line before one tab or after the last. */
 export type Marks = { readonly src: string; readonly before: string; readonly after: string };
 export const NO_MARKS: Marks = { src: '', before: '', after: '' };
-export const marksOf = (d: Drag | null, keys: readonly string[]): Marks => {
+export const marksOf = (d: Drag | null): Marks => {
   if (!d) return NO_MARKS;
   if (d.part >= 0 || d.parted || d.at < 0) return { ...NO_MARKS, src: d.sid };
-  const before = keys[d.at];
-  if (before !== undefined) return { src: d.sid, before, after: '' };
-  return { src: d.sid, before: '', after: keys[Math.min(d.at, keys.length) - 1] ?? '' };
+  return { src: d.sid, before: d.place.before ?? '', after: d.place.after ?? '' };
 };
 /** The classes a row or a tab takes from the marks. */
 export const markClasses = (m: Marks | undefined, sid: string) => [
@@ -163,10 +163,13 @@ export const tabDrags: Stream.Stream<TabDragSays> = Stream.callback<TabDragSays>
       };
       const spotOf = (e: MouseEvent, box: typeof Box.Type): Spot => {
         const el = boxOf(box);
+        const all = el ? Array.from(el.querySelectorAll<HTMLElement>(':scope > [data-sid]')) : [];
+        // A row moves inside its own group: the group says the state of the tab, not a wish of the person.
+        const g = all.find((r) => r.dataset['sid'] === press?.sid)?.dataset['g'];
         const rows: Row[] = [];
-        for (const r of el ? Array.from(el.querySelectorAll<HTMLElement>(':scope > [data-sid]')) : []) {
+        for (const r of all) {
           // A row of a folded group is not on the screen (t2108).
-          if (!r.offsetParent) continue;
+          if (!r.offsetParent || r.dataset['g'] !== g) continue;
           const b = r.getBoundingClientRect();
           rows.push({
             sid: r.dataset['sid'] ?? '',

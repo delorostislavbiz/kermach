@@ -56,14 +56,21 @@ const askedFor = (perm: string | undefined): Text =>
   !perm ? WAITS : perm === 'AskUserQuestion' ? QUESTION : RUNS.has(perm.toLowerCase()) ? COMMAND : PERMISSION;
 
 const MIN = 60_000;
-/** "3 min", "2 h", "4 d"; '' for less than a minute and for no time. Never seconds: the line is drawn each 15 seconds. */
-export const ageOf = ({ t }: Translator, at: string | undefined, now: number): string => {
+/** How long ago, as the words count it: minutes, from an hour hours, from two days days. Never seconds: the clock goes by 15 of them. */
+export const ageParts = (at: string | undefined, now: number): readonly ['min' | 'h' | 'd', number] | null => {
   const ms = at ? now - Date.parse(at) : Number.NaN;
-  if (!(ms >= MIN)) return '';
+  if (!(ms >= MIN)) return null;
   const min = Math.floor(ms / MIN);
-  if (min < 60) return t('page.ageMin', '{n} min', { n: min });
+  if (min < 60) return ['min', min];
   const h = Math.floor(min / 60);
-  return h < 48 ? t('page.ageHour', '{n} h', { n: h }) : t('page.ageDay', '{n} d', { n: Math.floor(h / 24) });
+  return h < 48 ? ['h', h] : ['d', Math.floor(h / 24)];
+};
+/** "3 min", "2 h", "4 d"; '' for less than a minute and for no time. */
+const ageOf = ({ t }: Translator, at: string | undefined, now: number): string => {
+  const [unit, n] = ageParts(at, now) ?? ['', 0];
+  if (unit === 'min') return t('page.ageMin', '{n} min', { n });
+  if (unit === 'h') return t('page.ageHour', '{n} h', { n });
+  return unit === 'd' ? t('page.ageDay', '{n} d', { n }) : '';
 };
 
 /** The state as the table of the states has it, from what is known of the tab; '' none. */
@@ -118,3 +125,15 @@ export const rowWords = (tr: Translator, x: RowFacts, now: number, bg = false): 
 
 /** A finished tab that the person has not opened yet has a bold name, as those that need the person. */
 export const isBold = (x: RowFacts): boolean => groupOf(x) === 'you' || (x.state === 'done' && !!x.unseen);
+
+/** The name of the agent at the right of a row; '' for a plain terminal. */
+export const agentOf = (x: {
+  readonly kind: string;
+  readonly runs?: string | undefined;
+  readonly agentName?: string | undefined;
+}): string =>
+  x.agentName ??
+  ({ claude: 'Claude', codex: 'Codex', credits: 'Claude Agent' } as Readonly<Record<string, string>>)[
+    x.runs || x.kind
+  ] ??
+  '';

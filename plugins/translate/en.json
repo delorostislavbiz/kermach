@@ -1345,6 +1345,8 @@
  "page.grpNeed": "Needs you",
  "page.grpWork": "Working",
  "page.grpQuiet": "Quiet",
+ "page.grpHead": "{name}, {n}",
+ "page.rowAgent": "agent",
  "page.podklyuchaetsya": "connecting…",
  "page.pokazatPanel": "Show sidebar",
  "page.proekt": " (project)",

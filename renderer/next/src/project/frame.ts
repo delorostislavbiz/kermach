@@ -173,6 +173,7 @@ import {
   withTags,
 } from './companions.ts';
 import { frameColor, paneHead } from './tab-list.ts';
+import { NO_PLACES, Rows } from './tab-places.ts';
 import {
   closed,
   closing,
@@ -385,6 +386,8 @@ const Msg = UiSchema.TaggedEnum({
   /** "Hide sidebar", "Show sidebar" (P3); the head of a group (P13). */
   HidSide: { off: Schema.Boolean },
   FoldedGroup: { g: Schema.String },
+  /** The groups of the rows of the list and the time of their words (tab-places.ts). */
+  RowsTold: { rows: Rows },
   /** The window's own project, for the hosts of the plugins; a plugin opened or closed a tab (request 16). */
   GotProject: { project: Project },
   /** Which plugins are on (companions.ts); what "Roadmap" told: the main tab, the companions (its answer or its event). */
@@ -808,6 +811,7 @@ const ProjectNoDeps = Html.component({
     project: Schema.NullOr(Project),
     /** The tab carried with the mouse (P20), null none. */
     drag: Schema.NullOr(Drag),
+    rows: Rows,
     /** The section "Projects" (P7): main's list, where its menu is open, the handle held. */
     rail: Rail,
     railMenu: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
@@ -902,6 +906,7 @@ const ProjectNoDeps = Html.component({
     rail: NO_RAIL,
     railMenu: null,
     railDrag: false,
+    rows: NO_PLACES,
   }),
   update: {
     // The layout of the file is read before the first tabs (P35): they take their parts at once, not across the whole window.
@@ -1577,12 +1582,16 @@ const ProjectNoDeps = Html.component({
       const keys = stripKeys(tabs);
       if (says._tag === 'Began')
         return keys.includes(says.sid)
-          ? $.evolve({ drag: { sid: says.sid, at: -1, part: -1, parted: false } })
+          ? $.evolve({ drag: { sid: says.sid, at: -1, place: { before: null, after: null }, part: -1, parted: false } })
           : $.model;
       if (!drag) return $.model;
       if (says._tag === 'Aimed') {
         const next = aimed(drag, says.spot, keys, layout.lay);
-        const same = next.at === drag.at && next.part === drag.part && next.parted === drag.parted;
+        const same =
+          next.at === drag.at &&
+          next.place.before === drag.place.before &&
+          next.part === drag.part &&
+          next.parted === drag.parted;
         return same ? $.model : $.evolve({ drag: next });
       }
       const drop = says.spot && ended(drag, says.spot, keys, layout.lay);
@@ -1661,6 +1670,7 @@ const ProjectNoDeps = Html.component({
         PrefsWrite.make({ patch: { sideOff: { [path]: off } } }).pipe(Command.match(done)),
       );
     },
+    RowsTold: ($, { rows }) => $.evolve({ rows }),
     FoldedGroup: ($, { g }) => {
       const prefs = withGroup($.model.prefs, g);
       return $.evolve({ prefs }).run(PrefsWrite.make({ patch: { grpOff: prefs.grpOff } }).pipe(Command.match(done)));
@@ -1767,7 +1777,7 @@ const ProjectNoDeps = Html.component({
       active,
       parts: lay?.parts ?? [],
       acts,
-      marks: marksOf(model.drag, stripKeys(model.tabs)),
+      marks: marksOf(model.drag),
     };
     const plugins = Plugins({
       project: model.project,
@@ -1827,6 +1837,8 @@ const ProjectNoDeps = Html.component({
                 ...drawn,
                 folded: model.prefs.grpOff,
                 fold: (g) => Msg.FoldedGroup({ g }),
+                rows: model.rows,
+                told: (rows) => Msg.RowsTold({ rows }),
                 bg: background,
                 unhide: (sid) => Msg.Unhid({ sid, from: 'group' }),
               },

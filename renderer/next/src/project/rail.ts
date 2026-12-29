@@ -248,9 +248,7 @@ export const railView = <M>(h: Html.H<M>, p: RailProps<M>) => {
             ProjectArt(h, { key: `art-${r.id}`, props: { icon: r.icon, image: r.image, color: c, size: 13 } }),
           ),
         h.span.class('n').children(r.name),
-        h.span.class('d').children(
-          code ? stateSign(h, p.look, code, 16) : null,
-        ),
+        h.span.class('d').children(code ? stateSign(h, p.look, code, 16) : null),
         h.span.class('k').children(has ? String(r.tabs || 0) : '–'),
       );
   };

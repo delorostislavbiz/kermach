@@ -8,8 +8,7 @@
 /* Значок «N ждут» (t1117, t2143): в новом каркасе — цвет «ждёт ответа» темы, в старых темах — прежний. */
 :root { --wait-badge: #F59E0B; }
 html:is([data-ui="kermach"], [data-ui="termius"]) { --wait-badge: var(--warn); }
-#sideTop, #hdrCmd, #hdrNav, #curTab, #tabMore, #rightShow, #rtabs, #list > .grp, .term > .x, .term > .show, .term.bgrow { display: none; }
-.term .tile { display: contents; }
+#sideTop, #hdrCmd, #hdrNav, #curTab, #tabMore, #rightShow, #rtabs { display: none; }
 
 /* The project in the header: a tile of 28 with corners of 8 in a tint of the project's colour (<i> under the icon, as see-through as --tint-a), an icon of 17; the name 13/600, the path 11. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideHead { display: flex; align-items: center; gap: 10px; width: 228px; padding: 0; flex-shrink: 0; }
@@ -23,12 +22,6 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #sidePath { font-size: var(--f
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideHide { width: 30px; height: 30px; border: 1px solid var(--line); border-radius: var(--corner, 6px); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--muted); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideHide:hover { background: var(--selected); color: var(--text); }
 
-/* --- The row of a terminal: 40 px, corners of 7, padding 0 10; a tile of 19 with corners of 5 in a tint of the terminal's colour, an icon of 13. ---
-   The tint is .strip over the whole tile, as see-through as --tint-a: its background stays the colour of the terminal, by which the checks know it. */
-html:is([data-ui="kermach"], [data-ui="termius"]) .term { height: 40px; gap: 9px; padding: 0 10px; border-radius: var(--corner, 7px); }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term .tile { position: relative; width: 19px; height: 19px; border-radius: var(--corner, 5px); overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term .tile .strip { position: absolute; inset: 0; width: auto; height: auto; border-radius: 0; opacity: var(--tint-a, .18); }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term .tile svg { position: relative; width: 13px; height: 13px; }
 
 /* --- Скрыть и показать панель (t678): класс side-off на <html> ставит project-page.js. «Показать» — в начале полосы вкладок. --- */
 html.side-off:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side { display: none; }
@@ -60,10 +53,10 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn.open { background: 
    «Уменьшить движение» в системе — значок горит ровно, без мигания, а занятость видна по рамке цвета вкладки вокруг значка (как сплошная дорожка у «работает», t766). */
 /* Ступенями (steps), а не плавно: окно перерисовывается только в момент смены — 28 кадров за 6 с против 181 у плавной (разведка t1961, spikes\t1961-blink). */
 @keyframes kTabBusy { 0% { opacity: 1; } 50% { opacity: .3; } 100% { opacity: .3; } }
-.tab.busy .tt svg, .term.busy .tile svg { animation: kTabBusy 1.2s steps(1, end) infinite; }
-html.k-hidden :is(.tab.busy .tt svg, .term.busy .tile svg) { animation-play-state: paused; }
+.tab.busy .tt svg { animation: kTabBusy 1.2s steps(1, end) infinite; }
+html.k-hidden :is(.tab.busy .tt svg) { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
-  :is(.tab.busy .tt svg, .term.busy .tile svg) { animation: none; outline: 1.5px solid var(--c, currentColor); outline-offset: 1px; border-radius: 3px; }
+  :is(.tab.busy .tt svg) { animation: none; outline: 1.5px solid var(--c, currentColor); outline-offset: 1px; border-radius: 3px; }
 }
 
 /* --- The terminal: it fills the middle panel under the line over it, up to the border of the panel; no frame and no corners of its own. ---
@@ -151,32 +144,13 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #sideFoot { display: none !imp
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideFoot > * { margin: 0 !important; height: 30px !important; gap: 10px !important; padding: 0 8px !important; border-top: 0 !important; border-radius: var(--corner, 6px);
   font-size: var(--fs-base) !important; color: var(--text) !important; background: transparent !important; }
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side #list { flex: 1 1 auto; padding: 0 8px 8px; }
-/* The heading of a group: capitals, 10/700, its count at the right, ▸ folded / ▾ open. */
-html:is([data-ui="kermach"], [data-ui="termius"]) #list > .grp { display: flex; align-items: center; gap: 6px; height: 24px; flex-shrink: 0; margin-top: 8px; padding: 0 8px; border-radius: var(--corner, 6px);
   font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); cursor: default; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #list > .grp:first-child { margin-top: 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #list > .grp:hover { background: var(--selected); }
-html:is([data-ui="kermach"], [data-ui="termius"]) #list > .grp .ch { width: 8px; font-size: 9px; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #list > .grp .k { margin-left: auto; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #list.g-agents .term[data-g="agents"]:not(.on), html:is([data-ui="kermach"], [data-ui="termius"]) #list.g-pages .term[data-g="pages"]:not(.on), html:is([data-ui="kermach"], [data-ui="termius"]) #list.g-bg .term[data-g="bg"] { display: none; }
 /* The section "Projects" under the list: its heading is that of a group. Folded or squeezed it is never lower than the handle and the heading. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideProj { min-height: 36px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideProj .cap { height: 24px; padding: 0 16px; font-size: 10px; font-weight: 700; letter-spacing: .04em; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideProj .cap .ch { width: 8px; font-size: 9px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideProj .cap .w { font-size: 11px; letter-spacing: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideProjList { padding: 0 8px; }
-/* The row of a tab has two lines, the name and the state; one that waits for an answer has a line at its left and a bold name, no background. The shape of the sign tells the state. */
-html:is([data-ui="kermach"], [data-ui="termius"]) .term .n { font-size: 12px; line-height: 14px; }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term .st .sg { flex-shrink: 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term.need .n { font-weight: 700; }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term.need, html:is([data-ui="kermach"], [data-ui="termius"]) .term.need:hover { box-shadow: inset 3px 0 0 var(--need); }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term .x { margin-left: auto; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; border-radius: var(--corner, 4px); opacity: 0; flex-shrink: 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term:hover .x, html:is([data-ui="kermach"], [data-ui="termius"]) .term.on .x { opacity: 1; }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term .x:hover { background: rgba(var(--muted-rgb), .2); }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term.bgrow .n { color: var(--muted); }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term.bgrow { display: flex; }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term.bgrow .show { display: inline-block; margin-left: auto; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--corner, 5px); font-size: 11px; color: var(--text); flex-shrink: 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) .term.bgrow .show:hover { background: var(--selected); }
 
 /* Строка над терминалом: точка цвета, имя, «· состояние»; справа «Раскладка: …», «⋯». */
 html:is([data-ui="kermach"], [data-ui="termius"]) #tabrow { height: 34px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--line); }
