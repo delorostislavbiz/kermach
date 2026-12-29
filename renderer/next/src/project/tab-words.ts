@@ -1,0 +1,120 @@
+// What a row of the list of tabs says under the name (plan 1.5.0 §4.3 point 3), and in which group it stands. The words come
+// from what main has: the state and its time, what the agent asks for, the question at the end of an answer. Without a
+// drawing, so that the page, the hint and the tests have the same words.
+import { asksNow, type Need, needOf } from '../../../../main/tab-need.ts';
+import { msg, type Text, type Translator } from '../shared/i18n.ts';
+import { isState, type StateName } from '../shared/states.ts';
+
+/** What the words need of a tab: of a pane and of a tab in the background. */
+export interface RowFacts {
+  readonly state: string;
+  readonly alive?: boolean | undefined;
+  readonly connecting?: boolean | undefined;
+  readonly lost?: boolean | undefined;
+  readonly failed?: boolean | undefined;
+  /** Why it did not start. */
+  readonly why?: string | undefined;
+  /** When the state was told, as main has it (ISO); without it the words have no time. */
+  readonly stateAt?: string | undefined;
+  /** The tool the agent asks permission for; `AskUserQuestion` is a question. */
+  readonly perm?: string | undefined;
+  readonly unseen?: boolean | undefined;
+  readonly hushed?: boolean | undefined;
+  readonly asks?: boolean | undefined;
+}
+
+/** The sign of a row: a state, or the two that are not one. '' is a plain terminal: the sign of its kind. */
+export type RowSign = StateName | 'connecting' | '';
+export interface RowWords {
+  readonly sign: RowSign;
+  /** '' for a plain terminal. */
+  readonly words: string;
+}
+
+/** The tools that run a command: Claude's, Codex's and those of the other agents. */
+const RUNS = new Set([
+  'bash',
+  'powershell',
+  'shell',
+  'local_shell',
+  'exec_command',
+  'run_shell_command',
+  'run_command',
+]);
+
+const COMMAND = msg('page.rowCommand', 'Asks to run a command');
+const PERMISSION = msg('page.rowPermission', 'Asks for permission');
+const QUESTION = msg('page.rowQuestion', 'Asks a question');
+const WAITS = msg('page.rowWaits', 'Waits for your answer');
+const ENDED = msg('page.rowEnded', 'Ended with a question');
+const MAIN = msg('page.rowMain', 'Waits for the main session');
+const STOPPED = msg('page.rowError', 'Stopped with an error');
+const FAILED = msg('page.rowFailed', 'Did not start');
+
+/** What a waiting tab asks for. */
+const askedFor = (perm: string | undefined): Text =>
+  !perm ? WAITS : perm === 'AskUserQuestion' ? QUESTION : RUNS.has(perm.toLowerCase()) ? COMMAND : PERMISSION;
+
+const MIN = 60_000;
+/** "3 min", "2 h", "4 d"; '' for less than a minute and for no time. Never seconds: the line is drawn each 15 seconds. */
+export const ageOf = ({ t }: Translator, at: string | undefined, now: number): string => {
+  const ms = at ? now - Date.parse(at) : Number.NaN;
+  if (!(ms >= MIN)) return '';
+  const min = Math.floor(ms / MIN);
+  if (min < 60) return t('page.ageMin', '{n} min', { n: min });
+  const h = Math.floor(min / 60);
+  return h < 48 ? t('page.ageHour', '{n} h', { n: h }) : t('page.ageDay', '{n} d', { n: Math.floor(h / 24) });
+};
+
+/** The state as the table of the states has it, from what is known of the tab; '' none. */
+const signOf = (x: RowFacts): RowSign => {
+  if (x.failed) return 'failed';
+  if (x.lost) return 'lost';
+  if (x.connecting) return 'connecting';
+  if (x.alive === false) return x.state === 'error' ? 'error' : 'exited';
+  return isState(x.state) ? x.state : '';
+};
+
+/** The group of a row. A tab that waits for its start and one that ended are quiet; a lost link moves no row. */
+export const groupOf = (x: RowFacts): Need =>
+  x.connecting ? 'quiet' : needOf(x.alive === false && !x.failed && x.state !== 'error' ? { state: 'exited' } : x);
+
+/** The sign and the words of a tab. `now` in ms; `bg`: it is in the background, and says so when it needs the person. */
+export const rowWords = (tr: Translator, x: RowFacts, now: number, bg = false): RowWords => {
+  const { t, say } = tr;
+  const sign = signOf(x);
+  const you = (words: string): string =>
+    bg && groupOf(x) === 'you' ? t('page.rowBg', '{what}, in background', { what: words }) : words;
+  switch (sign) {
+    case 'connecting':
+      return { sign, words: t('page.rowConnecting', 'Connecting…') };
+    case 'lost':
+      return { sign, words: t('page.rowLost', 'No connection') };
+    case 'failed': {
+      const why = x.why ?? '';
+      return { sign, words: you(why ? t('page.rowWhy', '{what}: {why}', { what: say(FAILED), why }) : say(FAILED)) };
+    }
+    case 'error':
+      return { sign, words: you(say(STOPPED)) };
+    case 'waiting':
+      return x.hushed ? { sign: 'working', words: say(MAIN) } : { sign, words: you(say(askedFor(x.perm))) };
+    case 'working': {
+      const time = ageOf(tr, x.stateAt, now);
+      const what = t('page.rowWorking', 'Working');
+      return { sign, words: time ? t('page.rowFor', '{what}, {time}', { what, time }) : what };
+    }
+    case 'done':
+    case 'exited': {
+      if (sign === 'done' && asksNow(x))
+        return x.hushed ? { sign: 'working', words: say(MAIN) } : { sign: 'waiting', words: you(say(ENDED)) };
+      const time = ageOf(tr, x.stateAt, now);
+      const what = sign === 'done' ? t('page.rowReady', 'Ready') : t('page.rowFinished', 'Finished');
+      return { sign, words: time ? t('page.rowAgo', '{what}, {time} ago', { what, time }) : what };
+    }
+    default:
+      return { sign: '', words: '' };
+  }
+};
+
+/** A finished tab that the person has not opened yet has a bold name, as those that need the person. */
+export const isBold = (x: RowFacts): boolean => groupOf(x) === 'you' || (x.state === 'done' && !!x.unseen);
