@@ -59,7 +59,7 @@ export type Right = {
   /** A drag going on: where the pointer was, and the width then. */
   readonly drag: { readonly x0: number; readonly w0: number } | null;
   readonly ui: string;
-  /** The width of #main and the width the left panel takes (with its margins). */
+  /** The width of #main without the gaps of the middle and the right panel, and the width the left panel takes (with its margins). */
   readonly mainW: number;
   readonly sideW: number;
   /** The width the plugin asked the panel to fit its content (Git, `RightResize.fit`); null none. */
@@ -132,7 +132,7 @@ export const dragEnd = (r: Right): { right: Right; write: number | null } => {
 
 /** A tab of the panel: the id of the row of its plugin, its caption (the row's text without counters; '' when the page names it), and whether its panel is open. */
 export const PanelTab = Schema.Struct({ op: Schema.String, text: Schema.String, on: Schema.Boolean });
-/** A row of "...": the other plugin rows. */
+/** A row of "...": the other plugin rows, and the lines of the plugins of a person. */
 export const MoreRow = Schema.Struct({ id: Schema.String, label: Schema.String });
 /** The copy of the "N waiting" icon of the "History" row (t1117, t2113). */
 export const Badge = Schema.Struct({ text: Schema.String, title: Schema.String });
@@ -151,7 +151,7 @@ export const PANEL_ROWS = ['plugin-roadmap', 'plugin-files', 'plugin-history', '
 /** What the mount tells the page. */
 export const RightTold = Schema.Union([
   Schema.Struct({ what: Schema.Literal('rows'), rows: Rows }),
-  /** The room of the window: #main and the left panel with its margins, and the look. */
+  /** The room of the window: #main without the gaps of the middle and the right panel, the left panel with its margins, and the look. */
   Schema.Struct({ what: Schema.Literal('sized'), mainW: Schema.Finite, sideW: Schema.Finite, ui: Schema.String }),
   /** The strip measured not squeezed: the room, the widths of the tabs, the rest of the width, and the key of the place and the markup. */
   Schema.Struct({
@@ -232,7 +232,8 @@ export const told = (p: Panel, t: RightTold): { panel: Panel; write: number | nu
           rows: t.rows,
           wide: t.rows.shown && p.wide,
           right: t.rows.shown ? p.right : { ...p.right, placed: '', need: 0, step: NO_SQUEEZE },
-          more: t.rows.shown ? p.more : null,
+          // A menu with no item left (a plugin took its line away) closes too.
+          more: t.rows.shown && t.rows.more.length ? p.more : null,
         },
         write: null,
       };

@@ -40,9 +40,6 @@ export interface Window extends Emitter {
 /** One start of a page in a window: from the load until `ready-to-show`. */
 export interface Start {
   readonly name: string;
-  readonly page: 'legacy' | 'next';
-  /** The page is loaded from the disk (file://), past the scheme. */
-  readonly disk: boolean;
   readonly from: number;
   readonly steps: { readonly what: string; readonly at: number }[];
   committed: boolean;
@@ -93,8 +90,6 @@ export function watch(
   win: Window,
   o: {
     name: string;
-    page: 'legacy' | 'next';
-    disk: boolean;
     log: (m: string) => void;
     app: Emitter;
     /** For a test: Electron's own is loaded with the first record. */
@@ -114,8 +109,6 @@ export function watch(
     });
     const s: Start = {
       name: o.name,
-      page: o.page,
-      disk: o.disk,
       from,
       steps: [],
       committed: false,

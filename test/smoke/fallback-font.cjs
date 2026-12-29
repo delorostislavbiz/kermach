@@ -139,5 +139,5 @@ setTimeout(() => {
   lines.push('the windows were not done in 50 s');
   done(false);
 }, 50000);
-process.argv.push('--project', String(process.env.SMOKE_PROJECT), '--pages=projects:next,project:next');
+process.argv.push('--project', String(process.env.SMOKE_PROJECT));
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

@@ -1,7 +1,6 @@
 // The window "Settings" of the new pages (docs/renderer-inventory.md S15–S18; renderer/next/src/shared/settings/) on
 // Effect's TestHost, over the fake bridge. The whole runs beside the legacy window, with real presses, in a hidden
 // window (test/smoke/settings-next.cjs).
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer, Scope } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
@@ -16,7 +15,6 @@ import {
   AGENTS,
   HOOK,
   PLUGINS,
-  SCHEMES,
   SETTINGS,
   VIEWS as OWN_VIEWS,
   mainOf,
@@ -27,6 +25,7 @@ import * as cases from '../../renderer/next/src/shared/settings/settings.cases.t
 import { themeItem, themePatch } from '../../renderer/next/src/shared/settings/theme.ts';
 import { Surface } from '../../renderer/next/src/shared/surface.ts';
 import { TESTID } from '../../renderer/next/src/shared/testids.ts';
+import { recorded } from './legacy-record.mts';
 
 type Play = HtmlPlay.HtmlPlay<any, any, any, any>;
 type Services = Layer.Success<ReturnType<typeof pageLayer>> | TestHost.TestHost | Scope.Scope;
@@ -165,7 +164,7 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
       }),
     );
     // Once each: what the legacy window asks when it opens.
-    expect(sent('settings:first')).toEqual([[{ parts: ['schemes', 'version'] }]]);
+    expect(sent('settings:first')).toEqual([[{ parts: ['version'] }]]);
     expect(sent('plugins:list')).toEqual([[]]);
     expect(sent('settings:set')).toEqual([]);
   });
@@ -193,7 +192,7 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
       { uiZoom: 100, termFont: 17, mdShift: 0, sound: true, notify: true, copySelect: true },
     ]);
   });
-  it('opens when the schemes or the plugins cannot be read', async () => {
+  it('opens when the version or the plugins cannot be read', async () => {
     const no = () => Promise.reject(new Error('no'));
     await settings(
       (p) =>
@@ -214,61 +213,36 @@ describe('renderer/next: "Settings", "Appearance" (S16)', () => {
   const font = Locator.testId(TESTID.settingsFont);
 
   it('an item of the list "Theme" and the settings, there and back', () => {
-    const ids = SCHEMES.map((x) => x.id);
-    const items = [
-      'kermach:system',
-      'kermach:light',
-      'kermach:dark',
-      'termius',
-      'scheme:night',
-      'studio:light',
-      'studio:dark',
-      'deck:light',
-      'deck:dark',
-      'glass:light',
-      'glass:dark',
-    ];
-    for (const item of items) {
-      const next = { ...SETTINGS, theme: 'paper', ...themePatch(item) } as SettingsValue;
-      expect(themeItem(next, ids, true, false), item).toBe(item);
-    }
-    expect(themePatch('scheme:night')).toEqual({ ui: 'termius', theme: 'night', plugins: { themes: true } });
-    expect(themePatch('termius')).toEqual({ ui: 'termius', theme: '' });
+    for (const item of ['kermach:system', 'kermach:light', 'kermach:dark', 'termius'])
+      expect(themeItem({ ...SETTINGS, ...themePatch(item) } as SettingsValue), item).toBe(item);
+    // Only the fields of the theme: the choice between Light and Dark stays while Termius Dark is on.
+    expect(themePatch('termius')).toEqual({ ui: 'termius' });
     expect(themePatch('kermach:system')).toEqual({ ui: 'kermach', appearance: 'system' });
-    const of = (more: Partial<SettingsValue>, on = true, dark = false) =>
-      themeItem({ ...SETTINGS, ...more }, ids, on, dark);
-    // "Match system" of an older theme shows the look the system has now.
-    expect(of({ ui: 'studio' })).toBe('studio:light');
-    expect(of({ ui: 'deck' }, true, true)).toBe('deck:dark');
-    // A scheme that is gone, or whose plugin is off, is Termius Dark.
-    expect(of({ ui: 'termius', theme: 'gone' })).toBe('termius');
-    expect(of({ ui: 'termius', theme: 'night' }, false)).toBe('termius');
+    const of = (more: Partial<SettingsValue>) => themeItem({ ...SETTINGS, ...more });
+    expect(of({ ui: 'termius', appearance: 'light' })).toBe('termius');
+    expect(of({ ui: 'kermach', appearance: '' })).toBe('kermach:system');
     expect(of({ ui: '' })).toBe('termius');
   });
-  it('the list: three groups; Glass only while it is chosen; a choice goes in one call', async () => {
+  it('the list has the three themes and "Match system", nothing else; a choice goes in one call', async () => {
     const options = inPane('look', Locator.tag('option'));
     const sent = await patches((p) =>
       Effect.gen(function* () {
-        yield* p.expect(inPane('look', Locator.tag('optgroup'))).toHaveCount(3);
-        yield* p.expect(options).toHaveCount(4 + SCHEMES.length + 4);
-        yield* p.change(theme, 'scheme:night');
+        for (const [value, name] of [
+          ['kermach:system', 'Match system'],
+          ['kermach:light', 'Light'],
+          ['kermach:dark', 'Dark'],
+          ['termius', 'Termius Dark'],
+        ] as const)
+          yield* p.expect(Locator.and(options, Locator.attr('value', value))).toHaveText(name);
+        yield* p.expect(options).toHaveCount(4);
+        yield* p.expect(inPane('look', Locator.tag('optgroup'))).toBeAbsent();
+        yield* p.change(theme, 'termius');
         yield* settled;
-        yield* p.expect(theme).toHaveValue('scheme:night');
-        yield* p.change(theme, 'deck:light');
+        yield* p.expect(theme).toHaveValue('termius');
+        yield* p.change(theme, 'kermach:light');
       }),
     );
-    expect(sent).toEqual([
-      { ui: 'termius', theme: 'night', plugins: { themes: true } },
-      { ui: 'deck', appearance: 'light' },
-    ]);
-    await settings(
-      (p) =>
-        Effect.gen(function* () {
-          yield* p.expect(options).toHaveCount(4 + SCHEMES.length + 5);
-          yield* p.expect(theme).toHaveValue('glass:dark');
-        }),
-      { ui: 'glass', appearance: 'dark' },
-    );
+    expect(sent).toEqual([{ ui: 'termius' }, { ui: 'kermach', appearance: 'light' }]);
   });
   it('the font of the terminal: rounded, 10–28, the buttons step by one, a text that is no number changes nothing', async () => {
     const took = (text: string) => patches((p) => Effect.andThen(p.type(font, text), p.change(font, text)));
@@ -454,11 +428,10 @@ describe('renderer/next: "Settings", "Plugins" (S18)', () => {
   const plugin = (id: string) => at(TESTID.settingsPluginSwitch, 'data-plugin', id);
   const main = (id: string) => at(TESTID.settingsPluginMain, 'data-plugin', id);
 
-  it('a switch for each but "Themes", "Browser" last; its own default without a word of the settings', async () => {
+  it('a switch for each, "Browser" last; its own default without a word of the settings', async () => {
     const sent = await patches((p) =>
       Effect.gen(function* () {
-        yield* p.expect(Locator.testId(TESTID.settingsPluginSwitch)).toHaveCount(PLUGINS.length);
-        yield* p.expect(plugin('themes')).toBeAbsent();
+        yield* p.expect(Locator.testId(TESTID.settingsPluginSwitch)).toHaveCount(PLUGINS.length + 1);
         yield* p.expect(plugin('browser')).toBeChecked();
         yield* p.expect(plugin('git')).toBeChecked();
         yield* p.expect(plugin('stream')).toBeChecked(false);
@@ -803,14 +776,10 @@ describe('renderer/next: the window of the agents (S21)', () => {
     return (ch: string) => fake.calls.filter((c) => c.ch === ch).map((c) => c.args);
   };
 
-  it('S21: the table of the commands and the pages is the one of the legacy window, line for line', () => {
-    const old = readFileSync(new URL('../../renderer/dialogs.js', import.meta.url), 'utf8');
-    // The table is a literal of the legacy file: it is read as JavaScript, as the legacy window has it.
-    const from = old.indexOf('const INSTALL = {');
-    const text = old.slice(old.indexOf('{', from), old.indexOf('};', from) + 1);
-    const rows = Object.entries(new Function(`return ${text}`)() as Record<string, unknown>);
-    expect(rows.length).toBeGreaterThan(15);
-    expect(INSTALL).toEqual(Object.fromEntries(rows));
+  // The program offers these commands to be run and opens these pages: a change here is a change of the record too.
+  it('S21: the recorded command and page of every agent', () => {
+    expect(Object.keys(INSTALL).length).toBeGreaterThan(15);
+    recorded('agents-install').sameAll(INSTALL);
   });
 
   it('S21: the whole catalogue, the installed first, and a page of the agent for each one not installed', async () => {

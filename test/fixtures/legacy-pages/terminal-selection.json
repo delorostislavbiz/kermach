@@ -1,0 +1,22 @@
+{
+"X6: on the release of the left button, once, and only after a gesture that selects [1]": ["mousedown","mousemove","mouseup","clipboard \"ab\""],
+"X6: on the release of the left button, once, and only after a gesture that selects [2]": ["mousedown","mousemove","mouseup","clipboard \"ab\""],
+"X6: on the release of the left button, once, and only after a gesture that selects [3]": ["mousedown","mousemove","mouseup"],
+"X6: on the release of the left button, once, and only after a gesture that selects [4]": ["mousedown","mousemove","mouseup","clipboard \"ab\""],
+"X6: on the release of the left button, once, and only after a gesture that selects [5]": ["mousedown","mousemove","mouseup"],
+"X6: on the release of the left button, once, and only after a gesture that selects [6]": ["mousedown","mousemove","mouseup","clipboard \"ab\""],
+"X6: on the release of the left button, once, and only after a gesture that selects [7]": ["mousedown","mousemove","mouseup","clipboard \"ab\""],
+"X6: on the release of the left button, once, and only after a gesture that selects [8]": ["mousedown","mousemove","mouseup","clipboard \"ab\""],
+"X6: on the release of the left button, once, and only after a gesture that selects [9]": ["mousedown","mousemove","mouseup"],
+"X6: on the release of the left button, once, and only after a gesture that selects [10]": ["mousedown","mousemove","mouseup"],
+"X6: on the release of the left button, once, and only after a gesture that selects [11]": ["mousedown","mousemove","mouseup"],
+"X6: on the release of the left button, once, and only after a gesture that selects [12]": ["mousedown","mousemove","mouseup stopped"],
+"X6: on the release of the left button, once, and only after a gesture that selects [13]": ["mousedown","mousemove","mouseup"],
+"X6: on the release of the left button, once, and only after a gesture that selects [14]": ["mousedown","mousemove","mouseup","clipboard \"ab\""],
+"X6: on the release of the left button, once, and only after a gesture that selects [15]": ["mousedown","mousemove","mouseup"],
+"X6: the copy comes after the release, when xterm has ended the selection, and the selection stays [1]": ["mousedown","mousemove","mouseup","clipboard \"ab\""],
+"X6: one release is heard for one press, also after a press that was not for it [1]": ["mousedown","mousemove","mouseup","mouseup","mousedown","mousemove","mouseup","mousedown","mousemove","mouseup","clipboard \"ab\"","clipboard \"ab\""],
+"X6: xterm gets no move without a button while there is a selection, so the program does not clear it [1]": ["mousemove stopped"],
+"X6: xterm gets no move without a button while there is a selection, so the program does not clear it [2]": ["mousemove"],
+"X6: xterm gets no move without a button while there is a selection, so the program does not clear it [3]": ["mousemove"]
+}

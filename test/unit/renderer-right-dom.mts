@@ -22,6 +22,15 @@ const classes = () => {
   };
 };
 
+/** A row in #sideFoot: of a plugin of the program, or a line of a person's plugin (plugins/own.ts), which has no id. */
+type SideRow = {
+  readonly id: string;
+  hidden: boolean;
+  textContent: string;
+  readonly dataset: Record<string, string>;
+  readonly click: () => void;
+};
+
 export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]>) => {
   const observers: Array<{ target: unknown; run: () => void }> = [];
   vi.stubGlobal(
@@ -42,6 +51,8 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
   const pressed: string[] = [];
   /** The width of the panel's strip and of each of its captions. */
   const size = { room: 600, tab: 100, main: 1400 };
+  /** The border of the middle and the right panel, and the margins at the left and the right of a panel. */
+  const frame = { border: 0, margins: {} as Record<string, readonly [number, number]> };
   const rect = () => ({ left: 700, top: 40, width: size.room });
   const badge = {
     hidden: false,
@@ -60,11 +71,21 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
       return !panels.some((p) => !p.hidden);
     },
     getBoundingClientRect: rect,
+    get clientLeft() {
+      return frame.border;
+    },
+    get clientTop() {
+      return frame.border;
+    },
+    get clientWidth() {
+      return size.room - 2 * frame.border;
+    },
   };
-  const sideRows = rows.map(([id, text]) => ({
+  const sideRows = rows.map(([id, text]): SideRow => ({
     id,
     hidden: false,
     textContent: text,
+    dataset: {},
     click: () => {
       pressed.push(id);
       // A row that is not of a panel (Tasks, a plugin with its own window) opens nothing here.
@@ -102,13 +123,26 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
   const win = Object.assign(new EventTarget(), {
     Theme: { onChange: (cb: () => void) => (themed.add(cb), () => void themed.delete(cb)) },
     devicePixelRatio: 1,
-    getComputedStyle: () => ({ columnGap: '0', paddingLeft: '0', paddingRight: '0' }),
+    getComputedStyle: (el: { readonly id?: string }) => {
+      const [left, end] = frame.margins[el.id ?? ''] ?? [0, 0];
+      const border = el.id === 'center' ? `${frame.border}px` : '0px';
+      return {
+        columnGap: '0',
+        paddingLeft: '0',
+        paddingRight: '0',
+        marginLeft: `${left}px`,
+        marginRight: `${end}px`,
+        borderLeftWidth: border,
+        borderRightWidth: border,
+      };
+    },
   });
   const html = { classList: classes(), dataset: {} as Record<string, string> };
   const byId: Record<string, unknown> = {
     right,
     sideFoot,
     rtabs,
+    center: { id: 'center' },
     main: {
       get clientWidth() {
         return size.main;
@@ -176,6 +210,9 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
     run,
     pressed,
     size,
+    frame,
+    /** The place of the strip over the panel. */
+    strip: () => [rtabs.style['left'], rtabs.style['top'], rtabs.style['width']],
     badge,
     html: html.classList,
     width: () => right.style['width'],
@@ -189,6 +226,21 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
     /** The "History" row draws its icon again. */
     rowsChanged: () => changed(sideFoot),
     fontsLoaded: () => fonts.dispatchEvent(new Event('loadingdone')),
+    /** A person's plugin puts a line at the bottom of the left panel, with its text; '' takes it away (own.ts `show`). */
+    line: (plugin: string, key: string, text: string) => {
+      const at = sideRows.findIndex((r) => r.dataset['plugin'] === plugin && r.dataset['key'] === key);
+      if (!text) sideRows.splice(at, 1);
+      else if (at >= 0) sideRows[at]!.textContent = text;
+      else
+        sideRows.push({
+          id: '',
+          hidden: false,
+          textContent: text,
+          dataset: { plugin, key },
+          click: () => void pressed.push(`${plugin} ${key}`),
+        });
+      changed(sideFoot);
+    },
     look: (ui: string) => {
       html.dataset['ui'] = ui;
       changed(html);

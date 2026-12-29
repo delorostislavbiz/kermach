@@ -1,18 +1,17 @@
-// The new window "Settings" against the one of 1.3.0 (docs/renderer-inventory.md S15–S21), in one hidden window: first the
-// legacy code goes through the steps below, then the new one, with the same real presses and the same made-up main
-// (renderer/next/src/settings-probe-main.ts). After each step what is painted and what was asked of main must be equal.
-// Then every look, and a window 700 points high. The pages are built by run-pages.cjs into SMOKE_PROBE. The app itself is
-// not started: no daemon, no settings, no data of it.
-// Nothing of the legacy window is hidden any more (PR 13 took the last lines out of LATER and LATER_CALLS): every section and
-// the bottom of the window are compared.
+// The window "Settings" (docs/renderer-inventory.md S15–S21) against its record (window-record.cjs, settings.json), in one hidden
+// window: it goes through the steps below with real presses and a made-up main (renderer/next/src/settings-probe-main.ts). After
+// each step what a person reads and what was asked of main must be as recorded. Then the states of main and the languages that the
+// steps do not have, and a low window. The page is built by run-pages.cjs into SMOKE_PROBE. The app itself is not started: no
+// daemon, no settings, no data of it.
 // Usage: electron test/smoke/settings-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROBE; run-pages.cjs;
-// SMOKE_SHOTS, by hand: a folder for the pairs of pictures)
+// SMOKE_SHOTS, by hand: a folder for the pictures)
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { recordOf, linesOf, eitherOrder } = require('./window-record.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -48,37 +47,28 @@ app.commandLine.appendSwitch('force-device-scale-factor', '1');
 nativeTheme.themeSource = 'light';
 protocol.registerSchemesAsPrivileged([{ scheme: 'probe', privileges: { standard: true, secure: true } }]);
 
-/** What the legacy window shows and the new one has not yet: nothing. */
-const LATER = [];
-/** What those parts ask of main: nothing. */
-const LATER_CALLS = /^$/;
 /**
- * A question, not a change: the legacy window asks it at every paint of its own, the new one when the settings change and
- * after main has written them. So it is compared apart: after a change it must come last.
+ * A question, not a change: the legacy window asked it at every paint of its own, this one asks when the settings change and
+ * after main has written them. So it is not in the record: after a change it must come last.
  */
 const SLEEP = 'term:sleepState []';
 /** A call of "Telegram": it changes no setting, so the daemon is not asked for the sleep after it. */
 const TELEGRAM = 'settings:set [{"telegramOp"';
-/** How a page gets the settings, the look and the language: the new one by settings:first (docs/renderer-design.md §2.4). */
-const READS = /^(settings:(get|look|dict|schemes|first|version)|tabIcons:list)/;
+/** How the page gets the settings, the look and the language (docs/renderer-design.md §2.4): not in the record. */
+const READS = /^settings:(get|first)/;
 
-/** The looks, the dictionaries, the plugins and the schemes as main has them. */
+/** The looks, the dictionaries and the plugins as main has them. */
 const data = () => {
   const main = require('../app-entry.cjs').appEntry(ROOT).mainDir;
   const themes = require(path.join(main, 'ui-themes.js'));
   const json = (...f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', ...f), 'utf8'));
-  const all = json('themes', 'themes.json').themes;
-  const looks = { termius: themes.termius(null) };
-  for (const ui of ['kermach', 'studio', 'deck', 'glass'])
-    for (const appearance of ['light', 'dark'])
-      looks[`${ui}:${appearance}`] = themes.look({ ui, appearance, systemDark: false });
-  for (const s of all) looks[`scheme:${s.id}`] = themes.termius(s);
+  const looks = { termius: themes.look({ ui: 'termius', appearance: 'dark', systemDark: false }) };
+  for (const appearance of ['light', 'dark'])
+    looks[`kermach:${appearance}`] = themes.look({ ui: 'kermach', appearance, systemDark: false });
   return {
     looks,
     dicts: Object.fromEntries(['ru', 'uk', 'en', 'de'].map((l) => [l, json('translate', `${l}.json`)])),
     plugins: require(path.join(main, 'plugins.js')).list([path.join(ROOT, 'plugins')], () => {}),
-    // As main/settings.ts schemes().
-    schemes: all.filter((s) => s.id !== 'termius-dark').map(({ id, name, kind }) => ({ id, name, kind })),
   };
 };
 /** The files of renderer/, the built pages in dist/, and the two that are made here. */
@@ -89,47 +79,8 @@ const serve = (made) => (req) => {
   return net.fetch(pathToFileURL(file).href);
 };
 
-/**
- * The window as a person sees it: each element with its classes, tooltip, own text, place, the styles, and the state of a
- * field. What is hidden is not there.
- */
-const PAINTED = `(() => {
-  const STYLES = ['display', 'color', 'background-color', 'background-image', 'font-family', 'font-size', 'font-weight',
-    'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-overflow', 'white-space', 'text-align', 'border-top',
-    'border-right', 'border-bottom', 'border-left', 'border-radius', 'box-shadow', 'outline', 'opacity', 'padding', 'margin',
-    'overflow', 'cursor', 'visibility', 'transform', 'appearance', '-webkit-app-region'];
-  // Compared on their own, or the hooks of one of the two sides (data-bad, data-ids: what the legacy code keeps there).
-  const OWN = ['class', 'style', 'title', 'hidden', 'value', 'data-testid', 'data-id', 'data-plugin', 'data-z', 'data-w', 'data-bad', 'data-ids'];
-  for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
-  // Russian: the legacy page has no lang, the new one says it.
-  const out = [{ name: 'html', lang: document.documentElement.lang || 'ru' }];
-  const walk = (el, at) => {
-    const cs = getComputedStyle(el);
-    const r = el.getBoundingClientRect();
-    const name = at + '/' + el.localName + [...el.classList].sort().map((c) => '.' + c).join('');
-    const item = { name, title: el.getAttribute('title') || '', focus: document.activeElement === el,
-      box: [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(' ') };
-    item.text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim();
-    item.attrs = [...el.attributes].filter((a) => !OWN.includes(a.name)).map((a) => a.name + '=' + a.value).sort().join(' ');
-    if (el.scrollHeight > el.clientHeight && cs.overflowY === 'auto') item.scroll = [el.scrollTop, el.scrollHeight, el.clientHeight].join(' ');
-    if ('value' in el && el.localName !== 'button') item.value = el.value;
-    if ('checked' in el) item.checked = el.checked;
-    if ('disabled' in el) item.disabled = el.disabled;
-    for (const s of STYLES) item[s] = cs.getPropertyValue(s);
-    out.push(item);
-    const list = el.localName === 'select' || el.localName === 'optgroup';
-    // An element with display:contents has no box: it is not a place of its own, its children are the ones of its parent
-    // (the bottom of the new window is one such: the legacy one has its three parts side by side in the body).
-    const shown = (e) => [...e.children].flatMap((c) => {
-      const d = getComputedStyle(c).display;
-      return d === 'contents' ? shown(c) : list || d !== 'none' ? [c] : [];
-    });
-    shown(el).forEach((c, i) => walk(c, name + '[' + i + ']'));
-  };
-  const back = document.querySelector('.dlg-back');
-  if (back) walk(back.querySelector('.dlg'), '');
-  return out;
-})()`;
+/** What a person reads in the window, and where the focus is. */
+const READ = `['lang ' + document.documentElement.lang, ...${linesOf(['.dlg'], { focus: true })}]`;
 
 /** What changes with any change of the page and of its place, at a small price: it is asked many times. */
 const MARKUP = `(() => {
@@ -140,23 +91,9 @@ const MARKUP = `(() => {
 
 /** How many presses the page has heard. */
 const HEARD = '(window.heard || 0)';
+/** How many turns of the wheel it has heard, each with two frames drawn after it. */
+const TURNED = '(window.turned || 0)';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-/** The first differences of two paintings, '' when they are the same. */
-const differences = (was, now) => {
-  const bad = [];
-  for (let i = 0; i < Math.max(was.length, now.length) && bad.length < 6; i++) {
-    const a = was[i];
-    const b = now[i];
-    if (!a || !b || a.name !== b.name) {
-      bad.push(`element ${i}: ${a ? a.name : 'none'} → ${b ? b.name : 'none'}`);
-      break;
-    }
-    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
-    if (keys.length) bad.push(`${a.name}: ${keys.map((k) => `${k} «${a[k]}» → «${b[k]}»`).join(', ')}`);
-  }
-  return bad.join('\n       ');
-};
-
 // What main says in the states of the views (the same made-up values as the unit tests, renderer/next/src/shared/settings/fixtures.ts).
 const KEY_SET = { has: true, mode: 'key', masked: '••••wxyz', cmd: '', budget: 7.5, model: 'sonnet' };
 const TG_SET = { has: true, masked: '••••9876', chat: '', owner: '', code: '4321', codeChanged: false, dupMin: 20 };
@@ -172,30 +109,30 @@ const TG_GROUP = {
 const WIDTH = 980;
 const HEIGHT = 700;
 
-/** One side in the window: what a step may do with it. */
-const sideOf = (w, page) => {
+/** The page in the window: what a step may do with it. */
+const sideOf = (w) => {
   const wc = w.webContents;
   const js = (code) => wc.executeJavaScript(code);
-  const painted = () => js(PAINTED);
+  const read = () => js(READ);
   const calls = async () =>
     (await js('probe.calls.map((c) => [c.ch, ...c.args])'))
       .map(([ch, ...args]) => {
         if (ch !== 'plugin:call') return `${ch} ${JSON.stringify(args)}`;
-        // What is written to the browser's sizes is compared too; the id of an own size is made of the time, so it is not.
+        // What is written to the browser's sizes is held too; the id of an own size is made of the time, so it is not.
         return args[1] === 'browser:views-set'
           ? `${ch} ${args[1]} ${JSON.stringify(args.slice(2)).replace(/"id":"[0-9a-z]+"/g, '"id":"#"')}`
           : `${ch} ${args[1]}`;
       })
-      .filter((c) => !LATER_CALLS.test(c) && !READS.test(c));
+      .filter((c) => !READS.test(c));
   /**
-   * The mouse away from the window: an element under it is drawn as hovered or not by the moment. A hidden window takes a
-   * move of the mouse late, unless a key comes after it.
+   * The mouse away from the window: an element under it is hovered or not by the moment. A hidden window takes a move of the
+   * mouse late, unless a key comes after it.
    */
   const away = (i) => {
     wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 + (i % 2) });
     wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
   };
-  /** Until nothing more is painted or asked. */
+  /** Until nothing more is drawn or asked. */
   const settle = async () => {
     let was = '';
     for (let i = 0, same = 0; same < 6; i++) {
@@ -230,6 +167,27 @@ const sideOf = (w, page) => {
       wc.sendInputEvent({ type, x: Math.round(at[0]), y: Math.round(at[1]), button: 'left', clickCount: 1 });
     await until(`the press comes to the page: ${sel}`, `${HEARD} > ${was}`);
   };
+  /**
+   * Turns the wheel over a part, at its left edge, where there is no field, until the part is at its end or ten turns in a row
+   * have not moved it. A hidden window soon draws one frame a second, and the wheel waits for a frame: a turn is over when the
+   * page has heard it and drawn it, not after a time. A picture of the page asks for the frames at once.
+   */
+  const wheelDown = async (sel) => {
+    const el = `document.querySelector(${JSON.stringify(sel)})`;
+    const [x, y] = await js(
+      `(() => { const r = ${el}.getBoundingClientRect(); return [Math.round(r.x + 3), Math.round(r.y + r.height / 2)]; })()`,
+    );
+    const draw = () => void wc.capturePage(undefined, { stayHidden: true }).catch(() => {});
+    for (let still = 0; still < 10;) {
+      const [was, end, turned] = await js(
+        `[${el}.scrollTop, ${el}.scrollTop + ${el}.clientHeight >= ${el}.scrollHeight - 1, ${TURNED}]`,
+      );
+      if (end) return;
+      wc.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: 0, deltaY: -400, canScroll: true });
+      await until(`the wheel comes to the page: ${sel}`, `${TURNED} > ${turned}`, draw);
+      still = (await js(`${el}.scrollTop`)) === was ? still + 1 : 0;
+    }
+  };
   const type = async (sel, text) => {
     await js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.scrollIntoView({ block: 'nearest' });
       el.focus(); el.select(); })()`);
@@ -243,18 +201,20 @@ const sideOf = (w, page) => {
   const open = async (settings, height = HEIGHT, serve = {}) => {
     w.setContentSize(WIDTH, height);
     await wc.loadURL(
-      `probe://app/dist/${page}?settings=${encodeURIComponent(JSON.stringify(settings))}&serve=${encodeURIComponent(JSON.stringify(serve))}`,
+      `probe://app/dist/settings-probe.html?settings=${encodeURIComponent(JSON.stringify(settings))}&serve=${encodeURIComponent(JSON.stringify(serve))}`,
     );
     // The animations of the CSS move and fade the window while it opens.
     await wc.insertCSS('* { animation: none !important; transition: none !important }');
-    if (LATER.length) await wc.insertCSS(`${LATER.join(', ')} { display: none !important }`);
     const drawn = `!!document.querySelector('.dlg.set .sec.plg:not([hidden])')`;
     await until('the window is drawn', `${drawn} && innerHeight === ${height}`);
     wc.focus();
     // Chromium drops the input of a page that is not painted yet: until a press beside the window is heard.
     // The window's own first focus is kept.
     await js(`window.first = document.activeElement;
-      document.addEventListener('mouseup', () => (window.heard = ${HEARD} + 1), true)`);
+      document.addEventListener('mouseup', () => (window.heard = ${HEARD} + 1), true);
+      const drawn = () => (window.turned = ${TURNED} + 1);
+      document.addEventListener('wheel', () => requestAnimationFrame(() => requestAnimationFrame(drawn)),
+        { capture: true, passive: true })`);
     await until('the page hears a press', HEARD, () => {
       for (const type of ['mouseDown', 'mouseUp'])
         wc.sendInputEvent({ type, x: 2, y: 2, button: 'left', clickCount: 1 });
@@ -270,7 +230,7 @@ const sideOf = (w, page) => {
     await sleep(100);
     fs.writeFileSync(path.join(SHOTS, file), (await wc.capturePage()).toPNG());
   };
-  return { js, painted, calls, settle, key, press, type, choose, open, shot, until };
+  return { js, read, calls, settle, key, press, wheelDown, type, choose, open, shot, until };
 };
 
 const nav = (p) => `.set-nav button[data-p="${p}"]`;
@@ -278,7 +238,7 @@ const dir = (k) => `input.dir[data-k="${k}"]`;
 const plugin = (id) => `.plg input[data-id="${id}"]`;
 const LANG = '.sec.lng select';
 const view = (k) => `.bvw[data-k="${k}"]`;
-/** The steps of both sides: a name, and what is done. */
+/** The steps: a name, and what is done. */
 const STEPS = [
   ['opened', () => {}],
   ['the zoom', (s) => s.press('.seg button:nth-child(3)')],
@@ -294,11 +254,6 @@ const STEPS = [
   ['a change of another window', (s) => s.js(`probe.put({ uiZoom: 90, termFont: 15 })`)],
   ['the frame of a project', (s) => s.press('.frm .seg button:last-child')],
   ['the theme Dark', (s) => s.choose('.tms', 'kermach:dark')],
-  ['the theme Studio Light', (s) => s.choose('.tms', 'studio:light')],
-  [
-    'a scheme',
-    (s) => s.js(`document.querySelector('.tms optgroup:nth-child(2) option').value`).then((v) => s.choose('.tms', v)),
-  ],
   ['the theme Match system', (s) => s.choose('.tms', 'kermach:system')],
   ['"General"', (s) => s.press(nav('gen'))],
   ['the sound', (s) => s.press('.snd')],
@@ -383,7 +338,7 @@ const STEPS = [
   ['the window "Settings" once more', (s) => s.open({})],
   ['the languages off, with the chosen one', (s) => s.press(plugin('translate'))],
   ['"Appearance" without the frame', (s) => s.press(nav('look'))],
-  // "API credits" (S22): a made-up key, never a real one. Enter in a field: the legacy window shows what it does.
+  // "API credits" (S22): a made-up key, never a real one. Enter in a field: the record has what the legacy window did.
   ['"API credits"', (s) => s.press(nav('api'))],
   ['the key: typed', (s) => s.type('.akey', 'sk-test-0000-abcd')],
   ['the key: Enter', (s) => s.key('Enter')],
@@ -483,20 +438,22 @@ const STEPS = [
   ['Esc', (s) => s.key('Escape')],
 ];
 const PANES = ['look', 'gen', 'plg', 'api', 'tg'];
+/** The list "Theme", whole: the three themes, and Light or Dark as the system is. */
+const THEMES = ['kermach:system', 'kermach:light', 'kermach:dark', 'termius'];
 
-const walk = async (s, side) => {
+const walk = async (s) => {
   const out = [];
   await s.open({});
   for (const [name, act] of STEPS) {
     await act(s);
     await s.settle();
-    out.push({ name, painted: await s.painted(), calls: await s.calls() });
-    if (SHOTS) await s.shot(`step-${String(out.length).padStart(2, '0')}-${side}.png`);
+    out.push({ name, lines: await s.read(), calls: await s.calls() });
+    if (SHOTS) await s.shot(`step-${String(out.length).padStart(2, '0')}.png`);
   }
   return out;
 };
 /**
- * D-042, the one place where the two differ for a person: the cursor is in the field of the font, nothing is typed, and
+ * D-042, the one place where the window differs from the legacy one for a person: the cursor is in the field of the font, nothing is typed, and
  * another window makes the font 20; then Enter.
  */
 const stale = async (s) => {
@@ -540,24 +497,8 @@ const left = async (s) => {
   }
   return out.join('; ');
 };
-/** Every look, a low window, and two states of the settings the steps do not have. */
-const views = (looks) => [
-  ...Object.keys(looks)
-    .filter((k) => !k.startsWith('scheme:'))
-    .map((k) => {
-      const [ui, appearance = 'system'] = k.split(':');
-      return { name: k.replace(':', '-'), settings: { ui, appearance } };
-    }),
-  {
-    name: 'scheme',
-    settings: {
-      ui: 'termius',
-      theme: Object.keys(looks)
-        .filter((k) => k.startsWith('scheme:'))[1]
-        .slice(7),
-    },
-  },
-  { name: 'low', settings: {}, height: 480 },
+/** The states of main and the languages that the steps do not have. */
+const VIEWS = [
   // What main says of the key, the grants and Telegram: a key and a token are set; no plugin credits; an error of the key.
   { name: 'set', settings: {}, serve: { key: KEY_SET, tg: TG_SET } },
   { name: 'group', settings: {}, serve: { tg: TG_GROUP, grants: { grants: [], suggest: null } } },
@@ -569,35 +510,54 @@ const views = (looks) => [
     settings: { sleepMin: 0, pluginSettings: { frame: { width: 3 } }, plugins: { browser: false } },
   },
 ];
-const look = async (s, side, list) => {
+const look = async (s) => {
   const out = {};
-  for (const { name, settings, height, serve } of list) {
-    await s.open(settings, height, serve);
+  for (const { name, settings, serve } of VIEWS) {
+    await s.open(settings, HEIGHT, serve);
     for (const p of PANES) {
       await s.press(nav(p));
-      // To the end: the last row must be reachable in a window that is lower than the section.
       await s.settle();
-      out[`${name}, ${p}`] = await s.painted();
-      await s.shot(`${name}-${p}-${side}.png`);
-      await s.js(`(() => { const m = document.querySelector('.set-main'); m.scrollTop = m.scrollHeight; })()`);
-      out[`${name}, ${p}, scrolled to the end`] = await s.painted();
+      out[`${name}, ${p}`] = await s.read();
+      await s.shot(`${name}-${p}.png`);
     }
   }
   return out;
 };
+/**
+ * In windows this high each section is scrolled to its end with the wheel of the mouse, as a person does: what of it is still out
+ * of sight, and which sections the wheel moved. A page that is scrolled from its code moves even when a person cannot scroll it.
+ */
+const low = async (s) => {
+  const out = [];
+  const higher = [];
+  for (const height of [HEIGHT, 480]) {
+    await s.open({}, height);
+    for (const p of PANES) {
+      await s.press(nav(p));
+      await s.settle();
+      await s.wheelDown('.set-main');
+      const got = await s.js(`(() => {
+        const main = document.querySelector('.set-main');
+        const bottom = (el) => el.getBoundingClientRect().bottom;
+        const rows = [...document.querySelectorAll('.set-pane:not([hidden]) *')].filter((x) => x.getClientRects().length);
+        const { x, y, width, height } = document.querySelector('.dlg .cancel.ok').getBoundingClientRect();
+        const wrong = [];
+        if (!rows.length || Math.max(...rows.map(bottom)) > bottom(main) + 1) wrong.push('the last row');
+        if (!document.elementFromPoint(x + width / 2, y + height / 2)?.matches('.cancel.ok')) wrong.push('"Close"');
+        return { wrong, scrolled: main.scrollTop > 0 };
+      })()`);
+      if (got.scrolled) higher.push(`${height}, ${p}`);
+      out.push(...got.wrong.map((x) => `${height} points high, ${p}: ${x}`));
+    }
+  }
+  return { out, higher };
+};
 
 const run = async () => {
-  const errors = { old: [], new: [] };
-  let side = 'old';
+  const errors = [];
   try {
     const real = data();
-    const style = /<style>([\s\S]*?)<\/style>/.exec(
-      fs.readFileSync(path.join(ROOT, 'renderer', 'projects.html'), 'utf8'),
-    );
-    const made = {
-      'data.js': { type: 'text/javascript', body: `window.probe = { data: ${JSON.stringify(real)} };` },
-      'projects-style.css': { type: 'text/css', body: style ? style[1] : '' },
-    };
+    const made = { 'data.js': { type: 'text/javascript', body: `window.probe = { data: ${JSON.stringify(real)} };` } };
     protocol.handle('probe', serve(made));
     const w = new BrowserWindow({
       show: false,
@@ -607,107 +567,89 @@ const run = async () => {
       webPreferences: { sandbox: true, backgroundThrottling: false },
     });
     w.webContents.on('console-message', (e) => {
-      if (e.level === 'error') errors[side].push(e.message);
+      if (e.level === 'error') errors.push(e.message);
     });
-    const sides = { old: sideOf(w, 'settings-legacy-probe.html'), new: sideOf(w, 'settings-probe.html') };
-    const list = views(real.looks);
-    const got = {};
-    for (side of ['old', 'new'])
-      got[side] = {
-        steps: await walk(sides[side], side),
-        views: await look(sides[side], side, list),
-        stale: await stale(sides[side]),
-        left: await left(sides[side]),
-      };
+    const page = sideOf(w);
+    const steps = await walk(page);
+    const views = await look(page);
+    const { out, higher } = await low(page);
+    await page.open({});
+    const offered = await page.js(`[...document.querySelectorAll('.tms option')].map((o) => o.value)`);
+    await page.choose('.tms', 'termius');
+    await page.settle();
+    const chosen = await page.calls();
+    const font = await stale(page);
+    const fields = await left(page);
 
+    check('the list "Theme" has the three themes and "Match system"', offered.join() === THEMES.join(), offered.join());
     check(
-      'the legacy window is there',
-      got.old.steps[0].painted.length > 60,
-      `${got.old.steps[0].painted.length} elements`,
+      'Termius Dark is chosen by its name alone',
+      chosen.filter((c) => c.startsWith('settings:set') && !c.startsWith(TELEGRAM)).join() ===
+        'settings:set [{"ui":"termius"}]',
+      chosen.join(' | '),
     );
-    let askedOld = 0;
-    let askedNew = 0;
-    got.old.steps.forEach((was, i) => {
-      const now = got.new.steps[i];
-      const diff = differences(was.painted, now.painted);
-      check(`${was.name}: looks the same`, !diff, diff);
-      const a = was.calls.slice(askedOld);
-      const b = now.calls.slice(askedNew);
-      askedOld = was.calls.length;
-      askedNew = now.calls.length;
-      // On opening the sections ask for what they show each by itself, the legacy window one after another: the same
-      // questions are compared in any order; every later step in the order.
-      const but = (calls) => {
-        const some = calls.filter((c) => c !== SLEEP);
-        return (i === 0 ? some.sort() : some).join();
-      };
-      const both = `${a.join(' | ')} → ${b.join(' | ')}`;
-      check(`${was.name}: asks the same of main`, but(a) === but(b), both);
-      if (but(b).startsWith('settings:set') && !but(b).startsWith(TELEGRAM))
-        check(`${was.name}: then asks for the sleep`, b.at(-1) === SLEEP, both);
+    /** What was asked of main in a step. */
+    const callsOf = (i) => steps[i].calls.slice(i ? steps[i - 1].calls.length : 0);
+    steps.forEach((step, i) => {
+      const calls = callsOf(i);
+      const change = calls.find((c) => c !== SLEEP) || '';
+      if (change.startsWith('settings:set') && !change.startsWith(TELEGRAM))
+        check(`${step.name}: then asks for the sleep`, calls.at(-1) === SLEEP, calls.join(' | '));
     });
-    // The steps are not empty: the new window shows what the steps do (a made-up masked key, the download, the answer of "Stop all").
-    const said = (name, cls, text) =>
-      got.new.steps.find((x) => x.name === name)?.painted.some((e) => e.name.includes(cls) && e.text.includes(text));
-    check('"API credits" shows the masked key after "Save"', said('the key: "Save" once more', '.ast', '••••wxyz'));
-    check('"Telegram" shows the code after "New code"', said('"New code"', '.tgcode', '8765'));
-    check('the line of the update shows the progress', said('the download: 40 per cent', '.updm', '40 %'));
-    check(
-      '"Stop all" shows the error of main',
-      said('"Stop all": main refuses', '.stoph', 'the daemon does not answer'),
-    );
-    check('the bottom shows the version', said('opened', '.ver', 'Kermach 1.3.0'));
-    // The question of the lead of S5 PR 13: does Enter in the key, the command and the token save them, as their handlers say? The
-    // frame of the window takes Enter first, in both windows (dialogs.js modal(), shared/surface.ts), so it does not.
-    for (const name of ['the key: Enter', 'the command: Enter', 'the token: Enter']) {
-      const at = got.old.steps.findIndex((x) => x.name === name);
-      const sent = (side) => got[side].steps[at].calls.slice(at ? got[side].steps[at - 1].calls.length : 0);
-      lines.push(`info ${name}: the legacy window sent [${sent('old')}], the new one [${sent('new')}]`);
-      check(
-        `${name}: neither window saves anything`,
-        ![...sent('old'), ...sent('new')].some((c) => /^apikey:save|telegramOp/.test(c)),
-        `${sent('old')} | ${sent('new')}`,
+    // The record: of a step what is read and what it asked, of a view what is read. On opening the
+    // sections ask for what they show each by itself: these questions are held in any order, those of every later step in the order. But for one pair:
+    // "Settings" gives way to the agents, the bottom that goes cancels the update, and the agents that come ask for their list.
+    const record = recordOf('settings');
+    const asked = (i) =>
+      eitherOrder(
+        callsOf(i).filter((c) => c !== SLEEP),
+        ['update:cancel []', 'agents:list []'],
       );
+    const now = Object.fromEntries([
+      ...steps.map((x, i) => [x.name, { lines: x.lines, facts: i ? asked(i) : asked(i).sort() }]),
+      ...Object.entries(views).map(([name, lines]) => [name, { lines }]),
+    ]);
+    for (const [name, it] of Object.entries(now)) {
+      const bad = record.differs(name, it);
+      check(`${name}: as recorded`, !bad, bad);
     }
-    // Closing "Settings" cancels a download, in both windows (dialogs.js:1569): once, whatever the way.
-    const last = (side) => got[side].steps.at(-1).calls.slice(got[side].steps.at(-2).calls.length);
-    check(
-      'Esc: both ask main to cancel the update once',
-      [...last('old'), ...last('new')].join() === 'update:cancel [],update:cancel []',
-      `${last('old')} | ${last('new')}`,
-    );
-    check('Esc closes both', got.old.steps.at(-1).painted.length === 1 && got.new.steps.at(-1).painted.length === 1);
-    for (const [name, was] of Object.entries(got.old.views)) {
-      const diff = differences(was, got.new.views[name]);
-      check(`${name}: looks the same`, !diff, diff);
+    const unasked = record.left();
+    check('every state of the record is held', !unasked.length, unasked.join('; '));
+    // The steps are not empty: the window shows what the steps do (a made-up masked key, the download, the answer of "Stop all").
+    const said = (name, text) => steps.find((x) => x.name === name)?.lines.some((line) => line.includes(text));
+    check('"API credits" shows the masked key after "Save"', said('the key: "Save" once more', '••••wxyz'));
+    check('"Telegram" shows the code after "New code"', said('"New code"', '8765'));
+    check('the line of the update shows the progress', said('the download: 40 per cent', '40 %'));
+    check('"Stop all" shows the error of main', said('"Stop all": main refuses', 'the daemon does not answer'));
+    check('the bottom shows the version', said('opened', 'Kermach 1.3.0'));
+    // The question of the lead of S5 PR 13: does Enter in the key, the command and the token save them, as their handlers say? The
+    // frame of the window takes Enter first (shared/surface.ts), so it does not.
+    for (const name of ['the key: Enter', 'the command: Enter', 'the token: Enter']) {
+      const sent = callsOf(steps.findIndex((x) => x.name === name));
+      check(`${name}: nothing is saved`, !sent.some((c) => /^apikey:save|telegramOp/.test(c)), sent.join(' | '));
     }
-    check(
-      'a font of another window, the legacy field',
-      got.old.stale === '17, settings:set [{"termFont":17}]',
-      got.old.stale,
-    );
+    // Closing "Settings" cancels a download: once, whatever the way.
+    const last = callsOf(steps.length - 1);
+    check('Esc: main is asked to cancel the update once', last.join() === 'update:cancel []', last.join(' | '));
+    check('Esc closes the window', steps.at(-1).lines.at(-1) === '.dlg is not there');
     check(
       'a font of another window is shown and stays (divergence: D-042)',
-      got.new.stale === '20, settings:set [{"termFont":20}]',
-      got.new.stale,
+      font === '20, settings:set [{"termFont":20}]',
+      font,
     );
     const typed = ['.acmd pass show', '.gam 7', '.tdup 25'].map((x) => `${x} cursor true asked true`).join('; ');
+    check('the window is left with the cursor in a field: the field keeps its text', fields === typed, fields);
+    // "Plugins" is higher than its place at 700 points already: the list scrolls, the buttons under it stay.
     check(
-      'the window is left with the cursor in a field: the legacy field keeps its text',
-      got.old.left === typed,
-      got.old.left,
+      'the wheel scrolls a section that is higher than its place',
+      higher.includes(`${HEIGHT}, plg`),
+      higher.join('; '),
     );
-    check('the window is left with the cursor in a field: the new one too', got.new.left === typed, got.new.left);
-    // At 700 points "Plugins" is higher than its place: the list scrolls, the buttons under it stay.
-    const at = (name, cls) => got.new.views[name].find((e) => e.name.endsWith(cls));
-    check(`${HEIGHT} points high: "Plugins" scrolls`, !!at('kermach-light, plg', '/div.set-main').scroll);
-    const close = at('kermach-light, plg', '/button.cancel.ok').box.split(' ').map(Number);
-    check('and "Close" stays in the window', close[1] + close[3] < HEIGHT, close.join(' '));
-    check('the new page: no errors in the console', errors.new.length === 0, errors.new.join(' | ').slice(0, 600));
-    if (errors.old.length) lines.push(`info the legacy page wrote errors: ${errors.old.join(' | ').slice(0, 600)}`);
+    check('the last row of each section and "Close" can be reached in a low window', !out.length, out.join('; '));
+    check('no errors in the console', errors.length === 0, errors.join(' | ').slice(0, 600));
     check('the window was never visible', !w.isVisible());
   } catch (e) {
-    lines.push(`error (${side}): ${(e && e.stack) || e}`);
+    lines.push(`error: ${(e && e.stack) || e}`);
     ok = false;
   }
   lines.push(`info ${Math.round(process.uptime())} s`);

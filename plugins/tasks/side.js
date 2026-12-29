@@ -20,8 +20,8 @@ function tasksSetup(host) {
   let n = 0;
   const draw = () => {
     row.innerHTML = `${ICON}<span></span>`;
-    /** @type {HTMLElement} */ (row.children[1]).textContent = n ? `${I18n.t('tasks.name', 'Дела')} · ${n}` : I18n.t('tasks.name', 'Дела');
-    row.title = I18n.t('tasks.sideTitle', 'Дела всех проектов: число — на сегодня и просроченные в этом проекте');
+    /** @type {HTMLElement} */ (row.children[1]).textContent = n ? `${I18n.t('tasks.name', 'Tasks')} · ${n}` : I18n.t('tasks.name', 'Tasks');
+    row.title = I18n.t('tasks.sideTitle', 'Tasks of all projects: the number is today and overdue in this project');
   };
   const refresh = () => host.call('summary').then((/** @type {any} */ s) => { if (stopped || !s || s.error) return; n = s.n || 0; draw(); }, () => {});
   draw();

@@ -492,7 +492,7 @@ describe('renderer/next: the keys of the project window, on the page', () => {
     // No theme is Termius Dark.
     await goes(null, ['b*', 'page', 'a*', 'page']);
     await goes('kermach', ['b*', 'page', 'a*', 'page']);
-    await goes('studio', ['page', 'b*', 'a*', 'b*']);
+    await goes('old', ['page', 'b*', 'a*', 'b*']);
   });
 
   it('K4: F2 does nothing on a page tab (project-page.js:1212)', async () => {

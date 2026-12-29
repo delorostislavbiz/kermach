@@ -1,6 +1,6 @@
 // The answer of projects:copy (main/projects-window.ts, the build as the app loads it) about the settings files git sees
 // in the new copy: `kermach copy new` names them, and the window has to be able to. A real git repository in a temporary
-// folder, the password is made up; the stand is test/main-domain/projects-window-harness.ts.
+// folder, the password is made up; the stand is test/main-domain/projects-window-harness.ts. divergence: D-091
 import '../unit/test-names.ts';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

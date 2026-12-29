@@ -22,6 +22,11 @@ const electron = {
   app: new Proxy({}, { get: (_t, k) => (k === 'exit' ? (c) => (seen.quit = c) : stub) }),
   dialog: { showErrorBox: () => {} },
 };
+// ENTRY_HIDE: paths of the tree, comma between, that are "not there" for this start.
+const hidden = (process.env.ENTRY_HIDE || '').split(',').filter(Boolean);
+const existsSync = fs.existsSync;
+if (hidden.length)
+  fs.existsSync = (p) => !hidden.includes(path.relative(root, String(p)).split(path.sep).join('/')) && existsSync(p);
 const load = Module._load;
 Module._load = function (req, parent, ...rest) {
   if (req === 'electron') return electron;

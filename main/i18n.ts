@@ -6,8 +6,8 @@
 // (cached by the file's mtime and size): a new dictionary is visible from the next dialog, without restarting the program.
 // Russian (an empty lang, or 'ru') is the program's own language and does not depend on a plugin: its dictionary is
 // ru.json of the translate plugin, read directly (Deps.ruFile) once. It is not in plugin.json "lang": the language list of
-// the settings and the plugins answer stay as they were. dict(), the answer of settings:dict, is still null for Russian:
-// the legacy pages carry their own Russian texts until S10. The new pages carry English ones, so their first read takes
+// the settings and the plugins answer stay as they were. dict(), the answer of pluginWin:dict, is null for Russian: the
+// plugins' own windows carry their own Russian texts. The program's pages carry English ones, so their first read takes
 // firstDict(), which is ru.json for Russian (Migration 05 S5, D-037).
 import fs from 'fs';
 import path from 'path';

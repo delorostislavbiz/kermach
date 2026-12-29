@@ -14,6 +14,10 @@ How to read it. "Section N" is a section of this note. "Plan §N" is `docs/plan-
 `docs/migration-05-spikes.md`. A row id (S7, P38, X12, W9, H3, B1) is a row of the inventory. "Q3" is a question of
 section 13. What was not checked in the code is in section 11.
 
+**Since S10 the legacy pages are gone** (D-069, D-070). What this note says of them is how it was while both pages were there:
+the choice of a page (section 4), the way back (3.4), the synchronous reads beside `settings:first` (section 2), the legacy
+side of the checks (section 7), and the equality test of the copied CSS (8.2).
+
 ## Where this note departs from the plan
 
 1. **The setting is not called `ui`.** `ui` is already the interface theme in `settings.json` (`main/settings.ts:83`,
@@ -210,7 +214,7 @@ A unit test reads every `.ts` under `renderer/next/src/` outside `adapter/` and 
 | Tag | `settings:first` |
 | Group | `settings` (answers §3.5: the preferences are read "through the `settings` group and the first read") |
 | Kind | invoke, positional, one argument that may be left out |
-| Payload | `[{ parts?: Array of "look", "dict", "schemes", "version", "tabIcons", "prefs", "pages" }]`: no argument means every part |
+| Payload | `[{ parts?: Array of "look", "dict", "schemes", "version", "tabIcons", "prefs" }]`: no argument means every part |
 | Success | `orError(FirstRead)` |
 | Access | `app` |
 | Refusal | the usual `{ error }` |
@@ -221,11 +225,10 @@ A unit test reads every `.ts` under `renderer/next/src/` outside `adapter/` and 
 |---|---|---|
 | `look` | `Schema.NullOr(Look)` | `settings:look` (`settings.ts:890`) |
 | `dict` | `LangDict` | `settings:dict` (`settings.ts:894`) |
-| `schemes` | the schema of `settings:schemes` | `settings:schemes` (`settings.ts:892`) |
+| `schemes` | the schema of `settings:schemes`; gone with D-090 | `settings:schemes` (`settings.ts:892`) |
 | `version` | `Schema.NullOr(Schema.String)` | `settings:version` (`settings.ts:889`) |
 | `tabIcons` | the schema of `tabIcons:list` | `tabIcons:list` (`main/tab-look.ts`) |
 | `prefs` | `Prefs` (section 3.1) | `prefs:get` |
-| `pages` | `{ projects: "legacy" or "next", project: "legacy" or "next" }`: what main chose for each window (section 4) | the switch, the file and the default |
 
 The settings are not in it. `settings:get` stays its own query: its handler sets the window's zoom before it answers
 (`settings.ts:838-842`), so the page computes the terminal font from the zoom already in force (S13, P25).
@@ -389,6 +392,9 @@ gets the usual refusal, as a foreign one), the usual refusal.
 - **One journal line** on the import: `настройки окна: перенесены из localStorage (N ключей)`. It is new, so it has a
   D-entry; the second driver sees it on the first launch of each session.
 
+The upgrade from 1.2.0 is checked in the live app by the phases `seed` and `upgrade` of `run-pages.cjs`
+(`test/smoke/upgrade-1.2.cjs`): the localStorage of that version, written without the legacy page, comes to `window-prefs.json`.
+
 ### 3.4 Going back to the legacy page
 
 The legacy page reads `localStorage`, which the new page never writes. After a switch back, the legacy page shows the
@@ -417,8 +423,8 @@ import. The Ukrainian release notes say so. Q10.
 
 | Window | Channel `next` | Stable |
 |---|---|---|
-| projects | `legacy` until the end of S5, then `next` | `legacy` until its flip in S9 |
-| project | `legacy` until the close of S8, then `next` (`docs/answers-05-s9.md` §3.1) | `legacy` until its flip in S9 |
+| projects | `legacy` until the end of S5, then `next` | `legacy` until the flip in S9, then `next` |
+| project | `legacy` until the close of S8, then `next` (`docs/answers-05-s9.md` §3.1) | `legacy` until the flip in S9, then `next` |
 
 No environment variable selects the page. The spike's `KERMACH_NEXT_PAGES` goes (plan §1 (4)).
 
@@ -608,7 +614,7 @@ layer in `src/shared/globals.ts`, installed before any plugin tag (step 7 of 2.3
 | Name | Used by | What the new page gives |
 |---|---|---|
 | `window.kermachPlugin`, `terminalusPlugin`, `kermachPluginCore` | every built-in window part, user plugins in the Worker | the same functions; the tag check of t1671 |
-| `window.I18n`: `t`, `n`, `lang`, `onChange` | 10 window parts (about 618 calls of `t`) | a facade over `shared/i18n`, with today's rule: no entry means the text given in the call |
+| `window.I18n`: `t`, `n`, `lang`, `onChange` | 10 window parts (about 618 calls of `t`) | a facade over `shared/i18n`: no entry means the text given in the call, which is English; under Russian the texts are those of `ru.json`, and `lang()` stays '' (D-093) |
 | `window.Dialogs`: `menu`, `rename`, `change`, `onSettings` | browser, files, frame, history, markdown | the shell's menu and dialogs, with the same promise answers |
 | `window.Icons`: `svg`, `ICONS`, `DEFAULT` | frame, git, prompts | `shared/icons` |
 | `window.Theme`: `onChange` | limits, themes | `shared/look` |
@@ -680,6 +686,7 @@ The pre-04 fixture loads: that is T6's twin.
     `#close`, and the new project page is an empty frame until S7. `next` is refused until then.
   - Since S7 a twin names its pages (`pages`), and CI has a step for each value: `project-three-tabs`, `agents`,
     `crooked-ipc` and `plugins` (S8) run with `projects:next,project:next`, the other twins as before.
+  - Before S10 every session has a twin, `schedule` too, and all of them run with `projects:next,project:next`.
   - The legacy sessions run with `--pages=legacy`, so the flip of a default does not move them.
 
 ### 7.3 How the IPC part of a session is compared
@@ -754,7 +761,7 @@ The baselines stay the records of 1.1.1. The new page's records are compared wit
 ### 8.2 CSS, fonts and the CSS that lives in JavaScript
 
 - **The CSS files** (`theme.css`, `ui.css`, `ui-kermach*.css`, `ui-deck.css`, `ui-glass.css`, `ui-studio.css`) stay in
-  `renderer/`.
+  `renderer/`. Since D-090 the last three are gone, with their themes.
   - The new pages link them as `../theme.css` and so on, served by the scheme from `renderer/`.
   - `url('../fonts/…')` in them resolves against the CSS file, to `kermach-app://app/fonts/`, as today.
   - The build must leave these links alone: not bundle and not copy them. How Vite+ does that is not verified

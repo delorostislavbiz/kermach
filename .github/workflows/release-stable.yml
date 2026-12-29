@@ -105,9 +105,10 @@ jobs:
           NSIS_DIR: ${{ steps.nsis.outputs.dir }}
 
       # What the users have: 1.0.9 was made by hand, with Electron 44 and node-pty beta.15 and the legacy daemon;
-      # 1.1.1 is the last published 1.1.x, with the Effect daemon; 1.2.0 is the first with the rewritten main.
+      # 1.1.1 is the last published 1.1.x, with the Effect daemon; 1.2.0 is the first with the rewritten main;
+      # 1.3.0 is the first that opens both windows on their new pages.
       # Each is pinned by the sha256 of its published setup.
-      - name: The releases the users come from (v1.0.9, v1.1.1, v1.2.0)
+      - name: The releases the users come from (v1.0.9, v1.1.1, v1.2.0, v1.3.0)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -116,6 +117,7 @@ jobs:
             'v1.0.9' = '97a6b0cb42f9f9e1b7681eb0a5210edace22ee0503b013a972950d1e844b8df3'
             'v1.1.1' = '70db1417ba60dcfd0669bdff0f6c4c027ec1aad12965f6a9f8b37bc8a80469d0'
             'v1.2.0' = 'aeb9244e7a6a578a5900982d6e3f4b37ab320162012488186610f8bede75d9d1'
+            'v1.3.0' = 'bd3a63827e2900d926c4aa71d15f620c1de27bcffd652ba309bbc981b92a2aed'
           }
           foreach ($tag in $pins.Keys) {
             gh release download $tag --pattern Kermach-Setup.exe --dir "out\from\$tag"
@@ -124,8 +126,8 @@ jobs:
             if ($h -ne $pins[$tag]) { throw "${tag}: unexpected sha256 $h" }
           }
 
-      - name: Install smoke test (install, run, the real names, update, uninstall, update from 1.0.9, 1.1.1 and 1.2.0)
-        run: node build/smoke-install.cjs --from out/from/v1.0.9/Kermach-Setup.exe --from out/from/v1.1.1/Kermach-Setup.exe --from out/from/v1.2.0/Kermach-Setup.exe
+      - name: Install smoke test (install, run, the real names, update, uninstall, update from 1.0.9, 1.1.1, 1.2.0 and 1.3.0)
+        run: node build/smoke-install.cjs --from out/from/v1.0.9/Kermach-Setup.exe --from out/from/v1.1.1/Kermach-Setup.exe --from out/from/v1.2.0/Kermach-Setup.exe --from out/from/v1.3.0/Kermach-Setup.exe
 
       - name: Checksum
         id: sum

@@ -5,7 +5,7 @@
 // Steps: silent install into a temp folder -> files, exe version info, shortcut AUMID, uninstall record ->
 // installed exe in Node mode on an isolated data dir and pipe: daemon, shell tab, shutdown ->
 // the daemon process is dist/daemon-next.cjs, there is no daemon/daemon.js, KERMACH_DAEMON_IMPL changes nothing ->
-// the installed exe with --pages=next: both new pages load, hidden, on its own data dir (test/smoke/installed-pages.cjs) ->
+// the installed exe: both pages load, hidden, on its own data dir (test/smoke/installed-pages.cjs) ->
 // update over a running daemon: /S must refuse with code 4, /S /CLOSEAPP must update ->
 // the same update when the daemon runs but cannot be reached (a wrong key file), and with three tabs open ->
 // silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive ->
@@ -195,6 +195,9 @@ try {
     'resources/app/node_modules/@xterm/headless/package.json',
   ])
     check(`installed: ${f}`, fs.existsSync(path.join(INST, f)));
+  // The build of the pages takes these into renderer/dist/: the packages themselves are not shipped (docs/answers-05-s10.md §2.5).
+  for (const d of ['xterm', 'addon-fit', 'addon-webgl'])
+    check(`not installed: @xterm/${d}`, !fs.existsSync(path.join(INST, 'resources/app/node_modules/@xterm', d)));
   const freshFiles = fs.readdirSync(INST).sort().join(', ');
   check('default Electron app is not shipped', !fs.existsSync(path.join(INST, 'resources', 'default_app.asar')));
   // The production build ships main without source maps (docs/main-design.md §3.7): the release keeps them beside it.
@@ -205,15 +208,11 @@ try {
   // Nor those of Migration 04 S9: bin/src and daemon/src.
   for (const d of ['bin/src', 'daemon/src'])
     check(`the sources of ${d}/ are not shipped`, !fs.existsSync(path.join(APP, d)));
-  // The new pages (Migration 05 S4, docs/renderer-design.md §8.4): renderer/dist/ with their production CSP, no
+  // The pages (Migration 05 S4, docs/renderer-design.md §8.4): renderer/dist/ with their production CSP, no
   // renderer/next/, no devtools code. The same check as test/unit/renderer-build.test.mts on the staged layout.
   {
     const problems = require('./renderer-check.cjs').rendererProblems(path.join(APP, 'renderer'));
-    check(
-      'the new pages: built, each with its CSP, no sources, no devtools',
-      problems.length === 0,
-      problems.join('; '),
-    );
+    check('the pages: built, each with its CSP, no sources, no devtools', problems.length === 0, problems.join('; '));
   }
   {
     let missing = 'paths.js not loaded';
@@ -283,10 +282,10 @@ try {
   sleep(2000);
   check('KERMACH_DAEMON_IMPL=legacy: daemon gone after shutdown', mine().length === 0, shown());
 
-  // 3c2. The new pages in the installed app (Migration 05 S4, docs/plan-migration-05.md §5): the installed exe is started with
-  // --pages=next on a data folder and a pipe of its own, and both windows must load their page of renderer/dist/ (address,
-  // production CSP, no CSP violation, data-ready, a bridge call answered). This is the proof before S5 flips the default of
-  // channel next. test/smoke/installed-pages.cjs does it and stops the app by its PID tree; no window is shown.
+  // 3c2. The pages in the installed app (Migration 05 S4, docs/plan-migration-05.md §5): the installed exe is started
+  // on a data folder and a pipe of its own, and both windows must load their page of renderer/dist/ (address,
+  // production CSP, no CSP violation, data-ready, a bridge call answered): checked in the build that
+  // ships. test/smoke/installed-pages.cjs does it and stops the app by its PID tree; no window is shown.
   {
     const probe = spawnSync(
       process.execPath,
@@ -311,12 +310,12 @@ try {
     process.stdout.write(out.replace(/^/gm, '    '));
     const bad = out.split(/\r?\n/).filter((l) => l.startsWith('FAIL'));
     check(
-      'installed --pages=next: both new pages load (projects window, project window)',
+      'installed: both pages load (projects window, project window)',
       probe.status === 0 && /^RESULT: ok$/m.test(out),
       probe.error ? String(probe.error.message) : bad.join(' | ').slice(0, 400) || `exit ${probe.status}`,
     );
     sleep(1000);
-    check('installed --pages=next: no process of the install left', mine().length === 0, shown());
+    check('installed, the pages: no process of the install left', mine().length === 0, shown());
     killMine();
   }
 
@@ -699,8 +698,11 @@ require('net')
       ),
     });
     const version = () => ps(`(Get-ItemProperty '${UNKEY}').DisplayVersion`);
-    // The tabs of an earlier round must not stand for the tabs of this one.
-    for (const f of ['sessions.json', 'sessions.previous.json']) fs.rmSync(path.join(DATA, f), { force: true });
+    // The tabs of an earlier round must not stand for the tabs of this one. Nor may its key: a legacy daemon renames its
+    // own key over the file only once, and Windows refuses that while a client reads the old one (D-013). With no old
+    // file there is nothing to read until the new key is there.
+    for (const f of ['sessions.json', 'sessions.previous.json', 'daemon.key'])
+      fs.rmSync(path.join(DATA, f), { force: true });
     check(`${W}: it is installed`, setup(['/S'], OLD) === 0);
     const before = names();
     console.log(`     older build ${version()}: ${JSON.stringify(before)}`);
@@ -721,6 +723,13 @@ require('net')
       olds.every((o) => !o.error && o.answers === true),
       olds.map((o) => o.error || '').join(' '),
     );
+    if (olds.some((o) => o.error || o.answers !== true)) {
+      const daemonLog = path.join(DATA, 'logs', 'daemon.log');
+      const lines = fs.existsSync(daemonLog) ? fs.readFileSync(daemonLog, 'utf8').trimEnd().split(/\r?\n/) : [];
+      console.log(`     the end of daemon.log (${lines.length} lines in all):`);
+      // A daemon names the cause once, at its start, and then writes a line for each refusal: up to 50 for one client.
+      for (const line of lines.slice(-200)) console.log(`     ${line}`);
+    }
     check(
       `${W}: it works on the pipe and the folder of the test`,
       String(old.pipe).toLowerCase() === PIPE.toLowerCase() && path.resolve(String(old.data)) === path.resolve(DATA),

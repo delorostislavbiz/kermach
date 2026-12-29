@@ -182,5 +182,8 @@
   "credits.batchAgents": "Karten-Agenten dürfen Stapel senden",
   "credits.batchAgentsNote": "Ein Karten-Agent sendet selbst einen Stapel Anfragen mit kermach batch new — bezahlt über den API-Schlüssel. Aus — Stapel sendet nur ein Mensch.",
   "credits.batchAgentsFail": "„Karten-Agenten dürfen Stapel senden“ nicht gespeichert: {e}",
+  "credits.former": "Im Projektordner war eingeschaltet: {what}. Diese Einstellungen liegen jetzt auf diesem Computer und sind aus. Schalten Sie sie bei Bedarf wieder ein.",
+  "credits.topupName": "„Rest aufbrauchen“",
+  "credits.batchAgentsName": "„Karten-Agenten dürfen Stapel senden“",
   "credits.busyUnknown": "{id} läuft bereits (Prozess {pid}): Windows hat nicht gemeldet, wann dieser Prozess gestartet wurde, daher gilt die Aufgabe als noch laufend — ein zweiter Start würde doppelt bezahlt. Warten Sie eine Minute und versuchen Sie es erneut; hängt die Aufgabe, drücken Sie „Stopp“: der Prozess bleibt unberührt, die Aufgabe ist nicht mehr „läuft“"
 }

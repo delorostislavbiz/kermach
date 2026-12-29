@@ -1,5 +1,4 @@
-// The journal lines of the project window: the legacy ones (`t.log(...)` of renderer/project-page.js) and every Russian
-// text of the new page's code (renderer/next/src), read by test/unit/renderer-project-page.test.mts. The code is parsed,
+// The journal lines of the project window: every Russian text of the page's code (renderer/next/src), read by test/unit/renderer-project-page.test.mts. The code is parsed,
 // not matched by a regular expression. A text is compared with what stands in place of each substitution taken out:
 // `плагин ${id}: ${e}` is «плагин {}: {}». The words inside a substitution (`${ok ? 'да' : 'НЕТ'}`) are part of it.
 import fs from 'node:fs';
@@ -31,31 +30,6 @@ const walk = (v: unknown, visit: (n: Node) => boolean | void): void => {
     for (const x of Object.values(v)) if (x && typeof x === 'object') walk(x, visit);
   }
 };
-
-export interface Legacy {
-  line: number;
-  /** null: the argument is no literal (the terminal's own lines, `t.log(m)`). */
-  text: string | null;
-}
-
-/** Every call `t.log(...)` of the legacy project page, in the order of the file. */
-export function legacyLines(root: string, file = 'renderer/project-page.js'): Legacy[] {
-  const s = fs.readFileSync(path.join(root, file), 'utf8');
-  const out: Legacy[] = [];
-  walk(parseSync(file, s, { sourceType: 'script' }).program, (n) => {
-    const callee = n.type === 'CallExpression' ? (n.callee as Node) : null;
-    if (
-      callee?.type === 'MemberExpression' &&
-      (callee.object as Node).type === 'Identifier' &&
-      (callee.object as { name: string }).name === 't' &&
-      (callee.property as { name?: string }).name === 'log'
-    ) {
-      const arg = (n.arguments as Node[])[0];
-      out.push({ line: lineAt(s, n.start), text: arg ? textOf(arg) : null });
-    }
-  });
-  return out;
-}
 
 export interface Found {
   file: string;

@@ -20,19 +20,19 @@ html.mac:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #title { padd
 html.mac:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #bar { left: 164px; right: 8px; }
 html.mac:is([data-ui="kermach"], [data-ui="termius"]) body.projwin.nobrand #bar { left: 84px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #bar > *, html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #barTools > * { -webkit-app-region: no-drag; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #search { flex: 1 1 0; min-width: 160px; height: 30px; padding: 0 10px; background: var(--selected); border: 1px solid transparent; border-radius: 6px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #search { flex: 1 1 0; min-width: 160px; height: 30px; padding: 0 10px; background: var(--selected); border: 1px solid transparent; border-radius: var(--corner, 6px); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #search:focus-within { border-color: var(--accent); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #q { font-size: var(--fs-btn); text-overflow: ellipsis; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #search .kbd { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bar.nokbd .kbd { display: none; }
 /* «+ Проект ▾» вместо двух кнопок: «Новый проект» и «Добавить папку» — в его меню. */
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #newProj, html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #add { display: none; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #addMenu { display: flex; flex-shrink: 0; height: 30px; gap: 6px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: var(--fs-btn); font-weight: 600; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #addMenu { display: flex; flex-shrink: 0; height: 30px; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--corner, 6px); background: var(--accent); color: var(--on-accent); font-size: var(--fs-btn); font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #addMenu:hover { background: var(--accent-hover); color: var(--on-accent); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #addMenu .dd { font-size: 10px; opacity: .8; }
 /* Разделы. «Остановить всё» — внизу окошка «Настройки» (dialogs.js). */
 html:is([data-ui="kermach"], [data-ui="termius"]) #barTools { display: flex; flex-shrink: 0; align-items: center; gap: 2px; height: 100%; padding: 0 6px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); -webkit-app-region: drag; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #barTools .bbtn { display: flex; flex-shrink: 0; height: 30px; gap: 0; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: var(--fs-btn); white-space: pre; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #barTools .bbtn { display: flex; flex-shrink: 0; height: 30px; gap: 0; padding: 0 10px; border: 0; border-radius: var(--corner, 6px); background: none; color: var(--text); font-size: var(--fs-btn); white-space: pre; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #barTools .bbtn:hover, html:is([data-ui="kermach"], [data-ui="termius"]) #barTools .bbtn.on { background: var(--selected); color: var(--text); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #barTools .bbtn.on { font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #barTools .bbtn.away, html:is([data-ui="kermach"], [data-ui="termius"]) #barTools #stopAll { display: none; }
@@ -45,14 +45,14 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #autosN.new::after, html:is([d
 
 /* --- Сводка (t665): 11.5 px --muted, отступ как в макете. «Требуют ответа» — --need (в новых видах = --warn, ставит theme.js). --- */
 html:is([data-ui="kermach"], [data-ui="termius"]) #count { padding: 10px 22px 8px; font-size: var(--fs-desc); }
-html:is([data-ui="kermach"], [data-ui="termius"]) .tool { height: 24px; border-color: var(--line); border-radius: 6px; font-size: var(--fs-cap); }
+html:is([data-ui="kermach"], [data-ui="termius"]) .tool { height: 24px; border-color: var(--line); border-radius: var(--corner, 6px); font-size: var(--fs-cap); }
 html:is([data-ui="kermach"], [data-ui="termius"]) .tool:hover { background: var(--selected); border-color: var(--line-strong); }
-html:is([data-ui="kermach"], [data-ui="termius"]) #views { border-color: var(--line); border-radius: 6px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #views { border-color: var(--line); border-radius: var(--corner, 6px); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #views button.on { background: var(--selected); }
 
 /* --- Группы карточками (t664): .gcard — фон --card, рамка --line, радиус 10, отступ 4; между карточками 6. --- */
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) #list { padding: 0 16px 16px; }
-html:is([data-ui="kermach"], [data-ui="termius"]) .gcard { display: flex; flex-direction: column; gap: 1px; padding: 0 4px 4px; margin-top: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .gcard { display: flex; flex-direction: column; gap: 1px; padding: 0 4px 4px; margin-top: 6px; background: var(--card); border: 1px solid var(--line); border-radius: var(--corner, 10px); }
 html:is([data-ui="kermach"], [data-ui="termius"]) .gcard:first-child { margin-top: 0; }
 /* Свёрнутая группа — одна строка заголовка, нижний отступ карточки не нужен. */
 html:is([data-ui="kermach"], [data-ui="termius"]) .gcard:has(> .group.shut) { padding-bottom: 0; }
@@ -60,7 +60,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) .gcard:has(> .group.shut) { pa
 html:is([data-ui="kermach"], [data-ui="termius"]) .gcard.drop { border-color: var(--accent); background: rgba(var(--accent-rgb), .06); }
 html:is([data-ui="kermach"], [data-ui="termius"]) .gempty { padding: 2px 12px 10px 32px; font-size: var(--fs-desc); }
 /* Заголовок 40 px, 11.5/600 --muted; справа число проектов или сводка свёрнутой группы. Фон свёрнутой — у карточки, не у заголовка. */
-html:is([data-ui="kermach"], [data-ui="termius"]) .group { height: 40px; margin: 0 -4px; padding: 0 12px; gap: 8px; border-radius: 10px; font-size: var(--fs-desc); font-weight: 600; letter-spacing: .04em; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .group { height: 40px; margin: 0 -4px; padding: 0 12px; gap: 8px; border-radius: var(--corner, 10px); font-size: var(--fs-desc); font-weight: 600; letter-spacing: .04em; }
 html:is([data-ui="kermach"], [data-ui="termius"]) .group .gn { flex: 1; min-width: 0; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html:is([data-ui="kermach"], [data-ui="termius"]) .group .gc { color: var(--muted); font-weight: 400; }
 html:is([data-ui="kermach"], [data-ui="termius"]) .group .sum { font-weight: 400; }
@@ -75,11 +75,11 @@ html:is([data-ui="kermach"], [data-ui="termius"]) .group.turn:not(.shut) .chev {
 html:is([data-ui="kermach"], [data-ui="termius"]) .group.turn.shut .chev { animation: kTurnShut .25s var(--ease-in) both; }
 
 /* Строка 48 px, радиус 7; под мышью — фон --selected и отступ слева 10 → 14 за .2 s. Строки «требует ответа» фон под мышью оставляют свой. */
-html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row { height: 48px; gap: 12px; padding: 0 10px; border-radius: 7px; transition: background .15s, padding .2s; }
+html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row { height: 48px; gap: 12px; padding: 0 10px; border-radius: var(--corner, 7px); transition: background .15s, padding .2s; }
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row:not(.need):hover { background: var(--selected); }
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row:hover { padding-left: 14px; }
 /* Плитка 30×30 радиус 8 с тинтом цвета проекта: .strip — на всю плитку с прозрачностью --tint-a, её фон — цвет проекта (по нему step3-6 узнаёт цвет). */
-html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row .pic { position: relative; width: 30px; height: 30px; border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row .pic { position: relative; width: 30px; height: 30px; border-radius: var(--corner, 8px); overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row .pic .strip { position: absolute; inset: 0; width: auto; height: auto; border-radius: 0; opacity: var(--tint-a, .18); }
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row .pic svg { position: relative; width: 16px; height: 16px; }
 /* Имя и подпись строки — только окна «Проекты» (t1678, d388): в окне проекта у имени вкладки свои 13/16 px (index.html .term .n). */
@@ -88,12 +88,12 @@ html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools)) .text .
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools)) .text .p { font-size: var(--fs-cap); }
 /* Справа — состояния с числом и «кто запущен», как раньше (решение по вопросу 1). «Требует ответа» — капсула 22 px с рамкой его цвета.
    Цвет состояний не меняю: его ставит projects-page.js из states.js, в Termius Dark это уже --warn и --ok (сверяет t31-states). */
-html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row .st.waiting { height: 22px; padding: 0 9px; border: 1px solid currentColor; border-radius: 11px; }
+html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row .st.waiting { height: 22px; padding: 0 9px; border: 1px solid currentColor; border-radius: var(--corner, 11px); }
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#barTools, #sideHead)) .row .states { align-items: center; }
 
 /* Плитка проекта внутри карточки: фон --bg поверх --card, радиус 8. Цвет «требует ответа» — прежний (.tile.need). */
 html:is([data-ui="kermach"], [data-ui="termius"]) .tiles { padding: 0 0 2px; }
-html:is([data-ui="kermach"], [data-ui="termius"]) .tile { border-radius: 8px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .tile { border-radius: var(--corner, 8px); }
 html:is([data-ui="kermach"], [data-ui="termius"]) .tile:not(.need) { background: var(--selected); }
 html:is([data-ui="kermach"], [data-ui="termius"]) .tile:not(.need):hover { background: var(--line-strong); }
 html:is([data-ui="kermach"], [data-ui="termius"]) .tile .n { font-size: var(--fs-name); font-weight: 500; }
@@ -120,7 +120,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) .tile .n { font-size: var(--fs
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secs { flex-direction: column; gap: 8px; padding: 10px 8px; border-right: 1px solid var(--line); background: var(--bg); }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 /* Строка раздела 30 px, шрифт кнопок шапки (огрехи макета 4 и 5: не 32 и не 13). */
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList .si { flex-shrink: 0; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; border-radius: 6px; font-size: var(--fs-btn, 12.5px); color: var(--text); cursor: default; outline: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList .si { flex-shrink: 0; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; border-radius: var(--corner, 6px); font-size: var(--fs-btn, 12.5px); color: var(--text); cursor: default; outline: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList .si:hover { background: var(--hover, var(--selected)); }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList .si.on { background: var(--selected); font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList .si:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -132,7 +132,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList .si.wait
 /* Внутри группы кто-то ждёт ответа — оранжевая точка у числа. */
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList .si .nd { width: 6px; height: 6px; border-radius: 3px; background: var(--need); flex-shrink: 0; }
 /* «⋯» — меню группы: только под мышью и в фокусе клавиатуры; в покое места не занимает, числа стоят ровной колонкой. */
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList .si .more { flex-shrink: 0; width: 20px; height: 20px; margin-right: -4px; display: none; align-items: center; justify-content: center; border-radius: 4px; color: var(--muted); }
+html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList .si .more { flex-shrink: 0; width: 20px; height: 20px; margin-right: -4px; display: none; align-items: center; justify-content: center; border-radius: var(--corner, 4px); color: var(--muted); }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList .si:is(:hover, :focus-visible) .more { display: flex; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList .si .more:hover { background: var(--line-strong); color: var(--text); }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #secList .sep { flex-shrink: 0; height: 1px; margin: 6px 4px; background: var(--line); }
@@ -163,7 +163,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list { container
 /* Строка: без карточки и скругления, черта снизу; под мышью фон без сдвига (Н15). */
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .row.trow { height: 40px; flex-shrink: 0; gap: 10px; padding: 0 10px; border-radius: 0; border-bottom: 1px solid var(--line); transition: background .15s; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .row.trow:hover { padding-left: 10px; }
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .row.trow .pic { width: 24px; height: 24px; border-radius: 6px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .row.trow .pic { width: 24px; height: 24px; border-radius: var(--corner, 6px); }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .row.trow .pic :is(svg, img) { width: 14px; height: 14px; }
 /* Ждёт ответа — полоса 3 px слева и прежний оранжевый фон; ошибка — так же красным (README: полоса у ждущих и ошибок). */
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .row.trow.need { box-shadow: inset 3px 0 0 var(--need); }
@@ -250,8 +250,8 @@ html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .thead .c .
 
 /* --- Плитка, переключатель, пустые места, плашка ошибки, окошки (t2171, экран 3, карта 4). Только окно «Проекты» (body.projwin), без :has. --- */
 /* «Список / Плитка» — две кнопки словами у заголовка раздела. */
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #views { height: 24px; padding: 2px; gap: 2px; background: var(--selected); border: 0; border-radius: 6px; }
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #views button { width: auto; height: 20px; padding: 0 10px; border-radius: 4px; color: var(--muted); font: inherit; font-size: var(--fs-btn, 12.5px); white-space: nowrap; }
+html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #views { height: 24px; padding: 2px; gap: 2px; background: var(--selected); border: 0; border-radius: var(--corner, 6px); }
+html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #views button { width: auto; height: 20px; padding: 0 10px; border-radius: var(--corner, 4px); color: var(--muted); font: inherit; font-size: var(--fs-btn, 12.5px); white-space: nowrap; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #views button.on { background: var(--bg); color: var(--text); font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #views button:hover:not(.on) { background: none; color: var(--text); }
 /* Плитка (фрагмент p03): квадрат 24 со значком проекта, имя 13 жирным, короткий путь серым, ниже одной строкой агенты и состояния. */
@@ -261,11 +261,11 @@ html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list.tl .group {
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list.tl .gcard.drop { background: rgba(var(--accent-rgb), .06); box-shadow: inset 0 0 0 1px var(--accent); }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list.tl .gcard.sec { padding-top: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tiles { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; padding: 0 0 4px; }
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile { height: auto; min-height: 88px; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); container-type: inline-size; transition: background .15s, border-color .15s; }
+html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile { height: auto; min-height: 88px; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: var(--corner, 8px); background: var(--card); container-type: inline-size; transition: background .15s, border-color .15s; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile::before { display: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile:hover { background: var(--selected); border-color: var(--line-strong); }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .top { gap: 8px; min-width: 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .tpic { position: relative; width: 24px; height: 24px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 6px; overflow: hidden; }
+html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .tpic { position: relative; width: 24px; height: 24px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--corner, 6px); overflow: hidden; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .tpic .strip { position: absolute; inset: 0; width: auto; height: auto; border-radius: 0; opacity: var(--tint-a, .18); }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .tpic :is(svg, img) { position: relative; width: 14px; height: 14px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .n { font-size: var(--fs-name, 13px); font-weight: 600; }
@@ -283,15 +283,15 @@ html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile
 @container (max-width: 210px) { html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .tile.ktile .bot .bg { display: none; } }
 /* Пустое место (образец EmptyState): знак пустого места, фраза, одна кнопка; по центру области списка. */
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .emptyBox { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 16px; text-align: center; }
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin :is(#list .emptyBox, #empty.first) .epic { display: block; width: 44px; height: 44px; margin-bottom: 4px; border-radius: 8px; background: var(--selected); }
+html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin :is(#list .emptyBox, #empty.first) .epic { display: block; width: 44px; height: 44px; margin-bottom: 4px; border-radius: var(--corner, 8px); background: var(--selected); }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .emptyBox :is(.secEmpty, #empty) { padding: 0; max-width: 460px; color: var(--muted); line-height: 1.5; }
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .emptyBox .bbtn { height: 30px; margin-top: 4px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text); font-size: var(--fs-btn, 12.5px); }
+html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .emptyBox .bbtn { height: 30px; margin-top: 4px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--corner, 6px); color: var(--text); font-size: var(--fs-btn, 12.5px); }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .emptyBox .bbtn:hover { background: var(--selected); }
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #empty.first .bbtn { height: 30px; border-radius: 6px; font-size: var(--fs-btn, 12.5px); }
+html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #empty.first .bbtn { height: 30px; border-radius: var(--corner, 6px); font-size: var(--fs-btn, 12.5px); }
 /* Ошибка — плашкой над списком (образец Notice): знак ✕, рамка цвета ошибки, крестик «Закрыть». Текст #error — само сообщение. */
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #error { align-items: center; gap: 10px; margin: 8px 16px 0; padding: 8px 6px 8px 14px; border: 1.5px solid var(--danger); border-radius: 6px; color: var(--text); font-size: 12px; line-height: 16px; white-space: pre-line; }
+html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #error { align-items: center; gap: 10px; margin: 8px 16px 0; padding: 8px 6px 8px 14px; border: 1.5px solid var(--danger); border-radius: var(--corner, 6px); color: var(--text); font-size: 12px; line-height: 16px; white-space: pre-line; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #error::before { content: '✕'; flex: none; width: 12px; text-align: center; font-weight: 700; color: var(--danger); }
-html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #error #errorX { display: flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: auto; padding: 0; border: 0; border-radius: 4px; background: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #error #errorX { display: flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: auto; padding: 0; border: 0; border-radius: var(--corner, 4px); background: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #error #errorX:hover { background: var(--selected); }
 /* Значок обычного терминала (.agi.term) — не вкладка: правило вкладки окна проекта (ui-kermach-project.css, .term высотой 42) здесь не действует,
    иначе строка, где запущен только терминал, на 1 px заходит на черту снизу. */

@@ -1,16 +1,13 @@
-// The keys inside a terminal of the new project page (docs/renderer-inventory.md X4) and the keys of its font (S14). Every
-// press goes to the legacy terminal (renderer/terminal.js, run whole) and to the new one: what the program got, what the
-// page was told and what the browser was kept from must be the same, in the same order.
-import fs from 'node:fs';
-import path from 'node:path';
-import vm from 'node:vm';
+// The keys inside a terminal of the new project page (docs/renderer-inventory.md X4) and the keys of its font (S14). What
+// the program got, what the page was told and what the browser was kept from after every press is held to what the legacy
+// terminal did (test/fixtures/legacy-pages/terminal-keys.json), in the same order.
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Fiber, Stream } from 'effect';
 import { zoomKeys, type ZoomKey } from '../../renderer/next/src/shared/zoom-keys.ts';
 import { FONT, termFontPatch, zoomPatch, type SettingsValue } from '../../renderer/next/src/shared/settings.ts';
 import { SETTINGS } from '../../renderer/next/src/shared/settings/fixtures.ts';
-import { legacyPage, ROOT } from './legacy-page.mts';
-import { both, newSide, type Press, type Scene } from './terminal-input.mts';
+import { recordedCases } from './legacy-record.mts';
+import { journalOf, newSide, type Press, type Scene } from './terminal-input.mts';
 
 afterEach(() => void vi.unstubAllGlobals());
 
@@ -53,17 +50,50 @@ const KEYS: readonly Press[] = [
   { key: 'c', code: 'KeyI' },
 ];
 
+// The answers of the legacy page.
+const record = recordedCases('terminal-keys');
+/** The name of a set of modifiers. */
+const nameOf = (m: Press) =>
+  [m.ctrlKey && 'Ctrl', m.metaKey && 'Meta', m.altKey && 'Alt', m.shiftKey && 'Shift'].filter(Boolean).join('+') || '-';
+/** Things grouped by their answer: the answer, then who gives it. The biggest group is "the rest". */
+const byAnswer = (given: readonly (readonly [who: string, answer: string])[]): Record<string, string> => {
+  const groups = new Map<string, string[]>();
+  for (const [who, answer] of given) groups.set(answer, [...(groups.get(answer) ?? []), who]);
+  const most = Math.max(...[...groups.values()].map((who) => who.length));
+  const rest = [...groups].find(([, who]) => who.length === most)?.[0];
+  return Object.fromEntries([...groups].map(([a, who]) => [a, a === rest ? `the rest, ${most}` : who.join(' ')]));
+};
+const HOW = [
+  ['', {}],
+  [' held', { repeat: true }],
+  [' up', { type: 'keyup' }],
+] as const;
+/** The journal of one key with every modifier: what each press did, then what came after them all. */
+const pressed = (lines: readonly string[]) => {
+  const presses = MODIFIERS.flatMap((mods) => HOW.map(([how]) => `${nameOf(mods)}${how}`));
+  const given: [string, string][] = [];
+  let did: string[] = [];
+  for (const line of lines) {
+    did.push(line);
+    if (!line.startsWith('key ')) continue;
+    given.push([presses[given.length] ?? 'one more', did.join('; ')]);
+    did = [];
+  }
+  const later = byAnswer(did.map((line, i) => [`${i + 1}`, line]));
+  return { presses: given.length, ...byAnswer(given), ...(did.length ? { later } : {}) };
+};
+
 describe('the keys inside a terminal (X4)', () => {
   for (const platform of ['Win32', 'MacIntel'] as const)
     for (const selected of ['', 'picked'])
       it(`X4: every key with every modifier does what it did on the legacy page, on ${platform}, selection «${selected}»`, async () => {
         for (const key of KEYS) {
           const scene: Scene = { platform, selected, clip: { text: 'from the clipboard' } };
-          const { old, now } = await both(scene, ({ key: press }) => {
-            for (const mods of MODIFIERS)
-              for (const more of [{}, { repeat: true }, { type: 'keyup' }]) press({ ...key, ...mods, ...more });
+          const now = await journalOf(scene, ({ key: press }) => {
+            for (const mods of MODIFIERS) for (const [, more] of HOW) press({ ...key, ...mods, ...more });
           });
-          expect(now, `${platform} ${JSON.stringify(key)} «${selected}»`).toEqual(old);
+          const name = `${platform}, ${key.key} (${key.code}), selection «${selected}»`;
+          record.now(name, pressed(now));
           expect(now.length).toBeGreaterThanOrEqual(48);
         }
       });
@@ -109,19 +139,16 @@ describe('the keys inside a terminal (X4)', () => {
   ];
   it('X4: the keys of the tabs never reach the program, F2 and Ctrl+W do', async () => {
     for (const [name, scene, press, expected] of table) {
-      const { old, now } = await both(scene, ({ key }) => key(press));
-      expect(now, name).toEqual(expected);
-      expect(old, name).toEqual(expected);
+      expect(await journalOf(scene, ({ key }) => key(press)), name).toEqual(expected);
     }
   });
 
   it('X4: the copy leaves the selection, so the next Ctrl+C copies again', async () => {
-    const { old, now } = await both({ selected: 'ab' }, ({ key }) => {
+    const now = await journalOf({ selected: 'ab' }, ({ key }) => {
       key({ ...C, ...ctrl });
       key({ ...C, ...ctrl });
     });
-    expect(now).toEqual(old);
-    expect(now.filter((l) => l === 'clipboard "ab"')).toHaveLength(2);
+    expect(now).toEqual(Array.from({ length: 2 }, () => ['clipboard "ab"', 'key prevented kept']).flat());
   });
 
   it('X4: nothing of a closed terminal hears the mouse', async () => {
@@ -132,24 +159,6 @@ describe('the keys inside a terminal (X4)', () => {
     expect(await side.told()).toEqual(['contextmenu', 'drop none']);
   });
 });
-
-/** `zoomKeys` of renderer/dialogs.js, run as it is: the keys are heard on `window`, a change goes to `change`. */
-const oldZoom = (window: EventTarget, platform: string, cur: SettingsValue | null, inTerm: () => boolean) => {
-  const src = fs.readFileSync(path.join(ROOT, 'renderer', 'dialogs.js'), 'utf8').replaceAll('\r\n', '\n');
-  const start = src.indexOf('  function zoomKeys(');
-  const names = [...src.matchAll(/^ {2}const (?:TERM_MIN|TERM_MAX|TERM_DEF|ZOOMS) = .*$/gm)].map(([line]) => line);
-  const body = src.slice(start, src.indexOf('\n  }\n', start) + 4);
-  if (start < 0 || names.length !== 4) throw new Error('zoomKeys is not where it was in renderer/dialogs.js');
-  const patches: unknown[] = [];
-  const page = vm.createContext({
-    window: Object.assign(window, { Keys: legacyPage(platform).Keys }),
-    cur,
-    change: (_t: unknown, patch: unknown) => patches.push(patch),
-    inTerm,
-  });
-  vm.runInContext(`${names.join('\n')}\n${body}\nzoomKeys(null, inTerm);`, page);
-  return patches;
-};
 
 describe('Ctrl with plus, minus and 0 in the project window (S14)', () => {
   const CODES = ['Equal', 'NumpadAdd', 'Minus', 'NumpadSubtract', 'Digit0', 'Numpad0', 'Digit1', 'KeyA'];
@@ -171,9 +180,6 @@ describe('Ctrl with plus, minus and 0 in the project window (S14)', () => {
           [12, 110],
         ] as const) {
           const cur = { ...SETTINGS, termFont, uiZoom } as unknown as SettingsValue;
-          const oldWindow = new EventTarget();
-          const oldPatches = oldZoom(oldWindow, platform, cur, () => inTerm);
-
           const window = new EventTarget();
           const pane = inTerm ? {} : null;
           const asked: string[] = [];
@@ -185,17 +191,17 @@ describe('Ctrl with plus, minus and 0 in the project window (S14)', () => {
             zoomKeys(platform === 'MacIntel').pipe(Stream.runForEach((key) => Effect.sync(() => said.push(key)))),
           );
           await new Promise((r) => setTimeout(r, 0));
+          const heardNow: [string, string][] = [];
           for (const code of CODES)
             for (const mods of MODIFIERS) {
-              const was = eventOf(code, mods);
-              oldWindow.dispatchEvent(was.ev);
               const is = eventOf(code, mods);
               window.dispatchEvent(is.ev);
-              expect(is.calls, `${platform} ${code} ${JSON.stringify(mods)}`).toEqual(was.calls);
+              heardNow.push([`${nameOf(mods)}+${code}`, is.calls.join(' ')]);
             }
           await new Promise((r) => setTimeout(r, 0));
           const patches = said.map(({ dir, terminal }) => (terminal ? termFontPatch(cur, dir) : zoomPatch(cur, dir)));
-          expect(patches).toEqual(oldPatches);
+          const name = `zoom: ${platform}, ${inTerm ? 'in a terminal' : 'elsewhere'}, font ${termFont}, zoom ${uiZoom}`;
+          record.now(name, { keys: byAnswer(heardNow), patches });
           expect(patches.length).toBe(12);
           // A page of a plugin in the area of the tabs is not a terminal.
           expect(new Set(asked)).toEqual(new Set(['.pane:not(.page)']));

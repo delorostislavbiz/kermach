@@ -727,7 +727,7 @@ There is no general helper for an atomic write: each file writes by itself (auto
 | `projects-view.json` | projects-window.js:66 | JSON v1, atomic | on every change of the "Projects" window view |
 | `settings.json` | settings.js:336 | JSON v1, atomic | on every change of settings |
 | `settings.json.bad-…` | settings.js:282 (renameSync) | move | on a read error |
-| `plugins-data/<id>/run-state.json` | settings.js:77–78 (`saveVol`); now only `roadmap` (keys `runs, past, solo, review, phaseReview, gradeCost, stalls`) | JSON v1, atomic | when the "volatile" keys change |
+| `plugins-data/<id>/run-state.json` | settings.js:77–78 (`saveVol`); now only `roadmap` (keys `runs, past, solo, review, phaseReview, gradeCost, stalls, firstSight`) | JSON v1, atomic | when the "volatile" keys change |
 | `windows.json` | window-state.js:74 | JSON v1, atomic | when each window closes |
 | `tabs/<projectId>.json` | tabs.js:97–99 | JSON v1, atomic | when a tab opens/closes/changes, and from the event `updated` (terminals.js:2044) |
 | `tabs/<projectId>.json.broken-<time>` | tabs.js:73 | move | on read |
@@ -762,6 +762,8 @@ There is no general helper for an atomic write: each file writes by itself (auto
 | `plugins-data/batch/` (locks, `spend.jsonl`, batches) | plugins/credits/batch.js:101–158, 617–619 | JSON/JSONL | in request batches |
 | `credits/journal.jsonl` | plugins/credits/request.js:143; credits/batch.js:623–627; automations/run.js:121–122; spend.js:185–186 (+ daemon/credits-tab.js:133) | JSONL, append | at every paid request |
 | `credits/grants.json` | plugins/credits/main.js:1153–1155 | JSON, atomic | when credits change |
+| `credits/projects/<sha1>.json` | plugins/credits/settings.js | JSON, atomic | when the settings of Credits change |
+| `credits/sent/<sha1>/cN.json` | plugins/credits/origin.js | JSON, atomic | when a card is sent to credits, when an agent job starts and ends (with a card or without one); when the card of a job that only `credits/journal.jsonl` knows is carried over; at `kermach credits done` |
 | `automations-spend/…` (`limit`, `hold/<id>_<stamp>.json`, `sub.jsonl`, `<kind>-<key>-<limit>.flag`, lock) | plugins/automations/spend.js:83–87, 135–150, 276–303, 338–352 | JSON/JSONL/flags | when the spend of automations is counted |
 | `automations-batch/…` (`<id>_<stamp>.json`, `.told`, `.late`) | plugins/automations/run.js:1065–1352 | JSON/markers | in automation batches |
 | `automations.json` (registry), `automations/…` (shared descriptions) | plugins/automations/store.js:613–618 (`writeAtomic`), 531–537, 813, 883, 900–909 | JSON/MD | when automations are edited |
@@ -780,7 +782,7 @@ There is no general helper for an atomic write: each file writes by itself (auto
 | **[OUTSIDE DATA]** `<project>\.kermach\tasks\*.md`, `files\`, `trash\`, `counter.json`, `sections.md`, journal `<YYYY-MM>.md` | plugins/tasks/store.js:80–505 | MD/JSON | when tasks are worked with |
 | **[OUTSIDE DATA]** `<project>\.kermach\prompts\agent-*.md` + `.gitignore` | terminals.js:1392–1400; plugins/git/multi.js:75–78 | MD (with BOM), `wx` | on a long task for an agent |
 | **[OUTSIDE DATA]** `<project>\.kermach\automations\…`, `automation-runs\…` | plugins/automations/store.js:531–1589, app.js:367, 940–966, run.js (many) | MD/JSON/text | when automations work (the project path is taken from the registry) |
-| **[OUTSIDE DATA]** `<project>\.kermach\credits\*.md`, `counter.json`, `settings.json`, `<id>.log`, `<id>.lock` | plugins/credits/main.js:218–232, 1011–1016, 1256–1623; request.js:206 | MD/JSON/text | on "credit" tasks |
+| **[OUTSIDE DATA]** `<project>\.kermach\credits\*.md`, `counter.json`, `settings.json` (read once: what was on there before), `<id>.log`, `<id>.lock` | plugins/credits/main.js:218–232, 1011–1016, 1256–1623; request.js:206 | MD/JSON/text | on "credit" tasks |
 | **[OUTSIDE DATA]** `<project>\.kermach\batch\<id>\{requests.jsonl,results\,results.jsonl,итог.md}` + a line in the project's `.gitignore` | plugins/credits/batch.js:417, 472–596, 709–710 | JSONL/MD | in batches |
 | **[OUTSIDE DATA]** `<project>\.kermach\handoff\*` + `.gitignore` | plugins/history/handoff.js:102–128 | MD (with BOM) | when a conversation is handed to another agent |
 | **[OUTSIDE DATA]** `<project>\.gitignore` and `git init` (creates `.git`) | plugins/git/enable.js:96 (+ git:~93) | text | when "History" is enabled for a project |

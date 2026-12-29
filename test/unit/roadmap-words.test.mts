@@ -190,8 +190,8 @@ describe('a draft', () => {
     ]);
     // An edit answers with the card alone, and the window puts it in the place of the old one.
     expect(saved.item).toMatchObject({ id: 't1', model: 'opus', draft: true });
-    const mark = expect.stringContaining('черновик');
-    expect(await drawn(sent)).toEqual({ t1: mark, t2: expect.not.stringContaining('черновик'), t3: mark });
+    const mark = expect.stringContaining('draft');
+    expect(await drawn(sent)).toEqual({ t1: mark, t2: expect.not.stringContaining('draft'), t3: mark });
 
     const word = { ru: 'черновик', uk: 'чернетка', en: 'draft', de: 'Entwurf' }[lang];
     const line = facts(board.read(project), 'f1', project).lines.find((l: string) => l.trim().startsWith('t3 '));

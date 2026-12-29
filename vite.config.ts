@@ -13,14 +13,11 @@ const LEGACY = [
   'main/**/*.html',
   'main/**/*.txt',
   'plugins/**',
-  // The legacy pages and their scripts (removed in Migration 05 S10). renderer/next/, the new pages, is checked like
-  // any new code (docs/plan-migration-05.md §3, Lint); renderer/dist/ is its build.
+  // The scripts of the plugins' own windows and the sheets of all the windows, from before the migration. renderer/next/,
+  // the pages, is checked like any new code (docs/plan-migration-05.md §3, Lint); renderer/dist/ is its build.
   'renderer/*.js',
-  'renderer/*.html',
   'renderer/*.css',
   'renderer/dist/**',
-  // Copies of the CSS of the legacy scripts, character by character (test/unit/renderer-css.test.mts).
-  'renderer/next/src/shared/css/**',
   'fonts/**',
   'icons/**',
   'docs/**',

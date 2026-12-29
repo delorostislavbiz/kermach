@@ -216,6 +216,11 @@ describe('renderer/next: what the mount tells the model (P9, N7, L7)', () => {
     const open = { ...NO_PANEL, more: { x: 1, y: 2 } };
     expect(told(open, { what: 'rows', rows: rows(false) }).panel.more).toBeNull();
   });
+  it('N7 the menu "..." closes when its last item goes: a plugin took its line away', () => {
+    const open = { ...NO_PANEL, more: { x: 1, y: 2 } };
+    expect(told(open, { what: 'rows', rows: rows(true, [{ id: 'a', label: 'A' }]) }).panel.more).toEqual(open.more);
+    expect(told(open, { what: 'rows', rows: rows(true) }).panel.more).toBeNull();
+  });
   it('L7 the width of the preferences is what the panel has chosen, and a drag in progress is not overwritten', () => {
     expect(prefsOf({ rightWidth: 420 }).rightWidth).toBe(420);
     expect(prefsOf({}).rightWidth).toBeUndefined();

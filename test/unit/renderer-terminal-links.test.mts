@@ -1,59 +1,33 @@
 // Finding links in the rows of the terminal screen, for the new project page (docs/renderer-inventory.md X8, and the number of an image of X11;
-// m05 S6, request 6). The old functions are cut out of renderer/terminal.js as text (`findLinks`, `findImages`, `rowsOf`, the link patterns, the OSC 8
-// reading of a cell, the cache of "does this path exist") and run on the same screens of @xterm/headless as the new ones; the answers are equal.
-import fs from 'node:fs';
-import path from 'node:path';
+// m05 S6, request 6), on screens of @xterm/headless, held to what renderer/terminal.js of the legacy page found in them
+// (test/fixtures/legacy-pages/terminal-links.json): the links, the pictures, the OSC 8 address of a cell and the cache of "does this path exist".
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { docExists, findImages, linkFinder, oscAt, pathExists } from '../../renderer/next/src/terminal/links.ts';
+import { recordedCases } from './legacy-record.mts';
 
 const require = createRequire(import.meta.url);
 const { Terminal } = require('@xterm/headless');
 const { Unicode11Addon } = require('@xterm/addon-unicode11');
-const ROOT = path.join(import.meta.dirname, '..', '..');
-const SRC = fs.readFileSync(path.join(ROOT, 'renderer', 'terminal.js'), 'utf8').replaceAll('\r\n', '\n');
-
-/** The text of renderer/terminal.js from the start of `from` to the end of the function `last` (its closing brace on a line of its own). */
-function cut(from: string, last: string): string {
-  const a = SRC.indexOf(from);
-  const b = SRC.indexOf(`function ${last}(`);
-  const end = SRC.indexOf('\n}\n', b) + 3;
-  if (a < 0 || b < a || end < b) throw new Error(`${from} ... ${last} is not where it was in renderer/terminal.js`);
-  return SRC.slice(a, end);
-}
-
-type Old = {
-  findLinks: (term: any, y: number, bareOk?: boolean, dirOk?: boolean) => any[];
-  findImages: (term: any, y: number) => any[];
-};
-/** The old patterns and finders, on a system given by `navigator.platform`. */
-const oldFinders = (platform: string): Old =>
-  new Function(
-    'navigator',
-    `${SRC.slice(SRC.indexOf('const LINK_RE'), SRC.indexOf('// A mouse report'))}\n` +
-      `${cut('function findLinks(', 'rowsOf')}\nreturn { findLinks, findImages };`,
-  )({ platform });
-
-/** The old cache of existing paths and documents, with the `window` it reads. */
-const oldExists = (
-  win: any,
-): { pathExists: (t: string) => Promise<boolean>; docExists: (t: string) => Promise<boolean> } =>
-  new Function('window', `${cut('const docSeen', 'pathExists')}\nreturn { pathExists, docExists };`)(win);
-
-/** The old reading of an OSC 8 address of a cell: the arrow `oscAt` of the terminal's own closure. */
-const oldOscAt = (term: any): ((c: { x: number; y: number }) => string) => {
-  const a = SRC.indexOf('const oscAt = (');
-  const b = SRC.indexOf('const imageAt = (', a);
-  if (a < 0 || b < a) throw new Error('oscAt is not where it was in renderer/terminal.js');
-  return new Function('term', `${SRC.slice(a, b)}\nreturn oscAt;`)(term);
-};
-
 const screen = async (cols: number, rows: number, text: string) => {
   const t = new Terminal({ cols, rows, allowProposedApi: true, scrollback: 100 });
   t.loadAddon(new Unicode11Addon());
   t.unicode.activeVersion = '11';
   await new Promise<void>((f) => t.write(text, f));
   return t;
+};
+
+// What terminal.js found.
+const record = recordedCases('terminal-links');
+/** What `find` gives in every row: each link once, with the rows it is found from. */
+const foundIn = (rows: number, find: (y: number) => readonly unknown[]): unknown[] => {
+  const seen = new Map<string, string[]>();
+  for (let y = 1; y <= rows; y++)
+    find(y).forEach((link, i) => {
+      const text = JSON.stringify(link);
+      seen.set(text, [...(seen.get(text) ?? []), i ? `${y}, number ${i + 1}` : `${y}`]);
+    });
+  return [...seen].map(([link, from]) => [JSON.parse(link), `from row ${from.join('; ')}`]);
 };
 
 const LONG = `https://example.com/${'path/'.repeat(80)}end`;
@@ -102,20 +76,15 @@ describe('finding links in a screen row (X8)', () => {
   for (const mac of [false, true]) {
     for (const [name, cols, text] of SCREENS) {
       it(`X8: ${name}: the same links and ranges as terminal.js (${mac ? 'macOS' : 'Windows'})`, async () => {
-        const old = oldFinders(mac ? 'MacIntel' : 'Win32');
         const find = linkFinder(mac);
         const t = await screen(cols, 40, text);
-        for (const [bareOk, dirOk] of [
-          [false, false],
-          [true, false],
-          [false, true],
-          [true, true],
-        ] as const)
-          for (let y = 1; y <= 40; y++)
-            expect(find(t, y, bareOk, dirOk), `row ${y}, bareOk ${bareOk}, dirOk ${dirOk}`).toEqual(
-              old.findLinks(t, y, bareOk, dirOk),
-            );
-        for (let y = 1; y <= 40; y++) expect(findImages(t, y), `images, row ${y}`).toEqual(old.findImages(t, y));
+        record.now(`${name} (${mac ? 'macOS' : 'Windows'})`, {
+          'as they are': foundIn(40, (y) => find(t, y, false, false)),
+          'with bare names': foundIn(40, (y) => find(t, y, true, false)),
+          'with folders': foundIn(40, (y) => find(t, y, false, true)),
+          'with bare names and folders': foundIn(40, (y) => find(t, y, true, true)),
+          pictures: foundIn(40, (y) => findImages(t, y)),
+        });
         t.dispose();
       });
     }
@@ -181,14 +150,17 @@ describe('the OSC 8 address in a cell (X8, t1203, t1232)', () => {
   };
   it('X8: the address of every cell equals terminal.js: http(s) only, an empty string elsewhere and outside the screen', async () => {
     const t = await screen(60, 6, TEXT);
-    const old = oldOscAt(t);
-    const found = new Set<string>();
-    for (const c of every(t)) {
-      const got = oscAt(t, c);
-      expect(got, JSON.stringify(c)).toBe(old(c));
-      if (got) found.add(got);
-    }
-    expect([...found]).toEqual(['https://example.com/a', 'HTTP://X.ORG/UP']);
+    const found = every(t).map((c) => [`${c.x},${c.y}`, oscAt(t, c)] as const);
+    record.now(
+      'OSC 8, the cells with an address',
+      found.flatMap(([at, address]) => (address ? [`${at} ${address}`] : [])),
+    );
+    // Elsewhere it is an empty string, not `undefined`.
+    for (const [at, address] of found) expect(address, at).toBeTypeOf('string');
+    expect([...new Set(found.map(([, address]) => address))].filter(Boolean)).toEqual([
+      'https://example.com/a',
+      'HTTP://X.ORG/UP',
+    ]);
     t.dispose();
   });
   /** Reads every cell and then a letter last, erases the screen and scrolls: the cells that hold a character after that, apart from the "x" written. */
@@ -226,7 +198,7 @@ describe('the cache of "does this path exist" (X8, 3 s)', () => {
     vi.setSystemTime(1_000_000);
   });
   afterEach(() => vi.useRealTimers());
-  /** One script of questions with pauses, on the old cache and on the new one: the questions that reach main and the answers. */
+  /** One script of questions with pauses, on the caches: the answers; the questions that reach main go into the journal of `make`. */
   async function script(
     make: (has: ((t: string) => unknown) | undefined) => {
       path: (t: string) => Promise<boolean>;
@@ -263,33 +235,61 @@ describe('the cache of "does this path exist" (X8, 3 s)', () => {
   ];
   for (const [name, answer] of answers) {
     it(`X8: ${name}: the same answers and the same questions to main as terminal.js, the cache lives 3 s and holds 200 names`, async () => {
-      const oldCalls: string[] = [];
-      const newCalls: string[] = [];
-      const oldMake = (has: any) => {
-        const e = oldExists({
-          kermach: { linkHas: has && ((t: string) => (oldCalls.push(`p ${t}`), has(t))) },
-          KermachMarkdownHas: has && ((t: string) => (oldCalls.push(`d ${t}`), has(t))),
-        });
-        return { path: e.pathExists, doc: e.docExists };
-      };
-      const newMake = (has: any) => {
-        const p = pathExists(() => has && ((t: string) => (newCalls.push(`p ${t}`), has(t))));
-        const d = docExists(() => has && ((t: string) => (newCalls.push(`d ${t}`), has(t))));
+      const calls: string[] = [];
+      const make = (has: any) => {
+        const p = pathExists(() => has && ((t: string) => (calls.push(`p ${t}`), has(t))));
+        const d = docExists(() => has && ((t: string) => (calls.push(`d ${t}`), has(t))));
         return { path: p, doc: d };
       };
-      const a = await script(oldMake, answer);
-      vi.setSystemTime(5_000_000);
-      const b = await script(newMake, answer);
-      expect(b).toEqual(a);
-      expect(newCalls).toEqual(oldCalls);
-      expect(oldCalls.length).toBeGreaterThan(200);
+      const got = await script(make, answer);
+      // The 205 names that fill the cache are left out of the record: their limit has a test of its own below.
+      const filling = (g: any) => g[1].startsWith('dir/');
+      record.now(name, {
+        answers: got.filter((g) => !filling(g)),
+        questions: calls.filter((c) => !c.startsWith('p dir/')),
+      });
+      // They are answered as the first path was, and "dir/0", thrown away with the others, is asked anew; "dir/204" is not.
+      expect(new Set(got.filter(filling).map((g: any) => g[2]))).toEqual(new Set([(got[0] as any)[2]]));
+      expect(calls.filter((c) => c.startsWith('p dir/')).slice(204)).toEqual(['p dir/204', 'p dir/0']);
     });
   }
+  /** The caches of the new page; the names that reach main go into `asked`. */
+  const caches = {
+    path: (asked: string[]) => pathExists(() => (name) => (asked.push(name), { has: true })),
+    document: (asked: string[]) => docExists(() => (name) => (asked.push(name), true)),
+  };
+  for (const [kind, make] of Object.entries(caches)) {
+    it(`X8: the answer about a ${kind} is kept 3 s from the question, not from its last use`, async () => {
+      const asked: string[] = [];
+      const exists = make(asked);
+      expect(await exists('a')).toBe(true);
+      vi.advanceTimersByTime(2000);
+      await exists('a');
+      vi.advanceTimersByTime(999);
+      await exists('a');
+      expect(asked).toEqual(['a']);
+      vi.advanceTimersByTime(1);
+      expect(await exists('a')).toBe(true);
+      expect(asked).toEqual(['a', 'a']);
+    });
+    it(`X8: more than 200 names of a ${kind} are thrown away together by the next one; 201 are all kept`, async () => {
+      const asked: string[] = [];
+      const exists = make(asked);
+      for (let i = 0; i < 201; i++) await exists(`n${i}`);
+      for (let i = 0; i < 201; i++) await exists(`n${i}`);
+      expect(asked).toHaveLength(201);
+      await exists('one more');
+      expect(asked).toHaveLength(202);
+      await exists('n0');
+      await exists('n200');
+      await exists('one more');
+      expect(asked.slice(202)).toEqual(['n0', 'n200']);
+    });
+  }
+
   it('X8: with no function to ask, the answer is "no" and nothing is asked', async () => {
-    const old = oldExists({});
     const p = pathExists(() => undefined);
     const d = docExists(() => undefined);
-    expect([await p('a/b'), await d('a.md')]).toEqual([await old.pathExists('a/b'), await old.docExists('a.md')]);
     expect([await p('a/b'), await d('a.md')]).toEqual([false, false]);
   });
 });

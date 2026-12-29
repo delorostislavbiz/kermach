@@ -16,6 +16,8 @@ const LOOK_MAX = 50000;
 export type Folders = {
   /** What is in a folder; a link is not a folder. An error of the system when it cannot be read. */
   list: (dir: string) => Promise<{ name: string; folder: boolean }[]>;
+  /** The size of a file that can be read; null for a folder, for a file that is not there and for one the system does not let read. */
+  size: (file: string) => Promise<number | null>;
 };
 const disk = (): Folders => (require('./adapters/node/folders') as typeof import('./adapters/node/folders.ts')).folders;
 
@@ -77,6 +79,23 @@ async function lookInto(dir: string, folders: string[], inMade: (f: string) => s
   return { found, unread: [...unread] };
 }
 
+/** What git ignores: files, and a folder ignored whole as one line with a slash. As worktree.extras asks. */
+const LIST_IGNORED = ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'];
+
+/** Those of the files worktree.create brings into a copy: settings files, not too large each and together. @param {string} dir @param {string[]} files */
+async function broughtOf(dir: string, files: string[]): Promise<Set<string>> {
+  const res = new Set<string>();
+  let total = 0;
+  for (const f of files.filter(worktree.isSettings)) {
+    const size = await disk().size(path.join(dir, f));
+    // null: create cannot read it either.
+    if (size === null || size > worktree.MAX_COPY_BYTES || total + size > worktree.MAX_TOTAL_BYTES) continue;
+    res.add(f);
+    total += size;
+  }
+  return res;
+}
+
 /**
  * The first check: the project, before a copy is made from its last commit. fresh and ignore are a reason not to begin, apart and unread are to be told.
  * fresh: settings files outside git that git does not ignore. They would not be in the copy, and what needs them fails there.
@@ -95,11 +114,11 @@ export async function beforeCopy(
   if ('error' in others) return others;
   const changed = await changedIn(project);
   if ('error' in changed) return changed;
-  const ignored = await ask(project, worktree.LIST_IGNORED);
+  const ignored = await ask(project, LIST_IGNORED);
   if ('error' in ignored) return ignored;
   const added = changed.filter((x) => x.how === 'A').map((x) => x.f);
-  const files = worktree.filesOf(ignored);
-  const got = new Set((await worktree.pickSettings(project, files)).take.map((x) => x.f));
+  const files = await worktree.extras(project);
+  const got = await broughtOf(project, files);
   const inside = await lookInto(
     project,
     ignored.filter((f) => f.endsWith('/')),
@@ -160,7 +179,7 @@ export async function beforeRecord(
   if ('error' in B) return B;
   const at = await ask(copy, ['rev-parse', '--symbolic-full-name', 'HEAD']);
   if ('error' in at) return at;
-  const branch = worktree.branchOf(path.basename(copy));
+  const branch = `kermach/${path.basename(copy)}`;
   if (at.join('').trim() !== `refs/heads/${branch}`)
     return { error: `the copy is not on its branch ${branch}: ${at.join('').trim()}`, away: true };
   const [h, b] = [H.join('').trim(), B.join('').trim()];
@@ -168,7 +187,7 @@ export async function beforeRecord(
   if ('error' in s) return s;
   const seen = await ask(copy, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']);
   if ('error' in seen) return seen;
-  const written = await worktree.writtenBy(project, h, b);
+  const written = await worktree.logOf(project, [`${h}..${b}`]);
   if ('error' in written) return written;
   const known = await worktree.knownTo(project, h, b);
   if ('error' in known) return known;

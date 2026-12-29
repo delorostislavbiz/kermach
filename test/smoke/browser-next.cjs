@@ -1,11 +1,9 @@
 // The browser in the project window, live (Migration 05 S8): a site tab with real pages of 127.0.0.1, the links that
 // open a new window, the tab keys from inside a page, the "Browser" item and button, the language and the switch in the
-// settings. The same checks run on the legacy page (`browser-old`) and on the new one (`browser-new`), and each start
-// prints what it saw ("info seen"), for the two to be compared.
+// settings. What was seen is printed too ("info seen").
 // Usage: electron test/smoke/browser-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_NODE, SMOKE_PHASE)
 'use strict';
 const {
-  OLD,
   check,
   info,
   sleep,
@@ -430,7 +428,7 @@ const steps = async (p, d) => {
   await sleep(500);
   const again = await until(() =>
     js(
-      `(${OLD} || document.documentElement.hasAttribute('data-ready')) && !!document.getElementById('addBrowser') && document.querySelectorAll('#tabs .tab').length > 1`,
+      `document.documentElement.hasAttribute('data-ready') && !!document.getElementById('addBrowser') && document.querySelectorAll('#tabs .tab').length > 1`,
     ),
   );
   const restored = await settled(strip, (o) => o.length === keptOrder.length - 1);
@@ -511,28 +509,23 @@ const steps = async (p, d) => {
     afterDivider(back2.items) === 'addBrowser' && left.join() === shell,
     JSON.stringify({ back2, left }),
   );
-  // The button of the strip is drawn by the looks Kermach and Termius only: its size, and its place beside "+" and "Layout".
+  // The button of the strip, between the name of the tab and "Layout": it is there, and it lies on neither.
   const place = () =>
     js(`(() => {
       const box = (id) => document.getElementById(id).getBoundingClientRect();
-      const plus = box('plus'), b = box('tbBrowser'), layout = box('layoutBtn');
-      return { size: [b.width, b.height].map(Math.round), freeBefore: Math.round(b.left - plus.right),
+      const name = box('curTab'), b = box('tbBrowser'), layout = box('layoutBtn');
+      return { shown: b.width > 0 && b.height > 0, freeBefore: Math.round(b.left - name.right),
         toLayout: Math.round(layout.left - b.right), sameRow: Math.abs(layout.top + layout.height / 2 - b.top - b.height / 2) < 2 };
     })()`);
   for (const ui of ['termius', 'kermach']) {
     await js(`window.kermach.settings.set({ ui: '${ui}' }).then(() => 0)`);
     await until(() => js(`document.documentElement.dataset.ui === '${ui}'`));
     const button = await until(() => p.middle('#tbBrowser'), 20);
-    const where = button && (await settled(place, (x) => x.size[0] === 30));
+    const where = button && (await settled(place, (x) => x.shown));
     seen(`the button in the look ${ui}`, where);
     check(
-      `B12: in the look ${ui} the button "Browser" stands at the right of the strip, right before "Layout"`,
-      !!where &&
-        where.size.join() === '30,30' &&
-        where.freeBefore > 40 &&
-        where.toLayout >= 0 &&
-        where.toLayout <= 8 &&
-        where.sameRow,
+      `B12: in the look ${ui} the button "Browser" stands after the name of the tab, before "Layout", and lies on neither`,
+      !!where && where.shown && where.freeBefore >= 0 && where.toLayout >= 0 && where.sameRow,
       JSON.stringify(where),
     );
   }
@@ -545,7 +538,6 @@ const steps = async (p, d) => {
     !!button && byButton.length === 2,
     JSON.stringify({ button, byButton }),
   );
-  await js("window.kermach.settings.set({ ui: 'studio' }).then(() => 0)");
   // B2. A click with the mouse on an address in a terminal: the menu asks where, and "in the browser of the program" opens
   // a site tab. The address is the first line of the screen.
   const linked = await d.tab('links', 'shell', {
