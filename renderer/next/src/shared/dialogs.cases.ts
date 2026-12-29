@@ -8,7 +8,7 @@ import { Confirm } from './confirm.ts';
 import { Menu } from './menu.ts';
 import { Rename } from './rename.ts';
 
-/** The menu reads the look and the own icons of the page; the dialog of the look changes the settings. */
+/** All of them read the look of the page, and some the own icons; the dialog of the look changes the settings. */
 const layer = casePage(makeFake().layer);
 
 export const MenuCases = Case.make(Menu, {
@@ -40,14 +40,15 @@ export const MenuCases = Case.make(Menu, {
   },
 });
 export const RenameCases = Case.make(Rename, {
-  plain: { props: { value: 'One' } },
-  icon: { props: { value: 'One', icon: 'cpu', color: '#C87814', max: 30 } },
+  plain: { layer, props: { value: 'One' } },
+  icon: { layer, props: { value: 'One', icon: 'cpu', color: '#C87814', max: 30 } },
 });
 export const ConfirmCases = Case.make(Confirm, {
   danger: {
+    layer,
     props: { title: 'Remove?', text: 'The terminal closes', note: 'Files stay', ok: 'Remove', danger: true },
   },
-  plain: { props: { title: 'Restart?', text: 'Restart now?', ok: 'Restart' } },
+  plain: { layer, props: { title: 'Restart?', text: 'Restart now?', ok: 'Restart' } },
 });
 const LOOK = { name: 'One', sub: 'D:/one', color: '#C87814', icon: 'cpu' };
 export const ColorIconCases = Case.make(ColorIcon, {

@@ -4,7 +4,7 @@
 //   the field under the cursor nor a shortcut of the page gets them. While one is open, the page's shortcuts
 //   (HtmlSubscription) see `modal: true`.
 // - Esc closes; Enter agrees, where the dialog asks for it, but not on a button: that one is pressed by itself.
-// - The focus goes to the element with `data-focus` (the text of a field is selected), else to the dialog.
+// - The focus goes to the element with `data-focus`, with its ring (the text of a field is selected), else to the dialog.
 // - A new menu or dialog closes the one before it, which answers as if cancelled.
 // - What is under them may ask for the focus only by `whenFree`: a key meant for the question must not go elsewhere.
 import { Effect, Queue, Schema, Stream } from 'effect';
@@ -22,9 +22,12 @@ const opened = new WeakMap<Document, Open>();
 /** What waits until no surface is open in a document. */
 const waiting = new WeakMap<Document, Set<() => void>>();
 
+/** Whether a menu or a dialog is open in the document. */
+export const isOpen = (doc: Document): boolean => opened.has(doc);
+
 /** Runs `work` when no menu and no dialog is open in the document: at once, or when the last one has gone. Returns what calls it off. */
 export const whenFree = (doc: Document, work: () => void): (() => void) => {
-  if (!opened.has(doc)) {
+  if (!isOpen(doc)) {
     work();
     return () => {};
   }
@@ -53,8 +56,15 @@ const hold = (node: HTMLElement, enter: boolean, say: (what: SurfaceSays) => voi
   };
   doc.addEventListener('keydown', key, { capture: true });
   const first = node.querySelector<HTMLElement>('[data-focus]') ?? node.querySelector<HTMLElement>('.dlg');
-  first?.focus();
-  if (first?.tagName === 'INPUT') (first as HTMLInputElement).select();
+  // After this commit: what gets the focus in it, the kit takes for the browser's own, and moves the focus again a frame
+  // later, without the ring.
+  queueMicrotask(() => {
+    if (opened.get(doc) !== me) return;
+    // Always with the ring, which shows the button that Enter presses. The browser shows it by what was pressed before: after a
+    // press on a button or in a field it would not (D-102).
+    first?.focus({ focusVisible: true });
+    if (first?.tagName === 'INPUT') (first as HTMLInputElement).select();
+  });
   return () => {
     doc.removeEventListener('keydown', key, { capture: true });
     letGo();
@@ -81,14 +91,12 @@ export const Surface = Mount.makeStream(
 );
 
 /**
- * The root element over the whole window, as a layer of its own. The component stands inside its parent, and an event goes
- * to the nearest element that listens, so what happens here is kept from the elements around.
+ * The root of a menu or a dialog stands inside its parent, and an event goes to the nearest element that listens, so what
+ * happens in it is kept from the elements around.
  */
-export const backdrop = <M>(h: Html.H<M>, name: 'dlg-back' | 'dlg-menu-back') => {
+export const keepsEvents = <M>(root: Html.Element<M, never, Html.Events, HTMLDivElement, 'div'>) => {
   const keep = (): undefined => undefined;
-  return h.div
-    .class(name)
-    .popover('manual', true)
+  return root
     .on('click', keep)
     .on('dblclick', keep)
     .on('pointerdown', keep)
@@ -96,3 +104,7 @@ export const backdrop = <M>(h: Html.H<M>, name: 'dlg-back' | 'dlg-menu-back') =>
     .on('contextmenu', keep)
     .on('keydown', keep);
 };
+
+/** The root of a menu over the whole window, as a layer of its own; the layer of a dialog comes of the kit (modal.ts). */
+export const backdrop = <M>(h: Html.H<M>, name: 'dlg-menu-back') =>
+  keepsEvents(h.div.class(name).popover('manual', true));

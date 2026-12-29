@@ -1,6 +1,7 @@
 // What the legacy pages answered, kept as data in test/fixtures/legacy-pages/. The pages went in Migration 05 S10; before that
 // each record was written by their own code, which ran beside the new module in the same test and gave the same answers. Now
-// the module is held to the record.
+// the module is held to the record. The folder legacy-daemon-answers/ is the same for the legacy daemon: its answers were taken
+// from the text of its frozen copy (test/fixtures/legacy-daemon).
 // Nothing writes a record any more. When a behaviour is changed on purpose, its answer in the record is changed by hand, in the
 // same commit. A record that is missing, or has no answer for a case, is red. Some keys are the names of tests (`key`): a test
 // that is renamed needs its keys renamed too.
@@ -9,19 +10,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect } from 'vite-plus/test';
 
-const DIR = path.join(import.meta.dirname, '..', 'fixtures', 'legacy-pages');
+const FIXTURES = path.join(import.meta.dirname, '..', 'fixtures');
+type Folder = 'legacy-pages' | 'legacy-daemon-answers';
 
 /** A value as the file has it: no `undefined`, no prototypes, 0 for -0. */
 const asData = (v: unknown): unknown => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
 
 type Answers = Record<string, unknown>;
 
-/** The record test/fixtures/legacy-pages/<name>.json: an answer by the name of its case. */
-export const recorded = (name: string) => {
-  const file = path.join(DIR, `${name}.json`);
+/** The record test/fixtures/<folder>/<name>.json: an answer by the name of its case. */
+export const recorded = (name: string, folder: Folder = 'legacy-pages') => {
+  const file = path.join(FIXTURES, folder, `${name}.json`);
   let read: Answers | undefined;
   const all = (): Answers => {
-    if (!fs.existsSync(file)) throw new Error(`there is no record ${name}.json in test/fixtures/legacy-pages/`);
+    if (!fs.existsSync(file)) throw new Error(`there is no record ${name}.json in test/fixtures/${folder}/`);
     return (read ??= JSON.parse(fs.readFileSync(file, 'utf8')) as Answers);
   };
   const get = <T = unknown,>(key: string): T => {

@@ -425,6 +425,145 @@ const rename = async (p, d) => {
   const got = { onTerminal, onPage, active: (await t.active()) === page };
   seen('K4', got);
   check('K4: F2 on a site tab opens no dialog', !!onTerminal && got.active && onPage === '', JSON.stringify(got));
+  await dialogs(p, d, t, a);
+};
+
+/**
+ * The dialogs of the project window, however they are closed: the next letter goes to the program of the tab on the screen, and
+ * nothing of the keys of the dialog does (divergence: D-102). The presses and the keys are those of the window.
+ */
+const dialogs = async (p, d, t, a) => {
+  const { js, hit, wc } = p;
+  const b = await arrived(p, d, 'b');
+  await t.show(b);
+  await t.show(a);
+  /** A key as a keyboard gives it, `repeats` more while it is held. */
+  const key = async (keyCode, repeats = 0, held = []) => {
+    const char = keyCode === 'Return' ? '\r' : keyCode.length === 1 ? keyCode : '';
+    for (let i = 0; i <= repeats; i++) {
+      const modifiers = i ? [...held, 'isAutoRepeat'] : held;
+      wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+      if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
+      await sleep(40);
+    }
+    wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers: held });
+    await sleep(40);
+  };
+  const title = () => js("document.querySelector('.dlg .dlg-title .t')?.textContent ?? ''");
+  const there = async (sel) => {
+    if (!(await until(() => js(`!!document.querySelector(${JSON.stringify(sel)})?.offsetParent`), 40)))
+      throw new Error(`waited in vain: ${sel}`);
+  };
+  const byMenu = async (id) => {
+    const at = await p.middle(`.term[data-sid="${a}"]`);
+    for (const type of ['mouseDown', 'mouseUp'])
+      wc.sendInputEvent({ type, x: at.x, y: at.y, button: 'right', clickCount: 1 });
+    await there(`.dlg-menu .item[data-id="${id}"]`);
+    await hit(`.dlg-menu .item[data-id="${id}"]`);
+  };
+  /** In a terminal F2 is a key of the program. */
+  const byKey = async () => {
+    await js('document.activeElement.blur()');
+    await key('F2');
+  };
+  const settings = () => hit('#hdrSet');
+  /** "Settings", then the window of the agents in its place. */
+  const agents = async () => {
+    await settings();
+    await there('.dlg.set .set-nav [data-id="agt"]');
+    await hit('.dlg.set .set-nav [data-id="agt"]');
+    // The button moves down when the agents that were found come above it, and may be under the edge of the section.
+    await there('.dlg.set .alist > :not(.wait)');
+    await js("document.querySelector('.dlg.set button.open').scrollIntoView({ block: 'center' })");
+    await hit('.dlg.set button.open');
+    await there('.dlg:not(.set) .sec.agt');
+  };
+  /** The same window by "Add an agent…" of the menu "New tab": a dialog in the place of a menu. */
+  const agentsByMenu = async () => {
+    await hit('#newTab');
+    await there('#adds [data-id="addAgentsDlg"]');
+    await hit('#adds [data-id="addAgentsDlg"]');
+    await there('.dlg:not(.set) .sec.agt');
+  };
+  const walked = new Set();
+  for (const [name, open, by, how] of [
+    ['the name of a tab by F2', byKey, 'Esc held down', () => key('Escape', 3)],
+    ['the name of a tab by F2', byKey, 'Enter held down', () => key('Return', 3)],
+    ['the name of a tab by F2', byKey, '"Cancel"', () => hit('.dlg .cancel')],
+    ['the name of a tab by its menu', () => byMenu('rename'), 'the cross', () => hit('.dlg .x')],
+    [
+      'the name of a tab by its menu',
+      () => byMenu('rename'),
+      'Enter after Ctrl+Tab',
+      async () => {
+        await key('Tab', 0, ['control']);
+        await key('Tab', 0, ['control', 'shift']);
+        // The window walks its tabs there and back until Ctrl is let go. It hears that when the list of the walk is drawn.
+        const walks = (on) => until(async () => (await js("!!document.querySelector('#tabSwitcher')")) === on, 40);
+        const walked = await walks(true);
+        wc.sendInputEvent({ type: 'keyUp', keyCode: 'Control' });
+        check('Ctrl+Tab over a dialog: the list of the walk comes, and goes with Ctrl', walked && (await walks(false)));
+        await key('Return');
+      },
+    ],
+    ['the colour of a tab', () => byMenu('look'), 'Esc', () => key('Escape')],
+    ['"Settings"', settings, 'Esc', () => key('Escape')],
+    ['"Settings"', settings, 'the cross', () => hit('.dlg .x')],
+    ['the agents in the place of "Settings"', agents, 'Esc held down', () => key('Escape', 3)],
+    ['the agents in the place of "Settings"', agents, 'the cross', () => hit('.dlg .x')],
+    ['the agents by the menu "New tab"', agentsByMenu, 'Esc', () => key('Escape')],
+    ['the agents by the menu "New tab"', agentsByMenu, 'the cross', () => hit('.dlg .x')],
+  ]) {
+    await hit(`${t.pane(a)} .xterm-screen`);
+    await sleep(300);
+    const before = await t.focused();
+    typed.length = 0;
+    await open();
+    const opened = !!(await until(title, 40));
+    await sleep(200);
+    // Tab stays inside: one back over its beginning, and forward again; once for each dialog, the whole way round.
+    const inside = () => js("!!document.activeElement.closest('.dlg')");
+    await key('Tab', 0, ['shift']);
+    const round = [await inside()];
+    await key('Tab');
+    round.push(await inside());
+    if (!walked.has(name)) {
+      walked.add(name);
+      await js('window.smokeStart = document.activeElement');
+      let stops = 0;
+      let out = '';
+      for (let back = false; !back && !out && stops < 150; stops++) {
+        await key('Tab');
+        const at = await js(`(() => { const at = document.activeElement;
+          return { back: at === window.smokeStart, in: !!at.closest('.dlg') && at.getClientRects().length > 0, name: at.outerHTML.slice(0, 120) }; })()`);
+        back = at.back;
+        if (!at.in) out = at.name;
+      }
+      check(`${name}: Tab goes all the way round inside it (${stops} stops)`, !out && stops < 150, out);
+    }
+    if (by.startsWith('Enter')) await js("document.querySelector('.dlg [data-focus]')?.focus()");
+    await how();
+    const gone = !!(await until(async () => !(await title()), 40));
+    await sleep(300);
+    const after = await t.focused();
+    await key('x');
+    await sleep(200);
+    const heard = typed.filter(({ data }) => data !== '\x1b[I' && data !== '\x1b[O');
+    const now = {
+      opened,
+      round,
+      gone,
+      back: after === before && after.includes(a),
+      active: (await t.active()) === a,
+      got: heard.map(({ sid, data }) => [sid === a, data]),
+    };
+    const want = { opened: true, round: [true, true], gone: true, back: true, active: true, got: [[true, 'x']] };
+    check(
+      `${name}, closed by ${by}: Tab stays inside it, and the next letter goes to the program of the tab (D-102)`,
+      JSON.stringify(now) === JSON.stringify(want),
+      JSON.stringify({ ...now, before, after }),
+    );
+  }
 };
 
 /** A program that keeps what it gets; Enter makes its title say "works", the letter `d` says "done", as Claude. */

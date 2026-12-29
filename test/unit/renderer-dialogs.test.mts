@@ -20,6 +20,7 @@ import * as cases from '../../renderer/next/src/shared/dialogs.cases.ts';
 import { giveBackTo, rememberPresses } from '../../renderer/next/src/shared/give-back.ts';
 import { Menu, Place, placeOf, placeUnder } from '../../renderer/next/src/shared/menu.ts';
 import { IMAGE_MAX, readPicture } from '../../renderer/next/src/shared/picture.ts';
+import { Modal } from '../../renderer/next/src/shared/modal.ts';
 import { Rename } from '../../renderer/next/src/shared/rename.ts';
 import { Surface, whenFree } from '../../renderer/next/src/shared/surface.ts';
 import { TESTID } from '../../renderer/next/src/shared/testids.ts';
@@ -289,7 +290,7 @@ describe('renderer/next: "Rename" (S10)', () => {
           yield* p.expect(pic).toExist();
           yield* p
             .expect(Locator.className('dlg'))
-            .toHaveAttributes({ class: 'dlg rn', style: '--w:400px;--c:#3366cc' });
+            .toHaveAttributes({ class: 'dlg rn', style: '--w:400px;--c:#3366cc;--nested-dialogs:0' });
         }),
       { title: 'Size name', max: 30, icon: 'cpu', color: '#3366cc' },
     );
@@ -320,6 +321,145 @@ describe('renderer/next: "Are you sure?" (S11)', () => {
         }),
       { danger: true, note: 'Files stay' },
     );
+  });
+});
+
+describe('renderer/next: the frame of a dialog (S8)', () => {
+  const ASK = { title: 'Remove?', text: 'One', note: 'Files stay', ok: 'Remove', danger: true };
+  const NAMED = { value: 'One', title: 'Size name', max: 30, icon: 'cpu', color: '#3366cc' };
+  const WIDE = { title: 'Two', width: 520, kind: 'np', scroll: true, cross: '#8D91A5' };
+  /** A frame with something in its slots, as every dialog has. */
+  const framed = Html.component({
+    name: 'Framed',
+    model: Schema.Null,
+    message: UiSchema.TaggedEnum({ Left: {} }),
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      Modal(h, {
+        props: WIDE,
+        onEmit: { Cancelled: () => undefined, Entered: () => undefined },
+        slots: { pic: h.span.class('pic'), body: h.div.class('msg').children('Words') },
+      }),
+  });
+  const DIALOGS = {
+    ask: HtmlPlay.make(Confirm, ASK),
+    plain: HtmlPlay.make(Confirm, { title: 'Restart?', text: 'Now?', ok: 'Restart' }),
+    named: HtmlPlay.make(Rename, NAMED),
+    wide: HtmlPlay.make(framed, {}),
+  };
+  type Play = HtmlPlay.HtmlPlay<any, any, any, any>;
+  const shown = <A,>(id: keyof typeof DIALOGS, use: (play: Play) => Effect.Effect<A, unknown, Services>) =>
+    page(Effect.flatMap(DIALOGS[id] as unknown as Effect.Effect<Play, unknown, Services>, use)).run;
+  /** The elements of the dialog, its own first. */
+  const elements = (play: Play) => Locator.elements(play.root.get(Locator.className('dlg')));
+
+  it('a press beside the dialog answers nothing', async () => {
+    for (const event of ['mousedown', 'click', 'contextmenu'])
+      for (const id of ['ask', 'named'] as const)
+        await shown(id, (play) =>
+          Effect.gen(function* () {
+            yield* play.fire(Locator.className('dlg-back'), event, { button: 0 });
+            yield* play.expectIgnored();
+            expect(play.root.emitted, `${id}, ${event}`).toEqual([]);
+          }),
+        );
+  });
+  it('a screen reader hears what it is, its name, and the words of a question at once (divergence: D-102)', async () => {
+    const said = (id: keyof typeof DIALOGS) =>
+      shown(id, (play) =>
+        Effect.sync(() => {
+          const all = elements(play);
+          const own = all[0]?.attrs ?? {};
+          const words = (ids: string | undefined) =>
+            ids?.split(' ').map((one) => {
+              const at = all.find((e) => e.attrs?.['id'] === one);
+              return at ? Locator.textOf(at) : 'nothing has this id';
+            });
+          const input = all.find((e) => e.tag === 'input')?.attrs?.['aria-label'];
+          return [own['role'], own['aria-modal'], words(own['aria-labelledby']), words(own['aria-describedby']), input];
+        }),
+      );
+    expect(await said('ask')).toEqual(['alertdialog', 'true', ['Remove?'], ['OneFiles stay'], undefined]);
+    expect(await said('named')).toEqual(['dialog', 'true', ['Size name'], undefined, 'Size name']);
+    expect(await said('wide')).toEqual(['dialog', 'true', ['Two'], undefined, undefined]);
+  });
+  it('the markup the themes, the pages and the checks find it by', async () => {
+    const LOOKED_AT =
+      'class title data-testid data-focus style type value maxlength spellcheck width height viewBox stroke stroke-width d';
+    const drawn = (id: keyof typeof DIALOGS) =>
+      shown(id, (play) =>
+        Effect.sync(() => {
+          const back = play.root.get(Locator.className('dlg-back')).attrs;
+          return [
+            `${back?.['class']} ${back?.['data-testid']}`,
+            ...elements(play).map((e) => {
+              // The kit adds a variable of its own to the style of the dialog.
+              const value = (a: string) => e.attrs?.[a]?.replace(/;?--nested-dialogs:0;?/, '');
+              const attrs = LOOKED_AT.split(' ').flatMap((a) => (value(a) === undefined ? [] : [`${a}=${value(a)}`]));
+              const text = Locator.textOf(e);
+              return [e.tag, ...attrs, ...(text ? [`| ${text}`] : [])].join(' ');
+            }),
+          ];
+        }),
+      );
+    expect(await drawn('ask')).toEqual([
+      'dlg-back dialog.root',
+      'div class=dlg q style=--w:420px | Remove?OneFiles stayCancelRemove',
+      'div class=dlg-title | Remove?',
+      'div class=t | Remove?',
+      'div class=x title=Close',
+      'svg width=10 height=10 viewBox=0 0 10 10',
+      'path stroke=currentColor stroke-width=1 d=M0 0l10 10M10 0L0 10',
+      'div class=dlg-body | OneFiles stayCancelRemove',
+      'div class=msg | OneFiles stay',
+      'div | One',
+      'div class=muted | Files stay',
+      'div class=btns | CancelRemove',
+      'button class=cancel data-testid=dialog.cancel data-focus= | Cancel',
+      'button class=danger yes data-testid=dialog.ok | Remove',
+    ]);
+    expect((await drawn('plain')).slice(-6)).toEqual([
+      'div class=dlg-body | Now?CancelRestart',
+      'div class=msg | Now?',
+      'div | Now?',
+      'div class=btns | CancelRestart',
+      'button class=cancel data-testid=dialog.cancel data-focus= | Cancel',
+      'button class=ok yes data-testid=dialog.ok | Restart',
+    ]);
+    expect(await drawn('named')).toEqual([
+      'dlg-back dialog.root',
+      'div class=dlg rn style=--w:400px;--c:#3366cc | Size nameEnter — save, Esc — cancelCancelDone',
+      'div class=dlg-title | Size name',
+      'span class=pic',
+      'svg width=18 height=18 viewBox=0 0 24 24 stroke=#3366cc stroke-width=1.75',
+      'rect width=10 height=10',
+      'rect width=16 height=16',
+      'path d=M10 2v2M14 2v2M10 20v2M14 20v2M2 10h2M2 14h2M20 10h2M20 14h2',
+      'div class=t | Size name',
+      'div class=x title=Close',
+      'svg width=10 height=10 viewBox=0 0 10 10',
+      'path stroke=currentColor stroke-width=1 d=M0 0l10 10M10 0L0 10',
+      'div class=dlg-body | Enter — save, Esc — cancelCancelDone',
+      'input class=field data-testid=dialog.field data-focus= maxlength=30 spellcheck=false',
+      'div class=rn-hint | Enter — save, Esc — cancel',
+      'div class=btns | CancelDone',
+      'button class=cancel data-testid=dialog.cancel | Cancel',
+      'button class=ok data-testid=dialog.ok | Done',
+    ]);
+    expect(await drawn('wide')).toEqual([
+      'dlg-back dialog.root',
+      'div class=dlg np style=--w:520px | TwoWords',
+      'div class=dlg-title | Two',
+      'span class=pic',
+      'div class=t | Two',
+      'div class=x title=Close',
+      'svg width=12 height=12 viewBox=0 0 24 24 stroke=#8D91A5 stroke-width=1.75',
+      'path d=M6 6l12 12M18 6L6 18',
+      'div class=dlg-body scroll | Words',
+      'div class=msg | Words',
+    ]);
   });
 });
 
@@ -720,7 +860,7 @@ describe('renderer/next: the keys and the focus of a surface', () => {
   });
 });
 
-describe('renderer/next: where the focus goes after a menu (divergence: D-099)', () => {
+describe('renderer/next: where the focus goes after a menu or a dialog (divergence: D-099, D-102)', () => {
   type Spot = { readonly tagName: string; readonly closest: () => unknown };
   const spot = (tagName: string, pane: unknown = null): Spot => ({ tagName, closest: () => pane });
   const paneOf = (...inside: readonly Spot[]) => ({ contains: (el: Spot) => inside.includes(el) });
@@ -752,6 +892,12 @@ describe('renderer/next: where the focus goes after a menu (divergence: D-099)',
     const button = spot('BUTTON');
     expect(after(PANEL, { on: button, to: button })).toEqual([button, PANEL]);
     expect(after(PANEL, { on: spot('DIV'), to: BODY })).toEqual([BODY, PANEL]);
+  });
+  it('with the focus nowhere the arrows and Enter are for the page: a button that was pressed does not keep them', () => {
+    const button = spot('BUTTON');
+    expect(after(BODY, { on: button, to: button })).toEqual([]);
+    // Who has come to the button by the keys is on it again.
+    expect(after(BODY, { on: button, to: button }, 'key')).toEqual([button]);
   });
   it('the page of a site: the focus has left it before the press is told, its blur comes after', () => {
     const site = spot('WEBVIEW');

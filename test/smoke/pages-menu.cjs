@@ -385,10 +385,10 @@ const run = async () => {
     /** What was asked since the last step. */
     const asked = () => calls.splice(0);
     const focus = () =>
-      // The kit gives the menu and its items ids of its own.
+      // The kit gives the menu, its items and the dialog ids of its own.
       js(`(() => { const a = document.activeElement, menu = a.closest('.dlg-menu');
         if (menu) return a === menu ? 'the menu' : 'the item ' + a.dataset.id;
-        return a.id || [a.localName, ...a.classList].join('.'); })()`);
+        return (!a.matches('.dlg') && a.id) || [a.localName, ...a.classList].join('.'); })()`);
     const shot = async (name) => {
       if (!SHOTS) return;
       // The first picture of a hidden window is of the frame before.
@@ -480,6 +480,10 @@ const run = async () => {
         await tell(`${name}, ${words.replace('…', '')}`, '.dlg', {}, at);
         const wrong = await crowded();
         check(`${at}, ${name}, ${words}: nothing lies over another in the dialog`, !wrong.length, wrong.join('; '));
+        check(
+          `${at}, ${name}, ${words}: what has the focus shows it`,
+          await js(`document.activeElement.matches(':focus-visible')`),
+        );
         await escape();
       }
       await press('#addMenu');
@@ -606,7 +610,15 @@ const run = async () => {
     // The menu comes late, when the person is in the search already: the field gets the focus back with what is selected in it.
     slow.canCopy = 1500;
     const [mx, my] = await press(row('notes'), 'right');
+    // The press puts the cursor into the field, so the letter is selected when the page has heard all of it.
+    await js(
+      `document.addEventListener('click', (e) => (window.smokeClicked = e.target.id), { capture: true, once: true })`,
+    );
     await press('#q');
+    await need(
+      'the press comes to the search',
+      until(() => js(`window.smokeClicked === 'q'`), 60),
+    );
     await js(`document.getElementById('q').setSelectionRange(0, 1)`);
     await need(`a menu that comes late (${mx},${my})`, has('.dlg-menu .item'));
     slow.canCopy = 0;
@@ -643,6 +655,41 @@ const run = async () => {
     await typed('Backspace');
     await typed('Down');
     check('the same project is chosen once more', (await chosen()) === stood);
+
+    // A dialog has the keys, and gives them back however it goes (divergence: D-102): the next letter goes into the search again.
+    const adding = async () => {
+      await press('#addMenu');
+      await need('the menu "+ Project"', has('.dlg-menu .item'));
+      await choose('New project');
+      await need('the dialog "New project"', has('.dlg.np'));
+    };
+    const removing = () => ask('notes', 'Remove from list');
+    for (const [name, open, by, how] of [
+      ['a question', removing, 'Esc held down', () => typed('Escape', 3)],
+      ['a question', removing, '"Cancel"', () => press('.dlg .cancel')],
+      ['a question', removing, 'the cross', () => press('.dlg .x')],
+      ['a question', removing, 'Enter held down on "Cancel"', () => typed('Return', 3)],
+      ['"New project"', adding, 'Esc', () => typed('Escape')],
+      ['"New project"', adding, '"Cancel"', () => press('.dlg .cancel')],
+      ['"New project"', adding, 'the cross', () => press('.dlg .x')],
+      ['the name of a new group', () => ask('notes', 'New group…'), 'Esc held down', () => typed('Escape', 3)],
+    ]) {
+      await open();
+      await how();
+      const closed = !!(await gone('.dlg'));
+      await sleep(100);
+      await typed('x');
+      same(
+        `${name} closed by ${by}: main is asked to change nothing, the next letter goes into the search`,
+        [closed, await field(), asked().filter(([what]) => what !== 'presets')],
+        [true, ['q', 'ox', 2, 2], []],
+      );
+      // As it was, also when the letter went elsewhere.
+      await js(`document.getElementById('q').focus(), document.getElementById('q').select()`);
+      await typed('o');
+    }
+    await typed('Down');
+    check('the same project is chosen after the dialogs', (await chosen()) === stood);
 
     // The same menu, all by the keys. Enter that opens the menu does not choose in it, held down or not.
     await js(`document.getElementById('addMenu').focus()`);
@@ -861,7 +908,8 @@ const run = async () => {
     hold('pin', { asked: asked(), notice: await notice() });
     await sleep(500);
 
-    // "Settings" of the header (S25, PR 13): the window opens, Esc closes it, and the focus is where the legacy page left it.
+    // "Settings" of the header (S25, PR 13): the window opens, Esc closes it. The focus was nowhere, so
+    // the arrows and Enter are for the list: they are again.
     // Main is the real one over the data folder of this run: no key, no token, no network (the update is asked only by a click).
     await press('#settings');
     await need('the window "Settings"', has('.dlg.set .set-nav'));

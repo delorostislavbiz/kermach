@@ -2,7 +2,7 @@
 // Ported from the Session methods `inputBox()` and `boxWhy()` of daemon/daemon.js: the rules are verbatim, the Russian
 // comments and ticket numbers are kept. The only change: the screen comes as an array of rows (one string per buffer
 // line with its trailing blanks cut — `lines()` of infra/Screen.ts) instead of the buffer of the terminal.
-// Unit tests: test/unit/core/input-box.test.mts runs the recorded screens of t2152 on this module and on the legacy text.
+// Unit tests: test/unit/core/input-box.test.mts runs the recorded screens of t2152 on this module.
 
 export type BoxWhy = 'search' | 'history' | 'menu' | 'none';
 

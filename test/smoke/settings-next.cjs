@@ -89,6 +89,10 @@ const MARKUP = `(() => {
   return [document.documentElement.outerHTML, fields, probe.calls.length, innerWidth, innerHeight, at('.dlg'), at('.set-main .set-h'), document.querySelector('.dlg-body')?.scrollTop].join();
 })()`;
 
+/** Whether a dialog is there and nothing that a person sees in it has the focus: it is on nothing, or on what is hidden or off. */
+const ADRIFT = `(() => { const at = document.activeElement;
+  return !!document.querySelector('.dlg') && (!at || at === document.body || !!at.disabled || !at.getClientRects().length); })()`;
+
 /** Whether the mouse is over the window. The layer of an open list covers all of it, and the mouse beside the list is away. */
 const HOVERED = `(() => { const el = [...document.querySelectorAll('.dlg :hover')].at(-1); return !!el && !el.matches('.dlg-menu-back'); })()`;
 
@@ -138,8 +142,10 @@ const sideOf = (w) => {
     wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 + (i % 2) });
     wc.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
   };
+  /** A hidden window soon draws one frame a second: a picture of the page asks for a frame at once. */
+  const draw = () => void wc.capturePage(undefined, { stayHidden: true }).catch(() => {});
   /** Until nothing more is drawn or asked. */
-  const settle = async () => {
+  const rest = async () => {
     let was = '';
     for (let i = 0, same = 0; same < 6; i++) {
       if (i === 200) throw new Error('the page does not come to rest');
@@ -150,6 +156,19 @@ const sideOf = (w) => {
       same = now === was && !hovered ? same + 1 : 0;
       was = now;
     }
+  };
+  /**
+   * Until the page is at rest, its focus too. When what had the focus has gone, the dialog takes it in a frame of its own: in the
+   * first frame the browser takes it from a button that is hidden or off, in the next one the kit gives it to the dialog. The
+   * third is over after both. Where the focus stays nowhere, the record says so.
+   */
+  const settle = async () => {
+    await rest();
+    if (!(await js(ADRIFT))) return;
+    await js(`window.drawn = 0;
+      (function next() { requestAnimationFrame(() => { if (++window.drawn < 3) next(); }); })()`);
+    await until('three frames are drawn', 'window.drawn === 3', draw);
+    await rest();
   };
   /** Until it is so; `act` is done before each look. */
   const until = async (what, code, act = () => {}) => {
@@ -194,14 +213,13 @@ const sideOf = (w) => {
   /**
    * Turns the wheel over a part, at its left edge, where there is no field, until the part is at its end or ten turns in a row
    * have not moved it. A hidden window soon draws one frame a second, and the wheel waits for a frame: a turn is over when the
-   * page has heard it and drawn it, not after a time. A picture of the page asks for the frames at once.
+   * page has heard it and drawn it, not after a time.
    */
   const wheelDown = async (sel) => {
     const el = `document.querySelector(${JSON.stringify(sel)})`;
     const [x, y] = await js(
       `(() => { const r = ${el}.getBoundingClientRect(); return [Math.round(r.x + 3), Math.round(r.y + r.height / 2)]; })()`,
     );
-    const draw = () => void wc.capturePage(undefined, { stayHidden: true }).catch(() => {});
     for (let still = 0; still < 10;) {
       const [was, end, turned] = await js(
         `[${el}.scrollTop, ${el}.scrollTop + ${el}.clientHeight >= ${el}.scrollHeight - 1, ${TURNED}]`,
@@ -670,6 +688,38 @@ const controls = async (s) => {
   check('… the window is there', await s.js(`!!document.querySelector('.dlg.set')`));
   // A space bar right after a letter goes on with the word that is typed: the kit waits 750 ms for the next letter.
   await sleep(800);
+  // The dialog around the list takes a lost focus in a frame of its own, later than the list opens or closes: it must not take it
+  // from the option, nor from the button (divergence: D-102).
+  const framed = async () => {
+    await s.js(`window.drawn = 0;
+      (function next() { requestAnimationFrame(() => { if (++window.drawn < 5) next(); }); })()`);
+    await s.until(
+      'five frames are drawn',
+      'window.drawn === 5',
+      () => void s.wc.capturePage(undefined, { stayHidden: true }).catch(() => {}),
+    );
+    return focus();
+  };
+  const kept = [];
+  for (const by of ['Escape', 'Enter', 'Tab']) {
+    await opened();
+    kept.push(await framed());
+    await s.typed(by);
+    kept.push(await framed());
+  }
+  await start();
+  await s.press('.tms');
+  await s.settle();
+  kept.push(await framed());
+  s.mouse(await s.centre('.dlg .cancel.ok'), 'mouseDown', 'mouseUp');
+  await s.settle();
+  kept.push(await framed());
+  same(
+    'the list in the dialog: some frames later the focus is still in it, and on its button after Esc, Enter, Tab and a press beside it',
+    [kept, await s.js(`!!document.querySelector('.dlg.set')`)],
+    [[1, 2, 3, 4].flatMap(() => ['option kermach:system', BOX]), true],
+  );
+  await asked();
   for (const [by, times] of [
     ['Enter', 0],
     ['Enter', 5],
