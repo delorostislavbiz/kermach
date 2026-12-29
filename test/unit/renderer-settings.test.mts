@@ -111,6 +111,11 @@ const patches = async (
 const pane = (id: string) => Locator.and(Locator.className('set-pane'), Locator.attr('data-p', id));
 const inPane = (id: string, what: Locator.Locator) => Locator.inside(pane(id), what);
 
+/** The options of the open list to choose from, and a choice from the list at `list`. */
+const option = (value: string) => Locator.and(Locator.attr('role', 'option'), Locator.attr('data-id', value));
+const choose = (p: Play, list: Locator.Locator, value: string) =>
+  Effect.andThen(p.click(list), Effect.andThen(p.click(option(value)), settled));
+
 beforeEach(() => {
   const query = Object.assign(new EventTarget(), { matches: false });
   vi.stubGlobal('window', Object.assign(new EventTarget(), { matchMedia: () => query }));
@@ -199,7 +204,7 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
         Effect.gen(function* () {
           // A rejected read is tried twice more, 100 ms apart (adapter/call.ts).
           yield* Effect.promise(() => new Promise((r) => setTimeout(r, 600)));
-          yield* p.expect(Locator.testId(TESTID.settingsTheme)).toHaveValue('kermach:system');
+          yield* p.expect(Locator.testId(TESTID.settingsTheme)).toHaveText('Match system');
           yield* p.expect(Locator.testId(TESTID.settingsPluginSwitch)).toHaveCount(1);
         }),
       {},
@@ -224,22 +229,22 @@ describe('renderer/next: "Settings", "Appearance" (S16)', () => {
     expect(of({ ui: '' })).toBe('termius');
   });
   it('the list has the three themes and "Match system", nothing else; a choice goes in one call', async () => {
-    const options = inPane('look', Locator.tag('option'));
     const sent = await patches((p) =>
       Effect.gen(function* () {
+        yield* p.expect(theme).toHaveText('Match system');
+        yield* p.click(theme);
         for (const [value, name] of [
           ['kermach:system', 'Match system'],
           ['kermach:light', 'Light'],
           ['kermach:dark', 'Dark'],
           ['termius', 'Termius Dark'],
         ] as const)
-          yield* p.expect(Locator.and(options, Locator.attr('value', value))).toHaveText(name);
-        yield* p.expect(options).toHaveCount(4);
-        yield* p.expect(inPane('look', Locator.tag('optgroup'))).toBeAbsent();
-        yield* p.change(theme, 'termius');
+          yield* p.expect(option(value)).toHaveText(name);
+        yield* p.expect(Locator.attr('role', 'option')).toHaveCount(4);
+        yield* p.click(option('termius'));
         yield* settled;
-        yield* p.expect(theme).toHaveValue('termius');
-        yield* p.change(theme, 'kermach:light');
+        yield* p.expect(theme).toHaveText('Termius Dark');
+        yield* choose(p, theme, 'kermach:light');
       }),
     );
     expect(sent).toEqual([{ ui: 'termius' }, { ui: 'kermach', appearance: 'light' }]);
@@ -410,17 +415,18 @@ describe('renderer/next: "Settings", "General" (S17)', () => {
     const lang = Locator.testId(TESTID.settingsLang);
     const sent = await patches((p) =>
       Effect.gen(function* () {
-        yield* p.expect(inPane('gen', Locator.tag('option'))).toHaveCount(4);
-        yield* p.expect(lang).toHaveValue('');
-        yield* p.change(lang, 'uk');
+        yield* p.expect(lang).toHaveText('Русский');
+        yield* p.click(lang);
+        yield* p.expect(Locator.attr('role', 'option')).toHaveCount(4);
+        yield* p.click(option('uk'));
         yield* settled;
-        yield* p.expect(lang).toHaveValue('uk');
+        yield* p.expect(lang).toHaveText('Українська');
       }),
     );
     expect(sent).toEqual([{ lang: 'uk' }]);
     await settings((p) => p.expect(lang).toBeAbsent(), { plugins: { translate: false } });
     // A language no plugin has: the window is in Russian.
-    await settings((p) => p.expect(lang).toHaveValue(''), { lang: 'xx' });
+    await settings((p) => p.expect(lang).toHaveText('Русский'), { lang: 'xx' });
   });
 });
 
@@ -936,9 +942,8 @@ describe('renderer/next: "Settings", "API credits" (S22) and "Telegram" (S23)', 
           const budget = Locator.testId(TESTID.settingsApiBudget);
           yield* p.type(budget, '7');
           yield* p.change(budget, '7');
-          yield* p.change(Locator.testId(TESTID.settingsApiModel), 'opus');
-          yield* settled;
-          yield* p.expect(Locator.testId(TESTID.settingsApiModel)).toHaveValue('opus');
+          yield* choose(p, Locator.testId(TESTID.settingsApiModel), 'opus');
+          yield* p.expect(Locator.testId(TESTID.settingsApiModel)).toHaveText('Opus');
           yield* p.click(Locator.testId(TESTID.settingsApiCheck));
           yield* settled;
           yield* p.expect(result).toHaveText('The key does not work: 401');
