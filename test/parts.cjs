@@ -87,6 +87,7 @@ const PARTS = [
       'test/unit/roadmap-code-cli.test.mts',
       'test/unit/roadmap-codemap-rust.test.mts',
       'test/unit/roadmap-codemap-skip.test.mts',
+      'test/unit/roadmap-codemap-slow.test.mts',
       'test/unit/roadmap-codemap-web.test.mts',
       'test/unit/roadmap-tab-moved.test.mts',
     ],

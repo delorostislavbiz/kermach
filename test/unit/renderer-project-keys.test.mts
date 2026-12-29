@@ -143,6 +143,8 @@ type Page = {
   readonly switcherIcon: (sid: string) => string;
   readonly questions: () => readonly string[];
   /** The rows of the list from top to bottom: the one Tab goes to with a star. */
+  /** The heads of the folded groups, where the keys stop. */
+  readonly heads: () => readonly string[];
   readonly rows: () => readonly string[];
   /** The sid of the row with the focus, '' nothing has it. */
   readonly focused: () => string;
@@ -253,6 +255,13 @@ describe('renderer/next: the keys of the project window, on the page', () => {
         page.all(
           Locator.inside(Locator.attr('id', 'list'), Locator.className('term')),
         ) as readonly TestHost.TestElement[];
+      /** The heads the keys stop at. */
+      const folded = () =>
+        (
+          page.all(
+            Locator.inside(Locator.attr('id', 'list'), Locator.className('grp')),
+          ) as readonly TestHost.TestElement[]
+        ).filter((r) => r.attrs['tabindex'] !== undefined);
       return yield* use({
         fake,
         args: (ch) => fake.calls.filter((c) => c.ch === ch).map((c) => c.args),
@@ -281,14 +290,15 @@ describe('renderer/next: the keys of the project window, on the page', () => {
             return wait();
           }),
         field: () => String(all('dialog.field')[0]?.attrs['value'] ?? all('dialog.field')[0]?.props?.['value'] ?? ''),
+        heads: () => folded().map((r) => `${r.attrs['data-grp']}${r.attrs['tabindex'] === '0' ? '*' : ''}`),
         rows: () => listRows().map((r) => `${sidOf(r)}${r.attrs['tabindex'] === '0' ? '*' : ''}`),
         focused: () => {
           const el = html.activeElement();
-          return el ? sidOf(el) || el.tag : '';
+          return el ? sidOf(el) || (el.attrs['data-grp'] ? `# ${el.attrs['data-grp']}` : el.tag) : '';
         },
         onRow: (sid, name, more = {}) =>
           Effect.suspend(() => {
-            const row = listRows().find((r) => sidOf(r) === sid);
+            const row = [...listRows(), ...folded()].find((r) => [sidOf(r), r.attrs['data-grp']].includes(sid));
             if (!row) throw new Error(`no row ${sid}`);
             Locator.fire(row, 'keydown', {
               key: name,
@@ -592,6 +602,51 @@ describe('renderer/next: the keys of the project window, on the page', () => {
         // A key with Ctrl or Alt is not the list's.
         yield* p.onRow('d', 'Home', { ctrl: true });
         expect(p.focused()).toBe('d');
+      }),
+    );
+  });
+
+  it('Left folds the group of the row and stands on its head; the arrows reach the head, Right or Enter opens it', async () => {
+    const tabs = [
+      tab('a'),
+      tab('b', { state: 'working' }),
+      tab('b2', { state: 'working' }),
+      tab('c', { state: 'waiting' }),
+    ];
+    await open({ ...list(...tabs), 'prefs:set': OK }, (p) =>
+      Effect.gen(function* () {
+        const saved = () => p.args('prefs:set').at(-1);
+        yield* p.onRow('b2', 'ArrowLeft');
+        expect(saved()).toEqual([{ grpOff: { work: true } }]);
+        expect([p.focused(), p.heads()]).toEqual(['# work', ['work*']]);
+        // It is a place of its own between the rows above and below.
+        yield* p.onRow('work', 'ArrowUp');
+        expect(p.focused()).toBe('c');
+        yield* p.onRow('c', 'ArrowDown');
+        expect(p.focused()).toBe('# work');
+        yield* p.onRow('work', 'ArrowDown');
+        expect([p.focused(), p.heads()]).toEqual(['a', ['work']]);
+        yield* p.onRow('work', 'ArrowRight');
+        expect([saved(), p.focused(), p.heads()]).toEqual([[{ grpOff: {} }], 'b', []]);
+        yield* p.onRow('b', 'ArrowLeft');
+        yield* p.onRow('work', 'Enter');
+        expect([p.focused(), p.heads()]).toEqual(['b', []]);
+        // The open tab is seen in its folded group: Right opens the group, and the focus stays on the row.
+        yield* p.onRow('a', 'ArrowLeft');
+        expect(p.focused()).toBe('# quiet');
+        yield* p.onRow('quiet', 'ArrowDown');
+        expect(p.focused()).toBe('a');
+        yield* p.onRow('a', 'ArrowRight');
+        expect([p.focused(), p.heads()]).toEqual(['a', []]);
+        // "Needs you" does not fold, and in an open group Right does nothing.
+        const calls = p.args('prefs:set').length;
+        yield* p.onRow('c', 'ArrowLeft');
+        yield* p.onRow('b', 'ArrowRight');
+        expect([p.args('prefs:set').length, p.heads(), p.focused()]).toEqual([calls, [], 'a']);
+        yield* p.onRow('b', 'ArrowLeft');
+        const before = p.terminalFocus('a');
+        yield* p.onRow('work', 'Escape');
+        expect(p.terminalFocus('a')).toBe(before + 1);
       }),
     );
   });

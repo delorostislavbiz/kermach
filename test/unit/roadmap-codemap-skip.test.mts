@@ -512,6 +512,34 @@ describe('kermach code skip and keep', { timeout: 120000 }, () => {
     expect(getList(root).skip).toEqual(['spikes']);
   });
 
+  it('.kermach leads outside the project: the list there is not read either', async () => {
+    const out = path.join(work, `outside-read-${n}`);
+    fs.renameSync(path.join(root, '.kermach'), out);
+    fs.writeFileSync(path.join(out, 'codemap.json'), JSON.stringify({ skip: ['spikes'] }));
+    fs.symlinkSync(out, path.join(root, '.kermach'), 'junction');
+    for (const list of [skips.read(root), await skips.load(root)]) {
+      expect(list.skip).toEqual([]);
+      expect(list.error).toContain('ведёт за пределы проекта');
+    }
+  });
+
+  it('a link in the place of the list is not read: it could show any file of the computer', async () => {
+    const secret = path.join(work, `secret-${n}.json`);
+    fs.writeFileSync(secret, JSON.stringify({ skip: ['spikes'], word: 'secret' }));
+    fs.rmSync(listFile(root), { force: true });
+    try {
+      fs.symlinkSync(secret, listFile(root), 'file');
+    } catch (e) {
+      // Windows makes a link to a file only for an administrator or in the developer mode; a junction is a link for everyone.
+      if ((e as NodeJS.ErrnoException).code !== 'EPERM') throw e;
+      fs.symlinkSync(work, listFile(root), 'junction');
+    }
+    for (const list of [skips.read(root), await skips.load(root)]) {
+      expect(list.skip).toEqual([]);
+      expect(list.error).toContain('это ссылка');
+    }
+  });
+
   it('.kermach leads outside the project: the list is not written there', () => {
     const out = path.join(work, `outside-${n}`);
     fs.renameSync(path.join(root, '.kermach'), out);

@@ -8,7 +8,8 @@
 //   element with a handler, so the row does not get its click. A right click opens the menu of the tab (P17).
 // - A page where an agent is at work says so in the place of the agent's name (t1961).
 // - The keyboard: one row is the Tab stop (`ListStop`), the arrows, Home and End move it. Enter does what a click does, the Menu
-//   key and Shift+F10 open the menu at the row, Esc goes back to the terminal. F2 is a key of the window (keys.ts).
+//   key and Shift+F10 open the menu at the row, Esc goes back to the terminal. F2 is a key of the window (keys.ts). Left folds the
+//   group of the row and stands on its head; the head of a folded group is a stop too, Right or Enter opens it.
 // Folding the groups is here (P13, side-prefs.ts); the star of the main tab and the diamond of a companion are `marks` (P30).
 import { Mount } from 'effect/ui';
 import { Html } from 'effect/ui/html';
@@ -21,7 +22,7 @@ import { sign } from '../shared/sign.ts';
 import type { Mate } from './companions.ts';
 import { markClasses, type Marks } from './drag.ts';
 import { stateOf, tabColor } from './tabrow.ts';
-import { factOf, type GroupName, inGroups, ListRows, type Rows } from './tab-places.ts';
+import { factOf, type GroupName, headOf, inGroups, ListRows, type Rows } from './tab-places.ts';
 import { pageSign, signOf, wordsOf } from './tab-signs.ts';
 import type { Bg, Pane } from './tabs.ts';
 import { agentOf, isBold, rowWords } from './tab-words.ts';
@@ -178,17 +179,20 @@ const who = <M>(h: Html.H<M>, look: TabLook, p: Pane) => {
 
 /** The row Tab goes to: the keys give it the focus, and the menu opens at it. */
 export const ListStop = Html.ref('ProjectListStop', 'div');
-/** What a key on a row says: go to another row; open its menu; go back to the terminal. */
+/** What a key on a row says: go to another row; fold or open its group; open its menu; go back to the terminal. */
 export type RowKeys<M> = {
   readonly stop: string;
   readonly walk: (from: string, key: string) => M;
+  /** `sid`: the row the focus stays on when the group opens, '' its first one. */
+  readonly fold: (g: string, off: boolean, sid: string) => M;
   readonly menu: (sid: string) => M;
   readonly leave: M;
 };
-/** `press`: what Enter does, as a click on the row; null when there is nothing to do. */
+const WALKS = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
+/** `press`: what Enter does, as a click on the row; null when there is nothing to do. `off`: its group is folded. */
 const byKeys = <M>(
   line: ReturnType<Html.H<M>['div']['key']>,
-  sid: string,
+  { sid, g, off }: { readonly sid: string; readonly g: string; readonly off: boolean },
   on: boolean,
   keys: RowKeys<M>,
   press: M | null,
@@ -201,7 +205,9 @@ const byKeys = <M>(
       if (e.key === 'Enter' || e.key === ' ') return press ?? undefined;
       if (e.key === 'ContextMenu' || (e.shift && e.key === 'F10')) return keys.menu(sid);
       if (e.key === 'Escape') return keys.leave;
-      return ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) ? keys.walk(sid, e.key) : undefined;
+      if (e.key === 'ArrowLeft' && g !== 'you') return keys.fold(g, true, sid);
+      if (e.key === 'ArrowRight' && off) return keys.fold(g, false, sid);
+      return WALKS.includes(e.key) ? keys.walk(sid, e.key) : undefined;
     },
     { preventDefault: true },
   );
@@ -267,6 +273,25 @@ const bgRow = <M>(
   return unhide ? line.on('click', unhide(x.sid)) : line;
 };
 
+/** The head of a folded group for the keyboard: a stop among the rows, with the name and the count for a reader of the screen. */
+const headByKeys = <M>(head: ReturnType<Html.H<M>['div']['key']>, g: string, keys: RowKeys<M>) => {
+  const at = headOf(g);
+  const stop = at === keys.stop;
+  const line = head
+    .attrs({ role: 'option', 'aria-selected': 'false', 'aria-expanded': 'false', tabindex: stop ? '0' : '-1' })
+    .on(
+      'keydown',
+      (e) => {
+        if (e.alt || e.ctrl || e.meta) return undefined;
+        if (['Enter', ' ', 'ArrowRight'].includes(e.key)) return keys.fold(g, false, '');
+        if (e.key === 'Escape') return keys.leave;
+        return WALKS.includes(e.key) ? keys.walk(at, e.key) : undefined;
+      },
+      { preventDefault: true },
+    );
+  return stop ? line.ref(ListStop) : line;
+};
+
 /** The head of a group: its name and the count; a press folds it. "Needs you" cannot be folded. */
 const group = <M>(
   h: Html.H<M>,
@@ -276,11 +301,13 @@ const group = <M>(
   n: number,
   off: boolean,
   fold: M | null,
+  keys: RowKeys<M>,
 ) => {
-  const head = h.div
-    .key(`grp ${g}`)
+  const line = h.div
+    .key(headOf(g))
     .class('grp', off && 'off')
     .attr('data-grp', g);
+  const head = off ? headByKeys(line, g, keys) : line;
   const words = h.span.class('k').children(t('page.grpHead', '{name}, {n}', { name, n }));
   return fold !== null
     ? head.on('click', fold).children(words, h.span.class('ch').children(sign(h, off ? 'chevR' : 'chevD', 12)))
@@ -331,25 +358,28 @@ export const tabList = <M>(
       }).pipe(Mount.map(told)),
     )
     .children(
-      ...inGroups(panes, bg, rows).flatMap(({ g, rows: items }) => [
-        group(h, look.tr, g, names[g], items.length, g !== 'you' && folded[g] === true, g === 'you' ? null : fold(g)),
-        ...items.map((r) =>
-          'pane' in r
-            ? byKeys(
-                row(h, look, r.pane, g, rows.now, active, acts),
-                r.pane.sid,
-                r.pane.sid === active,
-                keys,
-                acts.pick(r.pane.sid),
-              )
-            : byKeys(
-                bgRow(h, look, r.back, g, rows.now, unhide),
-                r.back.sid,
-                false,
-                keys,
-                unhide ? unhide(r.back.sid) : null,
-              ),
-        ),
-      ]),
+      ...inGroups(panes, bg, rows).flatMap(({ g, rows: items }) => {
+        const off = g !== 'you' && folded[g] === true;
+        return [
+          group(h, look.tr, g, names[g], items.length, off, g === 'you' ? null : fold(g), keys),
+          ...items.map((r) =>
+            'pane' in r
+              ? byKeys(
+                  row(h, look, r.pane, g, rows.now, active, acts),
+                  { sid: r.pane.sid, g, off },
+                  r.pane.sid === active,
+                  keys,
+                  acts.pick(r.pane.sid),
+                )
+              : byKeys(
+                  bgRow(h, look, r.back, g, rows.now, unhide),
+                  { sid: r.back.sid, g, off },
+                  false,
+                  keys,
+                  unhide ? unhide(r.back.sid) : null,
+                ),
+          ),
+        ];
+      }),
     );
 };

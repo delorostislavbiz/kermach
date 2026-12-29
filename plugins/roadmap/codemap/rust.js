@@ -14,6 +14,7 @@
 // Not looked at: #[path], Cargo.toml, names in strings (#[serde(default = "f")]), declarations made by macros, the type of a variable (x.f() is found by the name of the method, as in the other languages).
 'use strict';
 const path = require('path');
+const { tick } = require('./limit');
 
 /** Declarations. A const inside a function and a type inside an impl are dropped by kindOf. */
 const QUERY = `
@@ -181,6 +182,7 @@ function saidIn(tree) {
   const names = new Set();
   if (!/\b(?:use|const|static|let)\s/.test(tree.text)) return { uses, names };
   for (const n of tree.descendantsOfType(['use', 'const', 'static', 'let'])) {
+    tick();
     const ends = n.type === 'use' ? [';'] : [';', '=', ':'];
     let line = '';
     for (let x = n.nextSibling; x && !ends.includes(x.text); x = x.nextSibling) line += /comment$/.test(x.type) ? ' ' : `${x.text} `;
@@ -223,14 +225,14 @@ function kindOf(node, kind, name) {
 
 /** The first answer that is not empty, from the parent of a node upward. @template T @param {any} n @param {(p: any) => T | null} f @returns {T | null} */
 function above(n, f) {
-  for (let p = n.parent; p; p = p.parent) { const x = f(p); if (x) return x; }
+  for (let p = n.parent; p; p = p.parent) { tick(); const x = f(p); if (x) return x; }
   return null;
 }
 /** The names of the inline modules around a node: mod tests { … } → ['tests']. @param {any} n */
 function modulesOf(n) {
   /** @type {string[]} */
   const out = [];
-  for (let p = n.parent; p; p = p.parent) if (p.type === 'mod_item') out.unshift(plain(p.childForFieldName('name').text));
+  for (let p = n.parent; p; p = p.parent) if (tick(), p.type === 'mod_item') out.unshift(plain(p.childForFieldName('name').text));
   return out;
 }
 
@@ -300,6 +302,7 @@ function isHalf(n) {
 /** The variables of a pattern, true for those that are not only under #[cfg]; constants and types in it start with a capital letter. @param {any} n @param {Map<string, boolean>} into */
 function namesIn(n, into) {
   for (const i of n.descendantsOfType(['identifier', 'shorthand_field_identifier'])) {
+    tick();
     if (isCapital(i.text)) continue;
     let p = i;
     while (p && !isHalf(p) && p.id !== n.id) p = p.parent;
@@ -333,6 +336,7 @@ function boundIn(tree) {
   /** @type {{ t: any, body: number }[]} body: the end of what follows the brackets, for the parameters of a function */
   const todo = [{ t: tree, body: 0 }];
   for (let x = todo.pop(); x; x = todo.pop()) {
+    tick();
     const { t, body } = x;
     /** @type {any[]} */
     const c = t.children;
@@ -748,6 +752,7 @@ function linksOf(matches, defs, keyOf) {
       && !(sure && (b.half || /\b(?:fn|use)\s/.test(tree.text.slice(b.from - tree.startIndex, b.to - tree.startIndex)))));
     const todo = [tree];
     for (let t = todo.pop(); t; t = todo.pop()) {
+      tick();
       /** @type {any[]} */
       const c = t.children;
       /** @type {string[]} */
@@ -867,6 +872,7 @@ function linksOf(matches, defs, keyOf) {
     putTrait(n, n.startPosition.row + 1, holderOf(n), 'r');
   }
   for (const n of by.macro) {
+    tick();
     const m = n.childForFieldName('macro');
     const inId = holderOf(n);
     if (m) putMacro(partsOf(m), m, m.startPosition.row + 1, inId);
