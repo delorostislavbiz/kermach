@@ -90,8 +90,8 @@ html:is([data-ui="kermach"], [data-ui="termius"]) body:has(#tabrow) #title { pos
   border-bottom: 1px solid var(--line-strong); z-index: 20; -webkit-app-region: drag; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #title > #hdrNav, html:is([data-ui="kermach"], [data-ui="termius"]) #title > .btns { -webkit-app-region: no-drag; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #hdrCmd { display: block; flex: 1 1 0; min-width: 0; align-self: stretch; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav { display: flex; align-items: center; gap: 2px; flex: 0 1 auto; min-width: 0; overflow: hidden; padding: 0 6px; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div { display: flex; align-items: center; gap: 4px; padding: 5px 13px; border-radius: var(--corner, 6px); font-size: 0.875rem; line-height: 1.25rem; color: var(--text); white-space: nowrap; cursor: default; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; padding: 0 12px 0 6px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div { display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-radius: var(--corner, 6px); font-size: 0.875rem; line-height: 1.25rem; color: var(--text); white-space: nowrap; cursor: default; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div[hidden] { display: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div:hover { background: var(--selected); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div .k { color: var(--muted); }
@@ -105,7 +105,8 @@ html.mac:is([data-ui="kermach"], [data-ui="termius"]) #title .btns { display: no
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side { width: 288px; padding: 0; background: var(--side); }
 @media (max-width: 1199.98px) {
   html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side { width: 240px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div { padding: 5px 9px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav { gap: 2px; padding-right: 6px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div { padding: 8px 9px; }
 }
 /* The bottom line (plan 1.5.0 §4.4, docs/design/README.md "Sizes"). The parts come from the page and from two plugins, in the order
    they are ready: where each one stands is said here. Left: "N need you", git, the lines of a person's own plugins. Right, after
@@ -173,12 +174,16 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #curTab { display: flex; align
 html:is([data-ui="kermach"], [data-ui="termius"]) #curTab b { font-size: 1rem; font-weight: 600; line-height: 1.5rem; overflow: hidden; text-overflow: ellipsis; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #curTab .st { flex-shrink: 1000; min-width: 0; font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(#layoutBtn, #tabMore, #rightShow:not([hidden]), #tbBrowser:not([hidden])) { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: auto; height: auto; margin: 0; padding: 6px 8px; border-radius: var(--corner, 6px); font-size: 0.875rem; line-height: 1.25rem; white-space: nowrap; cursor: default; }
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(#layoutBtn, #rightShow:not([hidden])) { padding: 6px 10px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(#tabMore, #tbBrowser:not([hidden])) { padding: 6px 7px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(#tabMore, #tbBrowser) { color: var(--muted); }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(#tabMore, #tbBrowser) svg { width: 1.125rem; height: 1.25rem; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn { order: 1; color: var(--text); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rightShow { color: var(--text); }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(#tabMore, #rightShow) { order: 2; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn .lt { display: flex; align-items: center; gap: 8px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn .lt { display: flex; align-items: center; gap: 6px; }
+/* Our arrow fills its box and that of Lucide does not: the padding is the empty edge of the drawing. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn .lt svg { box-sizing: border-box; width: 1rem; height: 1rem; padding: 0.208rem; color: var(--muted); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn > svg { display: none; }
 #layoutBtn .lt { display: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(#tabMore, #rightShow):hover, html:is([data-ui="kermach"], [data-ui="termius"]) #tabMore.open { background: var(--selected); color: var(--text); }
