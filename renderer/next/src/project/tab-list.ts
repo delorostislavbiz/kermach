@@ -15,7 +15,7 @@ import { Html } from 'effect/ui/html';
 import { msg, type Text, type Translator } from '../shared/i18n.ts';
 import { DEFAULT_COLOR, iconView, lucide, type Own, safeColor } from '../shared/icons.ts';
 import { colorOf, type LookValue } from '../shared/look.ts';
-import { stateSign, stateWord, type StateName } from '../shared/states.ts';
+import { stateSign, stateWord } from '../shared/states.ts';
 import { TESTID } from '../shared/testids.ts';
 import { sign } from '../shared/sign.ts';
 import type { Mate } from './companions.ts';
@@ -55,15 +55,6 @@ export const frameColor = (p: Pane): string => {
 /** The colour a tab is drawn in. */
 export const colorOfTab = (p: Pane): string => tabColor({ ...p, color: safeColor(p.color) });
 
-/** The reason a tab did not start; it already begins with the state word, or it gets it (t349). */
-const failHint = (tr: Translator, why: string): string => {
-  const word = stateWord(tr, 'failed');
-  return why.toLowerCase().startsWith(word.toLowerCase()) ? why : `${word}: ${why}`;
-};
-/** The tooltip of a state: its word, for a tab that did not start its reason too. */
-export const stateHint = (tr: Translator, p: Pane, k: StateName): string =>
-  k === 'failed' ? failHint(tr, p.why ?? '') : stateWord(tr, k);
-
 /** The header of a terminal in a part of a layout (`.phead`, D-9): the colour dot, the name and "· state" (project-page.js:903). */
 export const paneHead = <M>(h: Html.H<M>, tr: Translator, p: Pane) => {
   const k = stateOf(p);
@@ -75,13 +66,6 @@ export const paneHead = <M>(h: Html.H<M>, tr: Translator, p: Pane) => {
       ...(k ? [h.span.children('·'), h.span.children(stateWord(tr, k))] : []),
     );
 };
-
-/** The classes of the chosen one, of one in view in another part of a layout (t397), of one that needs a reply. */
-export const tabClasses = (p: Pane, k: StateName | '', active: string, parts: readonly string[] = []) => [
-  p.sid === active ? 'on' : parts.includes(p.sid) && 'vis',
-  k === 'waiting' && 'need',
-  p.page?.busy && 'busy',
-];
 
 /** Why a warm-up was skipped (t2046), by the daemon's code (daemon/next/core/warm.ts `mayWarm`). */
 const WARM_WHY: Readonly<Record<string, Text>> = {
