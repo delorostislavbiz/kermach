@@ -30,6 +30,7 @@ import * as tabs from '../tabs.ts';
 import { kindOf, lookOf } from '../tab-look.ts';
 import * as projects from '../projects.ts';
 import * as i18n from '../i18n.ts';
+import { onHush } from '../sound.ts';
 import { findProgram } from '../find-program.ts';
 import type { DaemonClient } from '../daemon-wire.ts';
 import * as claudeImages from '../claude-images.ts';
@@ -75,6 +76,7 @@ export function start(c: Ctx, win: TermWindows) {
   }
 
   // The event handlers go per client: the first one and the new one after a link break (t125).
+  let offHush: (() => void) | undefined;
   const wire = (d: DaemonClient) => {
     const again = !!lost;
     state.client = d;
@@ -122,13 +124,22 @@ export function start(c: Ctx, win: TermWindows) {
       );
     });
     // The agent's state changed, so the window rereads the list, as on a name change. The Projects window does not listen to this event yet (t31).
-    d.on('state', (m: any) => {
-      const ws = [...watchersOf(m.sid)];
+    const tell = (sid: string) => {
+      const ws = [...watchersOf(sid)];
       for (const { wc } of ws) win.emit(wc, 'term:changed');
       // The window does not look at a hidden tab (t1059), but the "in background" list shows its state (t1061): for the project window too.
-      const hs = ws.length ? null : hiddenS.get(m.sid);
+      const hs = ws.length ? null : hiddenS.get(sid);
       const w = hs ? windowOfSession(hs) : null;
       if (w) win.emit(w.webContents, 'term:changed');
+    };
+    // The other facts of "who needs the person" (tab-need.ts) change without a state: the tab was opened (t1470), an answer came (t1469),
+    // the question went to the main session or back (t2125).
+    d.on('seen', (m: any) => tell(m.sid));
+    d.on('hook', (m: any) => m.reply && tell(m.sid));
+    offHush?.();
+    offHush = onHush(tell);
+    d.on('state', (m: any) => {
+      tell(m.sid);
       // The plugin subscribers (t276): the terminal's project comes from the daemon's list, and the event has only the number. One request per event, not per subscriber.
       if (!stateSubs.size) return;
       d.request('list').then(

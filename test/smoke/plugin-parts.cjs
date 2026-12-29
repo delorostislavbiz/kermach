@@ -378,7 +378,7 @@ const steps = async (p, d) => {
       "process.stdin.setRawMode(true);process.stdin.on('data',(x)=>{if(String(x).includes('\\r'))process.stdout.write('\\x1b]0;\\u25d0 agent\\x07');if(String(x)==='d')process.stdout.write('\\x1b]0;\\u2733 agent\\x07')});console.log('ready')",
     ],
   });
-  await until(() => p.press(`#tabs .tab[data-sid="${sid}"]`));
+  await until(() => p.press(`#list .term[data-sid="${sid}"]`));
   await sleep(1000);
   d.c.send('write', { sid, data: '\r' });
   await sleep(1500);

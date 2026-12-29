@@ -13,6 +13,8 @@
 // Card files are read at most PARALLEL at a time so as not to occupy all libuv threads; the card order is the readdir order, as before.
 const fs = require('fs');
 const path = require('path');
+// Who needs the person: one rule for the whole program (plan 1.5.0 §4.3), so a lane here says what the counts of the windows say.
+const { needOf, asksNow } = require('../../dist/main/tab-need');
 
 /** Re-read a folder at least once a minute: editing a card in place does not change the folder time. */
 const DIR_MAX_MS = 60000;
@@ -191,7 +193,7 @@ const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /**
  * @typedef {{ id: string, title: string }} Road a Roadmap card: the id and the title
  * @typedef {{ text: string, at: number, ask?: string }} Talk
- * @typedef {{ sid?: string, kind: string, title: string, state: string, at: number, hidden: boolean, unseen?: boolean,
+ * @typedef {{ sid?: string, kind: string, title: string, state: string, at: number, hidden: boolean, unseen?: boolean, hushed?: boolean,
  *   perm?: { tool: string, what: string } | null, question?: string, prompt?: Talk | null, reply?: Talk | null }} Tab
  * kind is claude, codex, agent:<id> or shell; at is when the agent last reported its state (ms) or when the tab was opened;
  * unseen means "finished" and the tab has not been opened since (t1470); perm is what PermissionRequest asks for (the daemon's permOf); prompt, reply are t1469;
@@ -209,15 +211,19 @@ const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** The lane order from top to bottom (spec "Lanes"). */
 const LANES = /** @type {Lane[]} */ (['wait', 'work', 'done', 'quiet']);
 
-/** Finished with a question in text (t1483): the turn ended, the answer ends with "?", and there was no new command. @param {Tab} t */
-const asked = (t) => t.state === 'done' && !!(t.reply && t.reply.ask);
+/** A tab as the rule reads it (main/tab-need.ts). @param {Tab} t */
+const facts = (t) => ({ state: t.state, unseen: t.unseen, hushed: t.hushed, asks: !!(t.reply && t.reply.ask) });
+
+/** Finished with a question in text (t1483): the turn ended, the answer ends with "?", there was no new command, and the tab was not opened since. @param {Tab} t */
+const asked = (t) => asksNow(facts(t));
 
 /** A tab fits a lane. A hidden tab fits only "Waiting for you" (t1483): its work and end are shown by "+N in the background". @param {Tab} t @param {Lane} lane */
 function fits(t, lane) {
-  if (lane === 'wait') return t.state === 'waiting' || t.state === 'error' || asked(t);
+  const need = needOf(facts(t));
+  if (lane === 'wait') return need === 'you';
   if (t.hidden) return false;
-  if (lane === 'work') return t.state === 'working';
-  if (lane === 'done') return t.state === 'done' && !!t.unseen;
+  if (lane === 'work') return need === 'work';
+  if (lane === 'done') return need === 'quiet' && t.state === 'done' && !!t.unseen;
   return false;
 }
 

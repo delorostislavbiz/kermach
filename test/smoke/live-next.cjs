@@ -6,7 +6,7 @@
 //   node as its program, which keeps what it gets in a file. Main knows an agent that takes pictures by the kind.
 // - The site is a page of this process on 127.0.0.1. The presses in it and the keys go to its own webContents, as the
 //   system gives them to a page that has the focus; the page of the window sees only that the focus came into the site.
-// - The strip of the tabs is hidden in every theme: a tab is carried and closed in the list on the left.
+// - A tab is carried and closed in the list on the left.
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
@@ -381,7 +381,7 @@ const site = async () => {
   const logged = mainLog().length - 1;
   const quiet = said.length;
   await js("Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true }); 0");
-  await press('#plus');
+  await press('#newTab');
   await press('#addPrompts');
   const line = await until(() =>
     mainLog()
@@ -401,16 +401,21 @@ const site = async () => {
     console1.join(' | ').slice(0, 300),
   );
 
-  // 4. The site tab carried in the list on the left, after the throw: Browser hears the change and writes the new place of its tab.
-  const strip = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
+  // 4. The site tab carried in the list on the left, after the throw: Browser hears the change and writes the new place of its
+  // tab. A tab is carried inside its group, so Prompts, opened now without the fault, is the other page.
+  const strip = () => js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
   const rowOf = (sid) => `#list > [data-sid="${sid}"]`;
-  const order1 = await strip();
+  const order0 = await strip();
+  await press('#newTab');
+  await press('#addPrompts');
+  const order1 = await settled(strip, (o) => o.length === order0.length + 1);
+  const prompts = order1.find((sid) => !order0.includes(sid)) ?? '';
   const pos1 = siteTabs()[0]?.pos;
   const from = await p.middle(rowOf(page));
-  const to = await p.middle(rowOf(order1[0]));
+  const to = await p.middle(rowOf(prompts));
   let marks = null;
   if (from && to) {
-    const goal = { x: from.x, y: Math.round(to.y - to.h / 4) };
+    const goal = { x: from.x, y: Math.round(to.y + to.h / 4) };
     p.mouse('mouseDown', from);
     for (let i = 1; i <= 6; i++) {
       await sleep(40);
@@ -420,31 +425,36 @@ const site = async () => {
       () =>
         js(`({
           src: document.querySelector('${rowOf(page)}').classList.contains('drag-src'),
-          before: document.querySelector('${rowOf(order1[0])}').classList.contains('ins-before'),
+          after: document.querySelector('${rowOf(prompts)}').classList.contains('ins-after'),
         })`),
-      (m) => m.src && m.before,
+      (m) => m.src && m.after,
     );
     p.mouse('mouseUp', goal);
   }
-  const order2 = await settled(strip, (o) => o[0] === page);
+  const order2 = await settled(strip, (o) => o.at(-1) === page);
   check(
-    'the site tab is carried in the list with the mouse: it is taken and its place is marked, then it is the first one; the site is the same page',
-    order1.length === 3 &&
-      order1[0] !== page &&
+    'the site tab is carried in the list with the mouse: it is taken and its place is marked, then it is the last page; the site is the same page',
+    order0.length === 3 &&
+      order1.join() === [...order0, prompts].join() &&
+      order0.at(-1) === page &&
       !!marks &&
       marks.src &&
-      marks.before &&
-      order2.join() === [page, ...order1.filter((sid) => sid !== page)].join() &&
+      marks.after &&
+      order2.join() === [...order0.slice(0, -1), prompts, page].join() &&
       !guest.isDestroyed() &&
       (await guest.executeJavaScript("document.querySelector('input').value")) === inField,
-    JSON.stringify({ from, to, marks, order1, order2 }),
+    JSON.stringify({ from, to, marks, order0, order1, order2 }),
   );
-  await until(() => siteTabs()[0]?.pos === 0);
+  // The place of a page is its place among all the tabs, as the person put them.
+  const place = (await js('window.KermachTermTabs()')).findIndex((t) => t.sid === page);
+  await until(() => siteTabs()[0]?.pos === place);
   check(
     'after the throw another plugin still hears the changes: Browser has written the new place of its tab',
-    pos1 > 0 && siteTabs().length === 1 && siteTabs()[0].pos === 0,
-    JSON.stringify({ pos1, pos: siteTabs().map((t) => t.pos) }),
+    place > pos1 && siteTabs().length === 1 && siteTabs()[0].pos === place,
+    JSON.stringify({ pos1, place, pos: siteTabs().map((t) => t.pos) }),
   );
+  await hit(`${rowOf(prompts)} [data-close]`);
+  await settled(strip, (o) => !o.includes(prompts));
 
   // 5. The cross of the site tab, with the mouse.
   const crossed = await hit(`${rowOf(page)} [data-close]`);

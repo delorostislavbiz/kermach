@@ -304,7 +304,7 @@ const under = (root) => {
         }
       };
       const typed = path.join(PROJECT, 'typed-in-the-terminal.txt');
-      await onPage("document.getElementById('plus').click(); document.getElementById('addShell').click(); true");
+      await onPage("document.getElementById('newTab').click(); document.getElementById('addShell').click(); true");
       const prompt = await until(async () => {
         const t = await onPage(TERMINAL);
         return t && t.left > 0 ? t : null;

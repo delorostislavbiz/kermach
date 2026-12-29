@@ -7,7 +7,7 @@ import { Atom } from 'effect/reactivity';
 import { UiAtom, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import type { Translator } from './i18n.ts';
-import { BUILTIN, ICONS, TITLES } from './icons-data.ts';
+import { BUILTIN, ICONS, TITLES, LUCIDE } from './icons-data.ts';
 import { drawing } from './svg.ts';
 
 export { BUILTIN, ICONS, PALETTE, SVC, TITLES } from './icons-data.ts';
@@ -292,6 +292,23 @@ export const iconView = <M>(h: Html.H<M>, own: Own, name: string, look: IconLook
     .attrs(attrs)
     .children(...drawing(h, body));
 };
+
+/** A drawing of Lucide in the colour of the text; the sheet gives its size. */
+export const lucide = <M>(h: Html.H<M>, name: keyof typeof LUCIDE, cls = 'ic') =>
+  h
+    .el('svg')
+    .attrs({
+      class: cls,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'data-lucide': name,
+      'aria-hidden': 'true',
+    })
+    .children(...drawing(h, LUCIDE[name]));
 
 const ArtMessage = UiSchema.TaggedEnum({ Broken: { image: Schema.String } });
 /**

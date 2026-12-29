@@ -15,7 +15,7 @@ import { Effect, Schema, Stream } from 'effect';
 import { Component, Mount } from 'effect/ui';
 import type { Translator } from '../shared/i18n.ts';
 import type { Pane } from './tabs.ts';
-import { stateOf } from './tabrow.ts';
+import { paneNeed, stateOf } from './tabrow.ts';
 
 /** The cache lives an hour after the last request (t2131, as the warm-up: WARM_MIN 50 < 60); the last 5 minutes warn. */
 export const CACHE_TTL = 3600000;
@@ -81,7 +81,7 @@ export const BottomArgs = Schema.Struct({
 });
 export type BottomArgs = typeof BottomArgs.Type;
 
-/** The args of the line: the strip of the page (the same panes as the count over the list, tab-list.ts `liveCount`). */
+/** The args of the line: the strip of the page. */
 export const bottomArgs = (
   strip: readonly Pane[],
   active: string,
@@ -91,7 +91,7 @@ export const bottomArgs = (
   const agents = strip.filter((p) => !p.page);
   // Ended tabs are not counted (d407, t1274).
   const terms = agents.filter((p) => p.alive).length;
-  const need = agents.filter((p) => stateOf(p) === 'waiting').length;
+  const need = agents.filter((p) => paneNeed(p) === 'you').length;
   const word = [
     t('page.tabCount.one', '{n} terminal', { n: terms }),
     t('page.tabCount.few', '{n} terminals', { n: terms }),
@@ -102,7 +102,8 @@ export const bottomArgs = (
     count: need ? `${word} · ${t('page.tabCount.waiting', '{n} waiting for you', { n: need })}` : (word ?? ''),
     terms,
     drawn: ready || agents.length > 0,
-    waiting: need > 0,
+    // The frame blinks for an answer that is waited for, as before: not for an error, and not for a question of the main session.
+    waiting: agents.some((p) => stateOf(p) === 'waiting' && !p.hushed),
     tab: open
       ? {
           kind: open.kind,
