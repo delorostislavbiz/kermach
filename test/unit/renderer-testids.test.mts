@@ -35,7 +35,7 @@ const NOT_RENDERED_YET: readonly string[] = [];
 
 /**
  * The entries of the table that no component renders yet, each with the request of S7 that renders it (the S7 breakdown,
- * docs/renderer-design.md §7.1). The rule is that of S6_NOT_DONE in renderer-inventory.test.mts: an entry that is here and
+ * docs/renderer-design.md §7.1). An entry that is here and
  * rendered fails, and one that is neither here nor rendered fails. A request that renders an entry takes it out of this list.
  */
 const AWAITING: Readonly<Record<string, string>> = {};
