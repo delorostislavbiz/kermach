@@ -66,7 +66,7 @@ const readBin = (name) => {
 };
 
 const steps = async (p, d) => {
-  const { js, wc, press, hit, middle } = p;
+  const { js, wc, press, pick, hit, middle } = p;
 
   // --- No real agent may start: what the program would run is asked before the first click.
   const find = require(path.join(ROOT, 'dist', 'main', 'find-program.js'));
@@ -508,7 +508,7 @@ const steps = async (p, d) => {
   await hit(button(sid, 'mark'));
   const three = await marksAre('page a', 'page b', '<b>x</b>');
   const markup = () => js(`document.querySelectorAll('${pane(sid)} .bmarks b, ${pane(sid)} .bmsg b').length`);
-  const empty = await newTab(() => press('#addBrowser'));
+  const empty = await newTab(() => pick('addBrowser'));
   const list = () =>
     js(
       `[...document.querySelectorAll('${pane(empty)} .bmlist .bmrow')].map((r) => [...r.querySelectorAll('span')].map((s) => s.textContent))`,

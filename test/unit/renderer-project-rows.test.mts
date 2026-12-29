@@ -249,7 +249,8 @@ describe('renderer/next: the rows of the project window, played from their cases
         const { root, closed, sids, questions, items, cross, menu, press } = p;
         // An "Error" tab only leaves the page: main is not asked.
         const before = closed().length;
-        yield* press(byId('addShell'));
+        yield* press(byId('newTab'));
+        yield* press(attr('data-id', 'addShell'));
         const error = sids().find((sid) => sid?.startsWith('-'))!;
         expect(error).toBeDefined();
         yield* cross(error);

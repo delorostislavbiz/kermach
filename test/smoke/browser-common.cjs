@@ -38,6 +38,7 @@ process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2), before anything of daemon/ is required.
 const guard = require('../guard.cjs');
 const { taken, stillRunning } = require('./tab-ends.cjs');
+const newTabMenu = require('./new-tab.cjs');
 guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: DATA }, 'browser-next');
 guard.installNetGuard();
 guard.adopt(String(process.env.KERMACH_PIPE));
@@ -151,13 +152,7 @@ const openWindow = async (not) => {
         !one.webContents.isLoading(),
     );
     // The browser puts its item in "+" once main gave it its tabs: the last thing the checks below need.
-    return (
-      x &&
-      (await x.webContents.executeJavaScript(
-        `document.documentElement.hasAttribute('data-ready') && !!document.getElementById('addBrowser') && !!document.getElementById('addPrompts')`,
-      )) &&
-      x
-    );
+    return x && (await x.webContents.executeJavaScript(newTabMenu.ready)) && x;
   }, 300);
   if (!w) return null;
   const wc = w.webContents;
@@ -170,6 +165,8 @@ const openWindow = async (not) => {
     js(
       `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (el) el.click(); return !!el; })()`,
     );
+  /** An item of the menu "New tab". */
+  const pick = (id) => js(newTabMenu.choose(id));
   /** The middle of an element in the points of the input events; null when it has no size. */
   const middle = async (selector) => {
     const r = await js(`(() => {
@@ -205,7 +202,7 @@ const openWindow = async (not) => {
     mouse('mouseUp', at);
     return true;
   };
-  return { w, wc, js, press, middle, hit };
+  return { w, wc, js, press, pick, middle, hit };
 };
 
 /** The daemon of this run, and tabs made through it: `name` is the title, `kind` the kind main knows it by. */
@@ -264,7 +261,7 @@ const run = (steps) => {
     const from = Date.now();
     try {
       const p = await openWindow();
-      check('the project window is open, with the items of Browser and Prompts in "+"', !!p);
+      check('the project window is open, with the item of Browser in "New tab"', !!p);
       const d = p && (await daemon());
       check('the daemon answers on the pipe of this run', !!d);
       if (d) await steps(p, d);

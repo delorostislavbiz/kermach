@@ -163,7 +163,7 @@ const steps = async (p, d) => {
     await gone(`"${id}" after Esc`, '.dlg');
   }
   await press('#newTab');
-  await press('#addAgentsDlg');
+  await press('#adds [data-id="addAgentsDlg"]');
   await shown('"Agents" with an agent that was found', '.dlg input[type="checkbox"]');
   escape();
   await gone('"Agents" after Esc', '.dlg');

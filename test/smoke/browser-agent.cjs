@@ -32,7 +32,7 @@ const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
 const SECOND = path.join(path.dirname(PROJECT), 'project-second');
 
 const steps = async (p, d) => {
-  const { js, press, hit, w } = p;
+  const { js, press, pick, hit, w } = p;
 
   // --- The command, aimed at this run only. The first thing of all: a wrong channel ends the run before any command.
   const cli = require(path.join(ROOT, 'plugins', 'browser', 'cli.js'));
@@ -108,7 +108,7 @@ const steps = async (p, d) => {
   /** A tab of the person with a page: "+", the address, Enter. */
   const personTab = async (page, address) => {
     const before = await stripOf(page);
-    await page.press('#addBrowser');
+    await page.pick('addBrowser');
     const sid = (
       await settled(
         () => stripOf(page),
@@ -834,7 +834,7 @@ const steps = async (p, d) => {
     const out = path.join(PROJECT, 'from-tab.txt');
     const were = await strip();
     const from = Date.now();
-    await press('#addShell');
+    await pick('addShell');
     const terminal = (await settled(strip, (o) => o.length === were.length + 1)).find((sid) => !were.includes(sid));
     await d.own(terminal, from);
     await until(async () => prompted(String((await d.c.request('read', { sid: terminal })).text)), 300);

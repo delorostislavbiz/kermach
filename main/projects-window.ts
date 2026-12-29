@@ -449,48 +449,8 @@ function register(c: Ctx) {
       copying.delete(p.id);
     }
   });
-  // "Turn on change history" (t1171, the git design document (b), stage 7): the item is visible while the project has no points, both without .git and with its own git (answer 1a).
-  // The canHistory answer is { git } for the confirmation text, or false. git comes from the launch thread (exec-worker.js), and the folder walk runs in a thread of its own.
   let hx: ReturnType<typeof import('./exec-worker').execWorker> | null = null;
   const hrun = () => (hx || (hx = require('./exec-worker').execWorker(c.log))).run;
-  serveProjects('projects:canHistory', async (e, id) => {
-    if (!sender.allowed(e, 'projects:canHistory')) return sender.refused();
-    const p = data?.projects.find((x) => x.id === String(id));
-    if (!p || (await alive.state(p.path)) !== 'dir') return false;
-    const s = await require('../plugins/git/enable')
-      .state(p.path, hrun())
-      .catch(() => null);
-    return s && !s.enabled ? { git: s.git } : false;
-  });
-  serveProjects('projects:enableHistory', async (e, id) => {
-    if (!sender.allowed(e, 'projects:enableHistory')) return sender.refused();
-    const p = data?.projects.find((x) => x.id === String(id));
-    if (!p) return { error: i18n.t('projects.err8', 'no project {id}', { id }) };
-    const r = await (require('../plugins/git/enable') as typeof import('../plugins/git/enable.js')).enable(p.path, {
-      run: hrun(),
-      log: c.log,
-    });
-    if ('ok' in r) {
-      changed();
-      return r;
-    }
-    if (r.code === 'big')
-      return {
-        error:
-          r.error === 'files'
-            ? i18n.t(
-                'projects.historyBig',
-                'The folder is too big for history: more than {n} files. Turn on history in a subfolder with code.',
-                { n: '50 000' },
-              )
-            : i18n.t(
-                'projects.historyBytes',
-                'The folder is too big for history: more than 2 GB. Turn on history in a subfolder with code.',
-              ),
-      };
-    c.log(`история ${p.path}: не включена — ${r.error}`);
-    return { error: r.error };
-  });
   // "New project" (t1174, the git design document (d)): the variants come from project-setup.md, and the default folder is the projectsBase setting or the home folder, plus <name>.
   serveProjects('projects:presets', (e) => {
     if (!sender.allowed(e, 'projects:presets')) return sender.refused();

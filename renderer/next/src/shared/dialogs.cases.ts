@@ -26,6 +26,18 @@ export const MenuCases = Case.make(Menu, {
       ],
     },
   },
+  notes: {
+    layer,
+    props: {
+      x: 40,
+      y: 40,
+      items: [
+        { id: 'open', label: 'Open', note: 'What it does', lucide: 'bot' },
+        { id: 'more', label: 'More', note: 'A menu beside it', items: [{ id: 'inner', label: 'Inner' }] },
+        { id: 'risk', label: 'Risk', note: 'What to look out for', lucide: 'shield-off', warn: true },
+      ],
+    },
+  },
 });
 export const RenameCases = Case.make(Rename, {
   plain: { props: { value: 'One' } },

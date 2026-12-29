@@ -18,8 +18,10 @@
 //   false (t220, project-page.js:1100); a page without its own close closes at once.
 // - `look` of the plugin (P17): the page tab has "Colour and icon" in its menu. The choice goes on the tab the plugin
 //   keeps, then the watchers are told, then `look` is called, in the order of the legacy `tabMenu` (project-page.js:1218).
+import { Schema } from 'effect';
 import { PAGE_END } from '../project/tabs.ts';
 import { safeColor } from '../shared/icons.ts';
+import { Lucide } from '../shared/menu.ts';
 
 /** What the work of the pages tells the page. */
 export type PageTold =
@@ -53,6 +55,8 @@ export type PageTold =
       readonly label: string;
       readonly icon: string;
       readonly color: string;
+      readonly note?: string;
+      readonly sign?: typeof Lucide.Type;
     }
   | { readonly what: 'unbutton'; readonly id: string };
 
@@ -105,6 +109,7 @@ type DocLike = {
 type Held = { readonly tab: PageTab; readonly ask: PageAsk; seen: boolean; style: readonly string[] };
 
 const GREY = '#8D91A5';
+const isLucide = Schema.is(Lucide);
 const ownPos = (pos: unknown): number | null =>
   pos === Infinity ? PAGE_END : typeof pos === 'number' && Number.isInteger(pos) && pos >= 0 ? pos : null;
 
@@ -210,8 +215,16 @@ export const makePages = (
       if (typeof sid === 'string' && sid) tell({ what: 'show', sid });
     },
     isActive: (sid: string): boolean => page.isActive(sid),
-    /** An item of "+"; the same id again takes the new words and action at the same place (t304). */
-    addButton: (id: string, label: string, onClick: () => void, look?: { icon?: string; color?: string }): void => {
+    /**
+     * An item of "New tab"; the same id again takes the new words and action at the same place (t304). `note` says in a short
+     * line what it does; `sign` is its drawing of Lucide, one the pages have (icons-data.ts), and comes before `icon`.
+     */
+    addButton: (
+      id: string,
+      label: string,
+      onClick: () => void,
+      look?: { icon?: string; color?: string; note?: string; sign?: string },
+    ): void => {
       if (typeof id !== 'string' || !id) return;
       clicks.set(id, onClick);
       tell({
@@ -220,6 +233,8 @@ export const makePages = (
         label: String(label ?? '').replace(/^\+\s*/, ''),
         icon: look?.icon || 'plus',
         color: look?.color || GREY,
+        ...(look?.note && { note: String(look.note) }),
+        ...(isLucide(look?.sign) && { sign: look.sign }),
       });
     },
     removeButton: (id: string): void => {

@@ -15,12 +15,14 @@ import './projects/page.css';
 
 const Msg = UiSchema.TaggedEnum({
   Asked: { x: Schema.Finite, y: Schema.Finite },
+  /** The button was pressed, by the pointer or by a key. */
+  Under: { byKey: Schema.Boolean },
   Chose: { id: Schema.NullOr(Schema.String) },
   Answered: { last: Schema.String },
   Pressed: { modal: Schema.Boolean },
   Reached: {},
 });
-const Open = Schema.Literals(['menu', 'rename', 'confirm', 'long', 'color']);
+const Open = Schema.Literals(['menu', 'under', 'rename', 'confirm', 'long', 'color']);
 /** A question that names more files than the window has lines. */
 const MANY = Array.from({ length: 200 }, (_, i) => `packages/service-number-${i}/config/.env`).join(', ');
 
@@ -30,6 +32,7 @@ const Probe = Html.component({
     open: Schema.NullOr(Open),
     x: Schema.Finite,
     y: Schema.Finite,
+    byKey: Schema.Boolean,
     last: Schema.String,
     keys: Schema.Finite,
     /** What came through a menu or a dialog to the element around it. */
@@ -37,17 +40,18 @@ const Probe = Html.component({
   }),
   message: Msg,
 }).make({
-  init: () => ({ open: null, x: 0, y: 0, last: '', keys: 0, reached: 0 }),
+  init: () => ({ open: null, x: 0, y: 0, byKey: false, last: '', keys: 0, reached: 0 }),
   update: ($, message) =>
     Msg.match(message, {
       Asked: ({ x, y }) => ({ ...$.model, open: 'menu' as const, x, y }),
+      Under: ({ byKey }) => ({ ...$.model, open: 'under' as const, byKey }),
       Chose: ({ id }) => ({ ...$.model, open: Schema.is(Open)(id) ? id : null, last: `menu:${id}` }),
       Answered: ({ last }) => ({ ...$.model, open: null, last }),
       Pressed: ({ modal }) => (modal ? $.model : { ...$.model, keys: $.model.keys + 1 }),
       Reached: () => ({ ...$.model, reached: $.model.reached + 1 }),
     }),
   subscriptions: () => [HtmlSubscription.onDocument('keydown', ({ modal }) => Msg.Pressed({ modal }))],
-  view: (h, { open, x, y, last, keys, reached }) =>
+  view: (h, { open, x, y, byKey, last, keys, reached }) =>
     h.div
       .attrs({
         id: 'area',
@@ -60,6 +64,34 @@ const Probe = Html.component({
       .on('contextmenu', ({ x: cx, y: cy }) => Msg.Asked({ x: cx, y: cy }), { preventDefault: true })
       .on('click', Msg.Reached())
       .children(
+        h.button
+          .id('from')
+          .on('click', ({ clickCount }) => Msg.Under({ byKey: clickCount === 0 }))
+          .on('keydown', ({ key }) => (key === 'ArrowDown' ? Msg.Under({ byKey: true }) : undefined), {
+            preventDefault: true,
+          })
+          .children('Open'),
+        open === 'under'
+          ? Menu(h, {
+              props: {
+                under: 'from',
+                keys: byKey,
+                items: [
+                  { id: 'first', label: 'First', note: 'What it does', lucide: 'bot' },
+                  {
+                    id: 'more',
+                    label: 'More',
+                    items: [
+                      { id: 'inner', label: 'Inner', note: 'Beside the menu', leads: true },
+                      { id: 'other', label: 'Other' },
+                    ],
+                  },
+                  { id: 'last', label: 'Last' },
+                ],
+              },
+              onEmit: { Closed: ({ id }) => Msg.Chose({ id }) },
+            })
+          : null,
         open === 'menu'
           ? Menu(h, {
               props: {
