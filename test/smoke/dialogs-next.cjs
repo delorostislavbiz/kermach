@@ -83,10 +83,10 @@ const run = async () => {
       for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode });
     };
     /** A key as a keyboard gives it: with its letter, and `repeats` more while it is held. */
-    const typed = async (keyCode, repeats = 0) => {
+    const typed = async (keyCode, repeats = 0, held = []) => {
       const char = keyCode === 'Enter' ? '\r' : keyCode === 'Space' ? ' ' : keyCode.length === 1 ? keyCode : '';
       for (let i = 0; i <= repeats; i++) {
-        const modifiers = i ? ['isAutoRepeat'] : [];
+        const modifiers = i ? [...held, 'isAutoRepeat'] : held;
         wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
         if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
         await sleep(40);
@@ -403,6 +403,143 @@ const run = async () => {
     );
     key('a');
     check('a press after them does', !!(await until(`document.getElementById('area').dataset.keys === '1'`)));
+
+    // The keys of an open dialog, and where the next letter goes after it (divergence: D-102): it went to #under before.
+    // The windows of the program itself: term-next.cjs, pages-menu.cjs, parts-next.cjs.
+    await js(`(() => { const f = document.body.appendChild(document.createElement('textarea')); f.id = f.dataset.id = 'under';
+      f.style = 'position:fixed;left:0;top:0;width:50px;height:50px'; })()`);
+    const over = async (id, framed = false) => {
+      await js(`(() => { const f = document.getElementById('under'); f.value = ''; f.focus(); })()`);
+      await open(id);
+      // The kit moves the focus by itself in its first frames, and a hidden window draws one when it is asked to.
+      for (let i = 0; framed && i < 3; i++) await wc.capturePage();
+      await sleep(60);
+    };
+    const focusAt = async () => (await chosen())[0];
+    /** What a dialog could leave behind on the page. */
+    const rest = () =>
+      js(`[document.querySelectorAll('[aria-hidden], [inert], [popover]').length,
+        document.body.getAttribute('style'), document.documentElement.getAttribute('style')]`);
+    const before = await rest();
+    const told = () =>
+      js(`(() => { const d = document.querySelector('.dlg');
+        const words = (a) => (d.getAttribute(a) ?? '').split(' ').filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? 'nothing').join();
+        return [d.role, d.ariaModal, words('aria-labelledby'), words('aria-describedby'), document.activeElement.ariaLabel,
+          !!document.getElementById('under').closest('[aria-hidden="true"], [inert]')]; })()`);
+    for (const [id, said_] of [
+      ['confirm', ['alertdialog', 'true', 'Remove?', 'OneFiles stay', null, true]],
+      ['rename', ['dialog', 'true', 'Rename', '', 'Rename', true]],
+      ['color', ['dialog', 'true', 'Color and icon', '', null, true]],
+    ]) {
+      await over(id, true);
+      same(`${id}: what a screen reader is told of it, and that the page under it is not there`, await told(), said_);
+      await typed('Escape');
+      await gone(DIALOG);
+    }
+    for (const [id, walk, went] of [
+      ['confirm', ['Tab', 'Tab', 'Tab'], ['dialog.ok', 'dialog.cancel', 'dialog.ok']],
+      ['confirm', ['Shift', 'Shift', 'Shift'], ['dialog.ok', 'dialog.cancel', 'dialog.ok']],
+      ['rename', ['Tab', 'Tab', 'Tab'], ['dialog.cancel', 'dialog.ok', 'dialog.field']],
+      ['rename', ['Shift', 'Shift', 'Shift'], ['dialog.ok', 'dialog.cancel', 'dialog.field']],
+      // The focus of this one starts on the dialog itself. Its first element is the field for a colour of one's own.
+      [
+        'color',
+        ['Shift', 'Shift', 'Tab', 'Tab', 'Shift'],
+        ['dialog.ok', 'dialog.cancel', 'dialog.ok', 'input', 'dialog.ok'],
+      ],
+    ]) {
+      await over(id, true);
+      const now = [];
+      for (const step of walk) {
+        await typed('Tab', 0, step === 'Shift' ? ['shift'] : []);
+        now.push(await focusAt());
+      }
+      same(`${id}: Tab goes round inside it (${walk.join(', ')})`, now, went);
+      await typed('Escape');
+      await gone(DIALOG);
+    }
+    // With Ctrl, Alt or Meta it is a key of the window or of the system. Enter answers what it would have answered without it.
+    for (const [id, answer] of [
+      ['confirm', 'confirm:false'],
+      ['rename', 'rename:null'],
+    ]) {
+      await over(id, true);
+      const from = await focusAt();
+      const now = [];
+      for (const held of [['control'], ['control', 'shift'], ['alt'], ['meta', 'shift']]) {
+        await typed('Tab', 0, held);
+        now.push(await focusAt());
+      }
+      await typed('Enter');
+      await gone(DIALOG);
+      same(
+        `${id}: Tab with Ctrl, Alt or Meta leaves the focus where it is, then Enter`,
+        [now, await last()],
+        [now.map(() => from), answer],
+      );
+    }
+    await over('confirm', true);
+    mouse(20, 20);
+    mouse(vw - 20, vh - 20, 'right');
+    await sleep(80);
+    const beside = [await focusAt(), await js(`document.querySelectorAll('.dlg, .dlg-menu').length`)];
+    await press('.dlg .msg');
+    await typed('Enter');
+    same(
+      'a press beside a dialog or on its words answers nothing, and Enter after it agrees to nothing',
+      [...beside, await last(), await focusAt()],
+      ['dialog.cancel', 1, 'menu:confirm', 'div'],
+    );
+    await typed('Escape');
+    await gone(DIALOG);
+
+    const CROSS = '.dlg .x';
+    for (const [id, name, how, answer] of [
+      ['confirm', 'Esc', () => typed('Escape'), 'confirm:false'],
+      ['confirm', 'Esc held down', () => typed('Escape', 3), 'confirm:false'],
+      ['confirm', '"Cancel"', () => press(CANCEL), 'confirm:false'],
+      ['confirm', 'the cross', () => press(CROSS), 'confirm:false'],
+      ['confirm', 'the button that agrees', () => press(OK), 'confirm:true'],
+      ['confirm', 'Tab, then Enter held down', () => typed('Tab').then(() => typed('Enter', 3)), 'confirm:true'],
+      ['rename', 'Esc', () => typed('Escape'), 'rename:null'],
+      ['rename', 'the cross', () => press(CROSS), 'rename:null'],
+      ['rename', '"Done"', () => press(OK), 'rename:null'],
+      ['rename', 'a new name and Enter held down', () => typed('T').then(() => typed('Enter', 3)), 'rename:T'],
+      ['color', 'Esc', () => typed('Escape'), 'color:null'],
+      ['color', 'Enter held down', () => typed('Enter', 3), want],
+    ])
+      for (const framed of [false, true]) {
+        await over(id, framed);
+        await how();
+        const closed = !!(await gone(DIALOG));
+        await sleep(60);
+        await typed('x');
+        same(
+          `${id} closed by ${name}${framed ? ' after its first frames' : ''}: the next letter goes where it went before, alone`,
+          [closed, await last(), await focusAt(), await js(`document.getElementById('under').value`)],
+          [true, answer, 'under', 'x'],
+        );
+      }
+    await over('rename', true);
+    await js(
+      `document.getElementById('area').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 220 }))`,
+    );
+    await has('.dlg-menu');
+    await sleep(80);
+    const instead = [await js(`document.querySelectorAll('.dlg').length`), await focusAt()];
+    await typed('Escape');
+    await gone('.dlg-menu');
+    same(
+      'a menu in the place of a dialog has the focus, and gives it back',
+      [...instead, await focusAt()],
+      [0, 'the menu', 'under'],
+    );
+    await over('rename', true);
+    await js(`document.getElementById('under').remove()`);
+    await typed('Escape');
+    await gone(DIALOG);
+    same('what had the focus has gone meanwhile: it goes to nothing', await focusAt(), 'body');
+    same('nothing of the dialogs is left on the page', await rest(), before);
     check('the CSP refused nothing, no errors in the console', errors.length === 0, errors.join(' | ').slice(0, 500));
     check('the window was never visible', !w.isVisible());
     if (process.env.SMOKE_SHOTS) {

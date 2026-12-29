@@ -1116,10 +1116,10 @@ const run = async () => {
     {
       wc.focus();
       /** A key as a keyboard gives it: with its letter, and `repeats` more while it is held. */
-      const real = async (keyCode, repeats = 0) => {
+      const real = async (keyCode, repeats = 0, held = []) => {
         const char = keyCode === 'Return' ? '\r' : keyCode === 'Space' ? ' ' : keyCode.length === 1 ? keyCode : '';
         for (let i = 0; i <= repeats; i++) {
-          const modifiers = i ? ['isAutoRepeat'] : [];
+          const modifiers = i ? [...held, 'isAutoRepeat'] : held;
           wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
           if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
           await sleep(40);
@@ -1226,10 +1226,91 @@ const run = async () => {
         if (await js(ITEMS)) await real('Escape');
       });
       same('main shows another tab while the menu is open', shownOther, [], 'two');
-      // The letter does not stay on the line of that program: its next word would be glued to it.
-      await c.request('write', { sid: sidOf('two'), data: '\r' });
-      wc.send('term:show', { sid: sidOf('one') });
-      await until(async () => (await onNow()) === sidOf('one') && (await js(WHERE)) === 'terminal 0', 40, 50);
+      /** The letter does not stay on the line of the program of the second tab: its next word would be glued to it. */
+      const showOne = async () => {
+        await c.request('write', { sid: sidOf('two'), data: '\r' });
+        wc.send('term:show', { sid: sidOf('one') });
+        await until(async () => (await onNow()) === sidOf('one') && (await js(WHERE)) === 'terminal 0', 40, 50);
+      };
+      await showOne();
+
+      // So does the question about a paste (divergence: D-102). What it lets into the program comes before the letter.
+      const answered = async (how) => {
+        const first = writes.length;
+        clip.next = ['six\nseven'];
+        await js(ctrlV);
+        await until(open, 40, 50);
+        await sleep(100);
+        await how();
+        const gone = !!(await until(async () => !(await open()), 40, 50));
+        await sleep(200);
+        await real('x');
+        await sleep(200);
+        from = writes.length;
+        const keys = writes.map((data, i) => ({ data, sid: wroteTo[i] })).slice(first);
+        const heard = keys.filter(({ data }) => data !== '\x1b[I' && data !== '\x1b[O');
+        return {
+          gone,
+          where: await js(WHERE),
+          got: heard.map(({ data }) => data),
+          to: [...new Set(heard.map(({ sid }) => tabs.find((t) => t.sid === sid)?.name))],
+        };
+      };
+      const before2 = clip.reads;
+      const PASTED = ['six\rseven', 'x'];
+      const WAYS = [
+        ['Esc', () => real('Escape')],
+        ['Esc held down', () => real('Escape', 3)],
+        ['Enter held down on "Cancel"', () => real('Return', 3)],
+        ['"Cancel"', () => press('.dlg .cancel')],
+        ['the cross', () => press('.dlg .x')],
+        ['"Paste"', () => press('.dlg .yes'), PASTED],
+        ['Tab, then Enter held down', () => real('Tab').then(() => real('Return', 3)), PASTED],
+        [
+          'Enter after Ctrl+Tab and Ctrl+Shift+Tab, which leave the question and the tab as they are',
+          async () => {
+            await real('Tab', 0, ['control']);
+            await real('Tab', 2, ['control', 'shift']);
+            await real('Return');
+          },
+        ],
+        [
+          'Esc after letters and a press beside it',
+          async () => {
+            await press('#panes > .pane.on', 'left', [4, 4]);
+            for (const k of ['z', 'q']) await real(k);
+            await real('Escape');
+          },
+        ],
+        [
+          'Esc after main has shown another tab',
+          async () => {
+            wc.send('term:show', { sid: sidOf('two') });
+            await until(async () => (await onNow()) === sidOf('two'), 40, 50);
+            await sleep(200);
+            await real('Escape');
+          },
+          ['x'],
+          'two',
+        ],
+      ];
+      for (const [name, how, got = ['x'], to = 'one'] of WAYS) {
+        const is = await answered(how);
+        check(
+          `the question about a paste closed by ${name}: the next letter goes to the program on the screen (D-102)`,
+          JSON.stringify(is) === JSON.stringify({ gone: true, where: 'terminal 0', got, to: [to] }),
+          JSON.stringify(is),
+        );
+      }
+      check(
+        'an open question lets no paste be asked for: one read of the clipboard for each question',
+        clip.reads - before2 === WAYS.length,
+        `${clip.reads - before2} for ${WAYS.length}`,
+      );
+      clip.reads = before2;
+      await showOne();
+      await c.request('write', { sid: sidOf('one'), data: '\r' });
+      await sleep(300);
     }
 
     check(

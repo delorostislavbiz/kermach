@@ -644,6 +644,41 @@ const run = async () => {
     await typed('Down');
     check('the same project is chosen once more', (await chosen()) === stood);
 
+    // A dialog has the keys, and gives them back however it goes (divergence: D-102): the next letter goes into the search again.
+    const adding = async () => {
+      await press('#addMenu');
+      await need('the menu "+ Project"', has('.dlg-menu .item'));
+      await choose('New project');
+      await need('the dialog "New project"', has('.dlg.np'));
+    };
+    const removing = () => ask('notes', 'Remove from list');
+    for (const [name, open, by, how] of [
+      ['a question', removing, 'Esc held down', () => typed('Escape', 3)],
+      ['a question', removing, '"Cancel"', () => press('.dlg .cancel')],
+      ['a question', removing, 'the cross', () => press('.dlg .x')],
+      ['a question', removing, 'Enter held down on "Cancel"', () => typed('Return', 3)],
+      ['"New project"', adding, 'Esc', () => typed('Escape')],
+      ['"New project"', adding, '"Cancel"', () => press('.dlg .cancel')],
+      ['"New project"', adding, 'the cross', () => press('.dlg .x')],
+      ['the name of a new group', () => ask('notes', 'New group…'), 'Esc held down', () => typed('Escape', 3)],
+    ]) {
+      await open();
+      await how();
+      const closed = !!(await gone('.dlg'));
+      await sleep(100);
+      await typed('x');
+      same(
+        `${name} closed by ${by}: main is asked to change nothing, the next letter goes into the search`,
+        [closed, await field(), asked().filter(([what]) => what !== 'presets')],
+        [true, ['q', 'ox', 2, 2], []],
+      );
+      // As it was, also when the letter went elsewhere.
+      await js(`document.getElementById('q').focus(), document.getElementById('q').select()`);
+      await typed('o');
+    }
+    await typed('Down');
+    check('the same project is chosen after the dialogs', (await chosen()) === stood);
+
     // The same menu, all by the keys. Enter that opens the menu does not choose in it, held down or not.
     await js(`document.getElementById('addMenu').focus()`);
     const button = await focus();
