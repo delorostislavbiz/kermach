@@ -240,6 +240,24 @@ describe('main/i18n.ts under Russian', () => {
     expect(uk.firstDict()).toEqual(uk.dict());
   });
 
+  // main/find-program.ts `notFound` had a Russian "и" between the two names in every language; the row of the tab shows it.
+  it('names the two files a program can have on Windows with the word of the language', () => {
+    const said = (lang: string) => {
+      const i = make(
+        deps(lang, { plugins: () => [{ id: 'translate', dir: DIR, defaultOn: true }], pluginOn: () => true }),
+      );
+      const list = i.t('find.pair', '{exe} or {cmd}', { exe: 'codex.exe', cmd: 'codex.cmd' });
+      return i.t('find.notWin', 'no {list} in PATH', { list });
+    };
+    expect(['en', 'de', 'uk', ''].map(said)).toEqual([
+      'no codex.exe or codex.cmd in PATH',
+      'kein codex.exe oder codex.cmd in PATH',
+      'немає codex.exe і codex.cmd у PATH',
+      'нет codex.exe и codex.cmd в PATH',
+    ]);
+    expect(fs.readFileSync(path.join(ROOT, 'main', 'find-program.ts'), 'utf8')).not.toMatch(CYR);
+  });
+
   it('does not read the Russian file again and again, and a missing file leaves the English texts', () => {
     let asked = 0;
     const gone = make(deps('', { ruFile: () => (asked++, path.join(DIR, 'no-such-file.json')) }));

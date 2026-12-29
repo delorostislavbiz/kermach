@@ -705,6 +705,7 @@
  "files.textCut": "read {n} MB — stopped searching there",
  "find.notUnix": "no {list} in PATH, ~/.local/bin, {extra}",
  "find.notWin": "no {list} in PATH",
+ "find.pair": "{exe} or {cmd}",
  "find.pair": "{c}.exe and {c}.cmd",
  "git.bezIzmeneniy": "no changes",
  "git.vnutriRepo": "folder inside repository {name}",

@@ -266,6 +266,7 @@
  "dialogs.sleepRestart": "Заработает после перезапуска демона: нынешний демон этот срок не знает",
  "find.notUnix": "нет {list} в PATH, ~/.local/bin, {extra}",
  "find.notWin": "нет {list} в PATH",
+ "find.pair": "{exe} и {cmd}",
  "git.multiAlready": "Это решение уже взято",
  "git.multiBadAgent": "Агента {id} нет или он выключен",
  "git.multiFileFirst": "Задание целиком в файле {rel} в папке проекта. Прочитай этот файл полностью и выполняй его.",
