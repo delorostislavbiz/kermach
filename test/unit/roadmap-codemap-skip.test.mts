@@ -964,8 +964,8 @@ fs.promises.readdir = async (dir, ...more) => {
     expect(names(live)).toEqual(names(fresh));
     expect(live.head.leftOut).toEqual(fresh.head.leftOut);
 
-    // The list is gone: everything is back.
-    fs.rmSync(listFile(root));
+    // The list is gone: everything is back. It leaves the folder at once: a file that is being deleted while the process reads it is "not permitted" on Windows.
+    fs.renameSync(listFile(root), path.join(work, 'gone.json'));
     await until('a map without a list', () => inMap(root).length === ALL.length);
     expect(inMap(root)).toEqual(ALL);
     expect(got.filter((m) => m.type === 'error')).toEqual([]);
