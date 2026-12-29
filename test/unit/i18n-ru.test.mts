@@ -136,8 +136,16 @@ describe('the keys the legacy pages had a Russian text for', () => {
   /**
    * divergence: D-100. The words that went in 1.5.0: "New tab ▾" (the plus is an icon now) and the bare "N waiting" of a project.
    * divergence: D-101. The count of the terminals under the page is no more: the list has it, or "N need you".
+   * divergence: D-103. The menu "New tab" has groups: "A named agent", "Add an agent…", "Claude on API credits" are new words.
    */
-  const GONE = ['page.newTabBtn', 'page.railWaitN', 'page.tabCount.waiting'];
+  const GONE = [
+    'page.agentsDlg',
+    'page.agenty',
+    'page.credits',
+    'page.newTabBtn',
+    'page.railWaitN',
+    'page.tabCount.waiting',
+  ];
   for (const group of GROUPS)
     it(`the group "${group}": every recorded key has a text in ru.json`, () => {
       const keys = record.want(group) as string[];

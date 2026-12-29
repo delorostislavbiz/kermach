@@ -232,6 +232,8 @@ const Project = Schema.Struct({
   icon: Schema.String,
   /** For the title (header.ts), which takes the project from here: the legacy page asks main once. */
   image: Schema.optional(Schema.String),
+  /** Its new Claude tabs start without permission prompts (t851). */
+  bypass: Schema.Boolean,
 });
 /** The menu of a link in the terminal `sid`, at a point of the window. */
 const MenuOf = { sid: Schema.String, id: Schema.Finite, menu: LinkMenu, x: Schema.Finite, y: Schema.Finite };
@@ -250,7 +252,7 @@ const Msg = UiSchema.TaggedEnum({
   /** What KERMACH_AUTOSTART opens in a window without tabs; '' nothing. */
   Autostarted: { kind: Schema.String },
   /** "+", "+ New tab" or "More ›" was pressed; the menu "+" is left, with Esc or not. */
-  PressedPlus: { at: Schema.Literals(['newTab', 'more']) },
+  PressedPlus: { at: Schema.Literals(['newTab', 'more']), keys: Schema.Boolean },
   LeftPlus: { esc: Schema.Boolean },
   /** An item of the menu "+", a button of the empty window or of the left panel. */
   Picked: { id: Schema.String },
@@ -798,6 +800,8 @@ const ProjectNoDeps = Html.component({
     layoutUi: LayoutUi,
     /** Where the menu "+" is open from, null closed. */
     plus: PlusAt,
+    /** It was opened by a key. */
+    plusKeys: Schema.Boolean,
     /** The list of "in background: N" is open (P23). */
     /** The items of the plugins in "+" (`host.pages.addButton`), and the one pressed last with the count of presses. */
     buttons: Schema.Array(PlusButton),
@@ -875,7 +879,15 @@ const ProjectNoDeps = Html.component({
         const p = result.value;
         return p && !('error' in p)
           ? Msg.GotProject({
-              project: { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon, image: p.image },
+              project: {
+                id: p.id,
+                name: p.name,
+                path: p.path,
+                color: p.color,
+                icon: p.icon,
+                image: p.image,
+                bypass: p.bypass === true,
+              },
             })
           : undefined;
       },
@@ -911,6 +923,7 @@ const ProjectNoDeps = Html.component({
     layout: NO_LAYOUT_MODEL,
     layoutUi: NO_LAYOUT_UI,
     plus: null,
+    plusKeys: false,
     buttons: [],
     pressed: { id: '', n: 0 },
     closing: { sid: '', n: 0, back: false },
@@ -1024,7 +1037,7 @@ const ProjectNoDeps = Html.component({
         mate: ask.mate,
       }).run(...cmds, ...ask.cmds);
     },
-    PressedPlus: ($, { at }) => $.evolve({ plus: $.model.plus === at ? null : at }),
+    PressedPlus: ($, { at, keys }) => $.evolve({ plus: $.model.plus === at ? null : at, plusKeys: keys }),
     LeftPlus: ($, { esc }) => $.evolve({ plus: null, focus: $.model.focus + (esc ? 1 : 0) }),
     Picked: ($, { id }) => {
       if ($.model.buttons.some((b) => b.id === id))
@@ -1071,7 +1084,7 @@ const ProjectNoDeps = Html.component({
       });
       return said ? next.run(...ask.cmds) : next.run(say(`не открыл ${kind}: ${text}`), ...ask.cmds, ...cmds);
     },
-    OpenedHistory: ($, project) => $.evolve({ plus: null, history: project }),
+    OpenedHistory: ($, project) => $.evolve({ history: project }),
     ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
     // The folder of the project tells whether the left panel is hidden for it (the preferences key by the folder).
     GotProject: ($, { project }) =>
@@ -1882,7 +1895,7 @@ const ProjectNoDeps = Html.component({
           .children(
             side(h, {
               tr,
-              newTab: Msg.PressedPlus({ at: 'newTab' }),
+              newTab: (keys) => Msg.PressedPlus({ at: 'newTab', keys }),
               newTabOpen: plus === 'newTab',
               hide: Msg.HidSide({ off: true }),
               tabs: {
@@ -1944,14 +1957,14 @@ const ProjectNoDeps = Html.component({
                   ...guard('adds'),
                   props: {
                     at: plus,
+                    keys: model.plusKeys,
                     roadmap: model.mate.roadmap,
+                    bypass: model.project?.bypass === true,
                     buttons: model.buttons,
-                    project: model.project,
                   },
                   onEmit: {
                     Chose: ({ id }) => Msg.Picked({ id }),
                     Left: ({ esc }) => Msg.LeftPlus({ esc }),
-                    History: (project) => Msg.OpenedHistory(project),
                     Agents: () => Msg.OpenedAgents({ focus: '' }),
                   },
                 }),
@@ -1968,7 +1981,8 @@ const ProjectNoDeps = Html.component({
                       tr,
                       shown: model.ready && panes.length === 0,
                       choose: (id) => Msg.Picked({ id }),
-                      more: Msg.PressedPlus({ at: 'more' }),
+                      more: (keys) => Msg.PressedPlus({ at: 'more', keys }),
+                      open: plus === 'more',
                     }).key('#empty'),
                     ...terms.map((pane) => {
                       const { sid, notice, link } = pane;

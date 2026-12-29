@@ -12,10 +12,10 @@ const tabOf = (sid) => `[data-testid="project.row"][data-sid="${sid}"]`;
 /** An item of an open menu of the project window, by its `data-id`; `''`: any item. */
 const menuItemOf = (id) => `[data-testid="menu.item"]${id ? `[data-id="${id}"]` : ''}`;
 
-/** The item "Codex" of "+" in the project window. */
-const PLUS_CODEX = '[data-testid="project.plus.codex"]';
+/** The button "New tab" of the project window. */
+const NEW_TAB = '[data-testid="project.new-tab"]';
 
 /** The root of the project page. */
 const PROJECT_ROOT = '[data-testid="project.root"]';
 
-module.exports = { rowOf, tabOf, menuItemOf, PLUS_CODEX, PROJECT_ROOT };
+module.exports = { rowOf, tabOf, menuItemOf, NEW_TAB, PROJECT_ROOT };

@@ -24,7 +24,8 @@ import { Surface, backdrop } from './surface.ts';
 import { TESTID } from './testids.ts';
 import { tone } from './tone.ts';
 
-const Lucide = Schema.Literals(Object.keys(LUCIDE) as (keyof typeof LUCIDE)[]);
+/** A drawing of Lucide the pages have (icons-data.ts). */
+export const Lucide = Schema.Literals(Object.keys(LUCIDE) as (keyof typeof LUCIDE)[]);
 const itemFields = {
   id: Schema.String,
   label: Schema.String,
@@ -257,6 +258,8 @@ export const Menu = Html.component({
               sideOffset: GAP + 7,
               alignOffset: -7,
               collisionPadding: 8,
+              // No room on either side of the item in a narrow window: over the menu, and not past the edge.
+              sticky: true,
             },
             onEmit: (event) =>
               event._tag === 'Picked'

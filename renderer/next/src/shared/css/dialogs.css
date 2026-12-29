@@ -1226,6 +1226,10 @@ html .dlg-menu.rich .note {
   font-size: 0.8125rem;
   line-height: 1.125rem;
   color: var(--muted);
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 html .dlg-menu.rich .item.warn > svg,
 html .dlg-menu.rich .item.warn .note {

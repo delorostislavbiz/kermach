@@ -151,8 +151,8 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
           }),
         press: (id) =>
           then(() => {
-            const el = page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined;
-            if (el) fire(el, 'click', {});
+            const el = [...page.all(Locator.attr('id', id)), ...page.all(Locator.attr('data-id', id))][0];
+            if (el) fire(el as TestHost.TestElement, 'click', {});
           }),
         right: (id) =>
           then(() => {
@@ -369,7 +369,8 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
     await open({ ...list(claude('a')), ...roadmap('a') }, (page) =>
       Effect.gen(function* () {
         yield* page.press('newTab');
-        expect(page.byId('addCompanion')?.attrs['hidden']).toBeDefined();
+        expect(page.items()).toContain('addClaudeBypass');
+        expect(page.items()).not.toContain('addCompanion');
         yield* page.leave();
       }),
     );
@@ -384,7 +385,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
       (page) =>
         Effect.gen(function* () {
           yield* page.press('newTab');
-          expect(page.byId('addCompanion')?.attrs['hidden']).toBeUndefined();
+          expect(page.items()).toContain('addCompanion');
           yield* page.press('addCompanion');
           expect(page.questions()[0]).toContain('Companion session topic');
           // An empty topic gives nothing.

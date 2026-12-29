@@ -166,7 +166,7 @@
       host.side.hidden = false;
     }
     const addButtons = () => {
-      pages.addButton('addPrompts', T('nazvanie', 'Prompts'), open, { icon: 'book', color: COLOR });
+      pages.addButton('addPrompts', T('nazvanie', 'Prompts'), open, { icon: 'book', color: COLOR, sign: 'book-text', note: T('plusNote', 'What an agent reads before it starts') });
       if (row) {
         /** @type {HTMLElement} */ (row.querySelector('.lb')).textContent = T('nazvanie', 'Prompts');
         row.title = T('sideTitle', 'What the agent gets: instruction files for Claude, Codex and agents');

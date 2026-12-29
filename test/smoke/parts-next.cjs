@@ -64,7 +64,7 @@ const openSite = async (p) => {
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}/`;
-  await p.press('#addBrowser');
+  await p.pick('addBrowser');
   await until(() => p.js("!!document.querySelector('#panes > .pane.page .bbar input')"));
   await p.js(`(() => {
     const i = document.querySelector('#panes > .pane.page .bbar input');
@@ -515,7 +515,7 @@ const outside = async (p, t, sid) => {
  */
 const unsaved = async (p, t) => {
   const { js, wc } = p;
-  await p.press('#addMarkdownNew');
+  await p.pick('addMarkdownNew');
   await until(() => js("!!document.querySelector('input.field')"));
   await js(`(() => {
     const f = document.querySelector('input.field');
@@ -650,6 +650,30 @@ const more = async (p, d) => {
       JSON.stringify(got),
     );
   };
+  for (const how of ['Esc', 'a press outside']) await back('the menu "New tab"', '#newTab', 'left', how);
+  {
+    // The next letters after "Terminal" are for the new tab, not for the one before.
+    const from = Date.now();
+    await hit(terminal);
+    await hit('#newTab');
+    const item = '#adds [data-id="addShell"]';
+    await until(() => js(`!!document.querySelector('${item}')`));
+    await sleep(300);
+    await hit(item);
+    const sid = await until(async () => {
+      const now = await t.active();
+      return now !== one && now;
+    });
+    if (sid) await d.own(sid, from);
+    const focus = await until(async () => {
+      const now = await t.focused();
+      return now.endsWith(` in ${String(sid)}`) && now;
+    });
+    check('"Terminal" of the menu "New tab" gives the focus to the new tab', !!sid && !!focus, await t.focused());
+    if (sid) await js(`window.KermachTermClose(${JSON.stringify(sid)}, true)`);
+    await until(() => js(`!document.querySelector('#list .term[data-sid="${String(sid)}"]')`));
+    await t.show(one);
+  }
   if (there) {
     for (const how of Object.keys(WAYS)) await back('the menu "⋯"', button, 'left', how);
     const panel = async (op, sel) => {

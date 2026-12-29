@@ -637,13 +637,6 @@ html[data-mode="light"] :is(.term .st[data-tone],#tabrow #curTab .st[data-tone],
 #list > .grp[data-grp="you"] { color: var(--warn) }
 #layoutBtn { color: var(--muted) }
 #layoutBtn:hover,#layoutBtn.open { background: var(--hover); color: var(--text) }
-#adds { background: var(--menu); border: rgba(var(--muted-rgb),0.22); box-shadow: rgba(0,0,0,0.5) }
-#adds .item { color: var(--text) }
-#adds .item:hover { background: var(--hover) }
-#adds .sep { background: rgba(var(--muted-rgb),0.14) }
-#addAgents::after { color: var(--muted) }
-#addAgents.open { background: var(--hover) }
-#addsAgents { background: var(--menu); border: rgba(var(--muted-rgb),0.22); box-shadow: rgba(0,0,0,0.5) }
 #tabrow { border-bottom: var(--line,rgba(141,145,165,0.14)) }
 .drag-src { opacity: 0.45 }
 .term.ins-before { box-shadow: var(--info) }
@@ -900,7 +893,8 @@ html:is([data-ui="kermach"],[data-ui="termius"]) #bottom .lpart .lbar b { backgr
 html:is([data-ui="kermach"],[data-ui="termius"]) #bottom :is(.lpart [data-level="warn"],#cacheLeft[data-kind="warn"]) { color: var(--warn) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #bottom .lpart [data-level="bad"] { color: var(--danger) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #bottomTip { border: var(--line-strong); background: var(--menu); color: var(--text) }
-html:is([data-ui="kermach"],[data-ui="termius"]) #newTab { background: var(--accent); color: var(--on-accent,#fff) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #newTab { border: 0; background: var(--accent); color: var(--on-accent,#fff) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #newTab:focus-visible { outline: var(--focus) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #sideHide { border: var(--muted); color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #newTab:hover,html:is([data-ui="kermach"],[data-ui="termius"]) #newTab.open { background: var(--accent-hover,var(--accent)) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #sideFoot > * { border-top: 0 !important; color: var(--text) !important; background: transparent !important }
