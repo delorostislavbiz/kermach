@@ -531,6 +531,7 @@ describe('the built command prints what the module answers, once for each kind o
   const roots: Record<string, string> = {};
   beforeAll(async () => {
     roots.site = await mapped('kinds', SITE);
+    roots.bare = fs.mkdtempSync(path.join(work, 'kinds-bare-'));
     // What a version before this one wrote: the command does not read it.
     roots.old = await mapped('kinds-old', SITE);
     const map = path.join(roots.old, '.kermach', 'codemap', 'map.jsonl');
@@ -555,6 +556,7 @@ describe('the built command prints what the module answers, once for each kind o
     ['the help', 0, ['--help']],
     ['a wrong key', 1, ['find', 'open', '--nope']],
     ['a map of an older version', 3, ['find', 'open'], 'old'],
+    ['no map at all', 3, ['find', 'open'], 'bare'],
     ['a card agent may not change the list', 5, ['skip', 'spikes'], 'site', { KERMACH_CARD: 't5' }],
   ])('%s', (_kind, status, args, root = 'site', vars = {}) => {
     const printed = started(roots[root]!, args, vars);
@@ -570,6 +572,9 @@ describe('the built command prints what the module answers, once for each kind o
     expect(printed.status, printed.err).toBe(0);
     expect(printed).toEqual(asked(two, ['skip', 'spikes']));
     expect(JSON.parse(list(one))).toEqual({ skip: ['spikes'], keep: [] });
+    expect(list(one)).toBe(list(two));
+    expect(started(one, ['keep', 'spikes'])).toEqual(asked(two, ['keep', 'spikes']));
+    expect(JSON.parse(list(one))).toEqual({ skip: [], keep: ['spikes'] });
     expect(list(one)).toBe(list(two));
   });
 });
