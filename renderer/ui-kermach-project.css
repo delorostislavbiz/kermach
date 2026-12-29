@@ -3,7 +3,7 @@
 
 /* Новые элементы боковой панели в старых темах (Скло, Студія, Пульт) не видны: там панель как раньше.
    Плитка строки .tile там — display: contents, полоса .strip и значок остаются прямыми детьми строки. */
-#sideHead, #sideSet, #termCount, #sideAdds, #sideShow { display: none; }
+#sideHead, #sideShow { display: none; }
 /* Каркас t2108 — только в Kermach и Termius Dark; в старых темах окно как раньше. */
 /* Значок «N ждут» (t1117, t2143): в новом каркасе — цвет «ждёт ответа» темы, в старых темах — прежний. */
 :root { --wait-badge: #F59E0B; }
@@ -30,11 +30,8 @@ html.side-off:is([data-ui="kermach"], [data-ui="termius"]) #sideShow { display: 
 html.side-off:is([data-ui="kermach"], [data-ui="termius"]) #sideShow:hover { background: var(--selected); color: var(--text); }
 
 /* ===== Пачка 2б (Д-7, Д-8, Д-9, Д-11, Д-23) ===== */
-/* Новые элементы в старых темах не видны: «Браузер» в полосе, шапка карточки, полоса лимита.
-   Плитка вкладки .tt там — display: contents: значок остаётся прямым ребёнком вкладки. */
+/* Новые элементы в старых темах не видны: «Браузер» в полосе, шапка карточки, полоса лимита. */
 #tbBrowser, .pane > .phead, #plugin-limits .lbar { display: none; }
-.tab .tt { display: contents; }
-.tab .tt b { display: none; }
 
 /* --- The buttons of the window and those of the line over the terminal. --- */
 html:is([data-ui="kermach"], [data-ui="termius"]) #title .btns div { width: 44px; }
@@ -46,18 +43,6 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #tbBrowser:not([hidden]) { dis
 html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn { order: 1; border-radius: var(--corner, 6px); }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(#tbBrowser, #layoutBtn):hover,
 html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn.open { background: var(--selected); color: var(--text); }
-
-/* Вкладка сайта, в которой работает агент (t1961): значок на полосе и в списке слева плавно гаснет и загорается. Класс busy ставит project-page.js
-   по сигналу плагина браузера и снимает через 4 с без команд. Только opacity — анимацию ведёт компоновщик, страница не перерисовывается.
-   Во всех темах (в старых .tt — display: contents, значок тот же). Окно скрыто — стоит.
-   «Уменьшить движение» в системе — значок горит ровно, без мигания, а занятость видна по рамке цвета вкладки вокруг значка (как сплошная дорожка у «работает», t766). */
-/* Ступенями (steps), а не плавно: окно перерисовывается только в момент смены — 28 кадров за 6 с против 181 у плавной (разведка t1961, spikes\t1961-blink). */
-@keyframes kTabBusy { 0% { opacity: 1; } 50% { opacity: .3; } 100% { opacity: .3; } }
-.tab.busy .tt svg { animation: kTabBusy 1.2s steps(1, end) infinite; }
-html.k-hidden :is(.tab.busy .tt svg) { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) {
-  :is(.tab.busy .tt svg) { animation: none; outline: 1.5px solid var(--c, currentColor); outline-offset: 1px; border-radius: 3px; }
-}
 
 /* --- The terminal: it fills the middle panel under the line over it, up to the border of the panel; no frame and no corners of its own. ---
    What lies on it, from below: the header of a part (8), the divider of the parts (9), the frame of the tab's own colour (10), the line
@@ -99,7 +84,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-credits-panel .cr-tbl 
 
 /* ===== The frame of the project window =====
    The header over the full width: the project, the place of a command line, the sections, the buttons of the window. At the left "+ New tab"
-   and the tabs in groups. Over the terminal the line of the open tab, "Layout", "⋯"; no strip of tabs (#tabs is hidden, its markup stays).
+   and the tabs in groups. Over the terminal the line of the open tab, "Layout", "⋯"; no strip of tabs.
    The header and the bottom line go from edge to edge. Between them stand three panels, the left one, the middle one with its top
    line, and the right one: each with a border of 1 px and corners of 12, 8 px from its neighbour and from the edges. */
 /* The gaps are margins: the room for the right panel is counted with them (project/right-mount.ts). */
@@ -115,7 +100,6 @@ html.mac:is([data-ui="kermach"], [data-ui="termius"]) { --title-left: 84px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body:has(#tabrow) #title { position: relative; order: -1; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 0 0 var(--title-left);
   border-bottom: 1px solid var(--line); z-index: 20; -webkit-app-region: drag; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #title > #hdrNav, html:is([data-ui="kermach"], [data-ui="termius"]) #title > .btns { -webkit-app-region: no-drag; }
-html:is([data-ui="kermach"], [data-ui="termius"]) body:has(#tabrow) #title > .name { display: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #hdrCmd { display: block; flex: 1 1 0; min-width: 0; align-self: stretch; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav { display: flex; align-items: center; gap: 2px; flex-shrink: 0; height: 30px; padding: 0 6px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div { height: 30px; display: flex; align-items: center; gap: 4px; padding: 0 10px; border-radius: var(--corner, 6px); font-size: var(--fs-btn, 12.5px); color: var(--text); white-space: nowrap; cursor: default; }
@@ -138,13 +122,11 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #newTab { flex: 1; min-width: 
   background: var(--accent); color: var(--on-accent, #fff); font-size: var(--fs-btn, 12.5px); font-weight: 600; white-space: nowrap; overflow: hidden; cursor: default; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTab:hover, html:is([data-ui="kermach"], [data-ui="termius"]) #newTab.open { background: var(--accent-hover, var(--accent)); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTab .dd { font-size: 10px; opacity: .8; }
-html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side > .cap { display: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideFoot { display: none !important; }
 /* The rows of the plugins are not shown here, but the header takes them from there: they keep the look of a row, over the style of their own. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideFoot > * { margin: 0 !important; height: 30px !important; gap: 10px !important; padding: 0 8px !important; border-top: 0 !important; border-radius: var(--corner, 6px);
   font-size: var(--fs-base) !important; color: var(--text) !important; background: transparent !important; }
 html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side #list { flex: 1 1 auto; padding: 0 8px 8px; }
-  font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); cursor: default; }
 /* The section "Projects" under the list: its heading is that of a group. Folded or squeezed it is never lower than the handle and the heading. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideProj { min-height: 36px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideProj .cap { height: 24px; padding: 0 16px; font-size: 10px; font-weight: 700; letter-spacing: .04em; }
@@ -154,7 +136,6 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #sideProjList { padding: 0 8px
 
 /* Строка над терминалом: точка цвета, имя, «· состояние»; справа «Раскладка: …», «⋯». */
 html:is([data-ui="kermach"], [data-ui="termius"]) #tabrow { height: 34px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--line); }
-html:is([data-ui="kermach"], [data-ui="termius"]) #tabs, html:is([data-ui="kermach"], [data-ui="termius"]) #plus, html:is([data-ui="kermach"], [data-ui="termius"]) #bgBtn { display: none !important; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #curTab { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #curTab i { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #curTab b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }

@@ -1,18 +1,16 @@
 // The row above the terminals (docs/renderer-inventory.md P11), from renderer/index.html #tabrow and
 // renderer/project-page.js `paintFrame`: "Show sidebar", the line of the open tab (a colour dot, the name, "· state"),
-// the strip of the tabs, "+", "Layout: single ▾", the place of the right panel's button, "…" and "Browser".
-// The strip is strip.ts; "+" opens the menu "+" (plus.ts), "Layout" the menu of the layouts (layout-view.ts).
+// "Layout: single ▾", the place of the right panel's button, "…" and "Browser".
+// "Layout" opens the menu of the layouts (layout-view.ts).
 // "…" opens the menu of the tab on the screen under it, as a right click (P17); it stays pressed while the menu or its
-// dialog is open. "in background: N" stands after "Layout" (P23, background.ts).
+// dialog is open. The strip of tabs, its "+" and "in background: N" went with 1.5.0: the list on the left has them.
 import { Html } from 'effect/ui/html';
 import type { Translator } from '../shared/i18n.ts';
 import { isState, stateWord, type StateName } from '../shared/states.ts';
 import { sign } from '../shared/sign.ts';
-import { bgButton } from './background.ts';
-import { lineIcon, panelIcon, plusIcon } from './side.ts';
-import { strip, type StripProps } from './strip.ts';
+import { lineIcon, panelIcon } from './side.ts';
 import { type Need, needOf } from '../../../../main/tab-need.ts';
-import type { Bg, Pane } from './tabs.ts';
+import type { Pane } from './tabs.ts';
 
 /** The state of a tab as its words say it (project-page.js `stateOf`); '' none. */
 export const stateOf = (p: Pane): StateName | '' =>
@@ -43,8 +41,6 @@ export const tabColor = (p: Pane): string =>
 
 /** "…": the root measures it, for the place of the menu. */
 export const TabMore = Html.ref('ProjectTabMore', 'div');
-/** "+": the root measures it, for the place of the menu of a companion's agent (P30). */
-export const PlusRef = Html.ref('ProjectPlusRef', 'div');
 
 /** The names of the layouts (project-page.js `LAYOUT_NAMES`). */
 export const layoutName = ({ t }: Translator, kind: string): string =>
@@ -62,9 +58,6 @@ export type TabRowProps<M> = {
   readonly open: Pane | undefined;
   /** The kind of the layout; `one` until the layouts are here. */
   readonly layout: string;
-  /** "+" was pressed; the menu "+" is open from it. */
-  readonly plus: M;
-  readonly plusOpen: boolean;
   /** "…" was pressed; the menu of the tab is open from it. */
   readonly more: M;
   readonly moreOpen: boolean;
@@ -80,10 +73,6 @@ export type TabRowProps<M> = {
   readonly rightBadge: { readonly text: string; readonly title: string } | null;
   readonly onRightShow: M;
   readonly onBadge: M;
-  /** The tabs of #tabs. */
-  readonly tabs: StripProps<M>;
-  /** "in background: N" (background.ts), after "Layout"; absent: none. */
-  readonly bg?: { readonly rows: readonly Bg[]; readonly open: boolean; readonly press: M };
 };
 
 export const tabrow = <M>(
@@ -92,8 +81,6 @@ export const tabrow = <M>(
     tr,
     open,
     layout,
-    plus,
-    plusOpen,
     onLayout,
     layoutOpen,
     more,
@@ -104,8 +91,6 @@ export const tabrow = <M>(
     rightBadge,
     onRightShow,
     onBadge,
-    tabs,
-    bg,
   }: TabRowProps<M>,
 ) => {
   const { t } = tr;
@@ -137,14 +122,6 @@ export const tabrow = <M>(
             ]
           : []),
       ),
-    strip(h, tabs),
-    h.div
-      .id('plus')
-      .ref(PlusRef)
-      .class(plusOpen && 'open')
-      .attr('title', t('page.novayaVkladka', 'New tab'))
-      .on('click', plus)
-      .children(plusIcon(h, 14)),
     h.div
       .id('layoutBtn')
       .class(layoutOpen && 'open')
@@ -173,7 +150,6 @@ export const tabrow = <M>(
             sign(h, 'chevD', 9, ' margin-left: 5px;'),
           ),
       ),
-    ...(bg ? [bgButton(h, { tr, ...bg })] : []),
     h.div
       .id('rightShow')
       .attr('hidden', rightShow ? undefined : '')

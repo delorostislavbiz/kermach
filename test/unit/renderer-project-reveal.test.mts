@@ -1,37 +1,32 @@
-// The chosen tab comes into view within the redraw, as the legacy `revealActive` and `tabFades` do it inside `render`
-// (renderer/project-page.js:914, :1396-1424), not a frame later: a reveal that waits for a frame scrolls the strip back
-// after a wheel that came in between (the red of PR #261, run 50269471667). The bodies of the mounts of the strip and of
-// the list run here on nodes of nothing; `requestAnimationFrame` is counted and never runs.
+// The chosen tab comes into view within the redraw, as the legacy `revealActive` does it inside `render`
+// (renderer/project-page.js:914, :1396-1424), not a frame later: a reveal that waits for a frame scrolls the list back
+// after a wheel that came in between (the red of PR #261, run 50269471667). The body of the mount of the list runs here
+// on nodes of nothing; `requestAnimationFrame` is counted and never runs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Queue, Stream } from 'effect';
 import { Mount } from 'effect/ui';
-import { StripScroll } from '../../renderer/next/src/project/strip.ts';
 import { reveal } from '../../renderer/next/src/project/reveal.ts';
 import { ListRows } from '../../renderer/next/src/project/tab-places.ts';
 
 type Rect = { left: number; right: number; top: number; bottom: number };
-/** A box of the strip or the list, 60 wide (or high), with a chosen tab at `at` of 96. */
-const boxOf = (across: boolean, at: number) => {
-  const r = (lo: number, hi: number): Rect =>
-    across ? { left: lo, right: hi, top: 0, bottom: 30 } : { left: 0, right: 200, top: lo, bottom: hi };
-  const classes = new Set<string>();
+/** A list 60 high, with a chosen row at `at`, 96 high; `head`: the row is the first of its group, with a head of 24 over it. */
+const boxOf = (at: number, head = false) => {
+  const r = (lo: number, hi: number): Rect => ({ left: 0, right: 200, top: lo, bottom: hi });
   const box = {
-    scrollLeft: 0,
     scrollTop: 0,
-    scrollWidth: across ? 196 : 200,
-    clientWidth: across ? 60 : 200,
     getBoundingClientRect: () => r(0, 60),
     addEventListener: () => undefined,
-    classList: { toggle: (c: string, on: boolean) => void (on ? classes.add(c) : classes.delete(c)) },
     querySelector: () => chosen,
-    classes,
   };
-  // The place of the tab moves with the scroll, as on the screen.
-  const scroll = () => (across ? box.scrollLeft : box.scrollTop);
+  // The place of the row moves with the scroll, as on the screen.
   const chosen = {
-    getBoundingClientRect: () => r(at - scroll(), at + 96 - scroll()),
-    previousElementSibling: null,
-    classList: { contains: () => false },
+    getBoundingClientRect: () => r(at - box.scrollTop, at + 96 - box.scrollTop),
+    previousElementSibling: head
+      ? {
+          classList: { contains: (c: string) => c === 'grp' },
+          getBoundingClientRect: () => r(at - 24 - box.scrollTop, at - box.scrollTop),
+        }
+      : null,
   };
   return box;
 };
@@ -45,18 +40,13 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllGlobals());
 
 /** Runs the mount on `box` with these args, then the later ones, each read before the next one comes. */
-const mounted = (
-  mount: typeof StripScroll | typeof ListRows,
-  box: unknown,
-  keys: readonly string[],
-  look: (i: number) => void,
-) =>
+const mounted = (box: unknown, keys: readonly string[], look: (i: number) => void) =>
   Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const queue = yield* Queue.unbounded<{ key: string; open: string; tabs: [] }>();
         yield* Effect.forkScoped(
-          Mount.run(mount, {
+          Mount.run(ListRows, {
             node: box,
             args: { key: keys[0], open: '', tabs: [] },
             changes: Stream.fromQueue(queue),
@@ -74,40 +64,31 @@ const mounted = (
     ),
   );
 
-describe('renderer/next: the chosen tab into view within the redraw (P15, revealActive)', () => {
-  it('reveal scrolls the strip and the list at once, with no frame', () => {
-    const strip = boxOf(true, 100);
-    reveal(strip as never, true);
-    expect([strip.scrollLeft, frames]).toEqual([100, 0]);
-    const list = boxOf(false, 100);
-    reveal(list as never, false);
+describe('renderer/next: the chosen tab into view within the redraw (revealActive)', () => {
+  it('reveal scrolls the list at once, with no frame', () => {
+    const list = boxOf(100);
+    reveal(list as never);
     expect([list.scrollTop, frames]).toEqual([100, 0]);
   });
 
-  it('the strip: the chosen tab is in view and the edges fade when it mounts and when the key changes, with no frame', async () => {
-    const box = boxOf(true, 100);
-    const seen: unknown[] = [];
-    // The same key leaves the scroll of the person and only redraws the edges; another one brings the tab into view.
-    await mounted(StripScroll, box, ['b|2', 'b|2', 'a|2'], (i) => {
-      seen.push([box.scrollLeft, [...box.classes].sort().join(' '), frames]);
-      if (i === 1) box.scrollLeft = 0;
-    });
-    expect(seen).toEqual([
-      [100, 'fade-e fade-s', 0],
-      [100, 'fade-e fade-s', 0],
-      [100, 'fade-e fade-s', 0],
-    ]);
+  it('the first row of a group brings the head of its group with it', () => {
+    const list = boxOf(100, true);
+    reveal(list as never);
+    // The head begins at 76; 6 px of air stay over it.
+    expect([list.scrollTop, frames]).toEqual([70, 0]);
   });
 
   it('the list: its chosen row is in view when it mounts and when the key changes, with no frame', async () => {
-    const box = boxOf(false, 100);
+    const box = boxOf(100);
     const seen: unknown[] = [];
-    await mounted(ListRows, box, ['b|2', 'a|2'], (i) => {
+    // The same key leaves the scroll of the person; another one brings the row into view.
+    await mounted(box, ['b|2', 'b|2', 'a|2'], (i) => {
       seen.push([box.scrollTop, frames]);
-      if (i === 0) box.scrollTop = 0;
+      box.scrollTop = 0;
     });
     expect(seen).toEqual([
       [100, 0],
+      [0, 0],
       [100, 0],
     ]);
   });

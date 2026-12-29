@@ -82,21 +82,6 @@ afterEach(() => {
 });
 
 describe('renderer/next: the rows of the project window, played from their cases', () => {
-  it('P6: "+ Claude", "+ Codex", "+ Shell" under the list do what the items of the menu do', async () => {
-    await played(
-      Effect.gen(function* () {
-        const play = yield* HtmlPlay.fromCase(ProjectRowCases.P6);
-        yield* wait();
-        const adds = all(play.root, inside(byId('sideAdds'), attr('data-for'))).map((b) => b.attrs['data-for']);
-        expect(adds).toEqual(['addClaude', 'addCodex', 'addShell']);
-        for (const id of ['addClaude', 'addCodex', 'addShell']) {
-          yield* play.click(inside(byId('sideAdds'), attr('data-for', id)));
-        }
-        expect(args(P6.fake, 'term:create').map(([kind]) => kind)).toEqual(['claude', 'codex', 'shell']);
-      }),
-    );
-  });
-
   /** A Play of P18 from its case: what a test reads of the page and does on it. */
   const closing = (use: (p: Closing) => Effect.Effect<void, any, any>) => {
     // The case has one fake bridge: each Play starts with no calls on it.
@@ -282,7 +267,10 @@ describe('renderer/next: the rows of the project window, played from their cases
         plugins().answer({ what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '', icon: 'file', pos: 1 });
         yield* wait();
         expect(closing()).toEqual({ sid: '', n: 0, back: false });
-        expect(all(root, inside(byId('tabs'), Locator.className('tab')))[1]?.attrs['data-sid']).toBe('md:1');
+        expect(sids().filter((sid) => sid === 'md:1')).toHaveLength(1);
+        expect((plugins().mount.args as { pages: unknown }).pages).toEqual([
+          expect.objectContaining({ sid: 'md:1', pos: 1 }),
+        ]);
         yield* cross('md:1');
         expect(questions()).toEqual([]);
         expect(closing()).toEqual({ sid: 'md:1', n: 1, back: false });
@@ -701,8 +689,8 @@ describe('renderer/next: the rows of the project window, played from their cases
             P39.fake.fire('settings:changed', { uiZoom: 100, termFont, plugins: {}, agents: {} });
             yield* wait(50);
           });
-        const head = () => [text('sideSet'), text('layoutBtn'), text('curTab')];
-        expect(head()).toEqual(['Settings', 'Layout: single', 'Fix· needs a reply']);
+        const head = () => [text('layoutBtn'), text('curTab')];
+        expect(head()).toEqual(['Layout: single', 'Fix· needs a reply']);
         expect(yield* font).toBe(17);
         const before = tree(row);
         expect(before).not.toContain('#ff0000');
@@ -712,7 +700,6 @@ describe('renderer/next: the rows of the project window, played from their cases
           dict: {
             lang: 'uk',
             dict: {
-              'dialogs.nastroyki': 'Налаштування',
               'layout.title': 'Розкладка',
               'layout.one': 'Одна',
               'common.close': 'Закрити',
@@ -720,7 +707,7 @@ describe('renderer/next: the rows of the project window, played from their cases
             },
           },
         });
-        expect(head()).toEqual(['Налаштування', 'Розкладка: одна', 'Fix· чекає']);
+        expect(head()).toEqual(['Розкладка: одна', 'Fix· чекає']);
         expect(all(root, byId('close'))[0]?.attrs['title']).toBe('Закрити');
         // The settings: the font of the terminals.
         yield* changed({}, 21);

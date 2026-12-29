@@ -182,7 +182,7 @@ const HeaderNoDeps = Html.component({
     const { t } = translator(h.reads.lang);
     const p = model.project;
     const color = safeColor(p?.color);
-    // Until main tells the project, no tile and no "— Kermach" stand without a name (D-065); the places stay.
+    // Until main tells the project, no tile stands without a name (D-065); the places stay.
     const known = p ? {} : { visibility: 'hidden' };
     const art = (key: string, size: number) =>
       p ? [ProjectArt(h, { key, props: { icon: p.icon, image: p.image, color, size } })] : [];
@@ -246,18 +246,10 @@ const HeaderNoDeps = Html.component({
         }),
         h.div
           .id('hdrSet')
+          .attr('data-testid', TESTID.projectSettings)
           .on('click', Msg.Nav({ id: 'settings' }))
           .children(t('dialogs.nastroyki', 'Settings')),
       ),
-      h.div
-        .class('name')
-        .style(known)
-        .children(
-          h.span.id('pColor').style(p ? { background: color } : {}),
-          h.span.id('pIcon').children(...art('title', 14)),
-          h.span.id('pName').children(p?.name ?? ''),
-          h.span.class('muted').children('— Kermach'),
-        ),
       h.div
         .class('btns')
         .children(

@@ -148,7 +148,7 @@ export const NO_TABS: Tabs = {
 const has = (panes: readonly Pane[], sid: string): boolean => panes.some((p) => p.sid === sid);
 const without = (sids: readonly string[], sid: string): readonly string[] => sids.filter((s) => s !== sid);
 /**
- * The tabs as the strip has them (`ordered`, t133): the terminals in the order of the list, then the ones with a pane that
+ * The order of the tabs, "the strip" in the names of this page (it stood over the terminals until 1.5.0; `ordered`, t133): the terminals in the order of the list, then the ones with a pane that
  * left it; each page tab at its place, or at the end when there are fewer tabs than its place. `moved` counts in it.
  */
 export const strip = (now: Tabs): readonly string[] => {

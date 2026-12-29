@@ -1,7 +1,6 @@
 // The list of the tabs on the left (plan 1.5.0 §4.3, docs/design/README.md; docs/renderer-inventory.md P13, P14, P16, P22, P38):
 // the groups "Needs you", "Working", "Quiet", then "Pages" and "In background"; an empty one is not drawn. A row has the sign of
 // the state, the name with its marks, the state in words, and at the right the name of the agent with the tab's own colour and icon.
-// The parts a row and a tab of the strip share are here too (strip.ts takes them).
 // - What a row says and in which group it belongs is tab-words.ts; that no row jumps under the hand, tab-places.ts (`ListRows`).
 // - Every row has `data-sid`: main looks for it before `term:show` (P38, main/project-window.ts). A row of a tab in the
 //   background has `data-bgsid`: it has no pane to show, a click on it sends `term:unhide` (P23).
@@ -63,9 +62,6 @@ const failHint = (tr: Translator, why: string): string => {
 /** The tooltip of a state: its word, for a tab that did not start its reason too. */
 export const stateHint = (tr: Translator, p: Pane, k: StateName): string =>
   k === 'failed' ? failHint(tr, p.why ?? '') : stateWord(tr, k);
-
-/** The drawing of a state (`glyph`). */
-export const glyph = <M>(h: Html.H<M>, look: LookValue, k: StateName) => stateSign(h, look, k, 12);
 
 /** The header of a terminal in a part of a layout (`.phead`, D-9): the colour dot, the name and "· state" (project-page.js:903). */
 export const paneHead = <M>(h: Html.H<M>, tr: Translator, p: Pane) => {
@@ -303,7 +299,7 @@ const bgRow = <M>(
   const line = h.div
     .key(`bg ${x.sid}`)
     .class('term', 'bgrow', isBold(x) && 'bold')
-    .attrs({ 'data-bgsid': x.sid, 'data-g': g })
+    .attrs({ 'data-bgsid': x.sid, 'data-g': g, 'data-testid': TESTID.projectRow })
     .children(
       h.span.class('sign').children(signOf(h, look, says.sign)),
       h.div
@@ -340,8 +336,6 @@ const group = <M>(
 
 export type TabListProps<M> = TabLook & {
   readonly panes: readonly Pane[];
-  /** Main has told the tabs: until then no count is drawn, a "0" would say that there are none (D-065). */
-  readonly listed: boolean;
   readonly active: string;
   readonly acts: TabActs<M>;
   /** The groups folded (P13), and a click on the head of one. */
@@ -406,7 +400,3 @@ export const tabList = <M>(
       ]),
     );
 };
-
-/** The number of the terminals in the head of the list (t1708): the ones that live, not the pages. */
-export const liveCount = (panes: readonly Pane[], listed: boolean): string =>
-  listed || panes.length ? String(panes.filter((p) => p.alive && !p.page).length) : '';

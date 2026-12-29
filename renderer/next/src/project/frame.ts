@@ -1,7 +1,7 @@
 // The project window (docs/renderer-inventory.md P25, P37, P38, P39): the frame of renderer/index.html and a pane with a
 // terminal for each tab, one of them shown. The parts of the frame are in their own files: the title (header.ts), the left
-// panel (side.ts) with the list of the tabs (tab-list.ts), the row above the terminals (tabrow.ts) with the strip
-// (strip.ts), the menu "+" (plus.ts) and the empty window (empty.ts). What they do comes with the requests of S7; the root
+// panel (side.ts) with the list of the tabs (tab-list.ts), the row above the terminals (tabrow.ts),
+// the menu "+" (plus.ts) and the empty window (empty.ts). What they do comes with the requests of S7; the root
 // holds the terminals, the dialogs and what the parts tell it.
 // - A new tab (P29, create.ts) is on the screen at once. One that main refuses, and a first list that main refuses, get
 //   an "Error" tab of the page (P26). A first list without tabs asks main for KERMACH_AUTOSTART, then the empty window
@@ -77,7 +77,7 @@ import {
   PartSize,
   pluginOpened,
 } from './create.ts';
-import { bgList, unhide, unhideRefused } from './background.ts';
+import { unhide, unhideRefused } from './background.ts';
 import { aimed, Drag, ended, ldrop, marksOf, TabDragSays, tabDrags } from './drag.ts';
 import { empty } from './empty.ts';
 import { BottomLine, bottomArgs } from './bottom.ts';
@@ -99,7 +99,7 @@ import { RightPanel } from './right-mount.ts';
 import { RightMore, rightStrip, stripSig } from './right-view.ts';
 import { ProjectHistory } from './history.ts';
 import { PlusAt, PlusButton, PlusMenu } from './plus.ts';
-import { side } from './side.ts';
+import { NewTabRef, side } from './side.ts';
 import {
   chosen,
   folded,
@@ -158,7 +158,7 @@ import {
 } from './layout-view.ts';
 import { projectKeys, switcher } from './keys.ts';
 import { Looked, WindowFocused } from './looked.ts';
-import { layoutName, PlusRef, stateOf as tabState, TabMore, tabrow } from './tabrow.ts';
+import { layoutName, stateOf as tabState, TabMore, tabrow } from './tabrow.ts';
 import {
   Companion,
   mainSidOf,
@@ -197,7 +197,7 @@ import {
   worded,
 } from './tabs.ts';
 
-/** What a click on a tab of the strip or a row of the list says. */
+/** What a click on a row of the list says. */
 const acts = {
   pick: (sid: string) => Msg.ClickedTab({ sid, at: performance.now() }),
   close: (sid: string) => Msg.AskedClose({ sid }),
@@ -249,7 +249,7 @@ const Msg = UiSchema.TaggedEnum({
   /** What KERMACH_AUTOSTART opens in a window without tabs; '' nothing. */
   Autostarted: { kind: Schema.String },
   /** "+", "+ New tab" or "More ›" was pressed; the menu "+" is left, with Esc or not. */
-  PressedPlus: { at: Schema.Literals(['plus', 'newTab', 'more']) },
+  PressedPlus: { at: Schema.Literals(['newTab', 'more']) },
   LeftPlus: { esc: Schema.Boolean },
   /** An item of the menu "+", a button of the empty window or of the left panel. */
   Picked: { id: Schema.String },
@@ -372,14 +372,9 @@ const Msg = UiSchema.TaggedEnum({
   /** A tab is carried with the mouse (drag.ts, P20); main answered the new order: `text` says why it is not kept. */
   Dragged: { says: TabDragSays },
   Reordered: { text: Schema.String },
-  /**
-   * "in background: N" was pressed, its list closes (P23); "show" in it or a click on a row of "In background" on the
-   * left, and main's answer: `text` says why it is not shown.
-   */
-  PressedBg: {},
-  ClosedBg: {},
-  Unhid: { sid: Schema.String, from: Schema.Literals(['list', 'group']) },
-  Unhidden: { sid: Schema.String, from: Schema.Literals(['list', 'group']), text: Schema.String },
+  /** A click on a row of a tab in the background (P23), and main's answer: `text` says why it is not shown. */
+  Unhid: { sid: Schema.String },
+  Unhidden: { sid: Schema.String, text: Schema.String },
   /** The tab on the screen changed, or the window got the focus (P24, looked.ts). */
   Glanced: { focused: Schema.Boolean, refocus: Schema.Boolean },
   /** The window has the focus: this tab is looked at, though the tab on the screen did not change. */
@@ -795,7 +790,6 @@ const ProjectNoDeps = Html.component({
     /** Where the menu "+" is open from, null closed. */
     plus: PlusAt,
     /** The list of "in background: N" is open (P23). */
-    bgOpen: Schema.Boolean,
     /** The items of the plugins in "+" (`host.pages.addButton`), and the one pressed last with the count of presses. */
     buttons: Schema.Array(PlusButton),
     pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
@@ -908,7 +902,6 @@ const ProjectNoDeps = Html.component({
     layout: NO_LAYOUT_MODEL,
     layoutUi: NO_LAYOUT_UI,
     plus: null,
-    bgOpen: false,
     buttons: [],
     pressed: { id: '', n: 0 },
     closing: { sid: '', n: 0, back: false },
@@ -1030,7 +1023,7 @@ const ProjectNoDeps = Html.component({
       const closed = $.evolve({ plus: null });
       if (id === 'addCompanion')
         return closed.run(
-          HtmlCommand.measure(PlusRef, (rect) =>
+          HtmlCommand.measure(NewTabRef, (rect) =>
             Option.isSome(rect) ? Msg.CompanionAt({ x: rect.value.left, y: rect.value.bottom + 4 }) : Msg.Done(),
           ),
         );
@@ -1687,12 +1680,8 @@ const ProjectNoDeps = Html.component({
       return tell.length ? $.run(...tell) : $.model;
     },
     Saw: ($, { sid }) => $.run(TermSeen.make({ sid }).pipe(Command.match(done))),
-    PressedBg: ($) => $.evolve({ bgOpen: !$.model.bgOpen }),
-    ClosedBg: ($) => ($.model.bgOpen ? $.evolve({ bgOpen: false }) : $.model),
-    // "show" closes the list at once, before main answers (project-page.js:1969-1971).
-    Unhid: ($, { sid, from }) =>
-      $.evolve({ bgOpen: false }).run(unhide(sid, (text) => Msg.Unhidden({ sid, from, text }))),
-    Unhidden: ($, { sid, from, text }) => (text ? $.run(say(unhideRefused(sid, from, text))) : $.model),
+    Unhid: ($, { sid }) => $.run(unhide(sid, (text) => Msg.Unhidden({ sid, text }))),
+    Unhidden: ($, { sid, text }) => (text ? $.run(say(unhideRefused(sid, text))) : $.model),
     Gripped: ($, { i, v, end }) => {
       const { tabs, layout } = $.model;
       const { lay } = layout;
@@ -1829,7 +1818,6 @@ const ProjectNoDeps = Html.component({
     const drawn = {
       ...look,
       panes: strip,
-      listed: model.ready,
       active,
       parts: lay?.parts ?? [],
       acts,
@@ -1884,10 +1872,8 @@ const ProjectNoDeps = Html.component({
           .children(
             side(h, {
               tr,
-              settings: Msg.OpenedSettings(),
               newTab: Msg.PressedPlus({ at: 'newTab' }),
               newTabOpen: plus === 'newTab',
-              add: (id) => Msg.Picked({ id }),
               hide: Msg.HidSide({ off: true }),
               tabs: {
                 ...drawn,
@@ -1896,7 +1882,7 @@ const ProjectNoDeps = Html.component({
                 rows: model.rows,
                 told: (rows) => Msg.RowsTold({ rows }),
                 bg: background,
-                unhide: (sid) => Msg.Unhid({ sid, from: 'group' }),
+                unhide: (sid) => Msg.Unhid({ sid }),
                 keys: {
                   stop: stopOf(seenNow(model), model.row.open === active ? model.row.sid : '', active),
                   walk: (from, key) => Msg.RowWalked({ from, key }),
@@ -1927,8 +1913,6 @@ const ProjectNoDeps = Html.component({
                   tr,
                   open: panes.find((p) => p.sid === active),
                   layout: lay?.kind ?? 'one',
-                  plus: Msg.PressedPlus({ at: 'plus' }),
-                  plusOpen: plus === 'plus',
                   onLayout: Msg.OpenedLayout(),
                   layoutOpen: layoutUi.menu !== null,
                   more: Msg.PressedMore(),
@@ -1942,8 +1926,6 @@ const ProjectNoDeps = Html.component({
                   rightBadge: model.panel.rows.badge,
                   onRightShow: Msg.PressedRight({ what: 'last' }),
                   onBadge: Msg.PressedRight({ what: 'badge' }),
-                  tabs: drawn,
-                  bg: { rows: background, open: model.bgOpen, press: Msg.PressedBg() },
                 }),
                 PlusMenu(h, {
                   key: 'adds',
@@ -2249,14 +2231,6 @@ const ProjectNoDeps = Html.component({
               },
             })
           );
-        }),
-        // The legacy page appends it to the body (project-page.js:1948): the last element of the page.
-        bgList(h, {
-          tr,
-          rows: background,
-          open: model.bgOpen,
-          show: (sid) => Msg.Unhid({ sid, from: 'list' }),
-          close: Msg.ClosedBg(),
         }),
       );
   },

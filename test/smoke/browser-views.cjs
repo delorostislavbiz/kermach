@@ -102,11 +102,11 @@ const steps = async (p, d) => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = (name) => `http://127.0.0.1:${server.address().port}/${name}`;
 
-  const strip = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
+  const strip = () => js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
   const pane = (sid) => `#panes > .pane[data-sid="${sid}"]`;
   const show = async (sid) => {
-    await press(`#tabs .tab[data-sid="${sid}"]`);
-    await until(() => js(`document.querySelector('#tabs .tab.on').dataset.sid === '${sid}'`));
+    await press(`#list .term[data-sid="${sid}"]`);
+    await until(() => js(`document.querySelector('#list .term.on').dataset.sid === '${sid}'`));
     await sleep(200);
   };
   const button = (sid, name) => `${pane(sid)} [data-b="${name}"]`;
@@ -564,7 +564,7 @@ const steps = async (p, d) => {
       .got(name)
       .split(String.fromCharCode(27))
       .map((x) => x.replace(/^\[20[01]~/, ''));
-  const onTab = () => js("document.querySelector('#tabs .tab.on').dataset.sid");
+  const onTab = () => js("document.querySelector('#list .term.on').dataset.sid");
 
   await from(one);
   await hush(tab.sid);

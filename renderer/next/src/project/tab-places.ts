@@ -193,7 +193,7 @@ export const ListRows = Mount.makeStream(
         };
         box.addEventListener('pointermove', still, { passive: true, signal });
         box.addEventListener('wheel', still, { passive: true, signal });
-        reveal(box, false);
+        reveal(box);
         look();
         const clock = setInterval(look, CLOCK_MS);
         yield* Effect.addFinalizer(() =>
@@ -208,7 +208,7 @@ export const ListRows = Mount.makeStream(
               const moved = next.key !== args.key;
               args = next;
               look();
-              if (moved) reveal(box, false);
+              if (moved) reveal(box);
             }),
           ),
           Effect.forkScoped,

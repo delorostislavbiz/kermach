@@ -610,7 +610,6 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .months .fbtn.on { background: 
 
 ## renderer/next/src/project/page.css
 html,body { background: var(--bg); color: var(--text) }
-#title .name .muted { color: var(--muted) }
 #title .btns div { color: var(--text) }
 #title .btns div:hover { background: rgba(var(--muted-rgb),0.14) }
 #title .btns #close:hover { background: var(--danger); color: #fff }
@@ -640,8 +639,6 @@ html[data-mode="light"] :is(.term .st[data-tone],.term.busy .who,#list > .grp[da
 #list > .grp { color: var(--muted) }
 #list > .grp:not([data-grp="you"]):hover { background: var(--selected) }
 #list > .grp[data-grp="you"] { color: var(--warn) }
-#plus { color: var(--muted) }
-#plus:hover,#plus.open { background: var(--hover); color: var(--text) }
 #layoutBtn { color: var(--muted) }
 #layoutBtn:hover,#layoutBtn.open { background: var(--hover); color: var(--text) }
 #adds { background: var(--menu); border: rgba(var(--muted-rgb),0.22); box-shadow: rgba(0,0,0,0.5) }
@@ -652,21 +649,9 @@ html[data-mode="light"] :is(.term .st[data-tone],.term.busy .who,#list > .grp[da
 #addAgents.open { background: var(--hover) }
 #addsAgents { background: var(--menu); border: rgba(var(--muted-rgb),0.22); box-shadow: rgba(0,0,0,0.5) }
 #tabrow { border-bottom: var(--line,rgba(141,145,165,0.14)) }
-.tab { color: var(--tab-fg) }
-.tab:hover,.tab.on { background: var(--tab-active) }
 .drag-src { opacity: 0.45 }
 .term.ins-before { box-shadow: var(--info) }
 .term.ins-after { box-shadow: var(--info) }
-.tab.ins-before { box-shadow: var(--info) }
-.tab.ins-after { box-shadow: var(--info) }
-.tab.on { color: var(--tab-active-fg) }
-.tab .x { opacity: 0; color: inherit }
-.tab .x svg { stroke: currentColor; opacity: 0.7 }
-.tab.on .x,.tab:hover .x { opacity: 1 }
-.tab .x:hover { background: rgba(var(--muted-rgb),0.2) }
-.tab .x:hover svg { opacity: 1; stroke: #fff }
-.tab.need,.tab.need:hover { background: rgba(var(--need-rgb),0.1); color: var(--need) }
-.tab.need.on { background: rgba(var(--need-rgb),0.16) }
 #panes.split .pane.focus::after { background: var(--accent,#2091f6) }
 .lgrip.v { background: transparent var(--line,rgba(141,145,165,0.14)) var(--line,rgba(141,145,165,0.14)) transparent }
 .lgrip.h { background: transparent var(--line,rgba(141,145,165,0.14)) var(--line,rgba(141,145,165,0.14)) transparent }
@@ -677,7 +662,6 @@ html[data-mode="light"] :is(.term .st[data-tone],.term.busy .who,#list > .grp[da
 .lslot button { border: rgba(var(--muted-rgb),0.22); background: var(--menu); color: var(--text) }
 .lslot button:hover { background: var(--hover) }
 .ldrop { box-shadow: var(--accent,#2091f6); background: rgba(32,145,246,0.12) }
-.tab.vis { background: rgba(var(--muted-rgb),0.1) }
 .bbar { border-bottom: var(--line,rgba(141,145,165,0.14)) }
 .bbar .bb { color: var(--text) }
 .bbar .bb:hover { background: var(--hover) }
@@ -888,10 +872,6 @@ html:is([data-ui="kermach"],[data-ui="termius"]) #title .btns div:hover { backgr
 html:is([data-ui="kermach"],[data-ui="termius"]) #title .btns #close:hover { background: #e81123; color: #fff }
 html:is([data-ui="kermach"],[data-ui="termius"]) #tbBrowser:not([hidden]) { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(#tbBrowser,#layoutBtn):hover,html:is([data-ui="kermach"],[data-ui="termius"]) #layoutBtn.open { background: var(--selected); color: var(--text) }
-@keyframes kTabBusy | 0% { opacity: 1 }
-@keyframes kTabBusy | 50% { opacity: 0.3 }
-@keyframes kTabBusy | 100% { opacity: 0.3 }
-@media (prefers-reduced-motion: reduce) | :is(.tab.busy .tt svg) { outline: var(--c,currentColor) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .pane:not(.page) { background: var(--term) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .pane > .phead { background: var(--selected) var(--selected) var(--bg); border-bottom: var(--line); color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .pane.focus > .phead { background: var(--bg) }
@@ -1048,16 +1028,6 @@ html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-field,.dlg .field):focus
 @keyframes kBlink | 0%,49% { opacity: 0.85 }
 @keyframes kBlink | 50%,100% { opacity: 0 }
 html .pane.tinted:not(.page)::before { border: var(--tab-c) }
-#tabs.fade-s { -webkit-mask-image: transparent #000 }
-#tabs.fade-e { -webkit-mask-image: #000 transparent }
-#tabs.fade-s.fade-e { -webkit-mask-image: transparent #000 #000 transparent }
-#bgBtn { color: var(--muted); border: var(--line,transparent) }
-#bgBtn:hover,#bgBtn.open { background: var(--hover,var(--selected)); color: var(--text) }
-#bgBtn.ask { color: #eca855; border-color: #eca855 }
-#bgList { background: var(--panel,var(--bg)); color: var(--text); border: var(--line,#444); box-shadow: rgba(0,0,0,0.35) }
-#bgList .item .st { color: #eca855 }
-#bgList .item button { border: var(--line,#555); background: transparent; color: var(--text) }
-#bgList .item button:hover { background: var(--hover,var(--selected)) }
 
 ## renderer/ui.css
 html[data-ui] ::-webkit-scrollbar-thumb { background: rgba(var(--muted-rgb),0.28); border: transparent }

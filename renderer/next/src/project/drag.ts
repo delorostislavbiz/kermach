@@ -1,7 +1,6 @@
 // Dragging tabs with the mouse (docs/renderer-inventory.md P20; t211, t408, d136), from renderer/project-page.js
 // `dropAt`, `markAt`, `moveTab`, `endDrag`, `partUnder`, `dropInPart` and the edge roll (:1435-1612).
-// - A tab is taken by its row in the list or its tab in the strip, not by its cross; both share one order (`moved`,
-//   `term:reorder`). A move under DRAG_MIN is a click. The click that ends a drag neither chooses nor closes.
+// - A tab is taken by its row in the list, not by its cross; the order is the one main keeps (`moved`, `term:reorder`). A move under DRAG_MIN is a click. The click that ends a drag neither chooses nor closes.
 // - Mouse events of the window, not the HTML5 drag: on Windows that one runs a loop of the system (projects/drag.ts).
 // - In a layout the tab can be dropped on a part: the part is lit, the tab goes there, the one there goes to its old
 //   place. Gone over the parts and then out of its own box: the person changed their mind, the order does not change.
@@ -31,7 +30,6 @@ export type Place = typeof Place.Type;
  */
 export const Spot = Schema.Struct({ place: Place, over: Schema.Boolean, fx: Schema.Finite, fy: Schema.Finite });
 export type Spot = typeof Spot.Type;
-const Box = Schema.Literals(['list', 'tabs']);
 
 export const TabDragSays = UiSchema.TaggedEnum({
   /** The mouse went far enough with the left button down. */
@@ -42,11 +40,11 @@ export const TabDragSays = UiSchema.TaggedEnum({
 });
 export type TabDragSays = typeof TabDragSays.Type;
 
-/** The drag in the model of the page: the place in the order of the strip, the part, and whether it went over the parts. */
+/** The drag in the model of the page: the place in the order of the tabs, the part, and whether it went over the parts. */
 export const Drag = Schema.Struct({
   sid: Schema.String,
   at: Schema.Finite,
-  /** The row or the tab the line is drawn at. */
+  /** The row the line is drawn at. */
   place: Place,
   part: Schema.Finite,
   parted: Schema.Boolean,
@@ -57,9 +55,7 @@ export type Drag = typeof Drag.Type;
 export type Row = {
   readonly sid: string;
   readonly g: string;
-  readonly left: number;
   readonly top: number;
-  readonly width: number;
   readonly height: number;
 };
 
@@ -67,8 +63,8 @@ export type Row = {
  * Where a tab is let go among the visible rows of its box (`dropAt`): before the first row whose middle is past the point.
  * At the junction of two groups it is after the row above, so the tab stays in the group it is dropped in.
  */
-export const placeAt = (rows: readonly Row[], x: number, y: number, across: boolean): Place => {
-  const i = rows.findIndex((r) => (across ? x < r.left + r.width / 2 : y < r.top + r.height / 2));
+export const placeAt = (rows: readonly Row[], y: number): Place => {
+  const i = rows.findIndex((r) => y < r.top + r.height / 2);
   const before = rows[i - 1];
   if (i > 0 && before && rows[i]?.g !== before.g) return { before: null, after: before.sid };
   if (i >= 0) return { before: rows[i]?.sid ?? null, after: null };
@@ -76,7 +72,7 @@ export const placeAt = (rows: readonly Row[], x: number, y: number, across: bool
   return last ? { before: null, after: last.sid } : { before: null, after: null };
 };
 
-/** The index in the order of the strip that a place stands for (a place means before the tab with that index). */
+/** The index in the order of the tabs that a place stands for (a place means before the tab with that index). */
 export const indexOf = (keys: readonly string[], { before, after }: Place): number =>
   before !== null ? Math.max(0, keys.indexOf(before)) : after !== null ? keys.indexOf(after) + 1 : keys.length;
 
@@ -112,7 +108,7 @@ export const marksOf = (d: Drag | null): Marks => {
   if (d.part >= 0 || d.parted || d.at < 0) return { ...NO_MARKS, src: d.sid };
   return { src: d.sid, before: d.place.before ?? '', after: d.place.after ?? '' };
 };
-/** The classes a row or a tab takes from the marks. */
+/** The classes a row takes from the marks. */
 export const markClasses = (m: Marks | undefined, sid: string) => [
   m?.src === sid && 'drag-src',
   m?.before === sid && 'ins-before',
@@ -136,7 +132,6 @@ export const ldrop = <M>(h: Html.H<M>, lay: Layout | null, d: Drag | null) => {
 /** The press that may become a drag. The page has one mouse, so this is one for the page. */
 let press: {
   readonly sid: string;
-  readonly box: typeof Box.Type;
   readonly x: number;
   readonly y: number;
   on: boolean;
@@ -147,10 +142,10 @@ export const tabDrags: Stream.Stream<TabDragSays> = Stream.callback<TabDragSays>
     Effect.gen(function* () {
       const signal = yield* Effect.abortSignal;
       let deaf = false;
-      let roll: { readonly el: HTMLElement; readonly across: boolean; readonly by: number } | null = null;
+      let roll: { readonly el: HTMLElement; readonly by: number } | null = null;
       let timer = 0;
       const say = (what: TabDragSays): void => void Queue.offerUnsafe(queue, what);
-      const boxOf = (box: typeof Box.Type): HTMLElement | null => document.getElementById(box);
+      const list = (): HTMLElement | null => document.getElementById('list');
       const inside = (e: MouseEvent, el: HTMLElement | null): boolean => {
         const r = el?.getBoundingClientRect();
         return !!r && e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
@@ -161,11 +156,11 @@ export const tabDrags: Stream.Stream<TabDragSays> = Stream.callback<TabDragSays>
         if (!r || !r.width || !r.height) return { fx: -1, fy: -1 };
         return { fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height };
       };
-      const spotOf = (e: MouseEvent, box: typeof Box.Type): Spot => {
-        const el = boxOf(box);
+      const spotOf = (e: MouseEvent, sid: string): Spot => {
+        const el = list();
         const all = el ? Array.from(el.querySelectorAll<HTMLElement>(':scope > [data-sid]')) : [];
         // A row moves inside its own group: the group says the state of the tab, not a wish of the person.
-        const g = all.find((r) => r.dataset['sid'] === press?.sid)?.dataset['g'];
+        const g = all.find((r) => r.dataset['sid'] === sid)?.dataset['g'];
         const rows: Row[] = [];
         for (const r of all) {
           // A row of a folded group is not on the screen (t2108).
@@ -174,13 +169,11 @@ export const tabDrags: Stream.Stream<TabDragSays> = Stream.callback<TabDragSays>
           rows.push({
             sid: r.dataset['sid'] ?? '',
             g: r.dataset['g'] ?? '',
-            left: b.left,
             top: b.top,
-            width: b.width,
             height: b.height,
           });
         }
-        return { place: placeAt(rows, e.clientX, e.clientY, box === 'tabs'), over: inside(e, el), ...shares(e) };
+        return { place: placeAt(rows, e.clientY), over: inside(e, el), ...shares(e) };
       };
       const stopRoll = (): void => {
         if (timer) clearInterval(timer);
@@ -188,22 +181,21 @@ export const tabDrags: Stream.Stream<TabDragSays> = Stream.callback<TabDragSays>
         roll = null;
       };
       /** Near an edge of its box the box scrolls, and goes on by a timer while the mouse stays there (d136). */
-      const edge = (e: MouseEvent, box: typeof Box.Type): void => {
-        const el = boxOf(box);
+      const edge = (e: MouseEvent): void => {
+        const el = list();
         if (!el || !inside(e, el)) return stopRoll();
-        const across = box === 'tabs';
         const r = el.getBoundingClientRect();
-        const p = across ? e.clientX : e.clientY;
-        const lo = (across ? r.left : r.top) + EDGE;
-        const hi = (across ? r.right : r.bottom) - EDGE;
+        const p = e.clientY;
+        const lo = r.top + EDGE;
+        const hi = r.bottom - EDGE;
         const by = Math.round(p < lo ? -(lo - p) / 2 : p > hi ? (p - hi) / 2 : 0);
-        if (by) el[across ? 'scrollLeft' : 'scrollTop'] += by;
+        if (by) el.scrollTop += by;
         if (!by) return stopRoll();
-        roll = { el, across, by };
+        roll = { el, by };
         if (!timer)
           timer = window.setInterval(() => {
             if (!roll || !press?.on) return stopRoll();
-            roll.el[roll.across ? 'scrollLeft' : 'scrollTop'] += roll.by;
+            roll.el.scrollTop += roll.by;
           }, 30);
       };
       /** `release`: let go here; without it the drag is cancelled. */
@@ -221,7 +213,7 @@ export const tabDrags: Stream.Stream<TabDragSays> = Stream.callback<TabDragSays>
           release.clientY < 0 ||
           release.clientX >= window.innerWidth ||
           release.clientY >= window.innerHeight;
-        say(TabDragSays.Ended({ spot: out ? null : spotOf(release, p.box) }));
+        say(TabDragSays.Ended({ spot: out ? null : spotOf(release, p.sid) }));
       };
       const on = <E extends Event>(name: string, run: (e: E) => void): void =>
         window.addEventListener(name, (e) => run(e as E), { capture: true, signal });
@@ -232,10 +224,10 @@ export const tabDrags: Stream.Stream<TabDragSays> = Stream.callback<TabDragSays>
         press = null;
         if (e.button !== 0) return;
         const t = e.target as HTMLElement | null;
-        const el = t?.closest?.<HTMLElement>('#list .term, #tabs .tab');
+        const el = t?.closest?.<HTMLElement>('#list .term');
         const sid = el?.dataset['sid'];
         if (!el || !sid || t?.closest?.('[data-close]')) return;
-        press = { sid, box: el.closest('#tabs') ? 'tabs' : 'list', x: e.clientX, y: e.clientY, on: false };
+        press = { sid, x: e.clientX, y: e.clientY, on: false };
       });
       on<MouseEvent>('mousemove', (e) => {
         if (!press) return;
@@ -247,8 +239,8 @@ export const tabDrags: Stream.Stream<TabDragSays> = Stream.callback<TabDragSays>
           document.body.classList.add('dragging');
           say(TabDragSays.Began({ sid: press.sid }));
         }
-        edge(e, press.box);
-        say(TabDragSays.Aimed({ spot: spotOf(e, press.box) }));
+        edge(e);
+        say(TabDragSays.Aimed({ spot: spotOf(e, press.sid) }));
       });
       on<MouseEvent>('mouseup', (e) => {
         if (e.button === 0) end(e);

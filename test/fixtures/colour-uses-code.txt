@@ -1163,7 +1163,6 @@ ProjectNoDeps | style | --tab-c: own
 svgOf | stroke | currentColor
 HeaderNoDeps | style | background: color
 HeaderNoDeps | background | var(--accent)
-HeaderNoDeps | style | background: color
 
 ## renderer/next/src/project/keys.ts
 switcher | background | var(--menu,#1E2030)
@@ -1199,12 +1198,6 @@ badgeStyle | color | #111
 
 ## renderer/next/src/project/side.ts
 lineIcon | stroke | currentColor
-plusIcon | stroke | currentColor
-
-## renderer/next/src/project/strip.ts
-tab | style | --c: $(c)
-tab | style | background: $(c)
-tab | style | background: $(safeColor(p.color))
 
 ## renderer/next/src/project/tab-list.ts
 KIND_COLORS | #2091F6

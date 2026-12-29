@@ -81,7 +81,7 @@ export const BottomArgs = Schema.Struct({
 });
 export type BottomArgs = typeof BottomArgs.Type;
 
-/** The args of the line: the strip of the page (the same panes as the count over the list, tab-list.ts `liveCount`). */
+/** The args of the line: the strip of the page. */
 export const bottomArgs = (
   strip: readonly Pane[],
   active: string,

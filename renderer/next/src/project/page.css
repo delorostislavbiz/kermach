@@ -44,24 +44,6 @@ svg {
   flex-shrink: 0;
   -webkit-app-region: drag;
 }
-#title .name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  white-space: nowrap;
-}
-#title .name .muted {
-  color: var(--muted);
-}
-#pColor {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--corner, 2px);
-  flex-shrink: 0;
-}
 #title .btns {
   display: flex;
   height: 100%;
@@ -314,26 +296,7 @@ html[data-mode='light'] :is(.term .st[data-tone], .term.busy .who, #list > .grp[
 #list.g-bg > .term[data-g='bg'] {
   display: none;
 }
-/* The menu "+" at the end of the strip (t199). */
-#plus {
-  width: 30px;
-  height: 26px;
-  align-self: center;
-  margin: 0 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border-radius: var(--corner, 4px);
-  color: var(--muted);
-  cursor: default;
-}
-#plus:hover,
-#plus.open {
-  background: var(--hover);
-  color: var(--text);
-}
-/* The menu "Layout" (t397), after "+". */
+/* The menu "Layout" (t397). */
 #layoutBtn {
   width: 30px;
   height: 26px;
@@ -420,7 +383,7 @@ html[data-mode='light'] :is(.term .st[data-tone], .term.busy .who, #list > .grp[
 #adds.rest > #addsSep {
   display: none;
 }
-/* In the middle, the tabs and the terminals. */
+/* In the middle, the line of the open tab and the terminals. */
 #center {
   flex: 1;
   min-width: 0;
@@ -434,32 +397,6 @@ html[data-mode='light'] :is(.term .st[data-tone], .term.busy .who, #list > .grp[
   border-bottom: 1px solid var(--line, rgba(141, 145, 165, 0.14));
   flex-shrink: 0;
   min-width: 0;
-}
-#tabs {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-#tabs::-webkit-scrollbar {
-  height: 0;
-}
-.tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 16px;
-  font-size: 13px;
-  color: var(--tab-fg);
-  white-space: nowrap;
-  flex-shrink: 0;
-  cursor: default;
-}
-.tab:hover,
-.tab.on {
-  background: var(--tab-active);
 }
 /* The order of the tabs with the mouse (t211): a line where the tab lands, the carried one half seen (drag.ts). */
 body.dragging,
@@ -480,60 +417,6 @@ body.dragging iframe {
 }
 .term.ins-after {
   box-shadow: inset 0 -2px 0 var(--info);
-}
-.tab.ins-before {
-  box-shadow: inset 2px 0 0 var(--info);
-}
-.tab.ins-after {
-  box-shadow: inset -2px 0 0 var(--info);
-}
-.tab.on {
-  color: var(--tab-active-fg);
-}
-.tab i {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-}
-.tab .sg {
-  margin-left: -2px;
-}
-/* The cross that closes (t171): its place is always taken, it is seen on the open tab and under the mouse, so the width of the tab does not jump. */
-.tab .x {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  margin: 0 -6px 0 2px;
-  border-radius: var(--corner, 4px);
-  opacity: 0;
-  color: inherit;
-}
-.tab .x svg {
-  stroke: currentColor;
-  opacity: 0.7;
-}
-.tab.on .x,
-.tab:hover .x {
-  opacity: 1;
-}
-.tab .x:hover {
-  background: rgba(var(--muted-rgb), 0.2);
-}
-.tab .x:hover svg {
-  opacity: 1;
-  stroke: #fff;
-}
-.tab.need,
-.tab.need:hover {
-  background: rgba(var(--need-rgb), 0.1);
-  color: var(--need);
-}
-.tab.need.on {
-  background: rgba(var(--need-rgb), 0.16);
 }
 /* The terminals of all tabs lie on each other, all of one size. The hidden ones by `visibility`, not `display: none`: that would
    measure zero, and a hidden tab would get another size. */
@@ -663,9 +546,6 @@ body.dragging iframe {
 .lmeasure {
   position: absolute;
   visibility: hidden;
-}
-.tab.vis {
-  background: rgba(var(--muted-rgb), 0.1);
 }
 /* The bar and the view of a site tab (B1). */
 .bbar {

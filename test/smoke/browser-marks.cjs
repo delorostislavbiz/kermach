@@ -95,11 +95,11 @@ const steps = async (p, d) => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = (name) => `http://127.0.0.1:${server.address().port}/${name}`;
 
-  const strip = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
-  const current = () => js("(document.querySelector('#tabs .tab.on') || {}).dataset?.sid || ''");
+  const strip = () => js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
+  const current = () => js("(document.querySelector('#list .term.on') || {}).dataset?.sid || ''");
   const pane = (sid) => `#panes > .pane[data-sid="${sid}"]`;
   const show = async (sid) => {
-    await press(`#tabs .tab[data-sid="${sid}"]`);
+    await press(`#list .term[data-sid="${sid}"]`);
     await until(async () => (await current()) === sid);
     await sleep(200);
   };
@@ -346,7 +346,7 @@ const steps = async (p, d) => {
   );
 
   // The agent is closed while the menu is open.
-  const tabOf = (a) => `document.querySelector('#tabs .tab[data-sid="${a}"]')`;
+  const tabOf = (a) => `document.querySelector('#list .term[data-sid="${a}"]')`;
   /** Where the item of an agent stands in the open menu, and whether a press in its middle would reach it; null: no item. */
   const menuPlace = (a) =>
     js(`(() => {
@@ -363,7 +363,7 @@ const steps = async (p, d) => {
   await d.c.request('kill', { sid: agentTwo });
   // The answer to `kill` comes at once, the end of the program later: on Windows the daemon first asks PowerShell whose
   // the process is. Until the end the tab is alive for the window and for main, and a paste into it is taken.
-  const ended = await until(() => js(`${tabOf(agentTwo)}?.dataset.state === 'exited'`), 150);
+  const ended = await until(() => js(`${tabOf(agentTwo)}?.querySelector('.st')?.dataset.state === 'exited'`), 150);
   const ms = Date.now() - from;
   const still = await menuItems();
   const after = await menuPlace(agentTwo);
