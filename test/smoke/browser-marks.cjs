@@ -415,6 +415,8 @@ const steps = async (p, d) => {
   );
   fs.unlinkSync(path.join(BIN, 'die'));
 
+  // The tab opened last. Not the last row: the pages stand under the agents in the list.
+  let newest;
   for (const [kind, title] of [
     ['claude', 'New Claude Code'],
     ['codex', 'New Codex'],
@@ -426,6 +428,7 @@ const steps = async (p, d) => {
     await choose(`new:${kind}`);
     await until(() => readBin(`${kind}.got`).includes(String.fromCharCode(27) + '[201~'), 300);
     const now = await strip();
+    newest = now.find((x) => !before.includes(x));
     check(
       `B6: "${title}" starts an agent only when chosen and pastes the marks once its input line stands, with no Enter`,
       readBin(`${kind}.got`).includes('make it red') &&
@@ -445,7 +448,7 @@ const steps = async (p, d) => {
   // at once and ends the program about a second later.
   await show(sid);
   await hush(sid);
-  const ending = (await strip()).at(-1);
+  const ending = newest;
   await openSend();
   const gotCodex = readBin('codex.got');
   await js(`(window.closing = window.kermach.term.close(${JSON.stringify(ending)}).catch(() => null), 0)`);
