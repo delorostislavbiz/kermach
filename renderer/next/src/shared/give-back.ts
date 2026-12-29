@@ -1,5 +1,5 @@
-// Where the focus goes when the menu on the kit has gone. The kit has a way of its own, which does not know of `whenFree`
-// (surface.ts) and comes a frame later: here it has nothing to give back to.
+// Where the focus goes when a menu or a dialog on the kit has gone. The kit has a way of its own, which does not know of
+// `whenFree` (surface.ts) and comes a frame later: here it has nothing to give back to.
 // - It goes where the last letters went. The press that opens a menu has often taken it from there already: a press on a
 //   row, a button or a panel moves it, and the menu comes after. So the page remembers what had it when the press began.
 // - A press that puts it into a field or a terminal is a choice of the person, and stays.
@@ -7,7 +7,7 @@
 //   are not for the tab before.
 import { Effect, Stream } from 'effect';
 import { Mount } from 'effect/ui';
-import { whenFree } from './surface.ts';
+import { isOpen, whenFree } from './surface.ts';
 
 /** Whether the focus is nowhere: what had it has gone from the page. */
 const lost = (doc: Document): boolean => !doc.activeElement || doc.activeElement === doc.body;
@@ -19,7 +19,7 @@ const takesLetters = (el: Element | null): boolean =>
 /** What had the focus when the last press began. A key ends it: what a key opens, it opens from where the focus is. */
 const pressedFrom = new WeakMap<Document, Element>();
 
-/** The page remembers it for its menus, from its start on: when a menu comes, it is too late to ask. */
+/** The page remembers it for its menus and dialogs, from its start on: when one comes, it is too late to ask. */
 export const rememberPresses = (doc: Document): void => {
   // The focus has left the page of a site before a press beside it is told; the site hears of it only after the press.
   let site: Element | null = null;
@@ -40,16 +40,18 @@ export const rememberPresses = (doc: Document): void => {
   doc.addEventListener('keydown', () => void pressedFrom.delete(doc), { capture: true });
 };
 
-/** Who may have the focus after a menu that opens now, the first one that can take it. */
+/** Who may have the focus after a menu or a dialog that opens now, the first one that can take it. */
 export const giveBackTo = (doc: Document): readonly Element[] => {
   const now = doc.activeElement;
   const from = takesLetters(now) ? null : (pressedFrom.get(doc) ?? null);
+  // The keys were the page's before the mouse pressed a button: the button must not have its arrows and its Enter after it.
+  if (from === doc.body && now?.tagName === 'BUTTON') return [];
   return (takesLetters(from) ? [from, now] : [now, from]).filter((el) => !!el);
 };
 
 /**
- * The repeats of a key that is still down when the menu comes or goes are for nobody: they would choose its first item, go
- * on into the terminal, or answer the dialog that an item opens. The next press ends it.
+ * The repeats of a key that is still down when the menu or the dialog comes or goes are for nobody: they would choose the
+ * first item of a menu, go on into the terminal, or answer the dialog that an item opens. The next press ends it.
  */
 const dropRepeats = (doc: Document): void => {
   const win = doc.defaultView;
@@ -65,8 +67,8 @@ const dropRepeats = (doc: Document): void => {
 const CHOOSING = ['pointerup', 'click', 'keydown'] as const;
 
 /**
- * What the kit leaves to the page. The focus goes back to where the letters went before the menu, when no menu and no dialog
- * is open any more (D-051, D-053), and only if nobody has taken it since. A key the menu took stays in it: Enter closes the
+ * What the kit leaves to the page. The focus goes back to where the letters went before it, when no menu and no dialog
+ * is open any more (D-051, D-053), and only if nobody has taken it since. A key it took stays in it: Enter closes a
  * menu before the page hears the press, and a shortcut of the page would take it for its own.
  * `beforeCommit`: the kit moves the focus after the commit.
  */
@@ -93,7 +95,16 @@ export const GiveBack = Mount.makeStream('GiveBack', { beforeCommit: true }, (no
         dropRepeats(node.ownerDocument);
         // Heard on the window, before the kit: it chooses in the same event, and the menu has gone after it.
         for (const type of CHOOSING) node.ownerDocument.defaultView?.addEventListener(type, chosen, { capture: true });
-        return giveBackTo(node.ownerDocument);
+        const now = node.ownerDocument.activeElement;
+        const before = [...giveBackTo(node.ownerDocument)];
+        // A dialog that takes longer to come than the menu that opened it: the menu has given the focus back meanwhile.
+        const comes = ({ relatedTarget: from }: FocusEvent): void => {
+          if (!(from instanceof Element) || from === now || node.contains(from)) return;
+          if (takesLetters(from)) before.unshift(from);
+          else before.push(from);
+        };
+        node.addEventListener('focusin', comes, { once: true });
+        return before;
       }),
       (before) =>
         Effect.sync(() => {
@@ -101,12 +112,15 @@ export const GiveBack = Mount.makeStream('GiveBack', { beforeCommit: true }, (no
           for (const type of CHOOSING) doc.defaultView?.removeEventListener(type, chosen, { capture: true });
           // The terminal of a tab that has left the screen takes no focus: then the next one is asked.
           const back = (): void => {
+            if (isOpen(doc)) return wait();
             for (const el of before)
               if (lost(doc) && el instanceof HTMLElement && el.isConnected) el.focus({ preventScroll: true });
           };
+          const wait = (): void => void whenFree(doc, () => queueMicrotask(back));
           // After this update: an item of the menu may open a dialog in it, and that one is waited for too. And again after
-          // the last of them has gone from the page. A plugin's own question, which `whenFree` does not know, keeps the focus.
-          if (!leads) queueMicrotask(() => whenFree(doc, () => queueMicrotask(back)));
+          // the last of them has gone from the page: another may have come in its place. A plugin's own question, which
+          // `whenFree` does not know, keeps the focus.
+          if (!leads) queueMicrotask(wait);
           dropRepeats(doc);
         }),
     );

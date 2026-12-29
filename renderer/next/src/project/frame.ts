@@ -1558,7 +1558,7 @@ const ProjectNoDeps = Html.component({
       ),
     AskedRightMore: ($, { x, y }) =>
       $.model.panel.rows.more.length ? $.evolve({ panel: { ...$.model.panel, more: { x, y } } }) : $.model,
-    // Esc gives the focus back (project-page.js:2145); a press outside takes it from the terminal itself.
+    // Esc asks the terminal to take the focus (project-page.js:2145); after a press outside the menu itself gives it back.
     ChoseRightMore: ($, { id, esc }) => {
       const p = { ...$.model.panel, more: null };
       return $.evolve({ panel: id ? asked(p, 'row', id) : p, focus: $.model.focus + (esc ? 1 : 0) });
