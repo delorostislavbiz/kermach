@@ -441,6 +441,30 @@ const steps = async (p, d) => {
     );
   }
 
+  // The program closes the tab of an agent and the person chooses that agent before it has ended (#385): the daemon answers
+  // at once and ends the program about a second later.
+  await show(sid);
+  await hush(sid);
+  const ending = (await strip()).at(-1);
+  await openSend();
+  const gotCodex = readBin('codex.got');
+  await js(`(window.closing = window.kermach.term.close(${JSON.stringify(ending)}).catch(() => null), 0)`);
+  await choose(`a:${ending}`);
+  const alive = (await d.c.request('list', {})).sessions.some((x) => x.sid === ending && x.alive !== false);
+  const toEnding = await settled(
+    () => line(sid),
+    (t) => t !== '',
+  );
+  await js('window.closing.then(() => 0)');
+  check(
+    'B6: an agent whose tab is being closed gets no marks: the line says its tab is closed, and the list stays',
+    alive &&
+      /Вкладка агента закрылась/.test(toEnding) &&
+      (await notes()).rows.length === 1 &&
+      readBin('codex.got') === gotCodex,
+    JSON.stringify({ alive, toEnding, more: readBin('codex.got').slice(gotCodex.length) }),
+  );
+
   // ---- B7. Bookmarks.
   await show(sid);
   await press(`${pane(sid)} .bnhead [data-a="clear"]`);

@@ -275,6 +275,7 @@ Only when small. None of them holds the release.
    would end it; its licence must allow that.
 2. #354 (a rename that fails once leaves `sessions.json` old), #385 (marks for an agent that is being closed), #412 (the hint of a
    link).
+   **Done:** #354 and #385. #412 waits: xterm keeps the cell of the last link in a private field, there is no small way.
 3. The reason why an agent did not start has a Russian «и» in the other three languages too: "no codex.exe и codex.cmd in PATH"
    (`main/find-program.ts:139`). With step 10, which shows the reason in the row.
 4. Automations of a project with a network path can hold the whole program for about 20 seconds when the server does not answer:
