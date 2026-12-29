@@ -75,12 +75,12 @@ const casesFiles = (dir = path.join(NEXT, 'src')): string[] =>
           : [],
     );
 const DEV_SHEETS = '../../renderer/next/vite.dev.sheets.ts';
-/** The `<style>`s with rules, not only `@import`s, and the `<body>` tag. */
+/** The `<style>`s with rules, not only `@import`s, and the `<body>` tag after the head: a comment of a rule names the tag too. */
 const own = (html: string) => [
   ...[...uncommented(html).matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
     .map((m) => (m[1] ?? '').trim())
     .filter((s) => !/^(@import[^;]*;\s*)+$/.test(s)),
-  /<body\b[^>]*>/.exec(html)?.[0],
+  /<\/head>\s*(<body\b[^>]*>)/.exec(html)?.[1],
 ];
 /**
  * The own rules and `<body>` of a page as a Case needs them: a Case is mounted into #root, not #app, and its page is never
@@ -117,6 +117,7 @@ describe('the look of the workbench: the sheets of the built pages', () => {
 
   it("each workbench page has its page's own rules and <body> as they are: the sheets lay out the children of <body>", () => {
     expect(own(read('projects.html'))[0]).toMatch(/#app > \*/);
+    expect(own(read('projects.html')).at(-1)).toBe('<body class="projwin">');
     expect(own(read('workbench.html'))).toEqual(own(read('projects.html')));
     expect(fs.existsSync(path.join(NEXT, 'workbench-project.html'))).toBe(true);
     expect(own(read('workbench-project.html'))).toEqual(own(read('project.html')));
@@ -133,6 +134,7 @@ describe('the look of the workbench: the sheets of the built pages', () => {
       const bare =
         '<!doctype html>\n<html>\n<head><meta charset="utf-8"><title>Workbench</title></head>\n<body></body>\n</html>\n';
       let count = 0;
+      const noLayer = new Set<string>();
       for (const file of casesFiles()) {
         const folder = path.relative(path.join(NEXT, 'src'), file).split(path.sep)[0] as string;
         const page = PAGE_OF_FOLDER[folder];
@@ -140,8 +142,11 @@ describe('the look of the workbench: the sheets of the built pages', () => {
         const want = sheetsOf(read(BUILT[page as keyof typeof BUILT])).map((s) => addressOf(s, '/x.html'));
         const names = new Set<string>();
         const collect = (v: unknown, depth: number): void => {
-          if (Case.isCase(v)) names.add((v as { name: string }).name);
-          else if (depth > 0 && v && typeof v === 'object')
+          if (Case.isCase(v)) {
+            const c = v as { name: string; layer?: unknown };
+            names.add(c.name);
+            if (c.layer === undefined) noLayer.add(c.name.split('/')[0] as string);
+          } else if (depth > 0 && v && typeof v === 'object')
             for (const inner of Object.values(v)) collect(inner, depth - 1);
         };
         collect(await import(file), 2);
@@ -157,6 +162,8 @@ describe('the look of the workbench: the sheets of the built pages', () => {
         }
       }
       expect(count).toBeGreaterThan(10);
+      // A Case without the services of a page is empty. These wait for their parts on the kit; a new one brings its layer.
+      expect([...noLayer].sort()).toEqual(['Confirm', 'Menu', 'Rename']);
       // `?page=` draws a shared component as on the other page.
       const projects = sheetsOf(read('projects.html')).map((s) => addressOf(s, '/x.html'));
       const url = '/__workbench/Menu/all';
