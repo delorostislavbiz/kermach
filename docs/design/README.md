@@ -1,7 +1,8 @@
 # Design: the project window of 1.5.0
 
 The pattern for steps 10, 11 and 12 of [`docs/plan-1.5.0.md`](../plan-1.5.0.md). If a picture and the plan disagree, the plan wins.
-If the build has to differ from a picture, say so in the request, and we change the drawing. You do not need pen.dev for anything.
+If the build has to differ from a picture, say so in the request, and we change the drawing. pen.dev is not required,
+but you may use it to compare the drawing with the build.
 
 | Picture | Step | What it shows |
 |---|---|---|
