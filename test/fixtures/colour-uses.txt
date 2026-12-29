@@ -791,7 +791,6 @@ html,body { background: var(--bg); color: var(--text) }
 .dlg .set-pane .set-off { color: var(--muted) }
 .dlg .dirs .dirh { color: var(--muted) }
 .dlg .dirs .dire { color: var(--danger,#e5484d) }
-html:not(:is([data-ui="kermach"],[data-ui="termius"])) .dlg .agt .arow > input { accent-color: var(--accent) }
 .dlg .agt .chk.cur { outline: var(--accent) }
 .dlg .agt .open,.dlg .agt .mng,.dlg .cxh .re,.dlg .agt .how button { border: rgba(var(--muted-rgb),0.25); background: none; color: var(--text) }
 .dlg .agt .open:hover,.dlg .agt .mng:hover,.dlg .cxh .re:hover,.dlg .agt .how button:hover { background: var(--hover) }
@@ -1007,7 +1006,7 @@ html:is([data-ui="kermach"],[data-ui="termius"]) { --r-sm: var(--corner,6px) !im
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(input[type="checkbox"].k-switch,.dlg .chk input[type="checkbox"]) { border: 0; background: var(--off) }
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(input[type="checkbox"].k-switch,.dlg .chk input[type="checkbox"])::before { background: var(--knob) }
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(input[type="checkbox"].k-switch,.dlg .chk input[type="checkbox"]):checked { background: var(--accent) }
-html:is([data-ui="kermach"],[data-ui="termius"]) :is(input[type="checkbox"].k-switch,.dlg .chk input[type="checkbox"]):focus-visible { outline: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(input[type="checkbox"].k-switch,.dlg .chk input[type="checkbox"]):is(:focus-visible,:focus-visible > *) { outline: var(--accent) }
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(input[type="checkbox"].k-switch,.dlg .chk input[type="checkbox"]):disabled { opacity: 0.45 }
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-seg,.dlg .seg) { border: var(--line-strong); background: none }
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-seg,.dlg .seg) > button { border: 0; background: none; color: var(--text) }

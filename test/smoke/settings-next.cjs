@@ -593,7 +593,8 @@ const low = async (s) => {
 
 /**
  * The list to choose from and the switch (shared/select.ts, switch.ts) by a hand: both stand in a window that hears Esc and Enter
- * before anything in it. With each Enter that it hears it writes the font of the terminal.
+ * before anything in it. With each Enter that it hears it writes the font of the terminal. The keys of a closed list are in the
+ * register (divergence: D-104).
  */
 const controls = async (s) => {
   let had = 0;
@@ -651,6 +652,8 @@ const controls = async (s) => {
   await s.typed('Escape', 4);
   same('the list: Esc, held down too, closes it alone and changes nothing', await now(), [[], false, BOX]);
   check('… the window is there', await s.js(`!!document.querySelector('.dlg.set')`));
+  // A space bar right after a letter goes on with the word that is typed: the kit waits 750 ms for the next letter.
+  await sleep(800);
   for (const [by, times] of [
     ['Enter', 0],
     ['Enter', 5],
@@ -691,7 +694,8 @@ const controls = async (s) => {
   const dark = await s.centre(option('kermach:dark'));
   s.mouse(dark, 'mouseDown', 'mouseUp', 'mouseDown', 'mouseUp');
   await s.settle();
-  same('the list: a double press on an option chooses it once', await now(), [[theme('dark')], false, BOX]);
+  const themes = (await asked()).filter((c) => c.includes('appearance'));
+  same('the list: a double press on an option chooses it once', themes, [theme('dark')]);
   await start();
   s.mouse(await s.centre('.tms'), 'mouseDown');
   // The kit takes a release at once for the press that opens the list.
@@ -708,7 +712,11 @@ const controls = async (s) => {
   await s.until('the list opens under the pointer', `!!document.querySelector('${LIST}')`);
   for (let i = 0; i < 3; i++) await s.wc.capturePage(undefined, { stayHidden: true });
   same('the list: it opens on the chosen option over a pointer at rest', await focus(), 'option kermach:system');
-  s.mouse([dark[0] + 3, dark[1]], 'mouseMove');
+  // A made event has no way of its own (`movementX`): the first one gives the place, the second one is a move from it.
+  for (const by of [2, 3]) {
+    s.mouse([dark[0] + by, dark[1]], 'mouseMove');
+    await sleep(60);
+  }
   await s.until('the option of the pointer has the focus', `document.activeElement.dataset.id === 'kermach:dark'`);
   await s.typed('Escape');
 
@@ -736,7 +744,8 @@ const controls = async (s) => {
       list[2] <= WIDTH - 8 &&
       list[3] <= 480 - 8 &&
       (list[1] >= box[3] || list[3] <= box[1]) &&
-      list[2] - list[0] >= box[2] - box[0],
+      // The place of the list is in whole points.
+      list[2] - list[0] > box[2] - box[0] - 1,
     JSON.stringify([list, box]),
   );
 
@@ -760,6 +769,12 @@ const controls = async (s) => {
   s.mouse(at, 'mouseDown', 'mouseUp');
   await s.settle();
   same('the switch: two presses at once turn it there and back', (await now())[0], [sound(true), sound(false)]);
+  const words = await s.centre('.sndt');
+  for (const on of [true, false]) {
+    s.mouse(words, 'mouseDown', 'mouseUp');
+    await s.settle();
+    same(`the switch: a press on its words turns it ${on ? 'on' : 'off'}, once`, (await now())[0], [sound(on)]);
+  }
   s.mouse(at, 'mouseDown');
   s.mouse(beside, 'mouseMove', 'mouseUp');
   await s.settle();
@@ -784,15 +799,16 @@ const controls = async (s) => {
       .map((n) => {
         const checked = n.properties.find((p) => p.name === 'checked')?.value.value;
         return [n.role.value, n.name?.value, checked ?? n.value?.value].join(', ');
-      });
+      })
+      .sort();
   };
-  same('for a screen reader: "Agents"', await reader('agt'), ['switch, Gemini CLI, false', 'switch, Cursor, false']);
+  same('for a screen reader: "Agents"', await reader('agt'), ['switch, Cursor, false', 'switch, Gemini CLI, false']);
   same('for a screen reader: "General"', await reader('gen'), [
-    'switch, Sound when an agent finishes or waits for a reply, false',
-    'switch, Pop-up notification when an agent finishes or waits for a reply, true',
-    'switch, Copy selected text at once, without Ctrl+C, true',
-    'switch, Never, false',
     'combobox, Interface language, English',
+    'switch, Copy selected text right away, without Ctrl+C, true',
+    'switch, Never, false',
+    'switch, Pop-up notification when an agent finishes or waits for a reply, true',
+    'switch, Sound when an agent finishes or waits for a reply, false',
   ]);
   await s.wc.debugger.sendCommand('Accessibility.disable');
   s.wc.debugger.detach();

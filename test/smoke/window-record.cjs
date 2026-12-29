@@ -47,7 +47,8 @@ const read = (parts, { out = '', focus = false }) => {
       if (el.role && el.role !== 'separator') said.push(`as ${el.role}`);
       if (el.ariaHasPopup) {
         const its = el.getAttribute('aria-controls');
-        said.push(`opens a ${el.ariaHasPopup}${its ? `, #${its}` : ''}`);
+        // Effect makes the ids that begin with `_`: they are long, and say only that it is open.
+        said.push(`opens a ${el.ariaHasPopup}${!its ? '' : its.startsWith('_') ? ', open' : `, #${its}`}`);
       }
       if (el.ariaLabel) said.push(`<${el.ariaLabel}>`);
       if (el.title) said.push(`{${el.title}}`);

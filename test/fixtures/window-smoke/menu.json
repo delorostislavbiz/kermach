@@ -324,11 +324,8 @@
 "\"Telegram\"",
 "\"Appearance\"",
 "\"Theme\"",
-"() = kermach:light",
-"\"Match system\" = kermach:system",
-"\"Light\" = kermach:light",
-"\"Dark\" = kermach:dark",
-"\"Termius Dark\" = termius",
+"as combobox opens a listbox <Theme>",
+"\"Light\"",
 "\"Window font size\"",
 "\"90 %\"",
 "chosen \"100 %\"",
@@ -387,7 +384,7 @@
 "move to a collapsed group": ["289-293 220 294 214 220 12 295-296 222 297 16 311 298 17 312 299 172 210 2 211-214 129 168 215-219 16 311 231-232 219 17 312 285 224 286 226-230 233-276 287-288 313-314",{"asked":[["setGroup","<filler-12>","<group Clients>"],["collapse",["<group Clients>"],false]]}],
 "turn on change history": ["",{"asked":[["enableHistory","<filler-10>"]],"notice":""}],
 "pin": ["",{"asked":[["update","<filler-11>",{"pinned":true}]],"notice":""}],
-"settings: opened by the button of the header": ["18 315 20 316-319 218 320-349",{"asked":[],"focus":"div.dlg.set"}],
+"settings: opened by the button of the header": ["18 315 20 316-319 218 320-346",{"asked":[],"focus":"div.dlg.set"}],
 "settings: closed by Esc": ["",{"asked":[],"focus":"body.projwin"}]
 }
 }
