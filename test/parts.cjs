@@ -61,8 +61,20 @@ const PARTS = [
       'test/unit/update-stop.test.mts',
     ],
   },
-  // About 215 s, and copy-settings alone takes 205 of them.
-  { name: '3', folders: [], files: ['test/unit/copy-settings.test.mts', 'test/unit/roadmap-tab-moved.test.mts'] },
+  // copy-settings alone takes about 205 s. The tests of `kermach code` start the command, git and the map process, some of them
+  // through test/kermach-code.ts or the host of the map: about 95 s over the four files on a laptop. roadmap-tab-moved takes about 10 s.
+  {
+    name: '3',
+    folders: [],
+    files: [
+      'test/unit/copy-settings.test.mts',
+      'test/unit/roadmap-code-cli.test.mts',
+      'test/unit/roadmap-codemap-rust.test.mts',
+      'test/unit/roadmap-codemap-skip.test.mts',
+      'test/unit/roadmap-codemap-web.test.mts',
+      'test/unit/roadmap-tab-moved.test.mts',
+    ],
+  },
 ];
 
 /** What vitest takes for a test file when the config names nothing (`configDefaults.include`). */

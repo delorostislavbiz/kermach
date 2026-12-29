@@ -43,7 +43,7 @@ Do not write the session log (`SESSION.md`, `SESSION-now.md` and the like): the 
    - do not repeat a dead end;
    - a record contradicts the card — do not act silently: name the contradiction in "What was done" or ask the human.
 5. The card or overview refers to a file — open it, do not judge by the name.
-6. Where things are in the code — `kermach code find NAME`, `kermach code callers NAME`, `kermach code words "words"`. No code map — search as usual.
+6. Where things are in the code — `kermach code find NAME`, `kermach code callers NAME`, `kermach code words "words"`. For a shorter answer: `--in folder`, `--short` (file and line), `--count` (the count only). No code map — search as usual.
 7. If the overview names a search over past conversations — use it too when the card refers to a past decision.
 
 ### Work

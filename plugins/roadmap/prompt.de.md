@@ -43,7 +43,7 @@ Das Sitzungsprotokoll (`SESSION.md`, `SESSION-now.md` und Ähnliches) schreibst 
    - eine Sackgasse wiederhole nicht;
    - ein Eintrag widerspricht der Karte — handle nicht stillschweigend: nenne den Widerspruch in „Was erledigt wurde" oder frage den Menschen.
 5. Karte oder Übersicht verweist auf eine Datei — öffne sie, urteile nicht nach dem Namen.
-6. Wo was im Code ist — `kermach code find NAME`, `kermach code callers NAME`, `kermach code words "Wörter"`. Keine Code-Karte — suche wie üblich.
+6. Wo was im Code ist — `kermach code find NAME`, `kermach code callers NAME`, `kermach code words "Wörter"`. Kürzere Antwort: `--in Ordner`, `--short` (Datei und Zeile), `--count` (nur die Anzahl). Keine Code-Karte — suche wie üblich.
 7. Nennt die Übersicht eine Suche in früheren Gesprächen — suche auch damit, wenn die Karte auf eine frühere Entscheidung verweist.
 
 ### Arbeit
