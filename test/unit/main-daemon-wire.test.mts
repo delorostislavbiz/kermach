@@ -136,6 +136,25 @@ describe.each(Object.entries(CLIENTS))('the wire client %s', (_name, make) => {
   });
 });
 
+describe('the tabs that were told to end (#385)', () => {
+  it('from the command to the exit; a refused command leaves the tab as it was', async () => {
+    const s = new FakeSocket();
+    const c = new DaemonClient(s as any);
+    const a = c.request('kill', { sid: 'a' });
+    expect([...c.ending]).toEqual(['a']);
+    s.feed('{"id":1,"ok":true}\n');
+    await a;
+    // The answer comes at once, the end about a second later.
+    expect([...c.ending]).toEqual(['a']);
+    const b = c.request('kill', { sid: 'b' });
+    s.feed('{"id":2,"ok":false,"error":"no such tab"}\n');
+    await expect(b).rejects.toThrow('no such tab');
+    expect([...c.ending]).toEqual(['a']);
+    s.feed('{"ev":"exit","sid":"a","code":0}\n');
+    expect([...c.ending]).toEqual([]);
+  });
+});
+
 describe('the link’s hello over the wire client', () => {
   it('the limit is client.js ANSWER_MS', () => {
     expect(ANSWER_MS).toBe(legacy.ANSWER_MS);

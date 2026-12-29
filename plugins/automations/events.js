@@ -26,6 +26,9 @@
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
+const dirAlive = require('../../dist/main/dir-alive');
+/** The project is on a server that does not answer now. @param {string} p */
+const silent = (p) => !!p && dirAlive.isNet(p) && !dirAlive.ok(p);
 
 /** The quiet time after "finished" before a turn counts as finished: done arrives several times (the title, the Stop hook). */
 const PAUSE_MS = 5000;
@@ -282,7 +285,7 @@ function createHub(c) {
     for (const p of projects()) {
       const key = path.resolve(p).toLowerCase();
       seen.add(key);
-      const file = headLog(p);
+      const file = silent(p) ? '' : headLog(p); // when the server answers again, the journal is remembered anew
       let size = -1;
       try { size = file ? fs.statSync(file).size : -1; } catch {}
       const was = heads.get(key);
@@ -324,6 +327,8 @@ function createHub(c) {
     /** @type {{ kind: string, from: string, chain: string[], detail: string }[]} */
     const evs = [];
     for (const id of ids) {
+      // The server of the project is silent: its runs are unknown. Counted as "none", the old ones would look new when it answers.
+      if (silent((reg[id] || {}).project || '')) continue;
       const newest = store.runDirs(c.dataDir, id)[0] || '';
       if (!lasts.has(id)) { lasts.set(id, newest); continue; }
       if (!newest || newest === lasts.get(id)) continue;
@@ -606,7 +611,8 @@ function createHub(c) {
   };
 
   /** Stops watching the boards (the program exits, probes). */
-  const close = () => { for (const b of boards.values()) { b.closed = true; b.close(); } boards.clear(); for (const s of folders.values()) unwatch(s); folders.clear(); };
+  let closed = false;
+  const close = () => { closed = true; for (const b of boards.values()) { b.closed = true; b.close(); } boards.clear(); for (const s of folders.values()) unwatch(s); folders.clear(); };
 
   // ——— Watching a folder (t1918, item 8) ———
   const quietMs = c.folderQuietMs || FOLDER_QUIET_MS;
@@ -838,7 +844,7 @@ function createHub(c) {
   };
 
   /** One watching round: git, the chain, the "Roadmap" boards and the folders. An error becomes a journal line and the watching goes on. */
-  const tick = () => {
+  const round = () => {
     try { pollGit(); } catch (e) { log(`журналы git: ${e instanceof Error ? e.message : e}`); }
     try { pollChain(); } catch (e) { log(`итоги прогонов: ${e instanceof Error ? e.message : e}`); }
     // Building the automation list reads files: the boards and the folders are reviewed from a single read.
@@ -850,6 +856,25 @@ function createHub(c) {
     try { pollWait(); } catch (e) { log(`ожидание ответа карт: ${e instanceof Error ? e.message : e}`); }
     try { pollStalls(); } catch (e) { log(`вставшие карты: ${e instanceof Error ? e.message : e}`); }
     try { pollFolders(); } catch (e) { log(`папки: ${e instanceof Error ? e.message : e}`); }
+  };
+
+  /** The question to the servers that has no answer yet. @type {Promise<void> | null} */
+  let asking = null;
+  /**
+   * A round reads the project folders and the watched folders in the main process, so the network ones are asked first, with a limit of time.
+   * Without a network folder the round goes at once, as before.
+   */
+  const tick = () => {
+    if (asking) return asking;
+    /** @type {string[]} */
+    let net = [];
+    try {
+      const reg = Object.values(store.registry(c.dataDir)).map((r) => String((r && r.project) || ''));
+      net = [...projects(), ...reg, ...[...folders.values()].map((s) => s.dir)].filter((p) => dirAlive.isNet(p));
+    } catch (e) { log(`папки проектов: ${e instanceof Error ? e.message : e}`); }
+    if (!net.length) return round();
+    asking = dirAlive.refresh(net).then(() => { if (!closed) round(); }).finally(() => { asking = null; });
+    return asking;
   };
 
   /** A tab: the turn is finished or waiting for an answer. @param {{ kind: string, project: string, detail: string }} ev */
