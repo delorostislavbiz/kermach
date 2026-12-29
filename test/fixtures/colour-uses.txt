@@ -1032,15 +1032,10 @@ html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-field,.dlg .field):focus
 @keyframes kSide | to { opacity: 1 }
 @keyframes kPop | from { opacity: 0 }
 @keyframes kPop | to { opacity: 1 }
-@keyframes kRing | 0% { opacity: 0.55 }
-@keyframes kRing | 100% { opacity: 0 }
-@keyframes kBreathe | 0%,100% { opacity: 1 }
-@keyframes kBreathe | 50% { opacity: 0.35 }
 @keyframes kFrame | 0%,100% { opacity: 0 }
 @keyframes kFrame | 50% { opacity: 1 }
 @keyframes kBlink | 0%,49% { opacity: 0.85 }
 @keyframes kBlink | 50%,100% { opacity: 0 }
-@media (prefers-reduced-motion: reduce) | html:is([data-ui="kermach"],[data-ui="termius"]) .k-ring { opacity: 0 }
 html .pane.tinted:not(.page)::before { border: var(--tab-c) }
 #tabs.fade-s { -webkit-mask-image: transparent #000 }
 #tabs.fade-e { -webkit-mask-image: #000 transparent }

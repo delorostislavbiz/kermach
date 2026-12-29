@@ -17,7 +17,7 @@ import type { Html } from 'effect/ui/html';
 import { msg, type Text, type Translator } from '../shared/i18n.ts';
 import { DEFAULT_COLOR, iconView, type Own, safeColor } from '../shared/icons.ts';
 import { colorOf, type LookValue } from '../shared/look.ts';
-import { stateShapes, stateColor, stateWord, type StateName } from '../shared/states.ts';
+import { stateSign, stateColor, stateWord, type StateName } from '../shared/states.ts';
 import { TESTID } from '../shared/testids.ts';
 import { sign } from '../shared/sign.ts';
 import type { Mate } from './companions.ts';
@@ -65,10 +65,7 @@ export const stateHint = (tr: Translator, p: Pane, k: StateName): string =>
 
 /** The drawing of a state (`glyph`). */
 export const glyph = <M>(h: Html.H<M>, look: LookValue, k: StateName) =>
-  h
-    .el('svg')
-    .attrs({ class: 'sg', width: '12', height: '12', viewBox: '0 0 12 12' })
-    .children(...stateShapes(h, look, k));
+  stateSign(h, look, k, 12);
 
 /** The header of a terminal in a part of a layout (`.phead`, D-9): the colour dot, the name and "· state" (project-page.js:903). */
 export const paneHead = <M>(h: Html.H<M>, tr: Translator, p: Pane) => {

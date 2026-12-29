@@ -23,7 +23,7 @@ import type { Translator } from '../shared/i18n.ts';
 import { ProjectArt, safeColor } from '../shared/icons.ts';
 import type { LookValue } from '../shared/look.ts';
 import type { MenuEntry } from '../shared/menu.ts';
-import { stateShapes } from '../shared/states.ts';
+import { stateSign } from '../shared/states.ts';
 import { sign } from '../shared/sign.ts';
 
 /** The settings of the section, as main keeps them (contract/shapes.ts Rail). */
@@ -249,12 +249,7 @@ export const railView = <M>(h: Html.H<M>, p: RailProps<M>) => {
           ),
         h.span.class('n').children(r.name),
         h.span.class('d').children(
-          code
-            ? h
-                .el('svg')
-                .attrs({ width: '12', height: '12', viewBox: '0 0 12 12' })
-                .children(...stateShapes(h, p.look, code))
-            : null,
+          code ? stateSign(h, p.look, code, 16) : null,
         ),
         h.span.class('k').children(has ? String(r.tabs || 0) : '–'),
       );

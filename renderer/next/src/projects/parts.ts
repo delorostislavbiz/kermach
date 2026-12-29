@@ -7,7 +7,7 @@ import { agentId, logoOf, logoView } from '../shared/agents.ts';
 import type { Translator } from '../shared/i18n.ts';
 import { iconView } from '../shared/icons.ts';
 import { toneOf, type LookValue } from '../shared/look.ts';
-import { stateColor, stateShapes, stateWord, type StateName } from '../shared/states.ts';
+import { stateColor, stateSign, stateWord, type StateName } from '../shared/states.ts';
 import { TESTID } from '../shared/testids.ts';
 import type { Waiting } from './asks.ts';
 import { bgOf, inOrder, kindsOf, shownStates, statesOf, type List, type Project } from './feed.ts';
@@ -60,10 +60,7 @@ export const tinted = <M>(
   size: number,
 ) => iconView(h, {}, name, { color: toneOf(d.look, tone, base), size });
 export const stateIcon = <M>(h: Html.H<M>, d: Draw, name: StateName) =>
-  h
-    .el('svg')
-    .attrs({ width: '12', height: '12', viewBox: '0 0 12 12' })
-    .children(...stateShapes(h, d.look, name));
+  stateSign(h, d.look, name, 16);
 
 /** "Waiting for you" (t1127): the conversations of History, not the states of the tabs. Nothing for none. */
 export const waitBadge = <M>(h: Html.H<M>, d: Draw, id: string) => {
