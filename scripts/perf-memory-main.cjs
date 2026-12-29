@@ -17,6 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Module = require('node:module');
 const side = require('./perf-term-side.cjs');
+const newTabMenu = require('../test/smoke/new-tab.cjs');
 
 const NOTES = String(process.env.PM_NOTES);
 const note = (m) => {
@@ -160,8 +161,7 @@ const until = async (ask, ms = 120000) => {
 };
 const press = (selector) =>
   js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (el) el.click(); return !!el; })()`);
-const ready = () =>
-  until(() => js("!!window.__pmTimers && !!document.getElementById('addShell') && !!document.getElementById('plus')"));
+const ready = () => until(() => js("!!window.__pmTimers && document.documentElement.hasAttribute('data-ready')"));
 const tabsNow = () => js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
 
 async function sample(minute, phase) {
@@ -212,8 +212,7 @@ const mine = [];
 
 async function openTab(client) {
   const before = new Set(await tabsNow());
-  await press('#newTab');
-  await press('#addShell');
+  await js(newTabMenu.choose('addShell'));
   const sid = await until(async () => (await tabsNow()).find((s) => !before.has(s)));
   if (!sid) throw new Error('a new tab did not come');
   opened++;

@@ -44,7 +44,7 @@ describe('the records of the legacy pages and of the legacy daemon', () => {
     expect(() => recorded('no-such-record').get('a')).toThrow('there is no record no-such-record.json');
     expect(() => recorded('keys').get('no such case')).toThrow('has no answer for');
     expect(() => recorded('keys').sameAll({})).toThrow();
-    expect(() => recordedCases('plus-menu').now('no such case', 1)).toThrow('has no answer for');
+    expect(() => recordedCases('tabs-drawings').now('no such case', 1)).toThrow('has no answer for');
     expect(() => recordedRuns('tabs-runs').now('no such run', [{}, [], []], true)).toThrow('has no answer for');
   });
 

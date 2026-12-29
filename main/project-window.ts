@@ -70,7 +70,9 @@ function register(c: Ctx) {
   serveProjects('project:info', (e) => {
     if (!sender.allowed(e, 'project:info')) return sender.refused();
     const p = byContents.get(e.sender.id);
-    return p ? { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon, image: p.image } : null;
+    if (!p) return null;
+    const { id, name, path: dir, color, icon, image, bypass } = p;
+    return { id, name, path: dir, color, icon, image, ...(bypass === true && { bypass }) };
   });
   serveWindows('win:icon', (e, dataUrl) => {
     if (!sender.allowed(e, 'win:icon')) return;

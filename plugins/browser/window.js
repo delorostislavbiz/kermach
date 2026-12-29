@@ -1469,7 +1469,7 @@
       if (!r || r.error) { host.log(`вкладки сайта не получены: ${r ? r.error : 'нет ответа'}`); return; }
       partition = String(r.partition);
       for (const x of r.tabs) open({ id: x.id, url: x.url, title: x.title, pos: x.pos, view: x.view, agent: x.agent, human: x.human, site: x.site, any: x.any, byAgent: x.byAgent, select: false });
-      plus = () => host.addButton('addBrowser', I18n.t('browser.brauzer', 'Browser'), () => open({ select: true }), { icon: 'globe', color: COLOR });
+      plus = () => host.addButton('addBrowser', I18n.t('browser.brauzer', 'Browser'), () => open({ select: true }), { icon: 'globe', color: COLOR, sign: 'globe', note: I18n.t('browser.plusNote', 'A page beside your work') });
       plus();
       // An agent opened or closed: "Screenshot" and "Pick element" become available or not.
       // A tab to the left was closed: the page shifted the places of site tabs (t133), and the file is rewritten.

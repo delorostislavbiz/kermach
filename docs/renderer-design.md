@@ -607,7 +607,9 @@ window is covered by the second driver (`project-three-tabs`) and the twin of T2
 - **`host.pages.addTab`, `removeTab`, `setTab`, `show` and `isActive`** are messages into the shell's tab model. A page
   tab gets a `.pane` element from the shell, in the panes list of 5.5, and the plugin gets it as `tab.pane`: the browser,
   credits and git write into it.
-- **`addButton` and `removeButton`** are items of the "+" menu in the model (P28, B12).
+- **`addButton` and `removeButton`** are items of the menu "New tab" in the model (P28, B12). Since 1.5.0 (D-103) "Browser" stands
+  by itself and the others in the menu beside "Another page". `note` (the line under the name) and `sign` (a drawing of Lucide)
+  are optional: an item without them has its name and its `icon`, as before.
 
 ### 6.3 The page surface beyond the host
 

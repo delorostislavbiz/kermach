@@ -17,6 +17,7 @@ const {
   run,
   PROJECT,
 } = require('./browser-common.cjs');
+const newTabMenu = require('./new-tab.cjs');
 const fs = require('fs');
 const path = require('path');
 
@@ -24,7 +25,7 @@ const path = require('path');
 const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
 
 const steps = async (p, d) => {
-  const { js, wc, press } = p;
+  const { js, wc, press, pick } = p;
   const hits = [];
   const server = require('http').createServer((q, res) => {
     hits.push(q.url);
@@ -73,9 +74,9 @@ const steps = async (p, d) => {
     if (keyCode) key(wc, keyCode);
   };
   /** Opens the item "Browser" of "+" and waits for the tab; its sid. */
-  const newTab = async (selector = '#addBrowser') => {
+  const newTab = async () => {
     const before = await strip();
-    await press(selector);
+    await pick('addBrowser');
     const now = await settled(strip, (o) => o.length === before.length + 1);
     return now.find((sid) => !before.includes(sid)) || '';
   };
@@ -96,25 +97,21 @@ const steps = async (p, d) => {
   // B12, the two places of "Browser": the item, read with the menu of "+" open, and the button of the strip (its `hidden`,
   // which the looks Kermach and Termius show by).
   const places = async () => {
-    await press('#newTab');
-    await sleep(200);
+    const menu = await js(newTabMenu.items);
     const got = await js(`(() => {
-      const items = [...document.querySelectorAll('#adds > *')].filter((x) => !x.hidden).map((x) => x.id);
       const button = document.getElementById('tbBrowser');
-      return { items, button: !!button && !button.hidden, title: button ? button.title : '',
-        label: (document.getElementById('addBrowser') || {}).textContent || '' };
+      return { button: !!button && !button.hidden, title: button ? button.title : '' };
     })()`);
-    await press('#newTab');
-    return got;
+    const items = menu.filter((x) => !x.in).map((x) => x.id);
+    return { items, ...got, label: menu.find((x) => x.id === 'addBrowser')?.name || '' };
   };
-  /** The first item after the divider of "+", past "Agents" of the machine, which may be there or not. */
-  const afterDivider = (items) =>
-    items.slice(items.indexOf('addsSep') + 1).find((id) => id !== 'addAgents' && id !== 'addsAgents');
+  /** The item after "Terminal", before "Another page" of the other plugins. */
+  const afterShell = (items) => items.slice(items.indexOf('addShell') + 1, items.indexOf('addPages')).join();
   const first = await places();
   seen('plus', first);
   check(
-    'B12: "Browser" stands first after the divider of "+"',
-    afterDivider(first.items) === 'addBrowser',
+    'B12: "Browser" stands after "Terminal", before "Another page"',
+    afterShell(first.items) === 'addBrowser',
     JSON.stringify(first),
   );
 
@@ -142,7 +139,7 @@ const steps = async (p, d) => {
     bad.message !== '' && bad.message !== emptyBar.message && !bad.view && hits.length === 0,
     JSON.stringify(bad),
   );
-  await press('#addBrowser');
+  await pick('addBrowser');
   const site = (await settled(strip, (o) => o.length === 3)).find((sid) => sid !== shell && sid !== empty) || '';
   await typeAddress(site, `${host}/a`, 'Return');
   const guest = await guestOf(site);
@@ -427,9 +424,7 @@ const steps = async (p, d) => {
   wc.reload();
   await sleep(500);
   const again = await until(() =>
-    js(
-      `document.documentElement.hasAttribute('data-ready') && !!document.getElementById('addBrowser') && document.querySelectorAll('#list .term[data-sid]').length > 1`,
-    ),
+    js(`${newTabMenu.ready} && document.querySelectorAll('#list .term[data-sid]').length > 1`),
   );
   const restored = await settled(strip, (o) => o.length === keptOrder.length - 1);
   seen('after the window opens again', { saved: keptTabs, order: restored.map((s) => keptOrder.indexOf(s)) });
@@ -453,9 +448,10 @@ const steps = async (p, d) => {
   await loaded(siteGuest, url('b'));
   await siteGuest.executeJavaScript("document.getElementById('i').value = 'kept'");
   const words = () =>
-    js(`(() => {
+    js(`(async () => {
       const p = document.querySelector('${pane(site)}');
-      return { item: document.getElementById('addBrowser').textContent, button: document.getElementById('tbBrowser').title,
+      const menu = await ${newTabMenu.items};
+      return { item: menu.find((x) => x.id === 'addBrowser').name, button: document.getElementById('tbBrowser').title,
         address: p.querySelector('input').placeholder, back: p.querySelector('[data-b="back"]').title };
     })()`);
   // Russian is set, not taken from the system: a runner of CI has an English one.
@@ -506,7 +502,7 @@ const steps = async (p, d) => {
   seen('on again', { places: back2, tabs: left.length });
   check(
     'B12: turned on again, "Browser" is back in "+", with no site tab',
-    afterDivider(back2.items) === 'addBrowser' && left.join() === shell,
+    afterShell(back2.items) === 'addBrowser' && left.join() === shell,
     JSON.stringify({ back2, left }),
   );
   // The button of the strip, between the name of the tab and "Layout": it is there, and it lies on neither.

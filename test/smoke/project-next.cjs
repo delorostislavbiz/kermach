@@ -3,13 +3,13 @@
 // Usage: electron test/smoke/project-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; by hand SMOKE_SAY_ERROR=1:
 // the page writes an error in its console, and the check of the console must fail)
 // Checked: the ids of the page are those of the legacy page as recorded (test/fixtures/legacy-pages/project-ids.json), the items
-// of the menu "+" among them, in their order; the style sheets lay the frame out as on the legacy page (the menu "+"
-// is not seen, the title is there, the terminals have a place); the title has the name of the project; the icon of
-// the window goes to main as a PNG; the empty window and the menu "+" (request 9): the four buttons, the menu under "+",
-// with the class `rest` under "More ›", closed by a press outside and by Esc; the built-in plugins (request 16): their
+// of the menu "New tab" by themselves, in their order; the style sheets lay the frame out as on the legacy page (the
+// title is there, the terminals have a place); the title has the name of the project; the icon of the window goes to main as
+// a PNG; the empty window and the menu "New tab" (request 9): the four buttons, the menu under its button, without those
+// three under "More ›", closed by a press outside and by Esc; the built-in plugins (request 16): their
 // rows are in their places, the journal says each loaded and started with no error, the bottom line has its own items around
 // theirs (P12), the sections of the header follow the rows of Tasks and Automations (P8), a press on the rows of Files,
-// Roadmap and History makes no error; their items of "+" stand between the agents and "Agents…" (request 16, part 2a);
+// Roadmap and History makes no error; their items stand in the menu "New tab" (request 16, part 2a);
 // the board of Roadmap "in the whole window" is a page tab (.pane.page in #panes, a row of "Pages")
 // that a new drawing of the page keeps, Ctrl with plus over it changes the zoom of the window and not the font of the
 // terminals (S14), and "back to the column" takes it out; a site tab fills its place, and a held divider takes the mouse
@@ -68,6 +68,7 @@ process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
 
+const newTabMenu = require('./new-tab.cjs');
 const { app, BrowserWindow, ipcMain } = electron;
 /** What the page sent as the icon of its window (P2): a PNG drawn by its canvas, with the CSP of the page. */
 const icons = [];
@@ -94,17 +95,32 @@ const GONE = [
   ...['termCount', 'sideAdds', 'sideSet', 'tabs', 'plus', 'bgBtn', 'pColor', 'pIcon', 'pName', 'bgList'],
   'sideTint',
 ];
+/** The items of the menu "New tab", with its lines: in the page only while it is open, as `data-id` (D-103). */
+const IN_MENU = [
+  'addClaude',
+  'addClaudeBypass',
+  'addCredits',
+  'addCodex',
+  'addShell',
+  'addCompanion',
+  'addsSep',
+  'addAgents',
+  'addsAgents',
+  'addsDlgSep',
+  'addAgentsDlg',
+  'addHistory',
+];
 /**
- * The ids of the legacy page in the order of the document, as recorded, but those of D-100: those of its markup and those that
+ * The ids of the legacy page in the order of the document, as recorded, but those of D-100 and D-103: those of its markup and those that
  * its script made as it started. test/unit/renderer-project-page.test.mts holds the page to the same record.
  */
 const legacyIds = () => {
   const file = path.join(ROOT, 'test', 'fixtures', 'legacy-pages', 'project-ids.json');
   /** @type {string[]} */
   const recorded = JSON.parse(fs.readFileSync(file, 'utf8')).ids;
-  const ids = recorded.filter((id) => !GONE.includes(id));
+  const ids = recorded.filter((id) => !GONE.includes(id) && !IN_MENU.includes(id));
   const from = (/** @type {RegExp} */ of) => ids.filter((id) => of.test(id));
-  return { ids, made: from(/^add(ClaudeBypass|Credits|Companion|History)$/), nav: from(/^hdr(?!Cmd$|Nav$)/) };
+  return { ids, nav: from(/^hdr(?!Cmd$|Nav$)/) };
 };
 /** The ids of the items the built-in plugins put in "+" (`host.pages.addButton`), from their code. */
 const pluginItems = () => {
@@ -124,15 +140,17 @@ const MENU = `(() => {
     const r = el.getBoundingClientRect();
     return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), w: Math.round(r.width) };
   };
-  const adds = document.getElementById('adds');
+  const open = document.querySelector('#adds .dlg-menu');
+  const item = document.querySelector('#adds .dlg-menu .item');
   return {
-    cls: adds.className,
-    testid: adds.getAttribute('data-testid'),
-    display: getComputedStyle(adds).display,
-    menu: rect(adds),
+    testid: open && open.getAttribute('data-testid'),
+    menu: rect(open),
+    // Drawn and over all else: a press in its middle comes to it.
+    top: !!item && item.contains(document.elementFromPoint(
+      item.getBoundingClientRect().left + 20, item.getBoundingClientRect().top + item.offsetHeight / 2)),
+    items: [...document.querySelectorAll('#adds .dlg-menu.pop > .item, #adds .dlg-menu.pop > .with-side > .item')].map((x) => x.dataset.id),
     newTab: rect(document.getElementById('newTab')),
     more: rect(document.querySelector('#emptyBtns [data-for="more"]')),
-    claude: getComputedStyle(document.getElementById('addClaude')).display,
     empty: !document.getElementById('empty').hidden,
     buttons: [...document.querySelectorAll('#emptyBtns > *')].map((b) => b.dataset.for),
   };
@@ -154,13 +172,11 @@ const FRAME = `(() => {
     ids: [...document.querySelectorAll('#app [id]')]
       .filter((el) => !el.parentElement.closest('#bottom, #right, #sideFoot') && el.id !== 'project-frame-grip')
       .map((el) => el.id),
-    // The children of #adds in their order: the items of the plugins are compared with their place.
-    adds: [...document.querySelectorAll('#adds > [id]')].map((el) => el.id),
     rows: [...document.querySelectorAll('#bottom > [id], #right > [id], #sideFoot > [id]')].map(
       (el) => el.parentElement.id + ' ' + el.id,
     ),
     title: box('title'),
-    addsBox: box('adds'),
+    addsBox: document.getElementById('adds').childElementCount,
     panes: box('panes'),
     center: box('center'),
     right: box('right'),
@@ -175,6 +191,9 @@ const press = (w, selector) =>
   w.webContents.executeJavaScript(
     `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (el) el.click(); return !!el; })()`,
   );
+
+/** An item of the menu "New tab". */
+const pick = (w, id) => w.webContents.executeJavaScript(newTabMenu.choose(id));
 
 /**
  * The layout (S7, request 11): "2 columns" from the menu, the divider dragged with the mouse (real input events, so the
@@ -226,7 +245,7 @@ const siteProbe = async (w) => {
   const server = require('http').createServer((_q, res) => res.end('<title>site</title>a site'));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}/`;
-  check('the menu "+" has the browser', (await press(w, '#newTab')) && (await press(w, '#addBrowser')));
+  check('the menu "+" has the browser', await pick(w, 'addBrowser'));
   await sleep(500);
   await wc.executeJavaScript(`(() => {
     const i = document.querySelector('#panes > .pane.page .bbar input');
@@ -284,7 +303,7 @@ const siteProbe = async (w) => {
  */
 const sizeProbe = async (w) => {
   const from = asked.length;
-  check('the menu "+" has a shell', (await press(w, '#newTab')) && (await press(w, '#addShell')));
+  check('the menu "+" has a shell', await pick(w, 'addShell'));
   await sleep(2500);
   const mine = asked.slice(from);
   const made = mine.find((a) => a.ch === 'term:create');
@@ -476,7 +495,7 @@ const markdownProbe = async (w) => {
       return [];
     }
   };
-  await press(w, '#addMarkdownNew');
+  await pick(w, 'addMarkdownNew');
   await until(() => js("!!document.querySelector('input.field')"));
   await js(`(() => {
     const f = document.querySelector('input.field');
@@ -566,7 +585,7 @@ const markdownProbe = async (w) => {
   // Ctrl+Shift+W closes the tab of the part that was pressed: the document, and not the shell beside it, which would close
   // without a question. The shell comes into the empty part, which has the focus then.
   await pressAt('#panes > .lslot', left);
-  await press(w, '#addShell');
+  await pick(w, 'addShell');
   const shell = await settled(
     () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
     (sid) => sid !== '',
@@ -759,8 +778,7 @@ const frameProbe = async (w) => {
   const lay = (id) => choose(w, () => press(w, '#layoutBtn'), id);
   await lay('k:one');
   const before = asked.length;
-  await press(w, '#newTab');
-  await press(w, '#addShell');
+  await pick(w, 'addShell');
   const sid = await settled(
     () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
     (x) => x !== '',
@@ -941,8 +959,7 @@ const frameProbe = async (w) => {
   // of the reading, as `mac` above, because a tab that waits calls the person. The second shell takes the screen, so the row of
   // the first has no background by right.
   await lay('k:one');
-  await press(w, '#newTab');
-  await press(w, '#addShell');
+  await pick(w, 'addShell');
   const second = await settled(
     () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
     (x) => x !== '' && x !== sid,
@@ -1012,8 +1029,7 @@ const frameProbe = async (w) => {
   // the part, where no scrolling goes. A third shell takes the place of the second, and the first, closed, leaves its part
   // empty. The second, put into that part by its button, takes the keys from the third.
   await lay('k:cols2');
-  await press(w, '#newTab');
-  await press(w, '#addShell');
+  await pick(w, 'addShell');
   const third = await settled(
     () => js("document.querySelector('#panes > .pane.on.focus:not(.page)')?.dataset.sid || ''"),
     (x) => x !== '' && x !== sid && x !== second,
@@ -1074,18 +1090,24 @@ const run = async () => {
   try {
     let w = null;
     let s = null;
+    /** The items of the menu "New tab", read from it as it opens. */
+    let adds = [];
     // The plugins load one tag after another, and the first list of the terminals waits for them at most 500 ms (t277).
     // So the frame is read once all that the checks below read is there: the rows of Roadmap, Files and History, the
     // strip of Frame and three items of the plugins in "+". A page whose plugins never come fails those checks after the same 20 s.
     const items = pluginItems();
     const theirs = (x) =>
       x.grip === 'project-frame-grip' &&
-      (x.adds || []).filter((id) => items.includes(id)).length >= 3 &&
       ['plugin-roadmap', 'plugin-files', 'plugin-history'].every((id) => (x.rows || []).includes(`sideFoot ${id}`));
-    for (let i = 0; i < 80 && !(s && s.ready && s.name && theirs(s)); i++) {
+    for (
+      let i = 0;
+      i < 80 && !(s && s.ready && s.name && theirs(s) && adds.filter((x) => items.includes(x.id)).length >= 3);
+      i++
+    ) {
       await sleep(250);
       w = wins().find((x) => x.webContents.getURL().split(/[?#]/)[0] === PAGE && !x.webContents.isLoading());
       if (w) s = await w.webContents.executeJavaScript(FRAME).catch((e) => ({ failed: String(e) }));
+      if (w && s.ready && theirs(s)) adds = await w.webContents.executeJavaScript(newTabMenu.items).catch(() => []);
     }
     if (w)
       atStart = await w.webContents.executeJavaScript(`(() => {
@@ -1094,35 +1116,32 @@ const run = async () => {
       })()`);
     check('the project window loads dist/project.html and sets data-ready', !!(s && s.ready), JSON.stringify(s));
     if (!s || !s.ready) return done();
-    const { ids: want, made, nav: sections } = legacyIds();
+    const { ids: want, nav: sections } = legacyIds();
     check('the record has the ids of the frame', want.length > 40 && want.includes('sideFoot'), `${want.length}`);
-    check(
-      'the record has the four items of the menu "+" that the legacy page made, in their order',
-      made.join() === 'addClaudeBypass,addCredits,addCompanion,addHistory',
-      made.join(),
-    );
     check(
       'the record has the five sections of the header, in their order',
       sections.join() === 'hdrProjects,hdrDash,hdrTasks,hdrAuto,hdrSet',
       sections.join(),
     );
-    // The items of the agents are those of the computer (its PATH, ~/.claude/agents) and come when main has answered:
-    // they are not compared, on either page. The items of the plugins are checked by their place just below.
+    // The items of the agents are those of the computer (its PATH, ~/.claude/agents), and that of the key its settings:
+    // they are not compared.
     check('the plugins have items of "+" the check knows', items.length >= 3, items.join());
-    const ids = s.ids.filter((id) => !/^(addAgent-|addClaudeAgent-|addsAgentsSep$)/.test(id) && !items.includes(id));
-    const theirItems = s.adds.filter((id) => items.includes(id));
-    const at = (id) => s.adds.indexOf(id);
+    // The id of "More ›" is new: its menu stands under it.
+    const ids = s.ids.filter((id) => id !== 'emptyMore');
+    const beside = adds.filter((x) => x.in === 'addPages').map((x) => x.id);
+    const own = adds.filter((x) => !x.in && !x.id.startsWith('addAgent-') && x.id !== 'addAgents').map((x) => x.id);
     check(
-      'the items of the plugins are in "+" between the agents and "Agents…", "Browser" first (t1121, d177)',
-      theirItems.length >= 3 &&
-        theirItems.every((id) => at(id) > at('addsAgents') && at(id) < at('addsDlgSep')) &&
-        (!theirItems.includes('addBrowser') || theirItems[0] === 'addBrowser'),
-      s.adds.join(','),
+      'the menu "New tab" has its items in their order, "Browser" by itself and the other items of the plugins beside "Another page" (t1121, d177)',
+      own.filter((id) => id !== 'addCredits').join() ===
+        'addClaude,addCodex,addShell,addBrowser,addPages,addCompanion,addClaudeBypass,addAgentsDlg' &&
+        beside.join() === 'addMarkdownNew,addMarkdownOpen,addPrompts,addGitMulti' &&
+        beside.every((id) => items.includes(id)),
+      JSON.stringify({ own, beside }),
     );
     const missing = want.filter((id) => !ids.includes(id));
     const extra = ids.filter((id) => !want.includes(id));
     check(
-      'the ids of the page are the recorded ones of the legacy page but those of D-100, in their order',
+      'the ids of the page are the recorded ones of the legacy page but those of D-100 and D-103, in their order',
       JSON.stringify(ids) === JSON.stringify(want),
       `missing: ${missing.join(',') || 'none'}; extra: ${extra.join(',') || 'none'}`,
     );
@@ -1145,11 +1164,7 @@ const run = async () => {
       JSON.stringify(rail),
     );
     check('the drag strip of the Frame plugin is just before #title (t761)', s.grip === 'project-frame-grip', s.grip);
-    check(
-      'the menu "+" is not seen until it is open (#adds)',
-      s.addsBox && s.addsBox.display === 'none',
-      JSON.stringify(s.addsBox),
-    );
+    check('the menu "New tab" is not in the page until it is open (#adds)', s.addsBox === 0, `${s.addsBox}`);
     check('the title is there', s.title && s.title.h > 0, JSON.stringify(s.title));
     check(
       'the terminals have a place, the right panel is hidden',
@@ -1160,6 +1175,30 @@ const run = async () => {
       'the title has the name of the project',
       s.name === path.basename(String(process.env.SMOKE_PROJECT)),
       JSON.stringify(s.name),
+    );
+    // This run starts straight in the project, and the Projects window was never opened: the menu of the project still
+    // knows whether the change history can be turned on.
+    const history = await w.webContents.executeJavaScript(`(async () => {
+      const id = (await kermach.project.info()).id;
+      const can = await kermach.projects.canHistory(id).catch((e) => String(e));
+      const from = document.getElementById('sideName').getBoundingClientRect();
+      document.getElementById('sideName').dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: from.left + 4, clientY: from.top + 4 }),
+      );
+      let item = null;
+      for (let i = 0; i < 50 && !item; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        item = document.querySelector('.dlg-menu [data-id="history"]');
+      }
+      const seen = !!item && item.offsetWidth > 0;
+      if (item) item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 300));
+      return { can, seen, left: !!document.querySelector('.dlg-menu') };
+    })()`);
+    check(
+      'started with --project, the menu of the project has "Turn on change history"',
+      history.seen && !history.left && !!history.can && typeof history.can === 'object',
+      JSON.stringify(history),
     );
     // The empty window and the menu "+" (request 9 of S7): the presses are events made in the page.
     const menu = async (js) => {
@@ -1177,29 +1216,39 @@ const run = async () => {
     );
     m = await menu("document.getElementById('newTab').click()");
     check(
-      '"+ New tab" opens the menu 4 px under it, with every item',
-      m.cls === 'open' &&
-        m.testid === 'project.plus' &&
-        m.display !== 'none' &&
-        m.claude !== 'none' &&
-        m.menu.top === m.newTab.bottom + 4 &&
-        m.newTab.w > 0 &&
-        m.menu.w > 0,
+      '"New tab" opens the menu under it, with every item',
+      m.testid === 'project.plus' &&
+        m.top &&
+        m.items.includes('addClaude') &&
+        m.menu.top > m.newTab.bottom &&
+        m.menu.left === m.newTab.left &&
+        m.newTab.w > 0,
       JSON.stringify(m),
     );
     m = await menu("document.getElementById('newTab').click()");
-    check('a second press on "+ New tab" closes it', m.cls === '' && m.display === 'none', JSON.stringify(m));
+    check('a second press on "New tab" closes it', m.menu === null, JSON.stringify(m));
     await menu("document.getElementById('newTab').click()");
-    m = await menu("document.getElementById('panes').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))");
-    check('a press outside closes it', m.cls === '' && m.display === 'none' && m.testid === null, JSON.stringify(m));
+    // What is under the hand over the terminals.
+    m = await menu(`(() => {
+      const r = document.getElementById('panes').getBoundingClientRect();
+      const at = document.elementFromPoint(r.right - 20, r.bottom - 20);
+      at.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    })()`);
+    check('a press outside closes it', m.menu === null, JSON.stringify(m));
     m = await menu("document.querySelector('#emptyBtns [data-for=more]').click()");
     check(
-      '"More ›" opens it under itself, without Claude, Codex and Terminal (rest)',
-      m.cls.split(' ').sort().join() === 'open,rest' && m.claude === 'none' && m.menu.top === m.more.bottom + 4,
+      '"More ›" opens it under itself, without Claude, Codex and Terminal',
+      !!m.menu &&
+        m.top &&
+        m.items.includes('addBrowser') &&
+        !['addClaude', 'addCodex', 'addShell'].some((id) => m.items.includes(id)) &&
+        (m.menu.top > m.more.bottom || m.menu.bottom < m.more.top),
       JSON.stringify(m),
     );
-    m = await menu("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
-    check('Esc closes it', m.cls === '' && m.display === 'none', JSON.stringify(m));
+    m = await menu(
+      "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))",
+    );
+    check('Esc closes it', m.menu === null, JSON.stringify(m));
     for (let i = 0; i < 20 && !icons.length; i++) await sleep(250);
     check(
       'the icon of the window goes to main as a PNG (win:icon)',

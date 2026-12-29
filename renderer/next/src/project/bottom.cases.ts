@@ -14,7 +14,7 @@ import { ProjectFrame } from './frame.ts';
 const MIN = 60_000;
 const ago = (min: number) => new Date(Date.now() - min * MIN).toISOString();
 /** The code of a plugin as the address of a script: this server gives out renderer/next/ only. */
-const script = (code: string) => URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+export const script = (code: string) => URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
 
 /** What a limits file has: the share of 5 hours, the minutes to its reset, the share of the week. */
 const figures = (five: number, left: number, week: number) => ({
