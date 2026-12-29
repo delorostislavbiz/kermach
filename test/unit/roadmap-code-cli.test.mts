@@ -1,18 +1,16 @@
 // `kermach code` answers within one limit, in lines and in characters, and says how much of the found it has shown
 // ("показано N из M"). Many declarations of one name share the limit: each one still keeps its count.
-// A small project is written to a temporary folder, its map is built by the real builder and the built CLI reads it.
-// The build is made before the tests (`pnpm run build`), as for cli.test.mts: this file does not build.
-import { spawnSync } from 'node:child_process';
+// A small project is written to a temporary folder, its map is built by the real builder, and the module of the command reads it.
+// The built command (`pnpm run build` before the tests, this file does not build) is started once for each kind of answer: it
+// prints what the module answers, so the other tests of `kermach code`, here and in the files beside, ask the module.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { asked, started, type Said } from '../kermach-code.ts';
 
 const require = createRequire(import.meta.url);
-const guard = require('../guard.cjs');
-const ROOT = path.join(import.meta.dirname, '..', '..');
-const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const MAX_LINES = 100;
 const MAX_CHARS = 8000;
 const MAX_ROWS = 15;
@@ -87,24 +85,10 @@ function bulky(name: string, long: number): Promise<string> {
   return mapped(name, files);
 }
 
-/** `kermach code …` in the project folder. */
+/** The answer to `kermach code …` in the project folder. */
 function code(root: string, ...args: string[]) {
-  const env = guard.scrub(process.env);
-  for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
-  delete env.ELECTRON_RUN_AS_NODE;
-  const r = spawnSync(process.execPath, [CLI, 'code', ...args], {
-    cwd: root,
-    env: guard.childOptions({
-      ...env,
-      KERMACH_PIPE: guard.mintPipe('test'),
-      KERMACH_DATA: path.join(work, 'data'),
-      APPDATA: path.join(work, 'appdata'),
-    }),
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 30000,
-  });
-  return { status: r.status, out: r.stdout, err: r.stderr, lines: r.stdout.replace(/\n$/, '').split('\n') };
+  const a = asked(root, args);
+  return { ...a, lines: a.out.replace(/\n$/, '').split('\n') };
 }
 
 /** The "показано N из M" line of an answer: [N, M]. */
@@ -533,5 +517,59 @@ describe('kermach code, the keys: --in, --short, --count', { timeout: 120000 }, 
     expect(shown(code(close, 'calls', 'both').out)).toEqual([2, 2]);
     expect(shown(code(close, 'calls', 'both', '--count').out)[1]).toBe(2);
     expect(shown(code(close, 'calls', 'both', '--count', '--short').out)[1]).toBe(1);
+  });
+});
+
+describe('the built command prints what the module answers, once for each kind of answer', { timeout: 120000 }, () => {
+  const SITE = {
+    'src/a.js': `function open() {}\nfunction go() {\n  open();\n  const lone = '${'\u{1F600}'.repeat(200)}';\n}\n`,
+    'src/b.js': "const { open } = require('./a');\nopen();\n",
+    'src/look.css': '.open { top: 0 }\n.кнопка { top: 0 }\n',
+    'src/look.html': '<b class="кнопка">\n',
+    'spikes/p.js': 'function probe() {}\n',
+  };
+  const roots: Record<string, string> = {};
+  beforeAll(async () => {
+    roots.site = await mapped('kinds', SITE);
+    // What a version before this one wrote: the command does not read it.
+    roots.old = await mapped('kinds-old', SITE);
+    const map = path.join(roots.old, '.kermach', 'codemap', 'map.jsonl');
+    const [head, ...rows] = fs.readFileSync(map, 'utf8').split('\n');
+    fs.writeFileSync(map, [JSON.stringify({ ...JSON.parse(head!), extract: 7 }), ...rows].join('\n'));
+  }, 120000);
+
+  /** An answer without the time it took. */
+  const untimed = (a: Said) => ({ ...a, out: a.out.replace(/, \d+ мс\n$/, '\n') });
+
+  it.each<[kind: string, status: number, args: string[], root?: string, vars?: Record<string, string>]>([
+    ['rules of CSS and places in HTML', 0, ['find', '.кнопка']],
+    ['lines of the code, cut inside an emoji', 0, ['find', 'lone']],
+    ['callers, short', 0, ['callers', 'open', '--short']],
+    ['calls', 0, ['calls', 'go']],
+    ['the count alone', 0, ['callers', 'open', '--count']],
+    ['nothing in the folder', 6, ['find', 'open', '--in', 'spikes']],
+    ['words', 0, ['words', 'open']],
+    ['meaning', 0, ['meaning', 'open']],
+    ['the most used places', 0, ['top']],
+    ['the folders left out', 0, ['skip']],
+    ['the help', 0, ['--help']],
+    ['a wrong key', 1, ['find', 'open', '--nope']],
+    ['a map of an older version', 3, ['find', 'open'], 'old'],
+    ['a card agent may not change the list', 5, ['skip', 'spikes'], 'site', { KERMACH_CARD: 't5' }],
+  ])('%s', (_kind, status, args, root = 'site', vars = {}) => {
+    const printed = started(roots[root]!, args, vars);
+    expect(printed.status, printed.err).toBe(status);
+    expect(printed.out + printed.err).not.toBe('');
+    expect(untimed(printed)).toEqual(untimed(asked(roots[root]!, args, vars)));
+  });
+
+  it('a change of the list: the same words, and the same list on the disk', async () => {
+    const [one, two] = [await mapped('kinds-one', SITE), await mapped('kinds-two', SITE)];
+    const list = (root: string) => fs.readFileSync(path.join(root, '.kermach', 'codemap.json'), 'utf8');
+    const printed = started(one, ['skip', 'spikes']);
+    expect(printed.status, printed.err).toBe(0);
+    expect(printed).toEqual(asked(two, ['skip', 'spikes']));
+    expect(JSON.parse(list(one))).toEqual({ skip: ['spikes'], keep: [] });
+    expect(list(one)).toBe(list(two));
   });
 });

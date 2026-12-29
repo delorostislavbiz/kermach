@@ -1,19 +1,19 @@
 // Folders left out of the code map: the list in .kermach/codemap.json of the project. What it names is not in the map and
 // not in an answer of `kermach code`, and every answer says which folders were left out and how many code files they hold.
 // The program only proposes folders (probes, copies, builds); a person or the main session decides.
-// The CLI is the built one (`pnpm run build` before the tests), the map is built by the real builder, and the updates are
-// made by the real map process on the temporary project.
+// The answers are those of the module of the command (test/kermach-code.ts); several commands at once are the built one
+// (`pnpm run build` before the tests). The map is built by the real builder, and the updates are made by the real map
+// process on the temporary project.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { COMMAND, asked, commandEnv } from '../kermach-code.ts';
 
 const require = createRequire(import.meta.url);
-const guard = require('../guard.cjs');
 const ROOT = path.join(import.meta.dirname, '..', '..');
-const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const CODEMAP = path.join(ROOT, 'plugins', 'roadmap', 'codemap');
 const cm = require(path.join(CODEMAP, 'index.js'));
 const skips = require(path.join(CODEMAP, 'skip.js'));
@@ -51,36 +51,15 @@ function tracked(root: string) {
     ['init', '-q'],
     ['add', '-A'],
   ]) {
-    const r = spawnSync('git', args, { cwd: root, env: envOf(), encoding: 'utf8', windowsHide: true });
+    const r = spawnSync('git', args, { cwd: root, env: commandEnv(), encoding: 'utf8', windowsHide: true });
     expect(r.status, r.stderr).toBe(0);
   }
 }
 
-/** A clean environment of the command, with these variables on top. */
-function envOf(vars: Record<string, string> = {}) {
-  const env = guard.scrub(process.env);
-  for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
-  delete env.ELECTRON_RUN_AS_NODE;
-  return guard.childOptions({
-    ...env,
-    KERMACH_PIPE: guard.mintPipe('test'),
-    KERMACH_DATA: path.join(work, 'data'),
-    APPDATA: path.join(work, 'appdata'),
-    ...vars,
-  });
-}
-
-/** `kermach code …` in the folder, with these variables on top of a clean environment. */
+/** The answer to `kermach code …` in the folder, with these variables on top of a clean environment. */
 function code(root: string, args: string[], vars: Record<string, string> = {}) {
-  const r = spawnSync(process.execPath, [CLI, 'code', ...args], {
-    cwd: root,
-    env: envOf(vars),
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 30000,
-  });
-  const lines = r.stdout.replace(/\n$/, '').split('\n');
-  return { status: r.status, out: r.stdout, err: r.stderr, lines };
+  const a = asked(root, args, vars);
+  return { ...a, lines: a.out.replace(/\n$/, '').split('\n') };
 }
 type Answer = ReturnType<typeof code>;
 
@@ -334,7 +313,7 @@ describe('kermach code, folders left out of the map', { timeout: 120000 }, () =>
   it('the command loads only its own files until it is asked something: the general help stays quick', () => {
     // guard.cjs of the tests is loaded before the command.
     const js = `const was = Object.keys(require.cache); require(${JSON.stringify(path.join(CODEMAP, 'cli.js'))}); console.log(Object.keys(require.cache).filter((f) => !was.includes(f)).map((f) => require('path').basename(f)).sort().join())`;
-    const r = spawnSync(process.execPath, ['-e', js], { env: envOf(), encoding: 'utf8', windowsHide: true });
+    const r = spawnSync(process.execPath, ['-e', js], { env: commandEnv(), encoding: 'utf8', windowsHide: true });
     expect(r.stdout.trim(), r.stderr).toBe('cli.js,skip.js');
   });
 
@@ -424,7 +403,7 @@ describe('kermach code skip and keep', { timeout: 120000 }, () => {
   it('a link to a folder is refused: the map does not follow it, and the folder behind it is not what was named', async () => {
     fs.symlinkSync(path.join(root, 'src'), path.join(root, 'copy'), 'junction');
     // git on Windows lists the files behind such a link as its own: the map drops them all the same.
-    spawnSync('git', ['init', '-q'], { cwd: root, env: envOf(), windowsHide: true });
+    spawnSync('git', ['init', '-q'], { cwd: root, env: commandEnv(), windowsHide: true });
     const map = await cm.build(root);
     expect(map.head.git).toBe(true);
     expect(map.files.filter((f: any) => f.file.startsWith('copy'))).toEqual([]);
@@ -500,7 +479,11 @@ describe('kermach code skip and keep', { timeout: 120000 }, () => {
     const dirs = ['spikes', 'spikes2', 'probes', 'src/spikes'];
     const run = (dir: string) =>
       new Promise<string>((res) => {
-        const p = spawn(process.execPath, [CLI, 'code', 'skip', dir], { cwd: root, env: envOf(), windowsHide: true });
+        const p = spawn(process.execPath, [COMMAND, 'code', 'skip', dir], {
+          cwd: root,
+          env: commandEnv(),
+          windowsHide: true,
+        });
         let err = '';
         p.stderr.on('data', (x) => (err += x));
         p.on('close', (status) => res(`${status}${err}`));

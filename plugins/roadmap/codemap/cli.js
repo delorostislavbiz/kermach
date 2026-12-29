@@ -284,10 +284,18 @@ function louder(list, name) {
 /** The counter line of an answer. @param {number} shown @param {number} total @param {boolean} [pages] places in HTML are among them: a name of a class cannot be made more exact, a folder can */
 const counter = (shown, total, pages = false) => `показано ${shown} из ${total}${shown < total ? (pages ? ': остальные — по папкам: --in ПАПКА' : ': уточните имя (Класс.метод) или добавьте слово') : ''}`;
 
+/** Where the command is called from: `process` itself, or a folder and variables of the caller's choice. @typedef {{ cwd: () => string, env: Record<string, string | undefined> }} From */
+/** What the command says: the text of both streams and the exit code. @typedef {{ status: number, out: string, err: string }} Said */
+
+/** The command ends with an error: the line for stderr and the exit code. */
+class Stop extends Error {
+  /** @param {string} msg @param {number} status */
+  constructor(msg, status) { super(msg); this.status = status; }
+}
+
 /** @param {string} msg @param {number} code @returns {never} */
 function die(msg, code) {
-  process.stderr.write(`kermach: ${msg.replace(UNSAFE, '')}\n`);
-  process.exit(code);
+  throw new Stop(msg, code);
 }
 
 /**
@@ -318,16 +326,16 @@ function keysOf(args) {
 /** The folder as the disk names it: links resolved, the real letter case. @param {string} p */
 const real = (p) => { try { return fs.realpathSync.native(p); } catch { return ''; } };
 
-/** The full path of a folder as it was written; the disk is not looked at. @param {string} root @param {string} dir */
-const fullOf = (root, dir) => path.resolve(/^\.\.?(?:$|[\\/])/.test(dir) ? process.cwd() : root, dir);
+/** The full path of a folder as it was written; the disk is not looked at. @param {string} root @param {string} dir @param {From} from */
+const fullOf = (root, dir, from) => path.resolve(/^\.\.?(?:$|[\\/])/.test(dir) ? from.cwd() : root, dir);
 
 /**
  * The folder of --in, from the project folder with forward slashes; '' is the whole project.
  * A path that starts with ./ or ../ is from the current folder, any other relative one from the project folder, as answers name files.
- * @param {string} root @param {string} dir
+ * @param {string} root @param {string} dir @param {From} from
  */
-function folderOf(root, dir) {
-  const full = fullOf(root, dir);
+function folderOf(root, dir, from) {
+  const full = fullOf(root, dir, from);
   const found = real(full);
   if (!found) die(`code: нет такой папки: ${clip(full)}`, 1);
   if (!fs.statSync(found).isDirectory()) die(`code: это не папка: ${clip(full)}`, 1);
@@ -338,11 +346,11 @@ function folderOf(root, dir) {
 
 /**
  * The map file and the project folder. KERMACH_CODEMAP is the path to map.jsonl directly (checks, a foreign folder); the project folder is then root from the map header.
- * @returns {{ file: string, project: string }}
+ * @param {From} from @returns {{ file: string, project: string }}
  */
-function locate() {
-  if (process.env.KERMACH_CODEMAP) return { file: process.env.KERMACH_CODEMAP, project: '' };
-  for (let d = process.cwd(); ; d = path.dirname(d)) {
+function locate(from) {
+  if (from.env.KERMACH_CODEMAP) return { file: from.env.KERMACH_CODEMAP, project: '' };
+  for (let d = from.cwd(); ; d = path.dirname(d)) {
     const file = path.join(d, '.kermach', 'codemap', 'map.jsonl');
     if (fs.existsSync(file)) return { file, project: d };
     if (path.dirname(d) === d) return { file: '', project: '' };
@@ -605,9 +613,9 @@ function uncounted(dir, sums) {
   return `в папке ${brief(dir)} могут быть файлы ${names}: ${exts.length > 1 ? 'эти языки' : 'этот язык'} программа не разбирает, а по этой папке не считала — ищите обычным поиском`;
 }
 
-/** Whether a card agent or an automation called the command: they do not decide what the project leaves out of the search. The roadmap builder does. */
-function called() {
-  const env = (/** @type {string} */ n) => String(require('../../../daemon/platform').envOf(process.env, n) || '').trim();
+/** Whether a card agent or an automation called the command: they do not decide what the project leaves out of the search. The roadmap builder does. @param {From} from */
+function called(from) {
+  const env = (/** @type {string} */ n) => String(require('../../../daemon/platform').envOf(from.env, n) || '').trim();
   return env('AUTOMATION') ? 'прогон автоматизации (KERMACH_AUTOMATION)' : env('CARD') && env('CARD') !== 'compose' ? 'агент карты (вкладка с KERMACH_CARD)' : '';
 }
 
@@ -645,7 +653,7 @@ function sorted(map, root) {
   };
 }
 
-/** kermach code skip without folders: what is left out and what is proposed. @param {ReturnType<typeof sorted>} s @param {any} head the map header */
+/** kermach code skip without folders: what is left out and what is proposed. @param {ReturnType<typeof sorted>} s @param {any} head the map header @returns {string} */
 function skipList(s, head) {
   const row = (/** @type {Folder} */ x, why = '') => ({ text: `  ${brief(x.dir, 150)} — ${x.gone ? 'папки нет на диске' : count(x)}${why ? `, ${why}` : ''}`, file: '', maybe: false });
   const rows = (/** @type {Folder[]} */ l) => [...l].sort((a, b) => b.files - a.files).map((x) => row(x));
@@ -676,7 +684,7 @@ function skipList(s, head) {
     'не брать в карту — kermach code skip ПАПКА; вернуть или оставить в поиске — kermach code keep ПАПКА',
   ];
   const { lines, shown, total } = fit(places.length || s.old ? [] : [`${other || scripts ? '' : 'в карте весь код проекта: '}лишних папок программа не видит`], places, closing);
-  process.stdout.write(`${[...lines, `показано ${shown} из ${total}${shown < total ? ', сначала самые большие' : ''}`, ...closing].join('\n')}\n`);
+  return `${[...lines, `показано ${shown} из ${total}${shown < total ? ', сначала самые большие' : ''}`, ...closing].join('\n')}\n`;
 }
 
 /** The command that finds a name of CSS: # starts a comment in a shell, a dash is taken for a key. @param {string} name */
@@ -722,9 +730,9 @@ const waiting = (back) => folders('ещё не в карте кода: ', back, 
 
 /**
  * kermach code skip and keep with folders: change the list.
- * @param {'skip' | 'keep'} cmd @param {string[]} dirs @param {string} root @param {ReturnType<typeof sorted>} s
+ * @param {'skip' | 'keep'} cmd @param {string[]} dirs @param {string} root @param {ReturnType<typeof sorted>} s @param {From} from @returns {string}
  */
-function decide(cmd, dirs, root, s) {
+function decide(cmd, dirs, root, s, from) {
   const skips = require('./skip.js');
   const { list } = s;
   if (list.error) die(`code ${cmd}: ${clip(list.error)}. Исправьте файл или удалите его, список не менял`, 1);
@@ -739,10 +747,10 @@ function decide(cmd, dirs, root, s) {
   for (const x of dirs) {
     // A folder of the list may be gone from the disk: it is known by its name.
     const listed = cmd === 'keep' && known.find((d) => fold(d) === fold(skips.folder(x)));
-    const dir = listed || folderOf(root, x);
+    const dir = listed || folderOf(root, x, from);
     const name = clip(dir, 100);
     // The map does not follow links: the list would get the folder behind the link, which nobody named, and that may be the product itself.
-    const link = listed ? '' : skips.linkIn(root, skips.folder(path.relative(root, fullOf(root, x))));
+    const link = listed ? '' : skips.linkIn(root, skips.folder(path.relative(root, fullOf(root, x, from))));
     if (link) die(`code ${cmd}: ${clip(x, 100)} — путь через ссылку ${clip(link, 100)}, он ведёт в ${name || 'папку проекта'}. По ссылкам карта не ходит: назовите настоящий путь папки`, 1);
     if (!dir) die(`code ${cmd}: ${clip(x, 100)} — это вся папка проекта, нужна папка внутри неё`, 1);
     const lib = s.left.vendor.find((v) => under(dir, v.dir));
@@ -762,15 +770,15 @@ function decide(cmd, dirs, root, s) {
   };
   try { skips.change(root, next); } catch (e) { die(`code ${cmd}: список не записан: ${clip(String(e && /** @type {any} */ (e).message || e))}`, 1); }
   const names = clip(got.map((d) => brief(d)).join(', '), 200);
-  process.stdout.write(`${cmd === 'skip' ? `не в карте кода и не в поиске: ${names}` : `в поиске: ${names}`}
+  return `${cmd === 'skip' ? `не в карте кода и не в поиске: ${names}` : `в поиске: ${names}`}
 список — ${skips.NAME}; карту Kermach обновит сам, пока открыто окно проекта
-${cmd === 'skip' ? 'вернуть — kermach code keep ПАПКА' : 'убрать — kermach code skip ПАПКА'}\n`);
+${cmd === 'skip' ? 'вернуть — kermach code keep ПАПКА' : 'убрать — kermach code skip ПАПКА'}\n`;
 }
 
-/** @param {string[]} argv arguments after "code" */
-function main(argv) {
+/** @param {string[]} argv arguments after "code" @param {From} from @param {Said} said the answer is written here */
+function reply(argv, from, said) {
   const cmd = argv[0];
-  const help = () => { process.stdout.write(`${HELP}\n`); };
+  const help = () => { said.out = `${HELP}\n`; };
   if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') return help();
   if (!CMDS.includes(cmd)) die(`нет такой команды: code ${cmd}. Есть: ${CMDS.join(', ')}. Справка — kermach code --help`, 1);
   const keys = keysOf(argv.slice(1));
@@ -780,14 +788,14 @@ function main(argv) {
   if (deciding) {
     if (keys.dir !== null || keys.short || keys.count) die(`code ${cmd}: ключи --in, --short и --count — только у команд поиска`, 1);
     if (cmd === 'keep' && !q) die('code keep: нужна папка, например kermach code keep build', 1);
-    const who = q && called();
+    const who = q && called(from);
     if (who) die(`code ${cmd}: нет доступа — команду вызвал ${who}. Какие папки не искать, решает человек или главная сессия`, 5);
   } else if (cmd === 'top') {
     if (q) die(`code top: слов запроса у этой команды нет, а здесь «${clip(q, 60)}». Одна папка — --in ПАПКА`, 1);
   } else if (!q) die(`code ${cmd}: нужно ${cmd === 'words' || cmd === 'meaning' ? 'слово или фраза в кавычках' : 'имя: функция, класс или метод'}. Справка — kermach code --help`, 1);
   const t0 = performance.now();
-  const where = locate();
-  if (!where.file) die(`карты кода нет: ни в ${process.cwd()}, ни выше нет .kermach\\codemap\\map.jsonl. Карту строит Kermach, пока открыто окно проекта с папкой .kermach. Пока — ищите grep по файлам.`, 3);
+  const where = locate(from);
+  if (!where.file) die(`карты кода нет: ни в ${from.cwd()}, ни выше нет .kermach\\codemap\\map.jsonl. Карту строит Kermach, пока открыто окно проекта с папкой .kermach. Пока — ищите grep по файлам.`, 3);
   const cm = require('./index.js');
   const css = require('./css.js');
   const html = require('./html.js');
@@ -795,10 +803,10 @@ function main(argv) {
   if (!map) die(`карта ${where.file} старой версии или недостроена — Kermach пересоберёт её сам, пока открыто окно проекта. Пока — ищите grep по файлам.`, 3);
   const root = where.project || map.head.root;
   const sort = sorted(map, root);
-  if (deciding) return q ? decide(cmd, keys.words, root, sort) : skipList(sort, map.head);
+  if (deciding) { said.out = q ? decide(cmd, keys.words, root, sort, from) : skipList(sort, map.head); return; }
   // Links and "maybe" are decided by the map without the folders left out, as in a map built by the same list.
   map.files = sort.files;
-  const dir = keys.dir === null ? '' : folderOf(root, keys.dir);
+  const dir = keys.dir === null ? '' : folderOf(root, keys.dir, from);
   const prefix = dir && fold(`${dir}/`);
   /** Is the file in the folder of --in. The map stays whole: links and "maybe" are decided by all declarations. @param {string} file */
   const inDir = (file) => fold(file).startsWith(prefix);
@@ -814,7 +822,7 @@ function main(argv) {
   const outOf = [...sort.left.list, ...sort.left.vendor].filter((x) => !x.gone && near(x.dir));
   const back = sort.back.filter((x) => near(x.dir));
   // A person or the main session decides, so a card agent is not asked; one folder or a bare count is not the place to ask either.
-  const extra = dir || keys.count || called() ? [] : sort.propose();
+  const extra = dir || keys.count || called(from) ? [] : sort.propose();
   const other = unparsed(dir ? sort.other.filter(([d]) => under(d, dir)) : sort.other);
   // A project of very many folders has its counts summed into parent folders: a folder inside such a sum has no number of its own.
   const unsure = dir ? uncounted(dir, sort.other.filter(([d, , , below]) => below && (!d || (under(dir, d) && fold(d) !== fold(dir))))) : '';
@@ -871,7 +879,7 @@ function main(argv) {
     const ask = (/** @type {any[]} */ found, weak = false) => { if (cmd !== 'meaning') return;
       // The log was not written (t981): the search went through, the answer and code are the same; a line goes to stderr so stdout stays a list of places.
       const err = require('./asked.js').record(where.file, q, found.length, found.slice(0, 3).map((h) => `${h.file}:${h.at || h.s.start}`), weak, root);
-      if (err) process.stderr.write(`kermach: запрос не записан для счётчика «Роадмапа»: ${err.replace(UNSAFE, '')}\n`); };
+      if (err) said.err += `kermach: запрос не записан для счётчика «Роадмапа»: ${err.replace(UNSAFE, '')}\n`; };
     if (!words.length) { ask([]); die(`code ${cmd}: в запросе нет слов для поиска — нужны слова из кода (имя, строка) или русские слова от 4 букв`, 1); }
     // Half of the words or more: otherwise one common word (data, text) would be enough for "by words".
     const need = Math.max(1, Math.ceil(words.length / 2));
@@ -1019,12 +1027,13 @@ function main(argv) {
       : cmd === 'top' ? `${dir ? `к папке ${shownDir} другие файлы не обращаются` : 'файлы не обращаются друг к другу'} (по карте, файлов в ней ${map.files.filter((/** @type {any} */ r) => !html.isWeb(r)).length})`
       : outside ? `в папке ${shownDir} ${away ? '' : 'объявления '}«${asked}»${ofCode} нет (вне неё: ${away || outside}) — уберите --in или назовите другую папку`
       : `ничего не нашлось по «${asked}»${here} в карте (${looked.length} файлов). ${cmd === 'find' ? 'Не знаете точного имени — kermach code words "слова"' : 'Ищите grep по файлам'}`;
-    process.stdout.write(`${[...notes, none, ...(aliased && !noFiles ? [aliased] : []), keys.count ? tally(0) : counter(0, 0), ...closing].map((l) => clip(l)).join('\n')}\n`);
-    process.exit(6);
+    said.out = `${[...notes, none, ...(aliased && !noFiles ? [aliased] : []), keys.count ? tally(0) : counter(0, 0), ...closing].map((l) => clip(l)).join('\n')}\n`;
+    said.status = 6;
+    return;
   }
   if (keys.count) {
     const total = different(places);
-    process.stdout.write(`${[...notes, ...(!total && empty ? [empty] : []), tally(total), ...closing].map((l) => clip(l)).join('\n')}\n`);
+    said.out = `${[...notes, ...(!total && empty ? [empty] : []), tally(total), ...closing].map((l) => clip(l)).join('\n')}\n`;
     return;
   }
   const { lines: out, shown, total, files } = fit([...notes, ...about], places, closing);
@@ -1032,7 +1041,26 @@ function main(argv) {
   const moved = changed(map, root, files.filter(Boolean));
   if (moved.length) out.push(clip(`изменены после сборки карты (строки могли сдвинуться): ${moved.slice(0, 5).join(', ')}${moved.length > 5 ? ` и ещё ${moved.length - 5}` : ''}`));
   out.push(`карта от ${String(map.head.built).slice(0, 16).replace('T', ' ')} UTC, ${Math.round(performance.now() - t0)} мс`);
-  process.stdout.write(`${out.join('\n').replace(UNSAFE, '')}\n`);
+  said.out = `${out.join('\n').replace(UNSAFE, '')}\n`;
 }
 
-module.exports = { main, wordsOf, byWords, weakOf, HELP };
+/** The answer to a command, not printed: for a caller in the same process. @param {string[]} argv arguments after "code" @param {From} from @returns {Said} */
+function answer(argv, from) {
+  const said = { status: 0, out: '', err: '' };
+  try { reply(argv, from, said); } catch (e) {
+    if (!(e instanceof Stop)) throw e;
+    said.err += `kermach: ${e.message.replace(UNSAFE, '')}\n`;
+    said.status = e.status;
+  }
+  return said;
+}
+
+/** @param {string[]} argv arguments after "code" */
+function main(argv) {
+  const { status, out, err } = answer(argv, process);
+  if (err) process.stderr.write(err);
+  if (out) process.stdout.write(out);
+  if (status) process.exit(status);
+}
+
+module.exports = { main, answer, wordsOf, byWords, weakOf, HELP };

@@ -1,7 +1,7 @@
 // CSS and HTML in the code map: `kermach code find` names the file and the line where a class, an id or a variable is declared,
 // and the places in HTML where the class or the id stands.
-// A small site is written to a temporary folder, its map is built by the real builder and the built CLI reads it
-// (`pnpm run build` before the tests); an old map and files that come later go through the real map process.
+// A small site is written to a temporary folder, its map is built by the real builder, and the module of the command reads it
+// (test/kermach-code.ts); an old map and files that come later go through the real map process.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -9,11 +9,11 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
+import { asked } from '../kermach-code.ts';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
 const ROOT = path.join(import.meta.dirname, '..', '..');
-const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const CODEMAP = path.join(ROOT, 'plugins', 'roadmap', 'codemap');
 const VENDOR = path.join(CODEMAP, 'vendor');
 const cm = require(path.join(CODEMAP, 'index.js'));
@@ -38,24 +38,10 @@ async function mapped(name: string, files: Record<string, string>): Promise<stri
   return root;
 }
 
-/** `kermach code …` in the folder, in a clean environment. */
+/** The answer to `kermach code …` in the folder. */
 function code(root: string, ...args: string[]) {
-  const env = guard.scrub(process.env);
-  for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
-  delete env.ELECTRON_RUN_AS_NODE;
-  const r = spawnSync(process.execPath, [CLI, 'code', ...args], {
-    cwd: root,
-    env: guard.childOptions({
-      ...env,
-      KERMACH_PIPE: guard.mintPipe('test'),
-      KERMACH_DATA: path.join(work, 'data'),
-      APPDATA: path.join(work, 'appdata'),
-    }),
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 30000,
-  });
-  return { status: r.status, out: r.stdout, err: r.stderr, lines: r.stdout.split('\n').map((l) => l.trim()) };
+  const a = asked(root, args);
+  return { ...a, lines: a.out.split('\n').map((l) => l.trim()) };
 }
 type Answer = ReturnType<typeof code>;
 
@@ -301,11 +287,12 @@ describe('kermach code, classes, ids and variables of CSS', { timeout: 120000 },
       Array.from({ length: n }, (_, i) => `.c${i} .d${i}:hover {\n  color: red;\n  --v${i}: 1;\n}\n`).join('');
     const ps = await cm.openParser();
     await ps.ready('css');
-    const took = (n: number) => {
+    /** The best time of three runs. A run that is already `enough` ends them: a better one would not change the answer. */
+    const took = (n: number, enough = 0) => {
       const text = rules(n);
       expect(text.length).toBeLessThan(cm.MAX_BYTES);
       let best = Infinity;
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 3 && best >= enough; i++) {
         const t = performance.now();
         expect(cm.extract(ps, 'css', text).symbols).toHaveLength(n * 3);
         best = Math.min(best, performance.now() - t);
@@ -314,7 +301,7 @@ describe('kermach code, classes, ids and variables of CSS', { timeout: 120000 },
     };
     took(200);
     const small = took(1500);
-    expect(took(15000) / small).toBeLessThan(30);
+    expect(took(15000, small * 30) / small).toBeLessThan(30);
     ps.close();
   });
 });
@@ -842,10 +829,11 @@ describe('kermach code, classes and ids in HTML', { timeout: 120000 }, () => {
   it('a large page takes time by its size, not by the square of it', async () => {
     const ps = await cm.openParser();
     await ps.ready('html');
-    const took = (text: string) => {
+    /** The best time of three runs. A run that is already `enough` ends them: a better one would not change the answer. */
+    const took = (text: string, enough = 0) => {
       expect(text.length).toBeLessThan(cm.MAX_BYTES);
       let best = Infinity;
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 3 && best >= enough; i++) {
         const t = performance.now();
         cm.extract(ps, 'html', text);
         best = Math.min(best, performance.now() - t);
@@ -870,7 +858,7 @@ describe('kermach code, classes and ids in HTML', { timeout: 120000 }, () => {
         const text = (n: number) => Array.from({ length: n }, (_, i) => one(i)).join('') + end;
         took(text(200));
         const small = took(text(1000));
-        expect(took(text(10000)) / small, `${what} ${end}`).toBeLessThan(40);
+        expect(took(text(10000), small * 40) / small, `${what} ${end}`).toBeLessThan(40);
       }
     }
     ps.close();

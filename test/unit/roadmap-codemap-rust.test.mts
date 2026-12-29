@@ -1,18 +1,16 @@
 // Rust in the code map: `kermach code` finds functions, structs and methods of .rs files and the places they are called from.
-// A small cargo project is written to a temporary folder, its map is built by the real builder and the built CLI reads it
-// (`pnpm run build` before the tests); an old map is replaced by the real map process.
-import { spawnSync } from 'node:child_process';
+// A small cargo project is written to a temporary folder, its map is built by the real builder, and the module of the command
+// reads it (test/kermach-code.ts); an old map is replaced by the real map process.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { asked } from '../kermach-code.ts';
 
 const require = createRequire(import.meta.url);
-const guard = require('../guard.cjs');
 const ROOT = path.join(import.meta.dirname, '..', '..');
-const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const CODEMAP = path.join(ROOT, 'plugins', 'roadmap', 'codemap');
 const VENDOR = path.join(CODEMAP, 'vendor');
 const cm = require(path.join(CODEMAP, 'index.js'));
@@ -33,24 +31,10 @@ async function mapped(name: string, files: Record<string, string>): Promise<stri
   return root;
 }
 
-/** `kermach code …` in the folder, in a clean environment. */
+/** The answer to `kermach code …` in the folder. */
 function code(root: string, ...args: string[]) {
-  const env = guard.scrub(process.env);
-  for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
-  delete env.ELECTRON_RUN_AS_NODE;
-  const r = spawnSync(process.execPath, [CLI, 'code', ...args], {
-    cwd: root,
-    env: guard.childOptions({
-      ...env,
-      KERMACH_PIPE: guard.mintPipe('test'),
-      KERMACH_DATA: path.join(work, 'data'),
-      APPDATA: path.join(work, 'appdata'),
-    }),
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 30000,
-  });
-  return { status: r.status, out: r.stdout, err: r.stderr, lines: r.stdout.split('\n').map((l) => l.trim()) };
+  const a = asked(root, args);
+  return { ...a, lines: a.out.split('\n').map((l) => l.trim()) };
 }
 
 // The sample marks its own calls: `//> name` is an exact call of `name` on that line, `//? name` a call that is only "maybe" its.

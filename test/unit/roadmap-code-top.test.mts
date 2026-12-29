@@ -1,18 +1,15 @@
 // `kermach code top` names the files and functions the rest of the code refers to most: by how many other files do it.
 // The sample has a known center and decoys around it, each of which wins under one wrong rule: links found by name only,
 // calls counted instead of files, calls from the own file, third-party code, folders left out of the map.
-// The CLI is the built one (`pnpm run build` before the tests), the map is built by the real builder.
-import { spawnSync } from 'node:child_process';
+// The answer is the one of the module of the command (test/kermach-code.ts), the map is built by the real builder.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { asked } from '../kermach-code.ts';
 
 const require = createRequire(import.meta.url);
-const guard = require('../guard.cjs');
-const ROOT = path.join(import.meta.dirname, '..', '..');
-const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const cm = require('../../plugins/roadmap/codemap/index.js');
 const links = require('../../plugins/roadmap/codemap/links.js');
 
@@ -37,24 +34,10 @@ async function mapped(name: string, files: Files, skip?: string[]): Promise<stri
   return root;
 }
 
-/** `kermach code …` in the project folder. */
+/** The answer to `kermach code …` in the project folder. */
 function code(root: string, ...args: string[]) {
-  const env = guard.scrub(process.env);
-  for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
-  delete env.ELECTRON_RUN_AS_NODE;
-  const r = spawnSync(process.execPath, [CLI, 'code', ...args], {
-    cwd: root,
-    env: guard.childOptions({
-      ...env,
-      KERMACH_PIPE: guard.mintPipe('test'),
-      KERMACH_DATA: path.join(work, 'data'),
-      APPDATA: path.join(work, 'appdata'),
-    }),
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 30000,
-  });
-  return { status: r.status, out: r.stdout, err: r.stderr, lines: r.stdout.replace(/\n$/, '').split('\n') };
+  const a = asked(root, args);
+  return { ...a, lines: a.out.replace(/\n$/, '').split('\n') };
 }
 
 /** The two lists of an answer, and its "показано N из M", which has to be what is printed. The whole answer is within the limit. */
