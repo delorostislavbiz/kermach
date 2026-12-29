@@ -1,11 +1,9 @@
 // The states of the projects window as `Case`s (docs/renderer-design.md §8.3), over the fake bridge with made-up projects.
 // The looks Kermach and Termius Dark have the table and the tiles with a path; `old…` is the list of the themes that went (D-090).
-import { Effect, Layer } from 'effect';
-import { AtomRegistry } from 'effect/reactivity';
 import { Case } from 'effect/ui/testing';
 import { makeFake, type FakeHandler } from '../adapter/fake.ts';
-import { pageLayer } from '../mount.ts';
-import { lookAtom, type LookValue } from '../shared/look.ts';
+import type { LookValue } from '../shared/look.ts';
+import { casePage } from '../workbench-theme.ts';
 import type { List, Project } from './feed.ts';
 import { ProjectsFrame, ProjectsMessage } from './frame.ts';
 
@@ -56,12 +54,10 @@ export const FULL: List = {
 /** A theme of the older list: only the name of the look matters to the page. */
 export const OLD: LookValue = { id: 'old', kind: 'light', ui: 'old', window: {}, terminal: {}, vars: {} };
 
-/** The projects page over the fake bridge, as main answers it. */
-export const pageOf = (list: List, look: LookValue = null, handlers: Record<string, FakeHandler> = {}) => {
+/** The projects page over the fake bridge, as main answers it. Without `look` it has the theme of the workbench. */
+export const pageOf = (list: List, look?: LookValue, handlers: Record<string, FakeHandler> = {}) => {
   const fake = makeFake({ 'projects:list': () => list, 'projects:orcaHas': () => false, ...handlers });
-  return Layer.effectDiscard(Effect.map(AtomRegistry.AtomRegistry, (registry) => registry.set(lookAtom, look))).pipe(
-    Layer.provideMerge(pageLayer(fake.layer)),
-  );
+  return casePage(fake.layer, look);
 };
 const tiles: List = { ...FULL, mode: 'tiles' };
 
@@ -73,7 +69,7 @@ export const ProjectsFrameCases = Case.make(ProjectsFrame, {
   oldRows: { props: {}, layer: pageOf(FULL, OLD) },
   oldTiles: { props: {}, layer: pageOf(tiles, OLD) },
   first: { props: {}, layer: pageOf(EMPTY) },
-  firstWithOrca: { props: {}, layer: pageOf(EMPTY, null, { 'projects:orcaHas': () => true }) },
+  firstWithOrca: { props: {}, layer: pageOf(EMPTY, undefined, { 'projects:orcaHas': () => true }) },
   notice: { props: {}, layer: pageOf(FULL), messages },
   oldNotice: { props: {}, layer: pageOf(FULL, OLD), messages },
   section: { props: {}, layer: pageOf({ ...FULL, section: 'g:g1' }) },

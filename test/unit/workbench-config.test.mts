@@ -5,6 +5,15 @@ import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { Effect } from 'effect';
+import { AtomRegistry } from 'effect/reactivity';
+import { HtmlPlay } from 'effect/ui/html/testing';
+import { Locator, TestHost } from 'effect/ui/testing';
+import { makeFake } from '../../renderer/next/src/adapter/fake.ts';
+import { lookAtom } from '../../renderer/next/src/shared/look.ts';
+import { SettingsWindowCases } from '../../renderer/next/src/shared/settings/settings.cases.ts';
+import { casePage, lookOf, themeOf } from '../../renderer/next/src/workbench-theme.ts';
+import { LOOKS } from './legacy-page.mts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const NEXT = path.join(ROOT, 'renderer', 'next');
@@ -24,7 +33,8 @@ describe('the workbench (plan §2.10)', () => {
     const cfg = read('vite.dev.config.ts');
     expect(cfg).toMatch(/host: '127\.0\.0\.1', port: 5174, strictPort: true/);
     expect(cfg).toMatch(/dispatch: false/);
-    expect(cfg).toMatch(/workbench: \{ cases: '\/src\/\*\*\/\*\.cases\.ts' \}/);
+    // The setup is the theme and its switch: without it a Case has no `data-ui`.
+    expect(cfg).toContain("workbench: { setup: '/src/workbench-setup.ts', cases: '/src/**/*.cases.ts' }");
   });
 
   it('is never built: the build has only the two pages and no devtools', () => {
@@ -39,6 +49,23 @@ describe('the workbench (plan §2.10)', () => {
     );
     for (const f of ['src/project.ts', 'src/projects.ts', 'src/mount.ts', 'src/frame.ts', 'src/first-read.ts'])
       expect(read(f), f).not.toMatch(/from '[^']*(workbench|fake|ui-devtools)[^']*'/);
+  });
+});
+
+describe('the theme of the workbench', () => {
+  it('is the one the address names, with the look main gives; Termius Dark without a name or with an unknown one', () => {
+    const of = (search: string) => lookOf(themeOf(search));
+    const main = Object.fromEntries(LOOKS);
+    expect(of('?theme=light')).toEqual(main['kermach light']);
+    expect(of('?bare&theme=dark')).toEqual(main['kermach dark']);
+    for (const search of ['', '?theme=termius', '?theme=studio', '?theme=toString'])
+      expect(of(search), search).toBeNull();
+  });
+
+  it('is in the registry of a Case too: what a component paints by value has the colours of the same theme', async () => {
+    const light = lookOf('light');
+    const read = Effect.map(AtomRegistry.AtomRegistry, (registry) => registry.get(lookAtom));
+    expect(await Effect.runPromise(read.pipe(Effect.provide(casePage(makeFake().layer, light))))).toEqual(light);
   });
 });
 
@@ -75,23 +102,40 @@ const casesFiles = (dir = path.join(NEXT, 'src')): string[] =>
           : [],
     );
 const DEV_SHEETS = '../../renderer/next/vite.dev.sheets.ts';
-/** The `<style>`s with rules, not only `@import`s, and the `<body>` tag. */
+/** The `<style>`s with rules, not only `@import`s, and the `<body>` tag after the head: a comment of a rule names the tag too. */
 const own = (html: string) => [
   ...[...uncommented(html).matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
     .map((m) => (m[1] ?? '').trim())
     .filter((s) => !/^(@import[^;]*;\s*)+$/.test(s)),
-  /<body\b[^>]*>/.exec(html)?.[0],
+  /<\/head>\s*(<body\b[^>]*>)/.exec(html)?.[1],
 ];
 /**
  * The own rules and `<body>` of a page as a Case needs them: a Case is mounted into #root, not #app, and its page is never
- * marked ready, so the rule that hides the page until then is left out.
+ * marked ready, so the rule that hides the page until then is left out. Only the frame of a page is laid out as the page is:
+ * the root of any other Case is an element the sheets lay out themselves (a dialog, a section of "Settings").
  */
-const ownOfCase = (html: string) =>
+const ownOfCase = (html: string, frame: boolean) =>
   own(html).map((s) =>
     s?.startsWith('<body')
       ? s
-      : s?.replace(/html:not\(\[data-ready\]\) body \{\s*visibility: hidden;\s*\}\s*/, '').replace(/#app\b/g, '#root'),
+      : s
+          ?.replace(/html:not\(\[data-ready\]\) body \{\s*visibility: hidden;\s*\}\s*/, '')
+          .replace(/#app,\s*#app > \*/, frame ? '$&' : '#app')
+          .replace(/#app\b/g, '#root'),
   );
+/** The page the plugin of @effect/ui-devtools serves for a Case: no sheet of its own. */
+const BARE =
+  '<!doctype html>\n<html>\n<head><meta charset="utf-8"><title>Workbench</title></head>\n<body><div id="root"></div><script type="module" src="/@effect-ui/workbench"></script></body>\n</html>\n';
+type Dev = { casesPage(html: string, url: string): string };
+/** The elements around #root in the page of a Case, from the outside: the class and the style of each. */
+const aroundRoot = (html: string): string[][] => {
+  const before = /<body\b[^>]*>([\s\S]*?)<div id="root">/.exec(html)?.[1] ?? '';
+  const open: string[][] = [];
+  for (const [tag] of before.matchAll(/<\/?div\b[^>]*>/g))
+    if (tag.startsWith('</')) open.pop();
+    else open.push([/class="([^"]*)"/.exec(tag)?.[1] ?? '', /style="([^"]*)"/.exec(tag)?.[1] ?? '']);
+  return open;
+};
 
 describe('the look of the workbench: the sheets of the built pages', () => {
   it('workbench.html has the sheets of projects.html, in the same order', () => {
@@ -117,6 +161,7 @@ describe('the look of the workbench: the sheets of the built pages', () => {
 
   it("each workbench page has its page's own rules and <body> as they are: the sheets lay out the children of <body>", () => {
     expect(own(read('projects.html'))[0]).toMatch(/#app > \*/);
+    expect(own(read('projects.html')).at(-1)).toBe('<body class="projwin">');
     expect(own(read('workbench.html'))).toEqual(own(read('projects.html')));
     expect(fs.existsSync(path.join(NEXT, 'workbench-project.html'))).toBe(true);
     expect(own(read('workbench-project.html'))).toEqual(own(read('project.html')));
@@ -128,35 +173,40 @@ describe('the look of the workbench: the sheets of the built pages', () => {
     { timeout: 60000 },
     async () => {
       const { Case } = await import('effect/ui/testing');
-      const dev = (await import(DEV_SHEETS)) as { casesPage(html: string, url: string): string };
-      // The page the plugin of @effect/ui-devtools serves for a Case: no sheet of its own.
-      const bare =
-        '<!doctype html>\n<html>\n<head><meta charset="utf-8"><title>Workbench</title></head>\n<body></body>\n</html>\n';
+      const dev = (await import(DEV_SHEETS)) as Dev;
+      const bare = BARE;
       let count = 0;
+      const noLayer = new Set<string>();
       for (const file of casesFiles()) {
         const folder = path.relative(path.join(NEXT, 'src'), file).split(path.sep)[0] as string;
-        const page = PAGE_OF_FOLDER[folder];
-        expect(page, file).toBeDefined();
-        const want = sheetsOf(read(BUILT[page as keyof typeof BUILT])).map((s) => addressOf(s, '/x.html'));
-        const names = new Set<string>();
+        const ofFolder = PAGE_OF_FOLDER[folder] as keyof typeof BUILT;
+        expect(ofFolder, file).toBeDefined();
+        const names = new Map<string, keyof typeof BUILT>();
         const collect = (v: unknown, depth: number): void => {
-          if (Case.isCase(v)) names.add((v as { name: string }).name);
-          else if (depth > 0 && v && typeof v === 'object')
+          if (Case.isCase(v)) {
+            const c = v as { name: string; layer?: unknown; props?: object };
+            // Only a project has a picture for its icon: that dialog is opened in the projects window.
+            names.set(c.name, c.props && 'image' in c.props ? 'projects' : ofFolder);
+            if (c.layer === undefined) noLayer.add(c.name.split('/')[0] as string);
+          } else if (depth > 0 && v && typeof v === 'object')
             for (const inner of Object.values(v)) collect(inner, depth - 1);
         };
         collect(await import(file), 2);
         expect(names.size, file).toBeGreaterThan(0);
-        for (const name of names) {
+        for (const [name, page] of names) {
+          const want = sheetsOf(read(BUILT[page])).map((s) => addressOf(s, '/x.html'));
           const url = `/__workbench/${name.split('/').map(encodeURIComponent).join('/')}`;
           expect(
             sheetsOf(dev.casesPage(bare, url)).map((s) => addressOf(s, url)),
             name,
           ).toEqual(want);
-          expect(own(dev.casesPage(bare, url)), name).toEqual(ownOfCase(read(BUILT[page as keyof typeof BUILT])));
+          expect(own(dev.casesPage(bare, url)), name).toEqual(ownOfCase(read(BUILT[page]), /^Projects?\//.test(name)));
           count++;
         }
       }
       expect(count).toBeGreaterThan(10);
+      // A Case without the services of a page is empty. These wait for their parts on the kit; a new one brings its layer.
+      expect([...noLayer].sort()).toEqual(['Confirm', 'Menu', 'Rename']);
       // `?page=` draws a shared component as on the other page.
       const projects = sheetsOf(read('projects.html')).map((s) => addressOf(s, '/x.html'));
       const url = '/__workbench/Menu/all';
@@ -165,6 +215,44 @@ describe('the look of the workbench: the sheets of the built pages', () => {
       expect(dev.casesPage(bare, '/workbench.html')).toBe(bare);
     },
   );
+
+  // Most rules of a section ask for the dialog around it (`.dlg .seg button`): alone it has the controls of the browser.
+  it('a section of "Settings" stands in the elements it has in the window, any other Case in none', async () => {
+    const { casesPage } = (await import(DEV_SHEETS)) as Dev;
+    const drawn = await Effect.gen(function* () {
+      const play = yield* HtmlPlay.fromCase(SettingsWindowCases.opened);
+      yield* Effect.promise(() => new Promise((r) => setTimeout(r, 30)));
+      yield* play.expect(Locator.className('stopr')).toExist();
+      const { trees } = yield* TestHost.TestHost;
+      const found = new Map<string, string[][]>();
+      const walk = (node: TestHost.TestNode, around: string[][]): void => {
+        if (node._tag !== 'Element') return;
+        const cls = node.attrs['class'] ?? '';
+        if (cls === 'set-pane') found.set(node.attrs['data-p'] ?? '', around);
+        // The footer has a root without a box: what it stands in is the body of the dialog.
+        if (cls === 'stopr') found.set('footer', around.slice(0, -1));
+        const inner = [...around, [cls, node.attrs['style'] ?? '']];
+        for (const child of node.children) walk(child, inner);
+      };
+      for (const tree of trees()) for (const child of tree.container?.children ?? []) walk(child, []);
+      return found;
+    }).pipe(Effect.scoped, Effect.orDie, Effect.provide(TestHost.layer()), Effect.runPromise);
+    const SECTIONS = {
+      SettingsLook: 'look',
+      SettingsGeneral: 'gen',
+      SettingsPlugins: 'plg',
+      SettingsBrowser: 'brw',
+      SettingsAgents: 'agt',
+      SettingsCredits: 'api',
+      SettingsTelegram: 'tg',
+      SettingsFooter: 'footer',
+    };
+    expect([...drawn.keys()].sort()).toEqual(Object.values(SECTIONS).sort());
+    for (const [name, id] of Object.entries(SECTIONS))
+      expect(aroundRoot(casesPage(BARE, `/__workbench/${name}/any?theme=light`)), name).toEqual(drawn.get(id));
+    for (const name of ['SettingsWindow', 'AgentsDialog', 'ColorIcon', 'Project', 'Projects'])
+      expect(aroundRoot(casesPage(BARE, `/__workbench/${name}/any`)), name).toEqual([]);
+  });
 
   it('the dev server serves the legacy sheets from renderer/ and the fonts they reference from fonts/', async () => {
     const dev = (await import(DEV_SHEETS)) as {
