@@ -25,8 +25,6 @@ const asked = [];
 /** The place of the terminals and the height of the bottom line when the window was ready: nothing was pressed yet. */
 let atStart = null;
 const SIZED = ['term:list', 'term:create', 'term:attach', 'term:resize'];
-const { record, orderOf } = require('./bottom-order.cjs');
-record(electron.ipcMain);
 for (const how of ['handle', 'on']) {
   const own = electron.ipcMain[how].bind(electron.ipcMain);
   electron.ipcMain[how] = (ch, fn) =>
@@ -1248,9 +1246,8 @@ const run = async () => {
       ['plugin-roadmap', 'plugin-files', 'plugin-history'].every((id) => s.rows.includes(`sideFoot ${id}`)),
       s.rows.join(','),
     );
-    // P12: the own items of the bottom line come at the first list, around those of the plugins (Git, Limits), as on the
-    // legacy page; the style sheet puts the counter last on the screen too. No terminal and no tab: both hidden. Which
-    // order is right when the plugins come late: bottom-order.cjs.
+    // P12: the two parts of the page in the bottom line come at the first list; Git and Limits put in theirs when they start.
+    // No terminal and no tab: both are hidden. Where the parts stand on the screen: plugin-parts.cjs.
     for (let i = 0; i < 80; i++) {
       if (await w.webContents.executeJavaScript("document.getElementById('bottom').children.length === 5")) break;
       await new Promise((r) => setTimeout(r, 100));
@@ -1258,21 +1255,17 @@ const run = async () => {
     const line = await w.webContents.executeJavaScript(`(() => {
       const b = document.getElementById('bottom');
       const kids = [...b.children];
-      const one = (id) => { const e = document.getElementById(id); return e && { at: kids.indexOf(e), hidden: e.hidden, order: getComputedStyle(e).order }; };
-      return { ids: kids.map((c) => c.id), cache: one('cacheLeft'), count: one('tabCount'), shown: kids.some((c) => !c.hidden), hidden: b.hidden, waiting: document.body.classList.contains('waiting') };
+      return { ids: kids.map((c) => c.id).sort().join(' '), seen: kids.filter((c) => !c.hidden).map((c) => c.id), hidden: b.hidden, role: b.getAttribute('role'), waiting: document.body.classList.contains('waiting') };
     })()`);
-    const order = orderOf(w.webContents.id, line.ids);
     check(
-      'P12: #bottom has the cache label, Git, Limits and its "continue", and the counter, in this order; the label and the counter hidden with no terminal, the counter last by its style; the line is hidden when nothing in it is seen',
-      !!line.cache &&
-        !!line.count &&
-        order.ok &&
-        line.cache.hidden &&
-        line.count.hidden &&
-        (!['kermach', 'termius'].includes(s.ui) || line.count.order === '9') &&
-        line.hidden === !line.shown &&
+      'P12: #bottom is a toolbar with "N need you", the cache, Git, Limits and its "continue"; the first two are hidden with no terminal, and the line is hidden when nothing in it is seen',
+      line.ids === 'cacheLeft needYou plugin-git plugin-limits plugin-limits-continue' &&
+        !line.seen.includes('needYou') &&
+        !line.seen.includes('cacheLeft') &&
+        line.hidden === !line.seen.length &&
+        line.role === 'toolbar' &&
         line.waiting === false,
-      JSON.stringify({ ...order, ...line }),
+      JSON.stringify(line),
     );
     // P8: the sections of the header in their order; Tasks and Automations follow the rows of their plugins in the
     // hidden #sideFoot. With no row of Tasks, a row is put there as its plugin does: the section gets its text and dot,

@@ -1,7 +1,7 @@
 // The built-in parts of the project window that no check drew on the new page (Migration 05 S8): "Stream scene" (off by
 // default), and what Credits, Limits, Git and the words of Program translation draw. What EXPECTED says is what the legacy
-// page of 1.3.0 said, at the places Termius Dark has for it. They also ask for the order of the bottom line: its own items
-// (the cache mark, the counter of the terminals) stand around those of the plugins.
+// page of 1.3.0 said, at the places Termius Dark has for it; the words of the bottom line are those of plan 1.5.0 §4.4. They
+// also ask how that line works: the order of its parts on the screen, its keys, its hints, and what goes with less room.
 // Usage: by test/smoke/run-pages.cjs (SMOKE_ONLY=parts); env as in browser-views.cjs.
 'use strict';
 const fs = require('fs');
@@ -25,9 +25,6 @@ for (const [name, dir] of Object.entries({
 }
 for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'KERMACH_HISTORY_ROOTS']) delete process.env[name];
 
-// Before main registers its handlers: what the page told main, and when (the order of the bottom line).
-const bottom = require('./bottom-order.cjs');
-bottom.record(require('electron').ipcMain);
 const { check, sleep, until, settled, run, DATA, PROJECT } = require('./browser-common.cjs');
 
 // The kind "claude" is started from the PATH: a stand-in, never the real one.
@@ -126,10 +123,10 @@ const PLAIN = {
   'stream-panel': null,
   credits: 'unseen',
   'credits-panel': null,
-  limits: 'Claude: нет данных Codex: нет данных',
-  'limits-continue': 'Продолжать после сброса: выкл',
+  limits: 'Claude нет данных',
+  'limits-continue': 'unseen',
   'limits-dlg': null,
-  git: 'Ветка: main · изменено файлов: N',
+  git: 'main, N изменённый файл',
   'git-panel': 'unseen',
   right: '',
   sideFoot: '',
@@ -143,8 +140,7 @@ const CREDITS =
   'Кредиты · project Запустить очередь Добавить задание Потрачено за месяц $N,N по журналу Kermach, ходов: N…';
 const LIMITS_DIALOG =
   'Продолжать после сброса лимита Агент упёрся в лимит подписки — через N секунд после сброса программа сама напишет ему это сообщение, один раз. Работает во вкладках Claude и Codex, пока окно проекта открыто. Ничего не отправит, если агент работает, ждёт ответа или в поле ввода есть текст. Включить Текст сообщения Закрыть';
-const wordsOf = (panel, claude, cont, git) =>
-  later({ 'credits-panel': panel, limits: claude, 'limits-continue': cont, git });
+const wordsOf = (panel, limits, git) => later({ 'credits-panel': panel, limits, git });
 const EXPECTED = {
   off: PLAIN,
   on: on({}),
@@ -168,34 +164,48 @@ const EXPECTED = {
   'limits closed': later({ 'credits-panel': CREDITS }),
   'words uk': wordsOf(
     'Кредити · project Запустити чергу Додати завдання…',
-    'Claude: немає даних Codex: немає даних',
-    'Продовжувати після скидання: вимк',
-    'Гілка: main · змінено файлів: N',
+    'Claude немає даних',
+    'main, N змінений файл',
   ),
-  'words en': wordsOf(
-    'Credits · project Run queue Add job…',
-    'Claude: no data Codex: no data',
-    'Continue after reset: off',
-    'Branch: main · files changed: N',
-  ),
+  'words en': wordsOf('Credits · project Run queue Add job…', 'Claude no data', 'main, N changed file'),
   'words de': wordsOf(
     'Guthaben · project Warteschlange starten Aufgabe hinzufügen…',
-    'Claude: keine Daten Codex: keine Daten',
-    'Nach Zurücksetzen fortfahren: aus',
-    'Branch: main · geänderte Dateien: N',
+    'Claude keine Daten',
+    'main, N geänderte Datei',
   ),
   'words ru': later({ 'credits-panel': CREDITS }),
 };
 
-/** The ids of the bottom line as the page has them, and those of them that are seen from the left to the right. */
+/** The parts of the bottom line that are seen, from the left to the right. */
 const LINE = `(() => {
-  const kids = [...document.getElementById('bottom').children];
   const x = (c) => c.getBoundingClientRect().left;
+  return [...document.getElementById('bottom').children].filter((c) => c.getClientRects().length).sort((a, z) => x(a) - x(z)).map((c) => c.id).join(' ');
+})()`;
+/** The order of all of them, whoever came first: the page, Git or Limits (the page waits 500 ms for its plugins, t277). */
+const ORDER = ['needYou', 'plugin-git', 'plugin-limits-continue', 'cacheLeft', 'plugin-limits'];
+/** What the line is doing: the part of the keyboard, the parts Tab stops at, the hint, the step of less room. */
+const AT_WORK = `(() => {
+  const line = document.getElementById('bottom');
+  const tip = document.getElementById('bottomTip');
+  const here = document.activeElement;
+  const box = line.getBoundingClientRect();
+  const of = (e) => e.id || e.dataset.key || e.className;
   return {
-    page: kids.map((c) => c.id),
-    screen: kids.filter((c) => c.getClientRects().length).sort((a, z) => x(a) - x(z)).map((c) => c.id).join(' '),
+    here: line.contains(here) ? of(here) : '',
+    stops: [...line.querySelectorAll('[tabindex="0"]')].map(of).join(' '),
+    named: line.contains(here) && here.getAttribute('aria-label') === here.dataset.tip,
+    tip: tip.hidden ? '' : tip.textContent,
+    over: tip.hidden || (tip.getBoundingClientRect().bottom <= box.top && tip.getBoundingClientRect().right <= box.right),
+    room: line.dataset.room,
+    bars: [...line.querySelectorAll('.lbar')].filter((b) => b.getClientRects().length).length,
+    names: [...line.querySelectorAll('.who')].filter((b) => b.getClientRects().length).map((b) => b.textContent).join(' '),
+    icons: [...line.querySelectorAll('.pic')].filter((b) => b.getClientRects().length).length,
+    cut: (() => { const w = document.querySelector('#plugin-git span'); return w.scrollWidth > w.clientWidth; })(),
+    fits: [...line.children].every((c) => !c.getClientRects().length || c.getBoundingClientRect().right <= box.right),
   };
 })()`;
+
+const LIMITS_MENU = 'Агент этой вкладки, Все агенты, Продолжать после сброса лимита…';
 
 /** The parts of `got` that are not as `want` says. */
 const differ = (got, want) =>
@@ -225,26 +235,14 @@ const steps = async (p, d) => {
   const panelSeen = () => js("!!document.getElementById('plugin-stream-panel')?.getClientRects().length");
   const address = () => js("document.querySelector('#plugin-stream-panel .su')?.textContent || ''");
 
-  /**
-   * The five items stand in the order the rule of bottom-order.cjs allows. In the usual one the mark is left of Git on
-   * the screen and the counter right of all; `own` names those of the two that must be seen.
-   */
+  /** Git and the limits are always there, `own` names the parts of the page that must be seen beside them. */
   const order = async (name, own) => {
-    const want = bottom.USUAL.split(' ')
-      .filter((id) => !['cacheLeft', 'tabCount'].includes(id) || own.includes(id))
-      .join(' ');
+    const want = ORDER.filter((id) => ['plugin-git', 'plugin-limits', ...own].includes(id)).join(' ');
     const got = await settled(
-      async () => {
-        const line = await js(LINE);
-        return { ...bottom.orderOf(wc.id, line.page), screen: line.screen };
-      },
-      (x) => x.ok && (x.order !== bottom.USUAL || x.screen === want),
+      () => js(LINE),
+      (x) => x === want,
     );
-    check(
-      `the order of the bottom line: ${name} (inTime ${got.inTime}, ${got.waited} ms, ${got.order})`,
-      got.ok && (got.order !== bottom.USUAL || got.screen === want),
-      `on the screen: ${got.screen}`,
-    );
+    check(`the order of the bottom line: ${name}`, got === want, `on the screen: ${got}`);
   };
   const look = async (ui) => {
     await set({ ui });
@@ -332,7 +330,7 @@ const steps = async (p, d) => {
   await drawn('git open');
   await hit('#plugin-git');
   await sleep(500);
-  // The window of the limits is opened by "continue after reset", not by the line of the limits. Nothing is turned on.
+  // The window of the limits is opened from the menu of the limits. Nothing is turned on.
   const key = (keyCode) => {
     wc.sendInputEvent({ type: 'keyDown', keyCode });
     wc.sendInputEvent({ type: 'keyUp', keyCode });
@@ -345,7 +343,10 @@ const steps = async (p, d) => {
     ['its button', () => hit('#limitsContinueClose')],
     ['a press outside of it', outsideOfIt],
   ]) {
-    check(`a press on "continue after reset", to close by ${String(how)}`, await hit('#plugin-limits-continue button'));
+    check(`a press on the limits, to close by ${String(how)}`, await hit('#plugin-limits .lpart'));
+    await until(() => js(`${ITEMS}.length > 0`));
+    check('the menu of the limits', (await words()) === LIMITS_MENU, await words());
+    check('a press on "Continue after the limit resets…"', await pick('Продолжать после сброса'));
     await drawn('limits dialog');
     const turnedOn = await js("document.getElementById('limitsContinueOn')?.checked");
     check(`the continuing is off in the window, to close by ${String(how)}`, turnedOn === false, String(turnedOn));
@@ -370,7 +371,7 @@ const steps = async (p, d) => {
   // ---- the bottom line with tabs ----
   for (const name of ['one', 'two']) await d.tab(name, 'shell');
   await sleep(2000);
-  await inBothLooks('two terminals', ['tabCount']);
+  await inBothLooks('two terminals', []);
   // Enter makes the title of the stand-in say "works", the letter `d` "done", as Claude: the cache mark is for those.
   const sid = await d.tab('agent', 'claude', {
     args: [
@@ -384,7 +385,95 @@ const steps = async (p, d) => {
   await sleep(1500);
   d.c.send('write', { sid, data: 'd' });
   await until(() => js("!!document.getElementById('cacheLeft')?.getClientRects().length"));
-  await inBothLooks('a tab of Claude with the cache mark', ['cacheLeft', 'tabCount']);
+  await inBothLooks('a tab of Claude with the cache mark', ['cacheLeft']);
+
+  // ---- how the line works: the keys, the hints, all agents, less room ----
+  const work = (name, want) =>
+    settled(
+      () => js(AT_WORK),
+      (x) => !differ(x, want).length,
+    ).then((got) => check(`the bottom line: ${name}`, !differ(got, want).length, JSON.stringify(got)));
+  // The focus comes to the line from the end of the page, as with Shift+Tab.
+  await js('document.querySelector(\'#bottom [tabindex="0"]\').focus({ focusVisible: true })');
+  // The line remembers the part it was left on, the limits pressed above: Home goes to the first one.
+  key('Home');
+  await work('one stop of Tab, and the hint of the part with the keys', {
+    here: 'plugin-git',
+    stops: 'plugin-git',
+    named: true,
+    tip: 'У ветки main нет удалённой ветки\n1 изменённый файл\nНажатие показывает или скрывает изменения',
+    over: true,
+  });
+  key('Right');
+  await work('→ goes to the next part on the screen', { here: 'cacheLeft', stops: 'cacheLeft', over: true });
+  key('End');
+  await work('End goes to the last part', { here: 'claude', stops: 'claude', named: true, over: true });
+  key('Right');
+  await work('→ goes around', { here: 'plugin-git' });
+  key('Left');
+  key('Escape');
+  await work('Esc closes the hint and leaves the focus', { here: 'claude', tip: '' });
+  key('Escape');
+  await work('the next Esc leaves the line', { here: '', stops: 'claude' });
+  const over = await js(
+    "(() => { const r = document.querySelector('#plugin-git').getBoundingClientRect(); return { x: Math.round(r.left + 8), y: Math.round(r.top + r.height / 2) }; })()",
+  );
+  wc.sendInputEvent({ type: 'mouseMove', ...over });
+  await until(() => js("!document.getElementById('bottomTip').hidden"));
+  check('the bottom line: the hint under the pointer', (await js(AT_WORK)).tip.startsWith('У ветки main'));
+  wc.sendInputEvent({ type: 'mouseMove', x: over.x, y: 60 });
+  await work('the pointer is gone, and so is the hint', { tip: '' });
+
+  // Figures for two agents, as main gives them. The choice is kept by main and holds after a new load of the page.
+  const soon = Math.round(Date.now() / 1000) + 6000;
+  const figures = (five, week) => ({
+    status: 'ok',
+    ts: Date.now(),
+    rate_limits: {
+      five_hour: { used_percentage: five, resets_at: soon },
+      seven_day: { used_percentage: week, resets_at: soon + 3e5 },
+    },
+  });
+  fs.writeFileSync(path.join(DATA, 'claude-rate-limits.json'), JSON.stringify(figures(72, 38)));
+  fs.writeFileSync(path.join(DATA, 'codex-rate-limits.json'), JSON.stringify(figures(24, 11)));
+  // Turned off and on in the settings, the plugin reads them at once, and not at its next poll.
+  await set({ plugins: { limits: false } });
+  await until(() => js("!document.getElementById('plugin-limits')"));
+  await set({ plugins: { limits: true } });
+  await work('the figures of the agent of the open tab', { names: 'Claude', bars: 1, room: '0' });
+  check('a press on the limits for all agents', await hit('#plugin-limits .lpart'));
+  await until(() => js(`${ITEMS}.length > 0`));
+  await pick('Все агенты');
+  // The line is given its width here: the window is as wide as the screen of the computer lets it be.
+  const wide = (width) =>
+    js(`void Object.assign(document.getElementById('bottom').style, { width: '${width}px', minWidth: '${width}px' })`);
+  const ALL = 1600;
+  await wide(ALL);
+  await work('all agents, by the choice in the menu', { names: 'Claude Codex', bars: 2, icons: 0, room: '0' });
+  // Less room, step by step: what is seen at each of them.
+  const STEPS = {
+    0: { bars: 2, names: 'Claude Codex', icons: 0, cut: false, fits: true },
+    1: { bars: 0, names: 'Claude Codex', icons: 0, cut: false, fits: true },
+    2: { bars: 0, names: '', icons: 2, cut: false, fits: true },
+    3: { bars: 0, names: '', icons: 2, cut: true, fits: true },
+  };
+  const met = [];
+  for (let width = ALL; width > 300 && !met.includes('3'); width -= 20) {
+    await wide(width);
+    // The width is measured with the next picture, and a window that is not shown makes them slowly.
+    await sleep(60);
+    const got = await settled(
+      () => js(AT_WORK),
+      (x) => !differ(x, STEPS[x.room]).length,
+    );
+    const wrong = differ(got, STEPS[got.room]);
+    if (met.at(-1) === got.room && !wrong.length) continue;
+    met.push(got.room);
+    check(`the bottom line ${width} px wide, step ${got.room}`, !wrong.length, JSON.stringify(got));
+  }
+  check('the steps of less room, each in its turn', met.join(' ') === '0 1 2 3', met.join(' '));
+  await wide(ALL);
+  await work('all of the room again', STEPS[0]);
 
   check('nothing went outside this computer', !outside.length, outside.join(' '));
 };

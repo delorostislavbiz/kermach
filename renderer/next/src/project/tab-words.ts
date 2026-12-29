@@ -140,6 +140,11 @@ export const rowWords = (tr: Translator, x: RowFacts, now: number, bg = false): 
 /** A finished tab that the person has not opened yet has a bold name, as those that need the person. */
 export const isBold = (x: RowFacts): boolean => groupOf(x) === 'you' || (x.state === 'done' && !!x.unseen);
 
+/** The agent of a tab, by the kind of its own tabs; '' for a plain terminal. One started by hand in a terminal counts. */
+export const agentKind = (x: { readonly kind: string; readonly runs?: string | undefined }): string => {
+  const kind = x.runs || x.kind;
+  return kind.startsWith('agent:') || kind === 'claude' || kind === 'codex' || kind === 'credits' ? kind : '';
+};
 /** The name of the agent at the right of a row; '' for a plain terminal. */
 export const agentOf = (x: {
   readonly kind: string;

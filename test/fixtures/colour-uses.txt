@@ -870,7 +870,6 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .pane > .phead { background: va
 html:is([data-ui="kermach"],[data-ui="termius"]) .pane.focus > .phead { background: var(--bg) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .pane > .phead b { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .pane > .xterm .xterm-viewport { background-color: transparent }
-html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-limits .lbar { background: var(--selected) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #right > * { background: var(--bg); border: 0 }
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(#side,#center,#right) { border: var(--line-strong) }
 html:is([data-ui="kermach"],[data-ui="termius"]) body:has(#tabrow) #title { border-bottom: var(--line-strong) }
@@ -879,7 +878,19 @@ html:is([data-ui="kermach"],[data-ui="termius"]) #hdrNav > div:hover { backgroun
 html:is([data-ui="kermach"],[data-ui="termius"]) #hdrNav > div .k { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]):where(:has(#sideHead)) #side { background: var(--side) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #bottom { border-top: var(--line); color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"]) #bottom > #tabCount { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom :is(button,a) { color: var(--text); background: none; border: 0; text-decoration: none }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom :is(button,a):is(:hover,[aria-expanded="true"]) { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom :is(button,a,[data-part],[data-plugin]):focus-visible { outline: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom > #needYou:not([hidden]) { border: var(--warn); color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom > #plugin-git:not([hidden]) { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom .lpart { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom .lpart .who { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom .lpart .pic svg { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom .lpart .lbar { border: currentColor }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom .lpart .lbar b { background: currentColor }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom :is(.lpart [data-level="warn"],#cacheLeft[data-kind="warn"]) { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottom .lpart [data-level="bad"] { color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #bottomTip { border: var(--line-strong); background: var(--menu); color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #newTab { background: var(--accent); color: var(--on-accent,#fff) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #sideHide { border: var(--muted); color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #newTab:hover,html:is([data-ui="kermach"],[data-ui="termius"]) #newTab.open { background: var(--accent-hover,var(--accent)) }

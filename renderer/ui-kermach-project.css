@@ -63,11 +63,6 @@ html:is([data-ui="kermach"], [data-ui="termius"]) .pane > .xterm .xterm-viewport
 /* The part with the keys: the line is inside the part at its top (in the older looks over the margin of 16). */
 html:is([data-ui="kermach"], [data-ui="termius"]) #panes.split .pane.focus::after { left: 0; right: 0; top: 0; z-index: 11; }
 
-/* Полоса лимита 44×5: заполнение — израсходованный процент цветом limitsColor (plugins\limits\window.js), при загрузке — kFill 1.2 s. */
-html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-limits .lbar { display: inline-flex; width: 44px; height: 5px; margin-right: 7px; border-radius: var(--corner, 3px); overflow: hidden; vertical-align: middle; background: var(--selected); }
-html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-limits .lbar b { display: block; height: 100%; transform-origin: left; animation: kFill 1.2s var(--ease-in) both; }
-@media (prefers-reduced-motion: reduce) { html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-limits .lbar b { animation: none; } }
-
 /* --- Правая панель (макет w23–w25, t2143). Сверху 34 — место полосы вкладок #rtabs.
    Рамка панели и полоса — внутри ширины #right (border-box), её считает project/right.ts. Файлы плагинов не тронуты. --- */
 html:is([data-ui="kermach"], [data-ui="termius"]) #right { width: 380px; padding: 34px 0 0; }
@@ -112,9 +107,47 @@ html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side {
   html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side { width: 240px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div { padding: 5px 9px; }
 }
-html:is([data-ui="kermach"], [data-ui="termius"]) #bottom { height: 28px; gap: 18px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
-/* «N терминалов · M ждут» — справа, после частей плагинов (Git, лимиты, кредиты): плагины дописывают свои части позже счётчика. */
-html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #tabCount { order: 9; margin-left: auto; font-weight: 600; color: var(--text); }
+/* The bottom line (plan 1.5.0 §4.4, docs/design/README.md "Sizes"). The parts come from the page and from two plugins, in the order
+   they are ready: where each one stands is said here. Left: "N need you", git, the lines of a person's own plugins. Right, after
+   the empty part: "Continue after reset", the cache, the limits. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom { height: auto; min-height: 32px; gap: 20px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom::before { content: ''; order: 3; margin-left: auto; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > * { order: 2; flex-shrink: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #needYou { order: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #plugin-git { order: 1; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #plugin-limits-continue { order: 4; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #cacheLeft { order: 5; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #plugin-limits { order: 6; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > :is(#plugin-limits, #plugin-limits-continue):not([hidden]) { display: flex; align-items: center; gap: 20px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom :is(button, a) { font: inherit; color: var(--text); background: none; border: 0; border-radius: var(--corner, 6px); padding: 2px 4px; margin: 0 -4px; cursor: default; text-decoration: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom :is(button, a):is(:hover, [aria-expanded="true"]) { background: var(--selected); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom :is(button, a, [data-part], [data-plugin]):focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .ic { width: 1rem; height: 1rem; flex-shrink: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #needYou:not([hidden]) { display: flex; align-items: center; gap: 6px; margin: 0; padding: 1px 8px; border: 1px solid var(--warn); color: var(--warn); font-weight: 600; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #plugin-git:not([hidden]) { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #plugin-git > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .who { color: var(--text); font-weight: 600; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .pic { display: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .pic svg { display: block; width: 1rem; height: 1rem; color: var(--text); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .seg { display: inline-flex; align-items: center; gap: 6px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .lbar { display: block; box-sizing: border-box; width: 4rem; height: 0.375rem; border: 1px solid currentColor; border-radius: var(--corner, 3px); overflow: hidden; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .lbar b { display: block; height: 100%; background: currentColor; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom :is(.lpart [data-level="warn"], #cacheLeft[data-kind="warn"]) { color: var(--warn); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart [data-level="bad"] { color: var(--danger); }
+/* Less room, step by step (bottom-parts.ts): the bars go, the icons take the place of the names, the words are
+   cut. When all of that is not enough, the line takes a second row: a part is never under another one. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom:not([data-room="0"]) .lbar { display: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom:is([data-room="2"], [data-room="3"], [data-room="4"]) .lpart .who:not(.only) { display: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom:is([data-room="2"], [data-room="3"], [data-room="4"]) .lpart .pic { display: block; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom:is([data-room="3"], [data-room="4"]) > #plugin-git { flex: 0 1 auto; min-width: 8rem; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom:is([data-room="3"], [data-room="4"]) > [data-plugin] { flex: 0 1 auto; min-width: 3rem; overflow: hidden; text-overflow: ellipsis; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom:is([data-room="3"], [data-room="4"]) [data-case] { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom[data-room="4"], html:is([data-ui="kermach"], [data-ui="termius"]) #bottom[data-room="4"] > :is(#plugin-limits, #plugin-limits-continue) { flex-wrap: wrap; row-gap: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom[data-room="4"] > :is(#plugin-limits, #plugin-limits-continue) { flex-shrink: 1; min-width: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom[data-room="4"] > #plugin-limits { justify-content: flex-end; margin-left: auto; }
+/* The hint of a part: over the line, one sentence to a line. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottomTip { position: fixed; z-index: 900; box-sizing: border-box; max-width: min(36rem, calc(100vw - 8px)); padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: var(--menu); color: var(--text); font-size: 0.8125rem; line-height: 1.25rem; white-space: pre-line; pointer-events: none; }
 /* "New tab" and the button that hides the panel: 2.5rem, corners 8 (docs/design/README.md "Sizes"). */
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideTop { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; flex-shrink: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTab { flex: 1; min-width: 6.5rem; max-width: 100%; min-height: 2.5rem; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 4px 10px; border-radius: var(--corner, 8px); background: var(--accent); color: var(--on-accent, #fff); font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: default; }

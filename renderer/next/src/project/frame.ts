@@ -172,7 +172,8 @@ import {
   withTags,
 } from './companions.ts';
 import { frameColor, ListStop, paneHead } from './tab-list.ts';
-import { NO_PLACES, rowBy, Rows, seenRows, stopOf } from './tab-places.ts';
+import { needCount, NO_PLACES, rowBy, Rows, seenRows, stopOf } from './tab-places.ts';
+import { agentKind, agentOf } from './tab-words.ts';
 import {
   closed,
   closing,
@@ -521,6 +522,14 @@ const pluginTabs = (panes: Tabs['panes']) =>
       ...(p.claudeSessionId && { claudeSessionId: p.claudeSessionId }),
       ...(p.codexSessionId && { codexSessionId: p.codexSessionId }),
     }));
+/** The agent the bottom line speaks of: of the tab on the screen, or of the one that was open last (plan 1.5.0 §4.4, point 2). */
+const openAgent = ({ panes, recent }: Tabs): { readonly kind: string; readonly name: string } => {
+  for (const sid of [...recent].reverse()) {
+    const p = panes.find((x) => x.sid === sid && !x.page);
+    if (p && agentKind(p)) return { kind: agentKind(p), name: agentOf(p) };
+  }
+  return { kind: '', name: '' };
+};
 /**
  * `draws` after a change of the background: the plugins do not see its tabs in `terminals()`, but the legacy page draws
  * again when its list changed (project-page.js:1952), and the plugins ask main then. The same list is no redraw.
@@ -1832,6 +1841,7 @@ const ProjectNoDeps = Html.component({
       agents: strip.flatMap((p) => (!p.page && p.alive && p.pics ? [{ sid: p.sid, title: p.title }] : [])),
       recent: model.tabs.recent,
       agent: model.tabs.agent,
+      openAgent: openAgent(model.tabs),
       pages: panes.flatMap((p) => {
         if (!p.page) return [];
         const j = lay ? lay.parts.indexOf(p.sid) : -1;
@@ -2026,8 +2036,21 @@ const ProjectNoDeps = Html.component({
             ),
             h.div.id('right').onMount(PluginPlace()),
           ),
-        // The bottom line (P12): a place of the plugins, and its own two items put in by its mount (bottom.ts).
-        h.div.id('bottom').onMount(BottomLine(bottomArgs(strip, active, tr, model.ready))),
+        // The bottom line (P12): a place of the plugins, and two parts of its own put in by its mount (bottom.ts).
+        h.div
+          .id('bottom')
+          .attrs({ role: 'toolbar', 'aria-label': t('page.bottomLine', 'State of the project') })
+          .onMount(
+            BottomLine(
+              bottomArgs(
+                strip,
+                active,
+                tr,
+                model.ready,
+                sideHidden(model.prefs, model.path) ? needCount(strip, background, model.rows) : 0,
+              ),
+            ).pipe(Mount.map((told) => (told === 'list' ? Msg.ToList() : Msg.LeftList()))),
+          ),
         // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
         // The work of the plugins lives with the page; its element is any one that stays (#rtabs is never made again).
         h.div
