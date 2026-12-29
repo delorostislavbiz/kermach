@@ -15,8 +15,9 @@ import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { ApiKeyCheck, ApiKeyGet, ApiKeySave, CreditGrants } from '../../adapter/settings.ts';
 import { Lang, translator } from '../i18n.ts';
+import { Select } from '../select.ts';
 import { TESTID } from '../testids.ts';
-import { SELECT, SectionProps, onLeave, pane, saidOf, whyOf } from './section.ts';
+import { SectionProps, onLeave, pane, saidOf, whyOf } from './section.ts';
 
 /** The state of the key as main answers it. */
 const KeyState = Schema.Struct({
@@ -334,19 +335,19 @@ const CreditsView = Html.component({
             .class('cap', 'amc')
             .attr('style', 'flex:none;margin:0')
             .children(t('dialogs.apiModel', 'Default model')),
-          h.select
-            .class('amod')
-            .attrs({ 'data-testid': TESTID.settingsApiModel, style: SELECT })
-            .value(state?.model ?? '')
-            .on('change', ({ value }) => Msg.ChangedModel({ value }))
-            .children(
-              ...MODELS.map((m) =>
-                h.option
-                  .key(m)
-                  .attr('value', m)
-                  .children(m ? m[0]!.toUpperCase() + m.slice(1) : t('dialogs.apiModelDef', 'Same as a regular tab')),
-              ),
-            ),
+          Select(h, {
+            props: {
+              value: state?.model ?? '',
+              items: MODELS.map((m) => ({
+                value: m,
+                label: m ? m[0]!.toUpperCase() + m.slice(1) : t('dialogs.apiModelDef', 'Same as a regular tab'),
+              })),
+              label: t('dialogs.apiModel', 'Default model'),
+              kind: 'amod',
+              testid: TESTID.settingsApiModel,
+            },
+            onEmit: { Changed: ({ value }) => Msg.ChangedModel({ value }) },
+          }),
         ),
       ),
       h.div.class('sec', 'dirs', 'grn').children(

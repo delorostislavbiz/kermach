@@ -19,6 +19,7 @@ const rust = require('./rust');
 const css = require('./css');
 /** HTML has the places of those names. */
 const html = require('./html');
+const limit = require('./limit');
 
 /** The map format version: a different one means the map is built anew. 2 adds the declaration id, the full sha1, grammar versions and rules in the header, cancelled. */
 const FORMAT = 2;
@@ -353,9 +354,17 @@ async function openParser(o = {}) {
     },
     /** @param {string} l @param {string} text */
     parse(l, text) {
-      const tree = parsers[l].parse(text);
+      // A file that takes too long (limit.js): the parser stops at the place it is in, and it has to forget that place before the next file.
+      const stop = { progressCallback: limit.over };
+      const tree = parsers[l].parse(text, null, stop);
+      if (!tree) { parsers[l].reset(); throw new limit.Slow('разбор'); }
       // wasm memory is not collected by the garbage collector: the tree is deleted by hand after parsing a file.
-      return { root: tree.rootNode, matches: queries[l].matches(tree.rootNode), calls: calls[l].matches(tree.rootNode), done() { tree.delete(); } };
+      try {
+        const got = { root: tree.rootNode, matches: queries[l].matches(tree.rootNode, stop), calls: calls[l].matches(tree.rootNode, stop), done() { tree.delete(); } };
+        // A query that was stopped gives what it has found so far.
+        if (limit.over()) throw new limit.Slow('поиск в дереве');
+        return got;
+      } catch (e) { tree.delete(); throw e; }
     },
     close() { for (const l of Object.keys(parsers)) { queries[l].delete(); calls[l].delete(); parsers[l].delete(); } },
   };
@@ -374,6 +383,11 @@ const keyOf = (n) => `${n.startIndex}:${n.endIndex}:${n.type}`;
  * @returns {{ symbols: { id: string, kind: string, name: string, q: string, start: number, end: number, sig: string }[], ns: string[], broken: boolean, calls: any[][], imports: string[][], packed?: boolean, uses?: any[][], parts?: any[][], scripts?: boolean, tight?: boolean }}
  */
 function extract(ps, lang, text) {
+  return limit.limited(() => extractNow(ps, lang, text));
+}
+
+/** @param {any} ps @param {string} lang @param {string} text @returns {ReturnType<typeof extract>} */
+function extractNow(ps, lang, text) {
   if (lang === 'css') return css.extract(ps, text);
   if (lang === 'html') return html.extract(ps, text);
   let r = ps.parse(lang, text);
@@ -385,6 +399,7 @@ function extract(ps, lang, text) {
     /** @type {string[]} */
     const ns = [];
     for (const m of r.matches) {
+      limit.tick();
       const def = m.captures.find((/** @type {any} */ c) => c.name !== 'name');
       const nm = m.captures.find((/** @type {any} */ c) => c.name === 'name');
       if (!def || !nm) continue;
@@ -431,6 +446,7 @@ function extract(ps, lang, text) {
       const chain = [];
       let parentKind = '';
       for (let p = d.node.parent; p; p = p.parent) {
+        limit.tick();
         const up = defs.get(keyOf(p));
         const impl = !up && lang === 'rs' ? rust.implOf(p) : '';
         if (up) { chain.unshift(up.name); if (!parentKind) parentKind = up.kind; } else if (impl) { chain.unshift(impl); if (!parentKind) parentKind = 'impl'; }
@@ -700,8 +716,10 @@ async function build(root, o = {}) {
   const ps = await openParser(o);
   /** @type {any[]} */
   const files = [];
-  /** @type {{ big: string[], minified: string[], links: string[], failed: string[] }} */
-  const skipped = { big: [], minified: [], links: [], failed: [] };
+  /** @type {{ big: string[], minified: string[], links: string[], failed: string[], slow: string[] }} */
+  const skipped = { big: [], minified: [], links: [], failed: [], slow: [] };
+  /** Size and time of the files that took too long: they are not tried again until they change. @type {Record<string, number[]>} */
+  const slowAt = {};
   let symbols = 0;
   let cancelled = false;
   let lastYield = performance.now();
@@ -732,7 +750,10 @@ async function build(root, o = {}) {
         try { await ps.ready(lang); } catch (err) { skipped.failed.push(rel); if (o.gramFail) o.gramFail(lang, err); continue; }
       }
       let x;
-      try { x = extract(ps, lang, buf.toString('utf8')); } catch { skipped.failed.push(rel); continue; }
+      try { x = extract(ps, lang, buf.toString('utf8')); } catch (err) {
+        if (err instanceof limit.Slow) { skipped.slow.push(rel); slowAt[rel] = [st.size, Math.round(st.mtimeMs)]; } else skipped.failed.push(rel);
+        continue;
+      }
       // mtime and size are a quick filter "the file was not touched"; whether the content changed is decided by the full sha1.
       files.push(fill({ file: rel, lang, size: st.size, mtime: Math.round(st.mtimeMs), sha1: crypto.createHash('sha1').update(buf).digest('hex'), symbols: x.symbols }, x));
       symbols += x.symbols.length;
@@ -747,6 +768,7 @@ async function build(root, o = {}) {
     rules: { maxBytes: MAX_BYTES, minified: MINIFIED.source, vendor: VENDOR.source, skipDirs: [...SKIP], links: 'skip', langs: LANG_OF },
     git: list.git, gitignore: list.gitignore, files: files.length, symbols, ms: Math.round(performance.now() - t0), skipped, leftOut: sift.leftOut(), other: sift.other(),
   };
+  if (skipped.slow.length) Object.assign(head, { slowAt });
   if (list.noIgnore) Object.assign(head, { noIgnore: list.noIgnore });
   if (list.cut) Object.assign(head, { cut: list.cut });
   if (cancelled) Object.assign(head, { cancelled: true });
