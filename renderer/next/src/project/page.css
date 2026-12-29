@@ -276,6 +276,14 @@ html[data-mode='light'] :is(.term .st[data-tone], .term.busy .who, #list > .grp[
 .term > .x:hover {
   background: rgba(var(--muted-rgb), 0.2);
 }
+/* The row the keyboard is at. */
+.term:focus {
+  outline: none;
+}
+.term:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
 /* The head of a group: its name with the count, and the chevron of its fold. */
 #list > .grp {
   display: flex;

@@ -48,7 +48,7 @@ import { guarded } from '../shared/failed.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { isMac } from '../shared/keys.ts';
 import { OwnIcons } from '../shared/icons.ts';
-import { isNewLook, Look } from '../shared/look.ts';
+import { Look } from '../shared/look.ts';
 import { Menu } from '../shared/menu.ts';
 import { LayoutGet } from '../adapter/layout.ts';
 import { Settings, settingsAtom, SettingsChange, SettingsRead, termFontPatch, zoomPatch } from '../shared/settings.ts';
@@ -61,7 +61,6 @@ import { TermCli } from './cli.ts';
 import { Ask } from '../shared/dialogs-host.ts';
 import { asks, PluginAnswer } from './plugin-asks.ts';
 import { Claimed, type Told, Xterm } from '../terminal/island.ts';
-import { TabKey } from '../terminal/keys.ts';
 import { Chosen, LinkMenu, linkHint, linkMenu } from '../terminal/open-link.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
 import { Answer } from '../terminal/paste.ts';
@@ -172,8 +171,8 @@ import {
   withNaming,
   withTags,
 } from './companions.ts';
-import { frameColor, paneHead } from './tab-list.ts';
-import { NO_PLACES, Rows } from './tab-places.ts';
+import { frameColor, ListStop, paneHead } from './tab-list.ts';
+import { NO_PLACES, rowBy, Rows, seenRows, stopOf } from './tab-places.ts';
 import {
   closed,
   closing,
@@ -214,6 +213,8 @@ const Acting = Schema.Struct({
   y: Schema.Finite,
   /** It came from "…", which stays pressed until it ends. */
   more: Schema.Boolean,
+  /** It came from a row of the list by a key: the focus goes back to the list. */
+  row: Schema.Boolean,
 });
 const Fields = Schema.Struct({
   title: Schema.optionalKey(Schema.String),
@@ -268,14 +269,15 @@ const Msg = UiSchema.TaggedEnum({
   ClosedHistory: {},
   Opened: { sid: Schema.String, told: Claimed },
   /** A key of the tabs, pressed in a terminal. */
-  PressedTab: { sid: Schema.String, key: TabKey, shift: Schema.Boolean },
+  PressedTab: { sid: Schema.String, key: Schema.Literals(['recent', 'prev', 'next', 'close']), shift: Schema.Boolean },
   /** The keys of the window (keys.ts): a step of the walk of Ctrl+Tab, its end by Ctrl or its cancel, a neighbour by PgUp and PgDn. */
   Walked: { dir: Schema.Literals([1, -1]) },
   WalkEnded: {},
   WalkCancelled: {},
   Stepped: { dir: Schema.Literals([1, -1]) },
   /** F2 and Ctrl+Shift+W, on the tab on the screen. */
-  KeyedTab: { start: Schema.Literals(['rename', 'shut']) },
+  /** `row`: the row of the list the key was pressed on, '' the tab on the screen. */
+  KeyedTab: { start: Schema.Literals(['rename', 'shut']), row: Schema.String },
   /** Ctrl+1...9: the row of "Projects" with this number (P7, rail.ts). */
   PressedProject: { n: Schema.Finite },
   /** The section "Projects" (P7, rail.ts): main's list; the heading, "..." and its place, its menu, a row, the handle. */
@@ -306,6 +308,12 @@ const Msg = UiSchema.TaggedEnum({
   AskedClose: { sid: Schema.String },
   /** A right click on a tab or a row (P17); "…" was pressed, and where it is. */
   AskedTabMenu: { sid: Schema.String, x: Schema.Finite, y: Schema.Finite },
+  /** The keys of the list: an arrow, Home or End on a row; the menu at a row; Esc; the key that leads to the list. */
+  RowWalked: { from: Schema.String, key: Schema.String },
+  AskedRowMenu: { sid: Schema.String },
+  RowMenuAt: { sid: Schema.String, x: Schema.Finite, y: Schema.Finite },
+  LeftList: {},
+  ToList: {},
   PressedMore: {},
   MoreAt: { x: Schema.Finite, y: Schema.Finite },
   /** A menu was left: the terminal on the screen gets the focus back. */
@@ -613,7 +621,9 @@ const keyOf = (told: Extract<PluginTold, { what: 'key' }>) =>
 /** What the terminal of a tab tells the page. */
 const heard = (sid: string, told: Told) =>
   told.what === 'tab'
-    ? Msg.PressedTab({ sid, key: told.key, shift: told.shift })
+    ? told.key === 'list'
+      ? Msg.ToList()
+      : Msg.PressedTab({ sid, key: told.key, shift: told.shift })
     : told.what === 'ask'
       ? Msg.Asked({ sid, id: told.id, lines: told.lines })
       : told.what === 'menu'
@@ -630,12 +640,30 @@ const act = (
   x: number,
   y: number,
   more: boolean,
+  row = false,
 ) => {
   const { tabs, acting, acts: n } = $.model;
   return tabs.panes.some((p) => p.sid === sid)
-    ? { acting: [...acting, { n, sid, start, x, y, more }], acts: n + 1 }
+    ? { acting: [...acting, { n, sid, start, x, y, more, row }], acts: n + 1 }
     : null;
 };
+
+/** The rows of the list a person sees now; the keys go by them (tab-places.ts). */
+const seenNow = (m: { readonly tabs: Tabs; readonly rows: Rows; readonly prefs: WindowPrefs }) =>
+  seenRows(inStrip(m.tabs), m.tabs.background, m.rows, m.prefs.grpOff, m.tabs.active);
+/** The tabs Ctrl+PgUp and Ctrl+PgDn go through. A row in the background is not one: a step does not bring a tab back. */
+const stepRows = (m: Parameters<typeof seenNow>[0]): readonly string[] =>
+  seenNow(m).flatMap((r) => ('pane' in r ? [r.pane.sid] : []));
+/** The panel hidden or shown: the class of the page, and the file. */
+const sideCmds = (path: string, off: boolean) => [
+  SideClass.make({ off }).pipe(Command.match(done)),
+  PrefsWrite.make({ patch: { sideOff: { [path]: off } } }).pipe(Command.match(done)),
+];
+/** The arrows are at this row while the tab on the screen is the one of now; or at none. */
+const rowAt = ({ tabs }: { readonly tabs: Tabs }, sid: string) => ({ sid, open: tabs.active });
+const NO_ROW = { sid: '', open: '' };
+/** The focus goes to the row Tab goes to; to the terminal when the list has none. */
+const focusList = () => HtmlCommand.focus(ListStop, ({ found }) => (found ? Msg.Done() : Msg.Refocus()));
 
 /** The plugin "Roadmap" is asked once, when the first read of the tabs is done, whatever its end (project-page.js `mainAsk`). */
 const mateAsk = (mate: Mate) =>
@@ -812,6 +840,8 @@ const ProjectNoDeps = Html.component({
     /** The tab carried with the mouse (P20), null none. */
     drag: Schema.NullOr(Drag),
     rows: Rows,
+    /** The row of the list the arrows were at last, for as long as the tab that was on the screen then is there. */
+    row: Schema.Struct({ sid: Schema.String, open: Schema.String }),
     /** The section "Projects" (P7): main's list, where its menu is open, the handle held. */
     rail: Rail,
     railMenu: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
@@ -907,6 +937,7 @@ const ProjectNoDeps = Html.component({
     railMenu: null,
     railDrag: false,
     rows: NO_PLACES,
+    row: NO_ROW,
   }),
   update: {
     // The layout of the file is read before the first tabs (P35): they take their parts at once, not across the whole window.
@@ -1245,7 +1276,7 @@ const ProjectNoDeps = Html.component({
         m,
         key === 'recent'
           ? walkedIn(m.tabs, m.layout, shift ? -1 : 1)
-          : steppedIn(m.tabs, m.layout, key === 'next' ? 1 : -1, isNewLook($.reads.look)),
+          : steppedIn(m.tabs, m.layout, key === 'next' ? 1 : -1, stepRows(m)),
       );
       return k ? $.evolve(k.fields).run(...k.cmds) : m;
     },
@@ -1262,16 +1293,16 @@ const ProjectNoDeps = Html.component({
       return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
     },
     Stepped: ($, { dir }) => {
-      const k = keyed($.model, steppedIn($.model.tabs, $.model.layout, dir, isNewLook($.reads.look)));
+      const k = keyed($.model, steppedIn($.model.tabs, $.model.layout, dir, stepRows($.model)));
       return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
     },
     // For a rename neither an "Error" tab nor a page tab: they have no terminal to name (`tabCommand`).
-    KeyedTab: ($, { start }) => {
-      const sid = $.model.tabs.active;
+    KeyedTab: ($, { start, row }) => {
+      const sid = row || $.model.tabs.active;
       const page = $.model.tabs.panes.some((p) => p.sid === sid && p.page);
       if (!sid || (start === 'rename' && (page || sid.startsWith('-')))) return $.model;
-      const next = act($, sid, start, 0, 0, false);
-      return next ? $.evolve(next) : $.model;
+      const next = act($, sid, start, 0, 0, false, row !== '');
+      return next ? $.evolve({ ...next, ...(row && { row: rowAt($.model, row) }) }) : $.model;
     },
     PressedProject: ($, { n }) => {
       const r = railRows($.model.rail, $.model.prefs.rail)[n - 1];
@@ -1390,8 +1421,34 @@ const ProjectNoDeps = Html.component({
       return next ? $.evolve(next) : $.model;
     },
     Refocus: ($) => $.evolve({ focus: $.model.focus + 1 }),
-    ActEnded: ($, { n, focus }) =>
-      $.evolve({ acting: $.model.acting.filter((a) => a.n !== n), focus: $.model.focus + (focus ? 1 : 0) }),
+    ActEnded: ($, { n, focus }) => {
+      const acting = $.model.acting.filter((a) => a.n !== n);
+      const row = $.model.acting.some((a) => a.n === n && a.row);
+      return focus && row
+        ? $.evolve({ acting }).run(focusList())
+        : $.evolve({ acting, focus: $.model.focus + (focus ? 1 : 0) });
+    },
+    RowWalked: ($, { from, key }) => {
+      const row = rowBy(seenNow($.model), from, key);
+      return row ? $.evolve({ row: rowAt($.model, row) }).run(focusList()) : $.model;
+    },
+    AskedRowMenu: ($, { sid }) =>
+      $.evolve({ row: rowAt($.model, sid) }).run(
+        HtmlCommand.measure(ListStop, (rect) =>
+          Option.isSome(rect) ? Msg.RowMenuAt({ sid, x: rect.value.left + 16, y: rect.value.bottom }) : Msg.Done(),
+        ),
+      ),
+    RowMenuAt: ($, { sid, x, y }) => {
+      const next = act($, sid, 'menu', x, y, false, true);
+      return next ? $.evolve(next) : $.model;
+    },
+    LeftList: ($) => $.evolve({ row: NO_ROW, focus: $.model.focus + 1 }),
+    // A hidden panel is shown first.
+    ToList: ($) => {
+      const { path, prefs } = $.model;
+      if (!sideHidden(prefs, path)) return $.evolve({ row: NO_ROW }).run(focusList());
+      return $.evolve({ row: NO_ROW, prefs: withSide(prefs, path, false) }).run(...sideCmds(path, false), focusList());
+    },
     ActLooked: ($, { sid, fields }) => $.evolve({ tabs: updated($.model.tabs, sid, fields) }),
     ActWorded: ($, { sid, text }) => $.evolve({ tabs: worded($.model.tabs, sid, text) }),
     // Its output is dropped meanwhile, as the legacy `onData` drops it (project-page.js:2325).
@@ -1665,10 +1722,7 @@ const ProjectNoDeps = Html.component({
     HidSide: ($, { off }) => {
       const { path } = $.model;
       if (path === '') return $.model;
-      return $.evolve({ prefs: withSide($.model.prefs, path, off) }).run(
-        SideClass.make({ off }).pipe(Command.match(done)),
-        PrefsWrite.make({ patch: { sideOff: { [path]: off } } }).pipe(Command.match(done)),
-      );
+      return $.evolve({ prefs: withSide($.model.prefs, path, off) }).run(...sideCmds(path, off));
     },
     RowsTold: ($, { rows }) => $.evolve({ rows }),
     FoldedGroup: ($, { g }) => {
@@ -1727,8 +1781,10 @@ const ProjectNoDeps = Html.component({
               return Msg.WalkCancelled();
             case 'project':
               return Msg.PressedProject({ n: press.n });
+            case 'list':
+              return Msg.ToList();
             default:
-              return Msg.KeyedTab({ start: press.what });
+              return Msg.KeyedTab({ start: press.what, row: press.what === 'rename' ? press.row : '' });
           }
         }),
       ),
@@ -1841,6 +1897,12 @@ const ProjectNoDeps = Html.component({
                 told: (rows) => Msg.RowsTold({ rows }),
                 bg: background,
                 unhide: (sid) => Msg.Unhid({ sid, from: 'group' }),
+                keys: {
+                  stop: stopOf(seenNow(model), model.row.open === active ? model.row.sid : '', active),
+                  walk: (from, key) => Msg.RowWalked({ from, key }),
+                  menu: (sid) => Msg.AskedRowMenu({ sid }),
+                  leave: Msg.LeftList(),
+                },
               },
               foot: SideRows({ press: model.navPress }).pipe(Mount.map((rows) => Msg.NavRowsGot(rows))),
               projects: railView(h, {

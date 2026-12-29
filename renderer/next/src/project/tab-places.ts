@@ -105,6 +105,32 @@ export const inGroups = (
   ].filter(({ rows }) => rows.length > 0);
 };
 
+export const sidOf = (r: Row): string => ('pane' in r ? r.pane.sid : r.back.sid);
+/** The rows a person sees: of a folded group only the open tab. The keys go by them. */
+export const seenRows = (
+  panes: readonly Pane[],
+  bg: readonly Bg[],
+  rows: Rows,
+  folded: Readonly<Record<string, boolean>>,
+  open: string,
+): readonly Row[] =>
+  inGroups(panes, bg, rows).flatMap(({ g, rows: all }) =>
+    g !== 'you' && folded[g] ? all.filter((r) => 'pane' in r && r.pane.sid === open) : all,
+  );
+
+/** The one row Tab goes to: where the arrows were last, else the open tab, else the first. */
+export const stopOf = (seen: readonly Row[], at: string, open: string): string => {
+  const sids = seen.map(sidOf);
+  return [at, open].find((sid) => sids.includes(sid)) ?? sids[0] ?? '';
+};
+/** The row an arrow, Home or End goes to, '' none: the list has two ends and does not go round. */
+export const rowBy = (seen: readonly Row[], from: string, key: string): string => {
+  const sids = seen.map(sidOf);
+  const i = sids.indexOf(from);
+  const to = key === 'Home' ? 0 : key === 'End' ? sids.length - 1 : i < 0 ? 0 : i + (key === 'ArrowDown' ? 1 : -1);
+  return sids[to] ?? '';
+};
+
 const Flag = Schema.optional(Schema.Boolean);
 const Fact = Schema.Struct({
   sid: Schema.String,

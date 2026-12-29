@@ -635,6 +635,8 @@ html[data-mode="light"] :is(.term .st[data-tone],.term.busy .who,#list > .grp[da
 .term > .x { color: var(--text); opacity: 0 }
 .term:hover > .x { opacity: 1 }
 .term > .x:hover { background: rgba(var(--muted-rgb),0.2) }
+.term:focus { outline: none }
+.term:focus-visible { outline: var(--focus) }
 #list > .grp { color: var(--muted) }
 #list > .grp:not([data-grp="you"]):hover { background: var(--selected) }
 #list > .grp[data-grp="you"] { color: var(--warn) }

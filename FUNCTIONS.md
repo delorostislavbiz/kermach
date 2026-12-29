@@ -88,9 +88,10 @@ Kermach — програма з терміналами для Claude Code, Codex
 | Клавіші | Що робить |
 | --- | --- |
 | <kbd>Ctrl+Tab</kbd> | до попередньої вкладки; поки тримаєте Ctrl, видно список за давністю |
-| <kbd>Ctrl+PgUp</kbd> / <kbd>Ctrl+PgDn</kbd> | до сусідньої вкладки ліворуч або праворуч |
+| <kbd>Ctrl+PgUp</kbd> / <kbd>Ctrl+PgDn</kbd> | до вкладки вище або нижче у списку ліворуч |
+| <kbd>Ctrl+Shift+L</kbd> | з термінала у список вкладок; там <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd> — рух, <kbd>Enter</kbd> — показати вкладку, <kbd>Shift+F10</kbd> — її меню, <kbd>Esc</kbd> — назад у термінал |
 | <kbd>Ctrl+Shift+W</kbd> | закрити вкладку (<kbd>Ctrl+W</kbd> у терміналі стирає слово, програма його не забирає) |
-| <kbd>F2</kbd> | перейменувати вкладку |
+| <kbd>F2</kbd> | перейменувати вкладку: відкриту або вибрану у списку |
 | <kbd>Ctrl+=</kbd> / <kbd>Ctrl+−</kbd> / <kbd>Ctrl+0</kbd> | шрифт більший, менший, як був |
 | <kbd>Ctrl+Shift+R</kbd> | перемалювати вкладку: взяти її екран заново в демона |
 | <kbd>Shift+Enter</kbd> | новий рядок у полі Claude Code без надсилання |

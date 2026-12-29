@@ -455,17 +455,11 @@ export const walkCancelled = (now: Tabs): Tabs => {
   return has(now.panes, sid) ? onScreen(back, sid) : back;
 };
 
-/** The tabs in the order of the steps: the strip; in the new frame the list on the left, "Agents" and then "Pages" (t2108). */
-export const stepOrder = (now: Tabs, framed: boolean): readonly string[] => {
-  const keys = strip(now);
-  if (!framed) return keys;
-  const page = (sid: string): boolean => isPage(now.panes.find((p) => p.sid === sid));
-  return [...keys.filter((sid) => !page(sid)), ...keys.filter(page)];
-};
-
-/** Ctrl+PgDn and Ctrl+PgUp (P36, `stepTab`): the neighbour in that order, wrapping; nothing with fewer than two tabs. */
-export const stepped = (now: Tabs, dir: 1 | -1, framed = false): Tabs => {
-  const keys = stepOrder(now, framed);
+/**
+ * Ctrl+PgDn and Ctrl+PgUp (P36, `stepTab`): the neighbour in `keys`, the rows as the list shows them (tab-places.ts), wrapping;
+ * nothing with fewer than two tabs.
+ */
+export const stepped = (now: Tabs, dir: 1 | -1, keys: readonly string[]): Tabs => {
   if (keys.length < 2) return now;
   const i = keys.indexOf(now.active);
   const at = (i < 0 && dir > 0 ? -1 : i < 0 ? 0 : i) + dir;

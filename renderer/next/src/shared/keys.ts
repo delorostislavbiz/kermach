@@ -77,6 +77,13 @@ export const tabCmd = (ev: KeyLetter, mac: boolean): 'rename' | 'close' | '' => 
 };
 
 /**
+ * Ctrl+Shift+L (Mac: Cmd+Shift+L): from a terminal to the list of tabs. No program in a terminal can miss it: xterm.js 6 sends
+ * nothing for Ctrl+Shift with a letter (`evaluateKeyboardEvent`), and Claude Code, Codex, vim, less and the shells do not get it.
+ * By the physical key, so it works with any layout.
+ */
+export const toList = (ev: KeyLetter, mac: boolean): boolean => mod(ev, mac) && ev.shift && ev.code === 'KeyL';
+
+/**
  * Project by number (t2073): Ctrl+1...Ctrl+9 (Mac: Cmd) pick row 1...9 of the "Projects" section in the left panel; 0 is not this key.
  * By the physical key, so it works with any layout; the digits of the numeric keypad are not used. With Shift it is not this key.
  */

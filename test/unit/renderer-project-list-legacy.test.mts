@@ -126,6 +126,13 @@ const tabOf = ({ sid, kind, connecting = false, hidden = false, state = '', pics
   ...(pics && { pics }),
 });
 
+/** The order the steps had on the legacy page: the strip, or in the new frame the agents and then the pages (t2108). */
+const legacyOrder = (tabs: Tabs, framed: boolean): readonly string[] => {
+  const keys = strip(tabs);
+  const page = (sid: string) => tabs.panes.some((p) => p.sid === sid && p.page);
+  return framed ? [...keys.filter((sid) => !page(sid)), ...keys.filter(page)] : keys;
+};
+
 /** The new page on the same steps: the functions its messages call (frame.ts). */
 function model(saved: unknown) {
   let tabs: Tabs = NO_TABS;
@@ -191,7 +198,7 @@ function model(saved: unknown) {
     else if (s[0] === 'walk') settle(walkedIn(tabs, layout, s[1]));
     else if (s[0] === 'commit') settle(walkEndedIn(tabs, layout));
     else if (s[0] === 'cancel') settle(walkCancelledIn(tabs, layout));
-    else if (s[0] === 'step') settle(steppedIn(tabs, layout, s[1], framed));
+    else if (s[0] === 'step') settle(steppedIn(tabs, layout, s[1], legacyOrder(tabs, framed)));
     else if (s[0] === 'exit') tabs = exited(tabs, s[1], '', '');
     else if (s[0] === 'window') {
       focus = s[1];
