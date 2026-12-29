@@ -20,9 +20,9 @@ import { sign } from '../shared/sign.ts';
 import type { Mate } from './companions.ts';
 import { markClasses, type Marks } from './drag.ts';
 import { stateOf, tabColor } from './tabrow.ts';
-import { factOf, ListRows, type Rows } from './tab-places.ts';
+import { factOf, type GroupName, inGroups, ListRows, type Rows } from './tab-places.ts';
 import type { Bg, Pane } from './tabs.ts';
-import { agentOf, groupOf, isBold, type RowFacts, type RowWords, rowWords } from './tab-words.ts';
+import { agentOf, isBold, type RowWords, rowWords } from './tab-words.ts';
 
 /** What the parts of a tab draw with. */
 export type TabLook = {
@@ -222,9 +222,7 @@ const who = <M>(h: Html.H<M>, look: TabLook, p: Pane) => {
     : name
       ? [name]
       : [];
-  return h.span
-    .class('who', p.page?.busy && 'busy')
-    .children(...(ownLook(p) ? [ownTile(h, look.own, p)] : []), ...busy);
+  return h.span.class('who').children(...(ownLook(p) ? [ownTile(h, look.own, p)] : []), ...busy);
 };
 
 /** A row of the list. `g`: the group it stands in. */
@@ -286,7 +284,7 @@ const bgRow = <M>(
   return unhide ? line.on('click', unhide(x.sid)) : line;
 };
 
-/** The head of a group: its name and the count; a press folds it. "Needs you" has no `fold`. */
+/** The head of a group: its name and the count; a press folds it. "Needs you" cannot be folded. */
 const group = <M>(
   h: Html.H<M>,
   { t }: Translator,
@@ -294,14 +292,14 @@ const group = <M>(
   name: string,
   n: number,
   off: boolean,
-  fold?: () => M,
+  fold: M | null,
 ) => {
   const head = h.div
     .key(`grp ${g}`)
     .class('grp', off && 'off')
     .attr('data-grp', g);
   const words = h.span.class('k').children(t('page.grpHead', '{name}, {n}', { name, n }));
-  return fold
+  return fold !== null
     ? head.on('click', fold).children(words, h.span.class('ch').children(sign(h, off ? 'chevR' : 'chevD', 12)))
     : head.children(words);
 };
@@ -323,49 +321,39 @@ export type TabListProps<M> = TabLook & {
   readonly told: (rows: Rows) => M;
 };
 
+/** The groups that fold. */
+const FOLDS = ['work', 'quiet', 'pages', 'bg'];
+
 /** #list: the rows in their groups; inside a group they have the order of the tabs. */
 export const tabList = <M>(
   h: Html.H<M>,
-  { panes, listed: _, active, acts, folded, fold, bg = [], unhide, rows, told, ...look }: TabListProps<M>,
+  { panes, active, acts, folded, fold, bg = [], unhide, rows, told, ...look }: TabListProps<M>,
 ) => {
   const { t } = look.tr;
-  // A tab the mount has not seen yet stands where it belongs.
-  const at = (x: RowFacts & { readonly sid: string }) => rows.groups[x.sid] ?? groupOf(x);
-  const agents = panes.filter((p) => !p.page);
-  const pages = panes.filter((p) => p.page);
-  const one = (g: string) => (p: Pane) => row(h, look, p, g, rows.now, active, acts);
-  const back = (g: string) => (x: Bg) => bgRow(h, look, x, g, rows.now, unhide);
-  const part = (g: string, name: string, items: readonly ReturnType<ReturnType<typeof back>>[], folds = true) =>
-    items.length
-      ? [
-          group(h, look.tr, g, name, items.length, folds && folded[g] === true, folds ? () => fold(g) : undefined),
-          ...items,
-        ]
-      : [];
+  const names: Readonly<Record<GroupName, string>> = {
+    you: t('page.grpNeed', 'Needs you'),
+    work: t('page.grpWork', 'Working'),
+    quiet: t('page.grpQuiet', 'Quiet'),
+    pages: t('page.grpPages', 'Pages'),
+    bg: t('page.grpBg', 'In background'),
+  };
   return h.div
     .id('list')
-    .class(...['work', 'quiet', 'pages', 'bg'].map((g) => folded[g] && `g-${g}`))
+    .class(...FOLDS.map((g) => folded[g] && `g-${g}`))
     .onMount(
       ListRows({
         key: `${active}|${panes.length}`,
         open: active,
-        tabs: [...agents, ...bg].map(factOf),
+        tabs: [...panes.filter((p) => !p.page), ...bg].map(factOf),
       }).pipe(Mount.map(told)),
     )
     .children(
-      ...part(
-        'you',
-        t('page.grpNeed', 'Needs you'),
-        [
-          ...agents.filter((p) => at(p) === 'you').map(one('you')),
-          ...bg.filter((x) => at(x) === 'you').map(back('you')),
-        ],
-        false,
-      ),
-      ...part('work', t('page.grpWork', 'Working'), agents.filter((p) => at(p) === 'work').map(one('work'))),
-      ...part('quiet', t('page.grpQuiet', 'Quiet'), agents.filter((p) => at(p) === 'quiet').map(one('quiet'))),
-      ...part('pages', t('page.grpPages', 'Pages'), pages.map(one('pages'))),
-      ...part('bg', t('page.grpBg', 'In background'), bg.filter((x) => at(x) !== 'you').map(back('bg'))),
+      ...inGroups(panes, bg, rows).flatMap(({ g, rows: items }) => [
+        group(h, look.tr, g, names[g], items.length, g !== 'you' && folded[g] === true, g === 'you' ? null : fold(g)),
+        ...items.map((r) =>
+          'pane' in r ? row(h, look, r.pane, g, rows.now, active, acts) : bgRow(h, look, r.back, g, rows.now, unhide),
+        ),
+      ]),
     );
 };
 

@@ -69,7 +69,7 @@ type Page = {
   /** What the mount of the plugins was last given. */
   readonly plugins: () => any;
   readonly questions: () => readonly string[];
-  /** The tooltips of the state "failed". */
+  /** What the list and the strip say of a tab that did not start: the words of its row, the tooltip of its tab. */
   readonly tips: () => readonly (string | undefined)[];
   readonly answer: (yes: boolean) => Effect.Effect<void>;
   readonly wait: (ms?: number) => Effect.Effect<void>;
@@ -155,7 +155,9 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         plugins: () => mount('Plugins')?.mount.args,
         questions: () => all('dialog.root').map(Locator.textOf),
         tips: () =>
-          page.all(Locator.attr('data-state', 'failed')).map((e) => (e as TestHost.TestElement).attrs['title']),
+          (page.all(Locator.attr('data-state', 'failed')) as readonly TestHost.TestElement[]).map(
+            (e) => e.attrs['title'] ?? Locator.textOf(e),
+          ),
         answer: (yes) =>
           Effect.suspend(() => {
             const [button] = all(yes ? 'dialog.ok' : 'dialog.cancel');
@@ -415,8 +417,8 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         expect(on).toBe(true);
         expect(page.given(sid ?? '')).toMatchObject({ failure: 'claude.exe not found', notice: '' });
         expect(page.byId('curTab')?.children.map(words).join('')).toContain('Error');
-        // P14: the reason stands in the tooltip of the state, in the strip and in the list (project-page.js:866-868).
-        expect(page.tips()).toEqual(['failed to start: claude.exe not found', 'failed to start: claude.exe not found']);
+        // P14: the reason stands in the words of the row and in the tooltip of the tab in the strip.
+        expect(page.tips()).toEqual(['Did not start: claude.exe not found', 'failed to start: claude.exe not found']);
         expect(page.args('term:log')).toContainEqual(['не открыл claude: claude.exe not found']);
         expect(page.args('term:attach').map(([s]) => s)).not.toContain(sid);
       }),
@@ -432,7 +434,7 @@ describe('renderer/next: the "+" menu, the empty window and a new tab of the pro
         expect(panes[0]?.[1]).toBe(true);
         expect(page.given(panes[0]?.[0] ?? '')).toMatchObject({ failure: 'the daemon did not start' });
         expect(page.tips()).toEqual([
-          'failed to start: the daemon did not start',
+          'Did not start: the daemon did not start',
           'failed to start: the daemon did not start',
         ]);
         expect(page.byId('empty')?.attrs['hidden']).toBe('');

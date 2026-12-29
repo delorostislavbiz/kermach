@@ -700,8 +700,8 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         expect(sids(page.root.all(inId('tabs', Locator.className('tab'))))).toEqual(['a', 'md:1', 'b']);
         const rows = page.root.all(inId('list', Locator.className('term'))) as TestHost.TestElement[];
         expect(rows.map((r) => [r.attrs['data-sid'], r.attrs['data-g']])).toEqual([
-          ['a', 'agents'],
-          ['b', 'agents'],
+          ['a', 'quiet'],
+          ['b', 'quiet'],
           ['md:1', 'pages'],
         ]);
         expect(page.root.all(inId('list', Locator.attr('data-grp', 'pages')))).toHaveLength(1);

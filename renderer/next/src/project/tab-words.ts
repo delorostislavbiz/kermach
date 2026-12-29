@@ -3,7 +3,7 @@
 // drawing, so that the page, the hint and the tests have the same words.
 import { asksNow, type Need, needOf } from '../../../../main/tab-need.ts';
 import { msg, type Text, type Translator } from '../shared/i18n.ts';
-import { isState, type StateName } from '../shared/states.ts';
+import { isState, type StateName, stateWord } from '../shared/states.ts';
 
 /** What the words need of a tab: of a pane and of a tab in the background. */
 export interface RowFacts {
@@ -86,6 +86,16 @@ const signOf = (x: RowFacts): RowSign => {
 export const groupOf = (x: RowFacts): Need =>
   x.connecting ? 'quiet' : needOf(x.alive === false && !x.failed && x.state !== 'error' ? { state: 'exited' } : x);
 
+/** Whether the reason main wrote says already that the tab did not start (t349, main/terminals/service.ts). */
+const isWhole = (tr: Translator, why: string): boolean => {
+  const { t } = tr;
+  return [
+    stateWord(tr, 'failed'),
+    t('term.reopenFail', 'Could not restart: {why}', { why: '' }),
+    t('term.reviveFail', 'Did not restart: {err}', { err: '' }),
+  ].some((start) => why.toLowerCase().startsWith(start.toLowerCase()));
+};
+
 /** The sign and the words of a tab. `now` in ms; `bg`: it is in the background, and says so when it needs the person. */
 export const rowWords = (tr: Translator, x: RowFacts, now: number, bg = false): RowWords => {
   const { t, say } = tr;
@@ -99,7 +109,11 @@ export const rowWords = (tr: Translator, x: RowFacts, now: number, bg = false): 
       return { sign, words: t('page.rowLost', 'No connection') };
     case 'failed': {
       const why = x.why ?? '';
-      return { sign, words: you(why ? t('page.rowWhy', '{what}: {why}', { what: say(FAILED), why }) : say(FAILED)) };
+      if (!why) return { sign, words: you(say(FAILED)) };
+      return {
+        sign,
+        words: you(isWhole(tr, why) ? why : t('page.rowWhy', '{what}: {why}', { what: say(FAILED), why })),
+      };
     }
     case 'error':
       return { sign, words: you(say(STOPPED)) };

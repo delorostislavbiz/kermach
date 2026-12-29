@@ -59,8 +59,7 @@ export const tinted = <M>(
   base: string,
   size: number,
 ) => iconView(h, {}, name, { color: toneOf(d.look, tone, base), size });
-export const stateIcon = <M>(h: Html.H<M>, d: Draw, name: StateName) =>
-  stateSign(h, d.look, name, 16);
+export const stateIcon = <M>(h: Html.H<M>, d: Draw, name: StateName) => stateSign(h, d.look, name, 16);
 
 /** "Waiting for you" (t1127): the conversations of History, not the states of the tabs. Nothing for none. */
 export const waitBadge = <M>(h: Html.H<M>, d: Draw, id: string) => {

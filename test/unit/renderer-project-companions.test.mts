@@ -23,12 +23,20 @@ const tab = (sid: string, more: Record<string, unknown> = {}) => ({
 const SIZE = { cols: 120, rows: 40 };
 const OK = () => ({ ok: true });
 
+const MARKS: Readonly<Record<string, string>> = { mainmark: '★', compmark: '◇', compheld: '⚠' };
+/** A row of the list: the name, and a character for each mark after it. */
+const nameAndMarks = (row: TestHost.TestElement): string => {
+  const name = row.children.find((c) => c._tag === 'Element' && c.attrs['class'] === 'n') as TestHost.TestElement;
+  const marks = name.children.flatMap((c) => (c._tag === 'Element' ? (c.attrs['class'] ?? '').split(' ') : []));
+  return Locator.textOf(name) + marks.map((c) => MARKS[c] ?? '').join('');
+};
+
 type Page = {
   readonly fake: Fake;
   readonly args: (ch: string) => readonly (readonly unknown[])[];
   /** The tabs that have a pane, the shown one with a star. */
   readonly panes: () => readonly string[];
-  /** The text of each row of the list. */
+  /** The name and the marks of each row of the list. */
   readonly rows: () => readonly string[];
   readonly questions: () => readonly string[];
   readonly items: () => readonly (string | undefined)[];
@@ -116,7 +124,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
             const sid = p.attrs['data-sid'] ?? '';
             return (p.attrs['class'] ?? '').split(' ').includes('on') ? `${sid}*` : sid;
           }),
-        rows: () => all('project.row').map((r) => textOf(r)),
+        rows: () => all('project.row').map(nameAndMarks),
         questions: () => all('dialog.root').map(textOf),
         items: () => all('menu.item').map((i) => i.attrs['data-id']),
         labels: () => all('menu.item').map(textOf),
@@ -238,7 +246,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
           ]);
           const star = page.byClass('mainmark');
           // One in the row of the list, one on the tab of the strip, both for `a`.
-          expect(star.map((e) => Locator.textOf(e))).toEqual(['★', '★']);
+          expect(star).toHaveLength(2);
           expect(star[0]?.attrs['title']).toBe('Main: card messages go here');
           expect(page.byClass('compmark').map((e) => e.attrs['title'])).toEqual([
             'Companion session: Docs',

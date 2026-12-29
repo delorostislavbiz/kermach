@@ -11,7 +11,7 @@ import { notices, exits } from './state.ts';
  * pics is the recipient of a snapshot and a page element: the agent understands a picture by its path (pics in the agents.js catalogue, t416). */
 export function pick(s: any) {
   const k = lookOf(kindOf(s));
-  const other = (a: unknown, b: string) => !!a && String(a).toLowerCase() !== b.toLowerCase();
+  const other = (a: unknown, b: string) => typeof a === 'string' && a !== '' && a.toLowerCase() !== b.toLowerCase();
   return {
     sid: s.sid,
     kind: kindOf(s),

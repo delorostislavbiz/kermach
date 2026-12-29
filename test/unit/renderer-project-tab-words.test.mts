@@ -31,6 +31,13 @@ describe('a row of the list of tabs', () => {
       'failed',
       'Did not start: Gemini not found, no gemini.exe in PATH',
     ],
+    // The reason of main is a whole sentence often: it is not said twice.
+    [
+      { state: 'exited', alive: false, failed: true, why: 'Could not restart: no folder' },
+      'you',
+      'failed',
+      'Could not restart: no folder',
+    ],
     [{ state: 'working', stateAt: ago(3) }, 'work', 'working', 'Working, 3 min'],
     [{ state: 'working', stateAt: ago(0.9) }, 'work', 'working', 'Working'],
     [{ ...done, stateAt: ago(50) }, 'quiet', 'done', 'Ready, 50 min ago'],

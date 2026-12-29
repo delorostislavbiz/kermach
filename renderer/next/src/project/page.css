@@ -194,7 +194,7 @@ svg {
   line-height: 1.25rem;
   color: var(--muted);
 }
-.term .who.busy {
+.term.busy .who {
   color: var(--ok);
 }
 .term .who > svg {
@@ -241,7 +241,7 @@ html[data-mode='light'] .term .own svg {
   color: var(--c);
 }
 /* The colours of the states are too pale for words in Light: there only the sign has them. */
-html[data-mode='light'] :is(.term .st[data-tone], .term .who.busy, #list > .grp[data-grp='you']) {
+html[data-mode='light'] :is(.term .st[data-tone], .term.busy .who, #list > .grp[data-grp='you']) {
   color: var(--text);
 }
 .term .st.url {

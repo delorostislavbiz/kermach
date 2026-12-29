@@ -99,6 +99,8 @@ export const Bg = Schema.Struct({
   agentName: Schema.optional(Schema.String),
   runs: Schema.optional(Schema.String),
   stateAt: Schema.optional(Schema.String),
+  /** How many shown terminals are before it in the list: its place among them in "Needs you". */
+  after: Schema.optional(Schema.Finite),
 });
 export type Bg = typeof Bg.Type;
 
@@ -297,6 +299,7 @@ export const taken = (now: Tabs, list: readonly Tab[], making = false): Tabs => 
       title: t.title || t.sid,
       state: t.state,
       kind: t.kind,
+      after: listed.filter((sid) => list.findIndex((x) => x.sid === sid) < list.indexOf(t)).length,
       ...(t.runs ? { runs: t.runs } : {}),
       ...(t.stateAt ? { stateAt: t.stateAt } : {}),
       ...rowFacts(t),
@@ -345,6 +348,7 @@ export const sameBackground = (a: readonly Bg[], b: readonly Bg[]): boolean =>
       x.title === y.title &&
       x.state === y.state &&
       x.kind === y.kind &&
+      x.after === y.after &&
       x.unseen === y.unseen &&
       x.hushed === y.hushed &&
       x.asks === y.asks &&

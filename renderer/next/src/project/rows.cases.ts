@@ -50,9 +50,12 @@ export const L7 = projectPage([session('shell', 'Shell')], {
 export const P39Main = {
   first: { look: null, dict: null, tabIcons: [], prefs: { imported: true } } as Record<string, unknown>,
 };
-const p39 = projectPage([session('claude', 'Fix', { kind: 'claude', state: 'waiting', icon: 'my-0bac85e62bad' })], {
-  'settings:first': () => P39Main.first,
-});
+const p39 = projectPage(
+  [session('claude', 'Fix', { kind: 'claude', state: 'waiting', icon: 'my-0bac85e62bad', ownLook: true })],
+  {
+    'settings:first': () => P39Main.first,
+  },
+);
 /** With the start of the page (mount.ts), which is what hears `settings:changed` and `tabIcons:changed`. */
 export const P39 = {
   fake: p39.fake,

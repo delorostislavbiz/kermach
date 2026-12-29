@@ -935,7 +935,7 @@ const frameProbe = async (w) => {
   );
 
   // The row of a tab that waits for an answer: a line and a bolder name, no background of its own. The class comes
-  // from the state (tabs-drawings.json holds that); here it is put for the moment of the reading, as `mac` above, because a
+  // from the state (renderer-project-tab-rows.test.mts holds that); here it is put for the moment of the reading, as `mac` above, because a
   // tab that waits calls the person. The second shell takes the screen, so the row of the first has no background by right.
   await lay('k:one');
   await press(w, '#plus');

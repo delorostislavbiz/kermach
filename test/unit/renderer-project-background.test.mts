@@ -180,9 +180,10 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
         yield* page.click('project.bg');
         expect(page.button()?.cls).toBe('ask open');
         expect(page.items()).toEqual(['Buildshow', 'Fixwaiting for replyshow']);
-        // The same rows are the group "In background" on the left, with its head (project-page.js:896-898).
-        expect(page.bgHead()).toBe('In background2 · 1 waiting');
-        expect(page.bgRows()).toHaveLength(2);
+        // The same tabs are rows of the list on the left.
+        expect(page.bgHead()).toBe('In background, 1');
+        // The one that waits stands in "Needs you" and says where it is.
+        expect(page.bgRows()).toEqual(['FixClaudeWaits for your answer, in background', 'Build']);
         yield* page.click('project.bg.item', 0);
         expect(page.args('term:unhide')).toEqual([['b']]);
         // The list closes with the click (project-page.js:1969-1970).
@@ -199,8 +200,8 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
         yield* page.wait(300);
         expect(page.strip()).toEqual(['a', 'b', 'd']);
         expect(page.button()?.text).toBe('in background: 1');
-        // "show" in the group on the left sends the same.
-        yield* page.pressClass('show');
+        // A press on its row on the left sends the same.
+        yield* page.pressClass('bgrow');
         expect(page.args('term:unhide')).toEqual([['b'], ['c']]);
       }),
     );

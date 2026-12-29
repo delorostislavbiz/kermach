@@ -7,6 +7,7 @@
 import { type Cause, Effect, Queue, Schema, Stream } from 'effect';
 import { Mount } from 'effect/ui';
 import type { Need } from '../../../../main/tab-need.ts';
+import type { Bg, Pane } from './tabs.ts';
 import { ageParts, groupOf, type RowFacts } from './tab-words.ts';
 import { reveal } from './reveal.ts';
 
@@ -73,6 +74,36 @@ export const settle = (
 export const Rows = Schema.Struct({ groups: Schema.Record(Schema.String, Group), now: Schema.Finite });
 export type Rows = typeof Rows.Type;
 export const NO_PLACES: Rows = { groups: {}, now: 0 };
+
+/** A row: a tab with a pane, or one in the background. */
+export type Row = { readonly pane: Pane } | { readonly back: Bg };
+export type GroupName = Need | 'pages' | 'bg';
+/**
+ * The rows of the list from top to bottom, group by group; an empty group is not here. `panes` in the order of the tabs. A tab in
+ * the background that needs the person stands in "Needs you", at the place it has among the others.
+ */
+export const inGroups = (
+  panes: readonly Pane[],
+  bg: readonly Bg[],
+  { groups }: Rows,
+): readonly { readonly g: GroupName; readonly rows: readonly Row[] }[] => {
+  // A tab the mount has not seen yet stands where it belongs.
+  const at = (x: PlacedTab) => groups[x.sid] ?? groupOf(x);
+  const terms = panes.filter((p) => !p.page);
+  const of = (g: Need): readonly Row[] => terms.filter((p) => at(p) === g).map((pane) => ({ pane }));
+  const calls = bg.filter((x) => at(x) === 'you');
+  const you = [
+    ...terms.flatMap((pane, i) => (at(pane) === 'you' ? [{ i, row: { pane } }] : [])),
+    ...calls.map((back) => ({ i: (back.after ?? terms.length) - 0.5, row: { back } })),
+  ];
+  return [
+    { g: 'you' as const, rows: you.sort((a, b) => a.i - b.i).map(({ row }) => row) },
+    { g: 'work' as const, rows: of('work') },
+    { g: 'quiet' as const, rows: of('quiet') },
+    { g: 'pages' as const, rows: panes.filter((p) => p.page).map((pane) => ({ pane })) },
+    { g: 'bg' as const, rows: bg.filter((x) => at(x) !== 'you').map((back) => ({ back })) },
+  ].filter(({ rows }) => rows.length > 0);
+};
 
 const Flag = Schema.optional(Schema.Boolean);
 const Fact = Schema.Struct({

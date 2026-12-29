@@ -1212,18 +1212,12 @@ KIND_COLORS | #ECA855
 KIND_COLORS | #8D91A5
 KIND_COLORS | #20A98C
 paneHead | style | background: $(colorOfTab(p))
-warmMark | style | color: #8E8E8E
-warmMark | style | color: #E0A040
-warmMark | style | color: #E07A3C
-mateMarks | style | color: #ECA855
-mateMarks | style | color: #9B7BEA
-mateMarks | style | color: #E0A040
-marks | color | #ECA855
 closeX | color | colorOf(muted)
 closeX | color | #8D91A5
-stateLine | style | color: $(stateColor(look, k))
-row | style | background: $(c)
-bgRow | style | color: $(stateColor(look, k))
+wordsOf | style | --c: $()
+wordsOf | style | stateColor(connecting, done)
+DOC | color | #E0A458
+ownTile | style | --p: $(c)
 
 ## renderer/next/src/project/tabrow.ts
 tabColor | #ECA855
@@ -1375,6 +1369,7 @@ DEFAULT_COLOR | #737373
 DARK | #141729
 iconOf | fill | currentColor
 iconOf | fill | #000
+lucide | stroke | currentColor
 tilePNG | fillStyle = picture ? "#FFFFFF" : safeColor(color)
 
 ## renderer/next/src/shared/look.ts

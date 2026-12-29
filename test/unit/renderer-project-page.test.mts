@@ -1015,7 +1015,7 @@ describe('renderer/next: the minimal project page', () => {
 
   it('P39, t2117: an own icon that comes later is drawn on its tab, in the strip and in the list', async () => {
     const icon = { id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 9 9', body: '<circle r="4"/>' };
-    await open({ [LIST]: () => ({ sessions: [tab('a', { icon: icon.id }), tab('b')] }) }, (page) =>
+    await open({ [LIST]: () => ({ sessions: [tab('a', { icon: icon.id, ownLook: true }), tab('b')] }) }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
         const own = (id: string) => {

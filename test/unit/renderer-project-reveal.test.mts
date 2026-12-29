@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Effect, Queue, Stream } from 'effect';
 import { Mount } from 'effect/ui';
 import { StripScroll } from '../../renderer/next/src/project/strip.ts';
-import { ListReveal, reveal } from '../../renderer/next/src/project/tab-list.ts';
+import { reveal } from '../../renderer/next/src/project/reveal.ts';
+import { ListRows } from '../../renderer/next/src/project/tab-places.ts';
 
 type Rect = { left: number; right: number; top: number; bottom: number };
 /** A box of the strip or the list, 60 wide (or high), with a chosen tab at `at` of 96. */
@@ -45,7 +46,7 @@ afterEach(() => void vi.unstubAllGlobals());
 
 /** Runs the mount on `box` with these args, then the later ones, each read before the next one comes. */
 const mounted = (
-  mount: typeof StripScroll | typeof ListReveal,
+  mount: typeof StripScroll | typeof ListRows,
   box: unknown,
   keys: readonly string[],
   look: (i: number) => void,
@@ -53,11 +54,11 @@ const mounted = (
   Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const queue = yield* Queue.unbounded<{ key: string }>();
+        const queue = yield* Queue.unbounded<{ key: string; open: string; tabs: [] }>();
         yield* Effect.forkScoped(
           Mount.run(mount, {
             node: box,
-            args: { key: keys[0] },
+            args: { key: keys[0], open: '', tabs: [] },
             changes: Stream.fromQueue(queue),
             send: () => Effect.void,
           }),
@@ -65,7 +66,7 @@ const mounted = (
         yield* Effect.yieldNow;
         look(0);
         for (let i = 1; i < keys.length; i++) {
-          yield* Queue.offer(queue, { key: keys[i] });
+          yield* Queue.offer(queue, { key: keys[i], open: '', tabs: [] });
           yield* Effect.yieldNow;
           look(i);
         }
@@ -101,7 +102,7 @@ describe('renderer/next: the chosen tab into view within the redraw (P15, reveal
   it('the list: its chosen row is in view when it mounts and when the key changes, with no frame', async () => {
     const box = boxOf(false, 100);
     const seen: unknown[] = [];
-    await mounted(ListReveal, box, ['b|2', 'a|2'], (i) => {
+    await mounted(ListRows, box, ['b|2', 'a|2'], (i) => {
       seen.push([box.scrollTop, frames]);
       if (i === 0) box.scrollTop = 0;
     });
