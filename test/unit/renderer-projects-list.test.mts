@@ -38,9 +38,7 @@ const listOf = (projects: readonly unknown[], more: Record<string, unknown> = {}
 
 /** `ms` of real time, or of the time of the test where it holds the clock itself (`vi.useFakeTimers`). */
 const sleep = (ms: number) =>
-  Effect.promise(() =>
-    vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(ms) : new Promise((r) => setTimeout(r, ms)),
-  );
+  Effect.promise(() => (vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(ms) : new Promise((r) => setTimeout(r, ms))));
 type Page = {
   readonly fake: Fake;
   readonly all: (locator: Locator.Locator) => readonly TestHost.TestElement[];
