@@ -2,18 +2,18 @@
 // /__workbench/<Component>/<key>. Fixtures only, no data of a person.
 import { Case } from 'effect/ui/testing';
 import { makeFake } from '../adapter/fake.ts';
-import { pageLayer } from '../mount.ts';
+import { casePage } from '../workbench-theme.ts';
 import { ColorIcon } from './color-icon.ts';
 import { Confirm } from './confirm.ts';
 import { Menu } from './menu.ts';
 import { Rename } from './rename.ts';
 
-/** The menu reads the look and the own icons of the page. */
-const page = pageLayer(makeFake().layer);
+/** The menu reads the look and the own icons of the page; the dialog of the look changes the settings. */
+const layer = casePage(makeFake().layer);
 
 export const MenuCases = Case.make(Menu, {
   all: {
-    layer: page,
+    layer,
     props: {
       x: 40,
       y: 40,
@@ -39,7 +39,7 @@ export const ConfirmCases = Case.make(Confirm, {
 });
 const LOOK = { name: 'One', sub: 'D:/one', color: '#C87814', icon: 'cpu' };
 export const ColorIconCases = Case.make(ColorIcon, {
-  tab: { props: LOOK },
-  project: { props: { ...LOOK, image: '' } },
-  added: { props: { ...LOOK, color: '#123456', image: '', rename: true } },
+  tab: { props: LOOK, layer },
+  project: { props: { ...LOOK, image: '' }, layer },
+  added: { props: { ...LOOK, color: '#123456', image: '', rename: true }, layer },
 });
