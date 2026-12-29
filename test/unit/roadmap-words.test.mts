@@ -126,9 +126,10 @@ describe('a draft', () => {
     ]);
     // An edit answers with the card alone, and the window puts it in the place of the old one.
     expect(saved.item).toMatchObject({ id: 't1', model: 'opus', draft: true });
-    const mark = expect.stringContaining('draft');
+    // The window of these tests speaks Russian (roadmap-window.mts), whatever the language of the board is.
+    const mark = expect.stringContaining('черновик');
     // Only the current phase is open, so the second one is drawn as the only phase of the board.
-    expect(await drawn(sent)).toEqual({ t1: mark, t2: expect.not.stringContaining('draft') });
+    expect(await drawn(sent)).toEqual({ t1: mark, t2: expect.not.stringContaining('черновик') });
     const second = sent.phases.filter((f: { id: string }) => f.id === 'f2');
     expect(await drawn({ ...sent, phases: second })).toEqual({ t3: mark });
 
