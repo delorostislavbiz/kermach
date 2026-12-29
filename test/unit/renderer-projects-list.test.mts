@@ -36,7 +36,11 @@ const listOf = (projects: readonly unknown[], more: Record<string, unknown> = {}
   ...more,
 });
 
-const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
+/** `ms` of real time, or of the time of the test where it holds the clock itself (`vi.useFakeTimers`). */
+const sleep = (ms: number) =>
+  Effect.promise(() =>
+    vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(ms) : new Promise((r) => setTimeout(r, ms)),
+  );
 type Page = {
   readonly fake: Fake;
   readonly all: (locator: Locator.Locator) => readonly TestHost.TestElement[];
@@ -45,7 +49,7 @@ type Page = {
   readonly click: (id: string) => Effect.Effect<void>;
   /** What each commit since the last call changed on the page. A commit that changed nothing is not a redraw. */
   readonly redraws: () => readonly (readonly string[])[];
-  /** Lets the page work for `ms` of real time, then until nothing is left to do. */
+  /** Lets the page work for `ms` (see `sleep`), then until nothing is left to do. */
   readonly wait: (ms?: number) => Effect.Effect<void>;
 };
 const args = (page: Page, ch: string) => page.fake.calls.filter((c) => c.ch === ch).map((c) => c.args);
@@ -70,7 +74,10 @@ describe('renderer/next: the list of the projects window', () => {
     vi.stubGlobal('document', doc);
     vi.stubGlobal('window', win);
   });
-  afterEach(() => void vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   /** Opens the projects page on the fake bridge. */
   const open = <A,>(handlers: Record<string, FakeHandler>, use: (page: Page) => Effect.Effect<A>) => {
@@ -129,6 +136,8 @@ describe('renderer/next: the list of the projects window', () => {
   });
 
   it('W2: a burst of projects:changed is one question and one redraw (t63)', async () => {
+    // The pause is 250 ms. By the clock of the computer, 100 ms of a busy one can be longer than that.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
     let n = 0;
     await open({ 'projects:list': () => listOf([project('a', { name: `Name ${n++}` })]) }, (page) =>
       Effect.gen(function* () {
