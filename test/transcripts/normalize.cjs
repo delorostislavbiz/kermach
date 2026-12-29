@@ -226,6 +226,13 @@ function pngSize(url) {
  * them is never a pid: main's run 49980771239 had a process 4000, and "up to 4000 characters" became "up to <pid>".
  */
 const WORDS_OF = /^(settings:(dict|first)|pluginWin:dict)$/;
+/**
+ * Whether a call brings a dictionary: a channel of WORDS_OF, or a plugin asked for its own words (`plugin:call`, the method
+ * `i18n`): the run 52463515616 had a process 4000, and "Длина ответа, токенов (4000)" of Credits became "(<pid>)".
+ * @param {any} r a record
+ */
+const bringsWords = (r) =>
+  r.k === 'ipc' && (WORDS_OF.test(r.ch) || (r.ch === 'plugin:call' && Array.isArray(r.args) && r.args[1] === 'i18n'));
 
 /**
  * The folders and files of the run by name, after what may stand inside their text: the secrets and the pipes.
@@ -291,7 +298,7 @@ function normalize(run) {
   const cx = contextOf(run);
   const text = textOf(cx);
   const words = textOf(cx, false);
-  /** @param {any} v @param {string} key @param {boolean} geometry @param {string} [ch] a channel of WORDS_OF @param {boolean} [inWords] */
+  /** @param {any} v @param {string} key @param {boolean} geometry @param {string} [ch] the channel of a call that brings words @param {boolean} [inWords] */
   const walk = (v, key, geometry, ch = '', inWords = false) => {
     if (typeof v === 'string') return inWords ? words(v) : text(v);
     if (typeof v === 'number') {
@@ -374,7 +381,7 @@ function normalize(run) {
       }
       if (rest.k === 'ipc' && rest.ch === 'settings:version' && typeof rest.answer === 'string')
         rest.answer = '<version>';
-      const done = walk(rest, '', false, rest.k === 'ipc' && WORDS_OF.test(rest.ch) ? rest.ch : '');
+      const done = walk(rest, '', false, bringsWords(rest) ? rest.ch : '');
       // The same raster as it leaves the page: kept as its size, which is the page's choice; the pixels are not. Set after
       // the walk: the size is a number written here, and a process of the run may have it.
       if (rest.k === 'ipc' && rest.ch === 'win:icon' && Array.isArray(rest.args) && typeof rest.args[0] === 'string') {
