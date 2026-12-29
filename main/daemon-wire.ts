@@ -58,6 +58,11 @@ export class DaemonClient extends EventEmitter {
   nextId = 1;
   /** timer — the answer time limit (t1999), if the caller set one. */
   pending = new Map<number, Pending>();
+  /**
+   * The tabs this program has told to end and that have not ended yet: the daemon counts them as alive for about a second,
+   * and a text put into one is lost (#385).
+   */
+  ending = new Set<string>();
   /** The channel is closed: requests are refused at once (t191). */
   closed = false;
 
@@ -94,6 +99,7 @@ export class DaemonClient extends EventEmitter {
       if (msg.ok) p.resolve(msg);
       else p.reject(Object.assign(new Error(msg.error), { reply: msg }));
     } else if (msg.ev) {
+      if (msg.ev === 'exit') this.ending.delete(msg.sid);
       this.emit(msg.ev, msg);
     }
   }
@@ -115,6 +121,15 @@ export class DaemonClient extends EventEmitter {
         }, ms);
       }
       this.pending.set(id, p);
+      if (cmd === 'kill') {
+        const sid = String(fields.sid);
+        this.ending.add(sid);
+        // Refused: the tab lives on.
+        p.reject = (e) => {
+          this.ending.delete(sid);
+          reject(e);
+        };
+      }
       this.sock.write(frame({ id, cmd, ...fields }));
     });
   }

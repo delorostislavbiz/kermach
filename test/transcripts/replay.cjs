@@ -57,7 +57,7 @@
 //       "keys": {...} } }]: the answer's object "field" has these keys now, after the key "after" (D-039: new texts in
 //       the dictionary of settings:dict). One that inserts nothing, or a key the baseline has, is refused. Or, with the same
 //       names, "change": { "field", "keys": { "<key>": { "from", "to" } } }: a key of that object has another text now, or,
-//       with "to": null, is gone (D-098). It is applied after the inserts; one that changes nothing, or whose "from" is not
+//       with "to": null, is gone (D-098, D-100). It is applied after the inserts; one that changes nothing, or whose "from" is not
 //       the text there, is refused. declare-texts.cjs writes both for a dictionary. And the other way,
 //       "remove": { "field", "keys": [...] } (D-090): these keys are gone; one the baseline has not is refused. Or [{ "id": "D-0xx",
 //       "session", "size": ["term:list", …] }] (D-094): the size of a terminal in these calls of the project windows is not compared

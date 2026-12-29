@@ -387,6 +387,8 @@ GIT_CSS | .gitmulti .mf:hover { background: var(--hover) }
 GIT_CSS | .gitmulti .mf.sel { background: var(--selected) }
 GIT_CSS | .gitmulti .btn.pri { background: var(--button); color: var(--button-fg); border-color: transparent }
 GIT_CSS | .gitmulti .btn:disabled { opacity: 0.55 }
+GIT_SIGN | fill: none
+GIT_SIGN | stroke: currentColor
 gitSetup | icon | svg(#8D91A5)
 gitSetup | v | --info
 gitSetup | innerHTML | color: var(--accent)
@@ -503,15 +505,8 @@ historySetup | background | var(--hover)
 historySetup | color | var(--text)
 
 ## plugins/limits/window.js
-LIMITS_COLOR | normal | #C9D0DC
-LIMITS_COLOR | warn | #ECA855
-LIMITS_COLOR | bad | #F24E50
-limitsColor | v | --text
-limitsColor | color(text, warn, danger)
-limitsSetup | cssText | border: var(--line)
-limitsSetup | cssText | background: transparent
-limitsSetup | cssText | color: inherit
-limitsSetup | cssText | var(--corner, 4px)
+LIMITS_RESET | fill: none
+LIMITS_RESET | stroke: currentColor
 limitsSetup | cssText | background: var(--overlay)
 limitsSetup | cssText | color: var(--text)
 limitsSetup | cssText | background: var(--menu)
@@ -538,12 +533,6 @@ limitsSetup | cssText | background: var(--input)
 limitsSetup | cssText | color: var(--text)
 limitsSetup | cssText | border: var(--line)
 limitsSetup | cssText | var(--corner, 6px)
-limitsSetup | cssText | border: 0
-limitsSetup | cssText | background: transparent
-limitsSetup | cssText | color: inherit
-limitsSetup | color = limitsColor(p.used)
-limitsSetup | background = p.used < 60 ? "var(--ok, #41D68A)" : limitsColor(p.used)
-limitsSetup | cssText | color: inherit
 
 ## plugins/markdown/window.js
 COLOR | #E0A458
@@ -1226,9 +1215,6 @@ tilePNG | fillStyle = pic ? "#FFFFFF" : colorOf(color)
 ## renderer/next/src/plugins/pages.ts
 GREY | #8D91A5
 
-## renderer/next/src/project/bottom.ts
-paintBottom | color = kind === "warn" ? "#E0A040" : ""
-
 ## renderer/next/src/project/companions.ts
 CompanionNoDeps | color | #9B7BEA
 
@@ -1240,9 +1226,8 @@ ProjectNoDeps | style | --tab-c: own
 
 ## renderer/next/src/project/header.ts
 svgOf | stroke | currentColor
-HeaderNoDeps | style | background: color
+HeaderNoDeps | style | --p: color
 HeaderNoDeps | background | var(--accent)
-HeaderNoDeps | style | background: color
 
 ## renderer/next/src/project/keys.ts
 switcher | background | var(--menu,#1E2030)
@@ -1270,7 +1255,8 @@ PlusNoDeps | view | item(#9B7BEA)
 PlusNoDeps | view | item(#8E8E93)
 
 ## renderer/next/src/project/rail.ts
-railView | style | --pc: $(c)
+railView | style | --p: $(c)
+railView | style | --rows: $(rows.length)$()
 
 ## renderer/next/src/project/right-view.ts
 badgeStyle | background | var(--wait-badge)
@@ -1278,12 +1264,6 @@ badgeStyle | color | #111
 
 ## renderer/next/src/project/side.ts
 lineIcon | stroke | currentColor
-plusIcon | stroke | currentColor
-
-## renderer/next/src/project/strip.ts
-tab | style | --c: $(c)
-tab | style | background: $(c)
-tab | style | background: $(safeColor(p.color))
 
 ## renderer/next/src/project/tab-list.ts
 KIND_COLORS | #2091F6
@@ -1291,23 +1271,18 @@ KIND_COLORS | #ECA855
 KIND_COLORS | #8D91A5
 KIND_COLORS | #20A98C
 paneHead | style | background: $(colorOfTab(p))
-warmMark | style | color: #8E8E8E
-warmMark | style | color: #E0A040
-warmMark | style | color: #E07A3C
-mateMarks | style | color: #ECA855
-mateMarks | style | color: #9B7BEA
-mateMarks | style | color: #E0A040
-marks | color | #ECA855
 closeX | color | colorOf(muted)
 closeX | color | #8D91A5
-stateLine | style | color: $(stateColor(look, k))
-row | style | background: $(c)
-bgRow | style | color: $(stateColor(look, k))
+DOC | color | #E0A458
+ownTile | style | --p: $(c)
+
+## renderer/next/src/project/tab-signs.ts
+wordsOf | style | --c: $()
+wordsOf | style | stateColor(connecting, done)
 
 ## renderer/next/src/project/tabrow.ts
 tabColor | #ECA855
 tabColor | #9B7BEA
-tabrow | style | background: tabColor(open)
 tabrow | stroke | currentColor
 tabrow | background | var(--wait-badge)
 tabrow | color | #111
@@ -1357,7 +1332,7 @@ agents | tinted(bot, muted, #8D91A5)
 state | style | color: stateColor(d.look, name)
 
 ## renderer/next/src/projects/row.ts
-picture | style | background: safeColor(p.color)
+picture | style | --p: safeColor(p.color)
 tableHead | stateIcon(waiting)
 tableHead | stateIcon(working)
 tableHead | stateIcon(done)
@@ -1379,7 +1354,7 @@ sideButton | tinted(sidebar, text, #C9D0DC)
 
 ## renderer/next/src/projects/tile.ts
 tile | style | --c: color
-tile | style | background: color
+tile | style | --p: color
 
 ## renderer/next/src/shared/agent-logos-data.ts
 AGENT_LOGOS | markup | fill: #D97757
@@ -1454,6 +1429,7 @@ DEFAULT_COLOR | #737373
 DARK | #141729
 iconOf | fill | currentColor
 iconOf | fill | #000
+lucide | stroke | currentColor
 tilePNG | fillStyle = picture ? "#FFFFFF" : safeColor(color)
 
 ## renderer/next/src/shared/look.ts
@@ -1533,7 +1509,7 @@ SELECT | var(--corner, 6px)
 sign | stroke | currentColor
 
 ## renderer/next/src/shared/states.ts
-RING | fill: none
+lines | fill: none
 STATES | role | warn
 STATES | base | #F24E50
 STATES | role | danger
@@ -1545,10 +1521,9 @@ STATES | base | #8D91A5
 STATES | role | muted
 STATES | base | #F24E50
 STATES | role | danger
-STATES | svg | fill: none
 STATES | base | #F24E50
 STATES | role | danger
-STATES | svg | fill: none
+connectingSign | stateColor(done)
 
 ## renderer/next/src/terminal/image-card.ts
 openImageCard | cssText | box-shadow: rgba(0,0,0,.45)

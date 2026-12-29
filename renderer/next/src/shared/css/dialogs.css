@@ -842,7 +842,9 @@ html:not(:is([data-ui='kermach'], [data-ui='termius'])) .dlg .agt .arow > input 
   border-radius: var(--corner, 4px);
   white-space: nowrap;
 }
-.dlg-menu .item:hover {
+/* The item of the keys or of the pointer; one is lit, also when the pointer rests on another. */
+.dlg-menu:where(:not(:has([data-highlighted]))) .item:hover,
+.dlg-menu .item[data-highlighted] {
   background: rgba(var(--muted-rgb), 0.14);
 }
 .dlg-menu .item.danger {
@@ -852,7 +854,7 @@ html:not(:is([data-ui='kermach'], [data-ui='termius'])) .dlg .agt .arow > input 
   opacity: 0.5;
   cursor: default;
 }
-.dlg-menu .item.off:hover {
+.dlg-menu .item.off:is(:hover, [data-highlighted]) {
   background: none;
 }
 .dlg.ctx .seg button {
@@ -1131,7 +1133,8 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item > svg {
   stroke: currentColor;
   color: currentColor;
 }
-html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item:hover:not(.off) {
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu:where(:not(:has([data-highlighted]))) .item:hover:not(.off),
+html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item[data-highlighted]:not(.off) {
   background: var(--selected);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg-menu .item.danger {

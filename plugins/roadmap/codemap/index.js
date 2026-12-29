@@ -11,26 +11,158 @@ const crypto = require('crypto');
 
 /** The project file list: a walk shared with "Files". */
 const { entriesOrHang, within, hungError, HUNG, SKIP } = require('../../../dist/main/project-files');
+/** The folders a person left out of the map. */
+const skips = require('./skip');
+/** Rust has rules of its own: impl blocks, paths, macros. */
+const rust = require('./rust');
+/** CSS has neither functions nor calls: its names are found apart. */
+const css = require('./css');
+/** HTML has the places of those names. */
+const html = require('./html');
 
 /** The map format version: a different one means the map is built anew. 2 adds the declaration id, the full sha1, grammar versions and rules in the header, cancelled. */
 const FORMAT = 2;
 /** A larger file is not parsed: sources are smaller, big ones are builds and dumps (like the text search of "Files"). */
 const MAX_BYTES = 1024 * 1024;
 /** Minified builds: one line for the whole file, nobody needs the declarations in them. */
-const MINIFIED = /\.min\.(?:js|mjs|cjs)$/i;
+const MINIFIED = /\.min\.(?:js|mjs|cjs|css)$/i;
 /**
  * Foreign code in the project (t924): folders of third-party packages and ready builds. Their declarations cluttered the search:
  * `callers delete` in src gave lines from vendor\web-tree-sitter.cjs and marked.umd.js. There is no own code there.
  */
 const VENDOR = /(?:^|\/)(?:vendor|third[_-]party|bower_components)\/|\.(?:umd|bundle)\.(?:js|mjs|cjs)$/i;
+/** The end of a third-party folder name in a path. */
+const VENDOR_DIR = /(?:^|\/)(?:vendor|third[_-]party|bower_components)(?=\/)/i;
+/**
+ * What of the project goes into the map, by path alone: code files outside the listed folders and foreign code. What is left out is counted, not listed:
+ * a folder of probes may have tens of thousands of files, and the header is read whole. Shared by build and the map process (worker.js).
+ * Code of a language without a parser (OTHER_CODE) is counted too, by folder and extension, so an answer can send the agent to ordinary search.
+ * The files are counted by name, so the list has to hold only those that are on the disk (projectFiles).
+ * @param {string[]} skip folders of the list (skip.js)
+ */
+function sieve(skip) {
+  const listed = skips.finder(skip);
+  /** @type {Map<string, number>} */
+  const list = new Map([...skip].sort().map((d) => [d, 0]));
+  /** @type {Map<string, number>} */
+  const vendor = new Map();
+  let built = 0;
+  /** @type {Map<string, number>} ".ext/folder" → files of a language without a parser */
+  const other = new Map();
+  return {
+    /** Is the entry for the map; for a folder, whether code of the map may lie in it. @param {string} rel with forward slashes @param {boolean} dir */
+    takes(rel, dir) {
+      const code = !dir && isCode(rel) ? 1 : 0;
+      const own = listed(rel);
+      if (own) { list.set(own, /** @type {number} */ (list.get(own)) + code); return false; }
+      const m = VENDOR_DIR.exec(dir ? `${rel}/` : rel);
+      if (m) {
+        // A folder without code is written down too: files may come later, and an answer has to name it then.
+        const d = rel.slice(0, m.index + m[0].length);
+        vendor.set(d, (vendor.get(d) || 0) + code);
+        return false;
+      }
+      if (dir) return true;
+      if (!code) return false;
+      if (VENDOR.test(rel)) { built++; return false; }
+      const ext = path.extname(rel).toLowerCase();
+      if (!OTHER_CODE.has(ext)) return true;
+      const key = `${ext}/${rel.slice(0, Math.max(0, rel.lastIndexOf('/')))}`;
+      other.set(key, (other.get(key) || 0) + 1);
+      return false;
+    },
+    /** For the map header. @returns {import('./skip').LeftOut} */
+    leftOut: () => ({ list: [...list], vendor: [...vendor].sort((a, b) => (a[0] < b[0] ? -1 : 1)), built }),
+    /** For the map header, in a fixed order: the map process compares it with the written one. @returns {Unparsed[]} */
+    other: () => summed([...other.keys()].sort().map((key) => {
+      const at = key.indexOf('/');
+      return [key.slice(at + 1), key.slice(0, at), /** @type {number} */ (other.get(key))];
+    })),
+  };
+}
+/** A longer list of counts is summed up into parent folders: the header is read whole, and the card prompt reads only its first megabyte. */
+const OTHER_BYTES = 256 * 1024;
+/** @param {Unparsed[]} rows @returns {Unparsed[]} */
+function summed(rows) {
+  let out = rows;
+  let depth = rows.reduce((max, [dir]) => Math.max(max, dir ? dir.split('/').length : 0), 0);
+  while (depth > 0 && Buffer.byteLength(JSON.stringify(out)) > OTHER_BYTES) {
+    depth--;
+    /** @type {Map<string, Unparsed>} */
+    const by = new Map();
+    for (const [dir, ext, n, below] of out) {
+      const parts = dir ? dir.split('/') : [];
+      const up = parts.slice(0, depth).join('/');
+      const key = `${ext}/${up}`;
+      /** @type {Unparsed} */
+      const row = by.get(key) || [up, ext, 0];
+      row[2] += n;
+      if (below || parts.length > depth) row[3] = 1;
+      by.set(key, row);
+    }
+    out = [...by.keys()].sort().map((k) => /** @type {Unparsed} */ (by.get(k)));
+  }
+  return out;
+}
+/**
+ * The project files that are on the disk. git names a deleted file until it is told about the deletion, and telling it changes no folder of the project,
+ * so the map process would not look again. The folders stay as git names them: a file may come back into a folder whose last file was deleted.
+ * One read per folder instead of one lstat per file: a folder of probes may have tens of thousands of files.
+ * @param {string} root @param {() => boolean} stop
+ */
+async function projectFiles(root, stop) {
+  const list = await entriesOrHang(root, stop);
+  // A walk names only what it has just read from the disk.
+  if (!list.git) return list;
+  /** @type {Map<string, Set<string> | null>} folder → the names in it; null when it could not be read, and then its files are believed to be there */
+  const names = new Map();
+  const entries = [];
+  let last = performance.now();
+  for (const e of list.entries) {
+    if (stop()) break;
+    if (e.dir) { entries.push(e); continue; }
+    const dir = path.dirname(e.rel);
+    let has = names.get(dir);
+    if (has === undefined) {
+      const full = path.join(root, dir);
+      const p = fs.promises.readdir(full).then((l) => new Set(l), (err) => (['ENOENT', 'ENOTDIR'].includes(err.code) ? new Set() : null));
+      const got = await within(p);
+      if (got === HUNG) throw hungError(`папка ${full}`, p);
+      has = /** @type {Set<string> | null} */ (got);
+      names.set(dir, has);
+    }
+    if (!has || has.has(path.basename(e.rel)) || (has.size && await exists(path.join(root, e.rel)))) entries.push(e);
+    if (performance.now() - last > YIELD_MS) { await breathe(); last = performance.now(); }
+  }
+  return { ...list, entries };
+}
+/** git may write a name in another letter case or Unicode form than the disk: the disk itself is asked. @param {string} full */
+async function exists(full) {
+  const p = fs.promises.lstat(full).then(() => true, (e) => !['ENOENT', 'ENOTDIR'].includes(e.code));
+  const got = await within(p);
+  if (got === HUNG) throw hungError(`файл ${full}`, p);
+  return got;
+}
 /** A declaration signature: the first line, no longer than this. */
 const SIG_MAX = 120;
 /** Rename attempts when writing the map; a pause up to 20·i ms, in total no more than 0.6 s (t856). */
 const RENAME_TRIES = 8;
 
 /** Extension → map language; language → grammar file. */
-const LANG_OF = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'js', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.php': 'php', '.py': 'py' };
-const GRAMMAR = { js: 'tree-sitter-javascript.wasm', ts: 'tree-sitter-typescript.wasm', tsx: 'tree-sitter-tsx.wasm', php: 'tree-sitter-php.wasm', py: 'tree-sitter-python.wasm' };
+const LANG_OF = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'js', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.php': 'php', '.py': 'py', '.rs': 'rs', '.css': 'css', '.html': 'html', '.htm': 'html' };
+const GRAMMAR = { js: 'tree-sitter-javascript.wasm', ts: 'tree-sitter-typescript.wasm', tsx: 'tree-sitter-tsx.wasm', php: 'tree-sitter-php.wasm', py: 'tree-sitter-python.wasm', rs: 'tree-sitter-rust.wasm', css: 'tree-sitter-css.wasm', html: 'tree-sitter-html.wasm' };
+/** Extensions of code the map may have no parser for; data, texts and pictures are not here. A language that gets a parser leaves by itself. */
+const OTHER_CODE = new Set(('go java kt kts scala groovy clj cljs c h cc cpp cxx hpp hh hxx m mm cs fs vb swift dart rb pl pm lua r jl ex exs erl hs ml mli elm zig nim cr pas asm sol '
+  + 'proto thrift graphql gql prisma pyi pyw pyx pxd ipynb phtml inc twig jsp cshtml razor erb ejs hbs gradle cmake mk tf hcl nix gd coffee tcl awk d v sv vhd vhdl '
+  + 'f f77 f90 f95 f03 for s rkt lisp el scm ss glsl vert frag hlsl wgsl metal wat cu ino adb ads cob cbl bas vbs xaml odin gleam purs '
+  + 'sh bash zsh ksh fish ps1 psm1 bat cmd sql vue svelte astro html htm css scss sass less styl').split(' ').map((e) => `.${e}`).filter((e) => !(e in LANG_OF)));
+/** Is it a code file, by its name; the map may have no parser for it. @param {string} name */
+const isCode = (name) => { const ext = path.extname(name).toLowerCase(); return ext in LANG_OF || OTHER_CODE.has(ext); };
+/** @typedef {[string, string, number, 1?]} Unparsed folder ('' is the project folder), extension, number of files; 1 when the files of its subfolders are summed in */
+
+/** The counts of the map header. The header may come from another version or from a foreign repository: only rows of the known shape are taken. @param {any} head @returns {Unparsed[]} */
+const otherOf = (head) => (head && Array.isArray(head.other) ? head.other : []).filter((/** @type {any} */ x) => Array.isArray(x)
+  && (x[0] === '' || skips.folder(x[0]) === x[0]) && OTHER_CODE.has(x[1]) && Number.isSafeInteger(x[2]) && x[2] > 0);
 
 // Queries: @def is the declaration node, @name is the name. The capture name of @def is the declaration kind (function, class, method…).
 // @var is a top-level variable of the file (t929): extract decides the kind const or variable; with a function, a class or require as the value it is not that.
@@ -77,6 +209,9 @@ const QUERY = {
 `,
 };
 QUERY.tsx = QUERY.ts;
+QUERY.rs = rust.QUERY;
+QUERY.css = css.QUERY;
+QUERY.html = html.QUERY;
 
 // Links (t839, I10): call sites. @callee is the name being called, @recv is what it is called on (a in a.b()), the kind is the node capture name:
 // @call is a call, @new is new X(), @ref is a function passed as a value (list.map(cb), { cb: f }, x.onclick = f): it will be called later.
@@ -113,6 +248,9 @@ const CALLS = {
 (import_from_statement) @import
 (import_statement) @import
 `,
+  rs: rust.CALLS,
+  css: css.CALLS,
+  html: html.CALLS,
 };
 /** The link kind in the map: a call has no mark, n is new, r is passed as a value. */
 const LINK = { call: '', new: 'n', ref: 'r' };
@@ -178,7 +316,7 @@ function shadowed(n) {
 }
 
 /** Kinds inside which a function is a method. */
-const CLASSY = new Set(['class', 'interface', 'trait', 'enum']);
+const CLASSY = new Set(['class', 'interface', 'trait', 'enum', 'impl']);
 
 /**
  * The parser: web-tree-sitter from the vendor folder (wasm).
@@ -205,6 +343,8 @@ async function openParser(o = {}) {
     grammars: Object.fromEntries(Object.entries(GRAMMAR).map(([l, f]) => [l, ver(f)])),
     /** The grammar loads at the first file of its language. @param {string} l */
     async ready(l) {
+      // A page has style sheets inside.
+      if (l === 'html') await this.ready('css');
       if (parsers[l]) return;
       langs[l] = await Language.load(path.join(vendor, GRAMMAR[l]));
       parsers[l] = new Parser(); parsers[l].setLanguage(langs[l]);
@@ -231,10 +371,14 @@ const keyOf = (n) => `${n.startIndex}:${n.endIndex}:${n.type}`;
  * @param {any} ps the parser from openParser
  * @param {string} lang
  * @param {string} text
- * @returns {{ symbols: { id: string, kind: string, name: string, q: string, start: number, end: number, sig: string }[], ns: string[], broken: boolean, calls: any[][], imports: string[][] }}
+ * @returns {{ symbols: { id: string, kind: string, name: string, q: string, start: number, end: number, sig: string }[], ns: string[], broken: boolean, calls: any[][], imports: string[][], packed?: boolean, uses?: any[][], parts?: any[][], scripts?: boolean, tight?: boolean }}
  */
 function extract(ps, lang, text) {
-  const r = ps.parse(lang, text);
+  if (lang === 'css') return css.extract(ps, text);
+  if (lang === 'html') return html.extract(ps, text);
+  let r = ps.parse(lang, text);
+  const again = lang === 'rs' && r.root.hasError && rust.readable(text, r.root);
+  if (again) { r.done(); r = ps.parse(lang, again); }
   try {
     /** @type {Map<string, { id: string, kind: string, name: string, node: any, q: string, start: number, end: number, sig: string }>} */
     const defs = new Map();
@@ -261,6 +405,11 @@ function extract(ps, lang, text) {
         kind = /^[A-Z_][A-Z0-9_]*$/.test(name) && /[A-Z]/.test(name) ? 'const' : 'variable';
       }
       if (kind === 'phpconst') kind = 'const';
+      if (lang === 'rs') {
+        name = name.replace(/^r#/, '');
+        kind = rust.kindOf(def.node, kind, name);
+        if (!kind) continue;
+      }
       // The piece starts with a wrapper: a Python decorator, "const" of an arrow function, "export".
       let outer = def.node;
       for (let p = outer.parent; p && WRAP.has(p.type) && (p.type !== 'lexical_declaration' && p.type !== 'variable_declaration' || p.namedChildCount === 1); p = p.parent) outer = p;
@@ -275,21 +424,23 @@ function extract(ps, lang, text) {
       const start = outer.startPosition.row + 1;
       defs.set(keyOf(def.node), { id, kind, name, node: def.node, q: name, start, end: VARS.has(kind) ? start : def.node.endPosition.row + 1, sig: line.slice(0, SIG_MAX) });
     }
-    // Nesting: the nearest ancestor declaration gives the full name (Class.method) and makes a function in a class a method (Python).
+    // Nesting: the nearest ancestor declaration gives the full name (Class.method) and makes a function in a class a method (Python, Rust).
+    // A Rust impl block is not a declaration, but its type is a part of the full name: Board.new.
     for (const d of defs.values()) {
       /** @type {string[]} */
       const chain = [];
       let parentKind = '';
       for (let p = d.node.parent; p; p = p.parent) {
         const up = defs.get(keyOf(p));
-        if (up) { chain.unshift(up.name); if (!parentKind) parentKind = up.kind; }
+        const impl = !up && lang === 'rs' ? rust.implOf(p) : '';
+        if (up) { chain.unshift(up.name); if (!parentKind) parentKind = up.kind; } else if (impl) { chain.unshift(impl); if (!parentKind) parentKind = 'impl'; }
       }
       if (chain.length) d.q = `${chain.join('.')}.${d.name}`;
-      if (d.kind === 'function' && CLASSY.has(parentKind) && lang === 'py') d.kind = 'method';
+      if (d.kind === 'function' && CLASSY.has(parentKind) && (lang === 'py' || lang === 'rs')) d.kind = 'method';
     }
     const symbols = [...defs.values()].map(({ id, kind, name, q, start, end, sig }) => ({ id, kind, name, q, start, end, sig }))
       .sort((a, b) => a.start - b.start || b.end - a.end);
-    return { symbols, ns, broken: !!r.root.hasError, ...linksOf(r.calls, defs, lang, r.root) };
+    return { symbols, ns, broken: !!r.root.hasError, ...(lang === 'rs' ? rust.linksOf(r.calls, defs, keyOf) : linksOf(r.calls, defs, lang, r.root)) };
   } finally { r.done(); }
 }
 
@@ -493,10 +644,14 @@ function aliasesOf(root, top) {
   return out;
 }
 
-/** The file record fields that extract gives beyond declarations: ns, broken, links (t839), export under another name (t968). Shared by build and the polling round (worker.js). @param {any} rec @param {any} x */
+/** The file record fields that extract gives beyond declarations: ns, broken, links (t839), export under another name (t968), places in a page (html.js). Shared by build and the polling round (worker.js). @param {any} rec @param {any} x */
 function fill(rec, x) {
   if (x.ns.length) Object.assign(rec, { ns: x.ns });
   if (x.broken) Object.assign(rec, { broken: true });
+  if (x.packed) Object.assign(rec, { packed: true });
+  if (x.uses && x.uses.length) Object.assign(rec, { uses: x.uses });
+  if (x.parts && x.parts.length) Object.assign(rec, { parts: x.parts });
+  for (const k of ['scripts', 'tight']) if (x[k]) Object.assign(rec, { [k]: true });
   if (x.calls.length) Object.assign(rec, { calls: x.calls });
   if (x.imports.length) Object.assign(rec, { imports: x.imports });
   if (x.aliases && x.aliases.length) Object.assign(rec, { aliases: x.aliases });
@@ -512,23 +667,36 @@ const breathe = () => new Promise((res) => setImmediate(res));
 
 /** The extraction rules version: other queries or another line count mean other declarations in the map though the format is the same. 3 adds the calls and imports links (t839).
  * 4 adds top-level variables (const, variable) and their uses (t929). 5 adds export under another name, aliases (t968).
- * 6: the import { A } from line is not a read of A (t971). 7 adds Python and PHP constants and their reads (t1677, d275). */
-const EXTRACT = 7;
+ * 6: the import { A } from line is not a read of A (t971). 7 adds Python and PHP constants and their reads (t1677, d275).
+ * 8 adds Rust. 9: Rust functions of impl dyn Trait and of types without a name (a slice, a tuple) are methods.
+ * 10: Rust calls inside $( … )* and after &mut in a macro, a Rust function by value outside the arguments of a call.
+ * 11: Rust calls in attributes and on types of the language, `use` lines of inner modules and of functions, variants under #[cfg].
+ * 12: Rust names given by `use … as` in the text of a macro and to a module of the same folder, #[key = f], <f32 as Make>::new().
+ * 13: a Rust name is looked for scope by scope, an inner module does not see the names of its file; Rust functions by value in brackets, closures and comparisons.
+ * 14 adds CSS. 15 adds HTML. 16: signs of templates inside styles and scripts of HTML, names with a text of a template beside them.
+ * 17: a Rust name that may come more ways than one is "maybe": by a `*`, under #[cfg], not pub; rows of imports have who sees them.
+ * 18: the same for a Rust variable under #[cfg], and for a name that another block of the functions around has too.
+ * 19: the same for a `*` of an enum or of the language, whose `use` lines are rows of imports now, and for #[cfg] inside a pattern.
+ * 20: the same for a Rust name that the text of a macro brings or declares itself. */
+const EXTRACT = 20;
 
 /**
  * Build the code map of folder root. It writes nothing: writing is writeMap.
  * If cancelled (cancelled returned true), the header has cancelled: true and the map is incomplete; writeMap does not write such a map, readMap does not read it.
  * @param {string} root
  * gramFail: a language grammar did not load: the file goes to skipped.failed, the build goes on, and whoever builds reports the failure (t894).
- * @param {{ vendor?: string, cancelled?: () => boolean, gramFail?: (lang: string, e: unknown) => void }} [o]
+ * was: the folders left out of the map that is replaced: they stay out if the list on disk is spoiled.
+ * @param {{ vendor?: string, cancelled?: () => boolean, gramFail?: (lang: string, e: unknown) => void, was?: string[] }} [o]
  */
 async function build(root, o = {}) {
   const t0 = performance.now();
   const stop = o.cancelled || (() => false);
   // The folder did not answer (t870): an error marked hung: an incomplete list would give an incomplete map. Repeat when the read returns (worker.js begin).
-  const list = await entriesOrHang(root, stop);
+  const list = await projectFiles(root, stop);
   // No folder: an empty list with missing (t854, t861): the map would come out empty instead of an error.
   if (list.missing) throw new Error(`нет папки ${root}`);
+  const now = await skips.load(root);
+  const sift = sieve(now.broken ? o.was || [] : now.skip);
   const ps = await openParser(o);
   /** @type {any[]} */
   const files = [];
@@ -540,12 +708,9 @@ async function build(root, o = {}) {
   try {
     for (const e of list.entries) {
       if (stop()) { cancelled = true; break; }
-      if (e.dir) continue;
-      const lang = LANG_OF[path.extname(e.rel).toLowerCase()];
-      if (!lang) continue;
       const rel = e.rel.split(path.sep).join('/');
-      // Foreign code (t924) stays out of the map and has no list in the header: composer vendor may have thousands of files.
-      if (VENDOR.test(rel)) continue;
+      if (!sift.takes(rel, e.dir) || e.dir) continue;
+      const lang = LANG_OF[path.extname(e.rel).toLowerCase()];
       if (MINIFIED.test(rel)) { skipped.minified.push(rel); continue; }
       const full = path.join(root, e.rel);
       let st;
@@ -580,7 +745,7 @@ async function build(root, o = {}) {
     codemap: FORMAT, extract: EXTRACT, root, built: new Date().toISOString(), parser: ps.name, grammars: ps.grammars || null,
     // File selection rules: if they changed, the map composition is different.
     rules: { maxBytes: MAX_BYTES, minified: MINIFIED.source, vendor: VENDOR.source, skipDirs: [...SKIP], links: 'skip', langs: LANG_OF },
-    git: list.git, gitignore: list.gitignore, files: files.length, symbols, ms: Math.round(performance.now() - t0), skipped,
+    git: list.git, gitignore: list.gitignore, files: files.length, symbols, ms: Math.round(performance.now() - t0), skipped, leftOut: sift.leftOut(), other: sift.other(),
   };
   if (list.noIgnore) Object.assign(head, { noIgnore: list.noIgnore });
   if (list.cut) Object.assign(head, { cut: list.cut });
@@ -590,6 +755,22 @@ async function build(root, o = {}) {
 
 /** The map lines: the header, then files in path order. @param {{ head: any, files: any[] }} map */
 const toJsonl = (map) => [map.head, ...[...map.files].sort((a, b) => (a.file < b.file ? -1 : 1))].map((r) => JSON.stringify(r)).join('\n') + '\n';
+
+/** Put the temp file in place of file; if that fails, the temp file is removed. The list of folders (skip.js) is written the same way. @param {string} tmp @param {string} file */
+function moveOver(tmp, file) {
+  // Windows: the file is busy for a moment: another program copy renames it or an antivirus opened it. Then rename gives EPERM, EACCES or EBUSY.
+  // Repeat with a growing pause, like graceful-fs; the pause is random so two copies do not repeat attempts at the same moment.
+  // Probe t856, two copies, 20 edits: without repeats 0-4 failures per run, with repeats none, waiting no more than 21 ms. If it fails, remove .tmp and throw.
+  for (let i = 1; ; i++) {
+    try { fs.renameSync(tmp, file); return; } catch (e) {
+      if (i >= RENAME_TRIES || !['EPERM', 'EACCES', 'EBUSY'].includes(/** @type {any} */ (e).code)) {
+        try { fs.rmSync(tmp, { force: true }); } catch { /* no harm: the next write will overwrite it */ }
+        throw e;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.round(Math.random() * 20 * i));
+    }
+  }
+}
 
 /**
  * Write the whole map: into a temp file, then rename, so a reader does not see half.
@@ -617,18 +798,7 @@ function writeMap(file, map) {
       }
     } catch (e) { if (/** @type {any} */ (e).code !== 'ENOENT') { try { fs.rmSync(tmp, { force: true }); } catch { /* the next write will overwrite it */ } throw e; } }
   }
-  // Windows: the map file is busy for a moment: another program copy renames it or an antivirus opened it. Then rename gives EPERM, EACCES or EBUSY.
-  // Repeat with a growing pause, like graceful-fs; the pause is random so two copies do not repeat attempts at the same moment.
-  // Probe t856, two copies, 20 edits: without repeats 0-4 failures per run, with repeats none, waiting no more than 21 ms. If it fails, remove .tmp and throw.
-  for (let i = 1; ; i++) {
-    try { fs.renameSync(tmp, file); return; } catch (e) {
-      if (i >= RENAME_TRIES || !['EPERM', 'EACCES', 'EBUSY'].includes(/** @type {any} */ (e).code)) {
-        try { fs.rmSync(tmp, { force: true }); } catch { /* no harm: the next write will overwrite it */ }
-        throw e;
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.round(Math.random() * 20 * i));
-    }
-  }
+  moveOver(tmp, file);
 }
 
 /**
@@ -669,4 +839,4 @@ async function readMapAsync(file) {
   return typeof got === 'string' ? parseMap(got) : null;
 }
 
-module.exports = { build, extract, fill, openParser, toJsonl, writeMap, readMap, readMapAsync, inside, LANG_OF, MAX_BYTES, VENDOR, FORMAT, EXTRACT };
+module.exports = { build, extract, fill, openParser, toJsonl, writeMap, moveOver, readMap, readMapAsync, inside, sieve, projectFiles, isCode, otherOf, LANG_OF, MAX_BYTES, MINIFIED, VENDOR, FORMAT, EXTRACT };

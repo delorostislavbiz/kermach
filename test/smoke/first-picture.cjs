@@ -99,10 +99,10 @@ const LOOK = `(() => {
     return { bg: getComputedStyle(e).backgroundColor, box: [r.x, r.y, r.width, r.height].map(Math.round).join(' ') };
   };
   const own = (e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').trim();
-  // The head of the panel is a tile and a name; the title of the other looks is a name and "— Kermach".
-  const nameless = [...document.querySelectorAll('#sideHead, #title .name')].filter((e) => {
-    const name = e.querySelector('#sideName, #pName');
-    return name && !name.textContent && [...e.querySelectorAll('.tile, .muted, #pColor')].some(seen);
+  // The head of the panel is a tile and a name.
+  const nameless = [...document.querySelectorAll('#sideHead')].filter((e) => {
+    const name = e.querySelector('#sideName');
+    return name && !name.textContent && [...e.querySelectorAll('.tile')].some(seen);
   });
   return {
     ready: el.hasAttribute('data-ready'),

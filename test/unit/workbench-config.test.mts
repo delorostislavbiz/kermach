@@ -206,7 +206,7 @@ describe('the look of the workbench: the sheets of the built pages', () => {
       }
       expect(count).toBeGreaterThan(10);
       // A Case without the services of a page is empty. These wait for their parts on the kit; a new one brings its layer.
-      expect([...noLayer].sort()).toEqual(['Confirm', 'Menu', 'Rename']);
+      expect([...noLayer].sort()).toEqual(['Confirm', 'Rename']);
       // `?page=` draws a shared component as on the other page.
       const projects = sheetsOf(read('projects.html')).map((s) => addressOf(s, '/x.html'));
       const url = '/__workbench/Menu/all';

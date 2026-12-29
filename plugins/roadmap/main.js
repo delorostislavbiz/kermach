@@ -1244,6 +1244,12 @@ module.exports = (ctx) => {
    * @param {any} r the ctx.terminals() answer @returns {Set<string>}
    */
   const waitingOf = (r) => new Set(r && Array.isArray(r.waiting) ? r.waiting.map(String) : []);
+  /**
+   * The present id of a tab that came back under a new one after a restart (the moved field of the core); the same id when it did not.
+   * It is the program's own answer and not a guess by the title: a tab with the same title may be foreign (t1401).
+   * @param {any} r the ctx.terminals() answer @param {string} sid @returns {string}
+   */
+  const sidNow = (r, sid) => { const m = r && r.moved; return m && typeof m === 'object' && Object.hasOwn(m, sid) ? String(m[sid]) : sid; };
   const runTabOf = (tabs, rec) => tabs.find((t) => t.sid === rec.sid) || (rec.title ? tabs.find((t) => t.kind === rec.kind && t.ownTitle === rec.title) : undefined);
   /**
    * Write or forget (null) a task tab: on a fresh bag, only its own key (like patchRuns).
@@ -1943,6 +1949,13 @@ module.exports = (ctx) => {
     const ch = {};
     /** @type {Record<string, any>} */
     const pc = {};
+    // The records follow their tabs, and a "done" card too: the remarks of the checker go into its tab.
+    for (const [id, run] of Object.entries(mine)) {
+      const now = run.gone ? run.sid : sidNow(r, run.sid);
+      if (now === run.sid) continue;
+      ctx.log(`${id}: вкладка ${run.sid} запущена заново — теперь ${now}`);
+      mine[id] = ch[id] = { ...run, sid: now };
+    }
     // The attempt count without a launch record: the card went to "done" or "in queue", it is not there: we forget.
     for (const id of Object.keys(pastOf())) {
       const c = b.cards.find((x) => x.id === id);
@@ -5118,7 +5131,9 @@ module.exports = (ctx) => {
       if (cur0.credits) return credRedo(cur0);
       const tl = await ctx.terminals();
       // t1401: printing only into the launch tab by number, a tab with the same title may be foreign.
-      const t = tl && 'tabs' in tl ? tl.tabs.find((/** @type {any} */ x) => x.sid === cur0.sid) : null;
+      const t = tl && 'tabs' in tl ? tl.tabs.find((/** @type {any} */ x) => x.sid === sidNow(tl, cur0.sid)) : null;
+      // The tab is still coming back after a restart: the remarks wait for it, as for a busy one.
+      if (!t && waitingOf(tl).has(cur0.sid)) return false;
       if (!t) { toHuman(`${line}; вкладки агента нет`, `проверяющий нашёл недоделки, а вкладки агента нет — ${rem(200)}${where}.`, 'notab'); return true; }
       if (await askOf(t)) { askHold(hold, t.sid, `${id}: замечания проверяющего`); typedAt = 0; return false; }
       askEnd(hold);

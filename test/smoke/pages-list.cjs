@@ -261,7 +261,7 @@ const sides = async ({ w, js, size, dress, type, settle, hold, shot, read, write
   /** The page outside its parts: the classes of the body and the focus. */
   const FACTS = `JSON.stringify({
     body: ['secsOpen', 'drag-on'].filter((c) => document.body.classList.contains(c)),
-    focus: document.activeElement.id || document.activeElement.dataset.sec || document.activeElement.localName,
+    focus: document.activeElement.closest('.dlg-menu') ? 'the menu' : document.activeElement.id || document.activeElement.dataset.sec || document.activeElement.localName,
     tab: [...document.querySelectorAll('#secList .si')].filter((x) => x.tabIndex === 0).map((x) => x.dataset.sec),
     search: document.getElementById('q').value,
   })`;

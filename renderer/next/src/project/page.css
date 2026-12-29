@@ -14,15 +14,16 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font:
-    13px 'Segoe UI',
-    system-ui,
-    sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;
 }
+/* On the body and not on the root: a rem is 16 px, as docs/design/README.md counts its sizes. */
 body {
+  font:
+    13px 'Segoe UI',
+    system-ui,
+    sans-serif;
   display: flex;
   flex-direction: column;
 }
@@ -42,24 +43,6 @@ svg {
   padding-left: 14px;
   flex-shrink: 0;
   -webkit-app-region: drag;
-}
-#title .name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  white-space: nowrap;
-}
-#title .name .muted {
-  color: var(--muted);
-}
-#pColor {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--corner, 2px);
-  flex-shrink: 0;
 }
 #title .btns {
   display: flex;
@@ -116,84 +99,202 @@ svg {
   gap: 2px;
   padding: 0 6px;
 }
+/* A row of the list (docs/design/README.md "Sizes"): the sign, the name with its marks and the agent, and under them the words of the
+   state on the whole width. Nothing here has an exact height: long words go on to a next line. */
 .term {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  grid-template-areas: 'sign name who' '. words words';
   align-items: center;
-  gap: 10px;
-  height: 44px;
+  column-gap: 10px;
   flex-shrink: 0;
-  padding: 0 10px 0 6px;
-  border-radius: var(--corner, 4px);
+  padding: 8px;
+  border-radius: var(--corner, 8px);
   cursor: default;
 }
 .term:hover,
-.term.on {
+.term.on,
+.term.vis {
   background: var(--selected);
 }
-.term .strip {
-  width: 3px;
-  height: 28px;
-  border-radius: var(--corner, 2px);
-  flex-shrink: 0;
+.term.on {
+  outline: 1px solid var(--muted);
+  outline-offset: -1px;
 }
-.term .text {
-  flex: 1;
-  min-width: 0;
+.term .sign {
+  grid-area: sign;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  color: var(--muted);
+}
+#curTab .sign {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+:is(.term, #curTab) .sign svg {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 .term .n {
-  font-size: 13px;
-  line-height: 16px;
+  grid-area: name;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.term .name {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The mark of the state of an agent (t14): a sign and a word; an empty line keeps the height. */
-.term .st.url {
-  display: block;
+.term.bold .name {
+  font-weight: 600;
+}
+.term[data-g='bg'] .name {
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+/* The marks after the name: quiet, amber when they warn. */
+.mk {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.mk svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.mk.warns,
+.mk b {
+  color: var(--warn);
+}
+.term .who {
+  grid-area: who;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--muted);
+}
+.term.busy .who {
+  color: var(--ok);
+}
+.term .who > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+/* The small tile of a tab with a colour or an icon of its own; its colours are .ptile (ui-kermach.css). */
+.term .own {
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: var(--corner, 4px);
+}
+.term .own svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.term .st {
+  grid-area: words;
+  min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .term .st:empty {
   display: none;
 }
-.term .st {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  line-height: 13px;
-  min-height: 13px;
+.term .st[data-tone],
+#tabrow #curTab .st[data-tone] {
+  color: var(--c);
 }
-/* "Needs a reply": a line on the left. */
-.term.need,
-.term.need:hover {
-  box-shadow: inset 2px 0 0 var(--need);
+/* The colours of the states are too pale for words in Light: there only the sign has them. */
+html[data-mode='light']
+  :is(.term .st[data-tone], #tabrow #curTab .st[data-tone], .term.busy .who, #list > .grp[data-grp='you']) {
+  color: var(--text);
 }
-/* The menu "+" at the end of the strip (t199). */
-#plus {
-  width: 30px;
-  height: 26px;
-  align-self: center;
-  margin: 0 6px;
+.term .st.url {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The cross takes the place of the agent's name under the pointer, and nothing moves. */
+.term > .x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
   border-radius: var(--corner, 4px);
+  color: var(--text);
+  opacity: 0;
+}
+.term > .x svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.term:hover > .x {
+  opacity: 1;
+}
+.term:hover:has(> .x) > .who {
+  visibility: hidden;
+}
+.term > .x:hover {
+  background: rgba(var(--muted-rgb), 0.2);
+}
+/* Where the panel narrows (#side above), the name of the tab needs the place more than the name of its agent. */
+@media (max-width: 760px) {
+  .term:not(.busy) > .who {
+    display: none;
+  }
+}
+/* The row the keyboard is at. */
+.term:focus {
+  outline: none;
+}
+.term:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+/* The head of a group: its name with the count, and the chevron of its fold. */
+#list > .grp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  margin-top: 14px;
+  padding: 4px 8px;
+  border-radius: var(--corner, 6px);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25rem;
   color: var(--muted);
   cursor: default;
 }
-#plus:hover,
-#plus.open {
-  background: var(--hover);
-  color: var(--text);
+#list > .grp:first-child {
+  margin-top: 0;
 }
-/* The menu "Layout" (t397), after "+". */
+#list > .grp:not([data-grp='you']):hover {
+  background: var(--selected);
+}
+#list > .grp[data-grp='you'] {
+  color: var(--warn);
+}
+#list.g-work > .term[data-g='work']:not(.on),
+#list.g-quiet > .term[data-g='quiet']:not(.on),
+#list.g-pages > .term[data-g='pages']:not(.on),
+#list.g-bg > .term[data-g='bg'] {
+  display: none;
+}
+/* The menu "Layout" (t397). */
 #layoutBtn {
   width: 30px;
   height: 26px;
@@ -280,7 +381,7 @@ svg {
 #adds.rest > #addsSep {
   display: none;
 }
-/* In the middle, the tabs and the terminals. */
+/* In the middle, the line of the open tab and the terminals. */
 #center {
   flex: 1;
   min-width: 0;
@@ -294,32 +395,6 @@ svg {
   border-bottom: 1px solid var(--line, rgba(141, 145, 165, 0.14));
   flex-shrink: 0;
   min-width: 0;
-}
-#tabs {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-#tabs::-webkit-scrollbar {
-  height: 0;
-}
-.tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 16px;
-  font-size: 13px;
-  color: var(--tab-fg);
-  white-space: nowrap;
-  flex-shrink: 0;
-  cursor: default;
-}
-.tab:hover,
-.tab.on {
-  background: var(--tab-active);
 }
 /* The order of the tabs with the mouse (t211): a line where the tab lands, the carried one half seen (drag.ts). */
 body.dragging,
@@ -340,60 +415,6 @@ body.dragging iframe {
 }
 .term.ins-after {
   box-shadow: inset 0 -2px 0 var(--info);
-}
-.tab.ins-before {
-  box-shadow: inset 2px 0 0 var(--info);
-}
-.tab.ins-after {
-  box-shadow: inset -2px 0 0 var(--info);
-}
-.tab.on {
-  color: var(--tab-active-fg);
-}
-.tab i {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-}
-.tab .sg {
-  margin-left: -2px;
-}
-/* The cross that closes (t171): its place is always taken, it is seen on the open tab and under the mouse, so the width of the tab does not jump. */
-.tab .x {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  margin: 0 -6px 0 2px;
-  border-radius: var(--corner, 4px);
-  opacity: 0;
-  color: inherit;
-}
-.tab .x svg {
-  stroke: currentColor;
-  opacity: 0.7;
-}
-.tab.on .x,
-.tab:hover .x {
-  opacity: 1;
-}
-.tab .x:hover {
-  background: rgba(var(--muted-rgb), 0.2);
-}
-.tab .x:hover svg {
-  opacity: 1;
-  stroke: #fff;
-}
-.tab.need,
-.tab.need:hover {
-  background: rgba(var(--need-rgb), 0.1);
-  color: var(--need);
-}
-.tab.need.on {
-  background: rgba(var(--need-rgb), 0.16);
 }
 /* The terminals of all tabs lie on each other, all of one size. The hidden ones by `visibility`, not `display: none`: that would
    measure zero, and a hidden tab would get another size. */
@@ -523,10 +544,6 @@ body.dragging iframe {
 .lmeasure {
   position: absolute;
   visibility: hidden;
-}
-.tab.vis,
-.term.vis {
-  background: rgba(var(--muted-rgb), 0.1);
 }
 /* The bar and the view of a site tab (B1). */
 .bbar {

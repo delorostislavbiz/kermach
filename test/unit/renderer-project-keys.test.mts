@@ -27,12 +27,13 @@ const list = (...sessions: unknown[]) => ({ 'term:list': () => ({ sessions }) })
 
 /** Where a key is pressed: in a terminal, outside it, with a menu or a dialog open, during a walk. */
 const WHERE: Record<string, Where> = {
-  outside: { mac: false, terminal: false, dialog: false, walking: false, field: false },
-  terminal: { mac: false, terminal: true, dialog: false, walking: false, field: false },
-  dialog: { mac: false, terminal: false, dialog: true, walking: false, field: false },
-  walking: { mac: false, terminal: true, dialog: false, walking: true, field: false },
-  field: { mac: false, terminal: false, dialog: false, walking: false, field: true },
-  mac: { mac: true, terminal: false, dialog: false, walking: false, field: false },
+  outside: { mac: false, terminal: false, dialog: false, walking: false, field: false, row: '' },
+  terminal: { mac: false, terminal: true, dialog: false, walking: false, field: false, row: '' },
+  dialog: { mac: false, terminal: false, dialog: true, walking: false, field: false, row: '' },
+  walking: { mac: false, terminal: true, dialog: false, walking: true, field: false, row: '' },
+  field: { mac: false, terminal: false, dialog: false, walking: false, field: true, row: '' },
+  row: { mac: false, terminal: false, dialog: false, walking: false, field: false, row: 'b' },
+  mac: { mac: true, terminal: false, dialog: false, walking: false, field: false, row: '' },
 };
 const down = (key: string, code: string, more: Partial<Down> = {}): Down => ({
   key,
@@ -62,6 +63,19 @@ describe('renderer/next: the keys of the project window, the decision', () => {
     ['K4 F2 in a terminal goes to the program', down('F2', 'F2'), 'terminal', '', false],
     ['K4 F2 in a field is not a rename', down('F2', 'F2'), 'field', '', false],
     ["K4 F2 with a dialog open is the dialog's", down('F2', 'F2'), 'dialog', '', false],
+    ['K4 F2 on a row of the list is of that row', down('F2', 'F2'), 'row', 'rename b', true],
+    ['K17 Ctrl+Shift+L outside a terminal', down('L', 'KeyL', { ctrl: true, shift: true }), 'outside', 'list', true],
+    ['K17 Ctrl+Shift+L on a Russian layout', down('Д', 'KeyL', { ctrl: true, shift: true }), 'field', 'list', true],
+    [
+      'K17 in a terminal the island tells the page',
+      down('L', 'KeyL', { ctrl: true, shift: true }),
+      'terminal',
+      '',
+      false,
+    ],
+    ["K17 with a dialog open it is the dialog's", down('L', 'KeyL', { ctrl: true, shift: true }), 'dialog', '', false],
+    ["K17 Ctrl+L alone is the shell's (clear)", down('l', 'KeyL', { ctrl: true }), 'outside', '', false],
+    ['K17 Mac: Cmd+Shift+L', down('L', 'KeyL', { meta: true, shift: true }), 'mac', 'list', true],
     ['K5 Ctrl+Shift+W outside a terminal', down('W', 'KeyW', { ctrl: true, shift: true }), 'outside', 'shut', true],
     ['K5 Ctrl+Shift+W on a Russian layout', down('Ц', 'KeyW', { ctrl: true, shift: true }), 'outside', 'shut', true],
     ['K5 in a terminal the island closes it', down('W', 'KeyW', { ctrl: true, shift: true }), 'terminal', '', false],
@@ -92,7 +106,9 @@ describe('renderer/next: the keys of the project window, the decision', () => {
           ? `${p.what} ${p.dir}`
           : p.what === 'project'
             ? `project ${p.n}`
-            : p.what;
+            : p.what === 'rename' && p.row
+              ? `rename ${p.row}`
+              : p.what;
       expect(text).toBe(means);
       expect(got?.stop ?? false).toBe(stop);
     });
@@ -126,6 +142,20 @@ type Page = {
   /** The drawing of a tab in that list. */
   readonly switcherIcon: (sid: string) => string;
   readonly questions: () => readonly string[];
+  /** The rows of the list from top to bottom: the one Tab goes to with a star. */
+  readonly rows: () => readonly string[];
+  /** The sid of the row with the focus, '' nothing has it. */
+  readonly focused: () => string;
+  /** A key on a row. */
+  readonly onRow: (sid: string, key: string, more?: Record<string, boolean>) => Effect.Effect<void>;
+  readonly click: (id: string) => Effect.Effect<void>;
+  /** The number that asks the terminal of a tab to take the focus. */
+  readonly terminalFocus: (sid: string) => number;
+  /** The items of the open menu; a click on one; Esc in the menu or the dialog on top; the text of the field of a dialog. */
+  readonly menu: () => readonly string[];
+  readonly choose: (id: string) => Effect.Effect<void>;
+  readonly leave: () => Effect.Effect<void>;
+  readonly field: () => string | undefined;
   /** The island of a tab tells the page something. */
   readonly tells: (sid: string, told: object) => Effect.Effect<void>;
   /** The place of the page tabs tells the page something. */
@@ -143,15 +173,17 @@ type Page = {
 describe('renderer/next: the keys of the project window, on the page', () => {
   let stub: ReturnType<typeof stubPage>;
   /** What the page asks the document: a dialog is open, the focus is in a terminal or in a site. */
-  const state = { dialog: false, terminal: false, site: false };
+  const state = { dialog: false, terminal: false, site: false, row: '' };
   beforeEach(() => {
     stub = stubPage();
     state.dialog = false;
     state.terminal = false;
     state.site = false;
+    state.row = '';
     Object.assign(stub.doc, {
       activeElement: {
-        closest: () => (state.terminal ? {} : null),
+        closest: (sel: string) =>
+          sel.includes('#list') ? (state.row ? { dataset: { sid: state.row } } : null) : state.terminal ? {} : null,
         get tagName() {
           return state.site ? 'WEBVIEW' : 'DIV';
         },
@@ -215,6 +247,12 @@ describe('renderer/next: the keys of the project window, on the page', () => {
           );
       };
       switcherNow = () => rows() !== null;
+      const html = yield* TestHtmlHost.TestHtmlHost;
+      const sidOf = (el: TestHost.TestElement): string => el.attrs['data-sid'] ?? el.attrs['data-bgsid'] ?? '';
+      const listRows = () =>
+        page.all(
+          Locator.inside(Locator.attr('id', 'list'), Locator.className('term')),
+        ) as readonly TestHost.TestElement[];
       return yield* use({
         fake,
         args: (ch) => fake.calls.filter((c) => c.ch === ch).map((c) => c.args),
@@ -230,6 +268,47 @@ describe('renderer/next: the keys of the project window, on the page', () => {
             (k, v) => (k === 'parent' ? undefined : v),
           ),
         questions: () => all('dialog.root').map(textOf),
+        terminalFocus: (sid) => (mount('Xterm', sid)?.mount.args as { focus: number }).focus,
+        menu: () => all('menu.item').map((i) => i.attrs['data-id'] ?? ''),
+        choose: (id) =>
+          Effect.suspend(() => {
+            Locator.fire(all('menu.item').find((i) => i.attrs['data-id'] === id) as TestHost.TestElement, 'click', {});
+            return wait();
+          }),
+        leave: () =>
+          Effect.suspend(() => {
+            mount('Surface')?.answer('esc');
+            return wait();
+          }),
+        field: () => String(all('dialog.field')[0]?.attrs['value'] ?? all('dialog.field')[0]?.props?.['value'] ?? ''),
+        rows: () => listRows().map((r) => `${sidOf(r)}${r.attrs['tabindex'] === '0' ? '*' : ''}`),
+        focused: () => {
+          const el = html.activeElement();
+          return el ? sidOf(el) || el.tag : '';
+        },
+        onRow: (sid, name, more = {}) =>
+          Effect.suspend(() => {
+            const row = listRows().find((r) => sidOf(r) === sid);
+            if (!row) throw new Error(`no row ${sid}`);
+            Locator.fire(row, 'keydown', {
+              key: name,
+              code: name,
+              ctrl: false,
+              meta: false,
+              alt: false,
+              shift: false,
+              repeat: false,
+              composing: false,
+              defaultPrevented: false,
+              ...more,
+            });
+            return wait();
+          }),
+        click: (id) =>
+          Effect.suspend(() => {
+            Locator.fire(page.all(Locator.attr('id', id))[0] as TestHost.TestElement, 'click', {});
+            return wait();
+          }),
         tells: (sid, what) =>
           Effect.suspend(() => {
             mount('Xterm', sid)?.answer(what);
@@ -465,34 +544,135 @@ describe('renderer/next: the keys of the project window, on the page', () => {
     );
   });
 
-  it('P36: Ctrl+PageDown in Termius Dark and Kermach goes through the agents, then the pages; in another theme by the strip (project-page.js:1072)', async () => {
+  it('P36: Ctrl+PageDown goes to the row below as the list shows it: by the groups, then the pages; not into a folded group or the background', async () => {
     const page = { what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '', icon: 'file', pos: 1 };
-    const goes = (ui: string | null, sids: readonly string[]) =>
-      open(
-        {
-          ...list(tab('a'), tab('b')),
-          'settings:first': () => ({
-            look: ui && { id: ui, ui, kind: 'dark', window: {}, terminal: {}, vars: {} },
-            dict: null,
-            tabIcons: [],
-            prefs: { imported: true },
-          }),
-        },
-        (p) =>
-          Effect.gen(function* () {
-            yield* p.toldPage(page);
-            const seen: string[] = [];
-            for (const key of ['PageDown', 'PageDown', 'PageDown', 'PageUp']) {
-              yield* p.key('keydown', key, key, ctrl);
-              seen.push(p.panes().find((s) => s.endsWith('*')) ?? 'page');
-            }
-            expect(seen).toEqual(sids);
-          }),
+    const tabs = [
+      tab('quiet'),
+      tab('works', { state: 'working' }),
+      tab('asks', { state: 'waiting' }),
+      tab('back', { state: 'waiting', hidden: true }),
+    ];
+    const goes = (grpOff: Record<string, boolean>, open_: readonly string[], sids: readonly string[]) =>
+      open(list(...tabs), (p) =>
+        Effect.gen(function* () {
+          yield* p.toldPage(page);
+          p.fake.fire('prefs:changed', { imported: true, grpOff });
+          yield* p.wait();
+          expect(p.rows()).toEqual(open_);
+          const seen: string[] = [];
+          for (const key of ['PageDown', 'PageDown', 'PageDown', 'PageDown', 'PageUp']) {
+            yield* p.key('keydown', key, key, ctrl);
+            seen.push(p.panes().find((s) => s.endsWith('*')) ?? 'page');
+          }
+          expect(seen).toEqual(sids);
+        }),
       );
-    // No theme is Termius Dark.
-    await goes(null, ['b*', 'page', 'a*', 'page']);
-    await goes('kermach', ['b*', 'page', 'a*', 'page']);
-    await goes('old', ['page', 'b*', 'a*', 'b*']);
+    const all = ['asks', 'back', 'works', 'quiet*', 'md:1'];
+    await goes({}, all, ['page', 'asks*', 'works*', 'quiet*', 'works*']);
+    // The open tab is seen in its folded group, and is not found again once it is left.
+    await goes({ quiet: true }, all, ['page', 'asks*', 'works*', 'page', 'works*']);
+  });
+
+  const LIST = [tab('a'), tab('b', { state: 'working' }), tab('c', { state: 'waiting' }), tab('d', { hidden: true })];
+  it('the list has one Tab stop, the open tab; the arrows, Home and End move the focus and show nothing; it has two ends', async () => {
+    await open(list(...LIST), (p) =>
+      Effect.gen(function* () {
+        expect(p.rows()).toEqual(['c', 'b', 'a*', 'd']);
+        yield* p.onRow('a', 'ArrowUp');
+        expect([p.focused(), p.rows()]).toEqual(['b', ['c', 'b*', 'a', 'd']]);
+        yield* p.onRow('b', 'Home');
+        expect(p.focused()).toBe('c');
+        yield* p.onRow('c', 'ArrowUp');
+        expect(p.focused()).toBe('c');
+        yield* p.onRow('c', 'End');
+        expect(p.focused()).toBe('d');
+        yield* p.onRow('d', 'ArrowDown');
+        expect([p.focused(), p.rows()]).toEqual(['d', ['c', 'b', 'a', 'd*']]);
+        expect(p.panes()).toEqual(['a*', 'b', 'c']);
+        // A key with Ctrl or Alt is not the list's.
+        yield* p.onRow('d', 'Home', { ctrl: true });
+        expect(p.focused()).toBe('d');
+      }),
+    );
+  });
+
+  it('Enter shows the tab of the row, and brings back one from the background; Esc gives the focus back to the terminal', async () => {
+    await open({ ...list(...LIST), 'term:unhide': OK }, (p) =>
+      Effect.gen(function* () {
+        yield* p.onRow('b', 'Enter');
+        expect(p.panes()).toEqual(['a', 'b*', 'c']);
+        yield* p.onRow('d', 'Enter');
+        expect(p.args('term:unhide')).toEqual([['d']]);
+        yield* p.onRow('b', 'ArrowUp');
+        const before = p.terminalFocus('b');
+        yield* p.onRow('c', 'Escape');
+        expect(p.terminalFocus('b')).toBe(before + 1);
+        // The next Tab into the list is at the open tab again.
+        expect(p.rows()).toEqual(['c', 'b*', 'a', 'd']);
+        // So it is after Enter, when the keys of the terminal then show another tab.
+        yield* p.onRow('b', 'ArrowUp');
+        yield* p.onRow('c', 'Enter');
+        yield* p.key('keydown', 'PageUp', 'PageUp', ctrl);
+        expect([p.panes().find((s) => s.endsWith('*')), p.rows().find((s) => s.endsWith('*'))]).toEqual(['a*', 'a*']);
+      }),
+    );
+  });
+
+  it('the Menu key and Shift+F10 open the menu of the row, F2 renames it; then the focus is on the row again', async () => {
+    await open({ ...list(...LIST), 'term:update': (_s: string, f: object) => ({ ok: true, fields: f }) }, (p) =>
+      Effect.gen(function* () {
+        for (const [key, more] of [
+          ['ContextMenu', {}],
+          ['F10', { shift: true }],
+        ] as const) {
+          yield* p.onRow('b', key, more);
+          expect(p.menu()).toContain('rename');
+          yield* p.leave();
+          expect([p.menu(), p.focused()]).toEqual([[], 'b']);
+        }
+        // It is the menu of the row and not of the tab on the screen.
+        yield* p.onRow('b', 'ContextMenu');
+        yield* p.choose('rename');
+        expect(p.field()).toBe('b');
+        yield* p.leave();
+        expect(p.focused()).toBe('b');
+        // F10 alone is not the menu, and a tab in the background has none.
+        yield* p.onRow('b', 'F10');
+        yield* p.onRow('d', 'ContextMenu');
+        expect(p.menu()).toEqual([]);
+        state.row = 'c';
+        expect(yield* p.key('keydown', 'F2', 'F2')).toBe(true);
+        expect(p.field()).toBe('c');
+        yield* p.leave();
+        expect(p.focused()).toBe('c');
+        // The tab on the screen is still the same one.
+        expect(p.panes()).toEqual(['a*', 'b', 'c']);
+      }),
+    );
+  });
+
+  it('K17: Ctrl+Shift+L leads to the list, from a terminal and from the window; a hidden panel is shown first', async () => {
+    await open({ ...list(...LIST), 'prefs:set': OK }, (p) =>
+      Effect.gen(function* () {
+        yield* p.tells('a', { what: 'tab', key: 'list', shift: false });
+        expect(p.focused()).toBe('a');
+        yield* p.onRow('a', 'Home');
+        expect(yield* p.key('keydown', 'L', 'KeyL', { ctrlKey: true, shiftKey: true })).toBe(true);
+        expect(p.focused()).toBe('a');
+        yield* p.click('sideHide');
+        expect(p.args('prefs:set').at(-1)).toEqual([{ sideOff: { 'D:/work/shop': true } }]);
+        yield* p.tells('a', { what: 'tab', key: 'list', shift: false });
+        expect(p.args('prefs:set').at(-1)).toEqual([{ sideOff: { 'D:/work/shop': false } }]);
+        expect(p.focused()).toBe('a');
+      }),
+    );
+    // Without a tab the key does nothing.
+    await open(list(), (p) =>
+      Effect.gen(function* () {
+        yield* p.key('keydown', 'L', 'KeyL', { ctrlKey: true, shiftKey: true });
+        expect(p.focused()).toBe('');
+      }),
+    );
   });
 
   it('K4: F2 does nothing on a page tab (project-page.js:1212)', async () => {

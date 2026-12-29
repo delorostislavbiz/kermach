@@ -279,7 +279,7 @@ describe('replay: new keys of a dictionary (D-039)', () => {
   });
 });
 
-describe('replay: old keys of a dictionary, gone or with another text (divergence: D-098)', () => {
+describe('replay: old keys of a dictionary, gone or with another text (divergences: D-098, D-100)', () => {
   const dict = (words: Record<string, unknown>) =>
     ipc('projects', 'settings:dict', [], { lang: 'uk', dict: words }, 'sync');
   const base = [launch(0), step('a'), dict({ a: '1', b: ['2', '3', '4'], c: '5' }), launch(1), step('a'), dict({})];
@@ -460,7 +460,7 @@ describe('replay: a drop of one journal line of a page', () => {
   });
 });
 
-describe('replay: the `list` that the plugin Limits asks for on its timer of 30 s (plugins/limits/window.js:514)', () => {
+describe('replay: the `list` that the plugin Limits asks for on its timer of 30 s (plugins/limits/window.js)', () => {
   const isNext = (win: string) => win.startsWith('project:');
   const limits = plugin('limits', 'get');
   const quiet = [launch(0), step('a'), limits, step('b')];

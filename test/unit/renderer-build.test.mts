@@ -140,6 +140,23 @@ describe('renderer build (Migration 05 S4)', () => {
     ]);
   });
 
+  it('the kit may name the frame of the devtools in its list; the devtools themselves are found beside it', () => {
+    const renderer = path.join(tmp, 'devtools', 'renderer');
+    const script = path.join(renderer, 'dist', 'a.js');
+    fs.mkdirSync(path.dirname(script), { recursive: true });
+    const found = (text: string) => {
+      fs.writeFileSync(script, text);
+      return rendererProblems(renderer).includes('a.js: ui-devtools');
+    };
+    const from = (file: string) => fs.readFileSync(path.join(ROOT, 'node_modules', file), 'utf8');
+    const quoted = String.raw`\"`;
+    const kit = from('effect/dist/ui/kit/internal/modal.js').replaceAll(quoted, '"');
+    expect(kit).toContain('ui-devtools');
+    expect(found(kit)).toBe(false);
+    expect(found(kit + from('@effect/ui-devtools/dist/internal/layer.js'))).toBe(true);
+    expect(found(kit + 'e.setAttribute("data-effect-ui-devtools","")')).toBe(true);
+  });
+
   it('a call of fetch is found under any object, the prefetch of a query is not one', () => {
     const renderer = path.join(tmp, 'calls', 'renderer');
     const script = path.join(renderer, 'dist', 'a.js');

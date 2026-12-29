@@ -30112,5 +30112,241 @@
         "roadmap.creditsCopyAsk": "Git не відповів, чи є тека {dir} із завдання на кредитах {job} копією цього проєкту: {why}."
       }
     }
+  },
+  {
+    "id": "D-100",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "page.oshibka",
+      "keys": {
+        "page.rowCommand": "Просить запустити команду",
+        "page.rowPermission": "Просить дозволу",
+        "page.rowQuestion": "Ставить запитання",
+        "page.rowWaits": "Чекає вашої відповіді",
+        "page.rowEnded": "Закінчив запитанням",
+        "page.rowMain": "Чекає на головну сесію",
+        "page.rowError": "Зупинився з помилкою",
+        "page.rowFailed": "Не запустився",
+        "page.rowWhy": "{what}: {why}",
+        "page.rowConnecting": "Підключається…",
+        "page.rowLost": "Немає зв’язку",
+        "page.rowWorking": "Працює",
+        "page.rowReady": "Готовий",
+        "page.rowFinished": "Завершено",
+        "page.rowFor": "{what}, {time}",
+        "page.rowAgo": "{what}, {time} тому",
+        "page.rowBg": "{what}, у фоні",
+        "page.ageMin": "{n} хв",
+        "page.ageHour": "{n} год",
+        "page.ageDay": "{n} дн.",
+        "page.grpNeed": "Потрібні ви",
+        "page.grpWork": "Працюють",
+        "page.grpQuiet": "Тихо",
+        "page.grpHead": "{name}, {n}",
+        "page.rowAgent": "агент"
+      }
+    }
+  },
+  {
+    "id": "D-100",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "page.railQuiet",
+      "keys": {
+        "page.railNeed": ["{n} чекає на вас", "{n} чекають на вас", "{n} чекають на вас"],
+        "page.railBusy": ["{n} працює", "{n} працюють", "{n} працюють"]
+      }
+    }
+  },
+  {
+    "id": "D-100",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "remove": {
+      "field": "dict",
+      "keys": ["page.newTabBtn", "page.railWaitN"]
+    }
+  },
+  {
+    "id": "D-100",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "change": {
+      "field": "dict",
+      "keys": {
+        "dashboard.lane.wait": {
+          "from": "Чекає на тебе",
+          "to": "Чекає на вас"
+        },
+        "dashboard.lane.done": {
+          "from": "Закінчив, ти ще не дивився",
+          "to": "Закінчив, ви ще не дивилися"
+        },
+        "dashboard.sum.wait": {
+          "from": "Чекає на тебе: {n}",
+          "to": "Чекає на вас: {n}"
+        },
+        "dashboard.said": {
+          "from": "Ти написав о {hm}:",
+          "to": "Ви написали о {hm}:"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-101",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "git.bezIzmeneniy",
+      "keys": {
+        "git.changed": ["{n} змінений файл", "{n} змінені файли", "{n} змінених файлів"],
+        "git.changedMin": [
+          "щонайменше {n} змінений файл",
+          "щонайменше {n} змінені файли",
+          "щонайменше {n} змінених файлів"
+        ],
+        "git.tipTracks": "Гілка {branch} стежить за {upstream}",
+        "git.tipAlone": "Гілка {branch} не має віддаленої гілки",
+        "git.tipAhead": ["{n} коміт ще не надіслано", "{n} коміти ще не надіслано", "{n} комітів ще не надіслано"],
+        "git.tipBehind": ["{n} коміт ще не отримано", "{n} коміти ще не отримано", "{n} комітів ще не отримано"],
+        "git.tipPress": "Натискання показує або ховає зміни"
+      }
+    }
+  },
+  {
+    "id": "D-101",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "limits.continueSome",
+      "keys": {
+        "limits.cancelTip": "Не надсилати повідомлення у вкладку {tab}",
+        "limits.menuHead": "Ліміти в цьому рядку",
+        "limits.menuOne": "Агент цієї вкладки",
+        "limits.menuAll": "Усі агенти",
+        "limits.menuContinue": "Продовжувати після скидання ліміту…",
+        "limits.shortNow": "<1 хв",
+        "limits.shortMin": "{n} хв",
+        "limits.shortHour": "{n} год",
+        "limits.shortDay": "{n} д",
+        "limits.short5h": "5 год",
+        "limits.short1d": "1 д",
+        "limits.short7d": "7 д",
+        "limits.short30d": "30 д",
+        "limits.name5h": "5-годинного",
+        "limits.name1d": "добового",
+        "limits.name7d": "7-денного",
+        "limits.name30d": "30-денного",
+        "limits.usedTip": "{label}: використано {n} % {win} ліміту",
+        "limits.resetTip": "До скидання {win} ліміту {label}: {left}, о {time}",
+        "limits.goneShort": "{win}: скидання було о {time}",
+        "limits.goneTip": "Скидання {win} ліміту {label} було о {time}",
+        "limits.asOf": "на {time}",
+        "limits.asOfTip": "Це цифри на {time}",
+        "limits.noTime": "час невідомий",
+        "limits.noTimeTip": "Невідомо, коли прочитано ці цифри",
+        "limits.failedTip": "Останнє читання не вдалося: {why}",
+        "limits.nextClaude": "Нові цифри прийдуть із наступною відповіддю Claude",
+        "limits.nextPoll": "Нові цифри прийдуть під час наступного опитування {label}"
+      }
+    }
+  },
+  {
+    "id": "D-101",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "page.railNeed",
+      "keys": {
+        "page.bottomLine": "Стан проєкту",
+        "page.needHint": [
+          "{n} вкладка чекає на вас. Натискання показує список вкладок.",
+          "{n} вкладки чекають на вас. Натискання показує список вкладок.",
+          "{n} вкладок чекають на вас. Натискання показує список вкладок."
+        ]
+      }
+    }
+  },
+  {
+    "id": "D-101",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "remove": {
+      "field": "dict",
+      "keys": [
+        "git.bezUdalennoyVetki",
+        "git.izmenenoFaylov",
+        "git.v",
+        "git.vetka",
+        "git.neMenshe",
+        "limits.continueOff",
+        "limits.5Chasov",
+        "limits.cifryNa",
+        "limits.ispolzovano",
+        "limits.ispolzovano2",
+        "limits.izrashodovano",
+        "limits.na",
+        "limits.nedelya",
+        "limits.nedelya2",
+        "limits.nedelya3",
+        "limits.mesyac",
+        "limits.30Dney",
+        "limits.nedelyaNetDannyh",
+        "limits.otkudaClaude",
+        "limits.otkudaCodex",
+        "limits.otkudaAgent",
+        "limits.zaNedelyu",
+        "limits.zaSutki",
+        "limits.sutki",
+        "limits.doSbrosa",
+        "limits.cifryPosleOtveta",
+        "limits.nedelyaNote",
+        "limits.note",
+        "limits.netDannyh2",
+        "limits.posledniyOprosNeUdalsya",
+        "limits.sbros",
+        "limits.sbrosByl",
+        "limits.sbrosCherez",
+        "limits.v",
+        "limits.vremyaNeizvestno",
+        "limits.vremyaSbrosaNeizvestno",
+        "page.tabCount.one",
+        "page.tabCount.few",
+        "page.tabCount.many",
+        "page.tabCount.waiting"
+      ]
+    }
   }
 ]

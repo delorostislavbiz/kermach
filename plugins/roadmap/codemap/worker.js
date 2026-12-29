@@ -13,12 +13,12 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const cm = require('./index');
+const skips = require('./skip');
 const { entriesOrHang, within, hungError, HUNG } = require('../../../dist/main/project-files');
 
 const PERIOD_MS = Number(process.env.T840_PERIOD_MS) || 3000;
-/** How many previous round times to wait before the next: a 100 ms round means the next one is not earlier than 2 s. */
-const PERIOD_X = 20;
-const MINIFIED = /\.min\.(?:js|mjs|cjs)$/i;
+/** How many previous round times to wait before the next: a 100 ms round means the next one is not earlier than 2 s. Checks set it lower, like the period. */
+const PERIOD_X = Number(process.env.T840_PERIOD_X) || 20;
 // The first build lock (t877): one copy of the program builds the map of a folder, the others wait for its map. The lock is alive while its modification time is fresh:
 // the holder touches the file every LOCK_BEAT_MS. If the copy was killed, the time stands still, and after LOCK_STALE_MS the lock counts as abandoned and is removed.
 const LOCK_STALE_MS = Number(process.env.T877_LOCK_STALE_MS) || 15000;
@@ -44,7 +44,7 @@ let ps = null;
 const parser = async () => { if (!ps) ps = await cm.openParser(); return ps; };
 
 /**
- * @typedef {{ file: string, map: { head: any, files: any[] } | null, dirs: Map<string, number>, timer: ReturnType<typeof setTimeout> | null, gone: boolean, last: number, dirty: boolean, saveMs: number, missing?: boolean, noBase?: boolean, saveErr?: string, startErr?: string, hangErr?: string, lock?: string, beat?: ReturnType<typeof setInterval> | null, outside?: boolean }} Root
+ * @typedef {{ file: string, map: { head: any, files: any[] } | null, dirs: Map<string, number>, timer: ReturnType<typeof setTimeout> | null, gone: boolean, last: number, dirty: boolean, saveMs: number, missing?: boolean, noBase?: boolean, saveErr?: string, startErr?: string, hangErr?: string, listErr?: string, lock?: string, beat?: ReturnType<typeof setInterval> | null, outside?: boolean }} Root
  * dirs are the list folders (and the root '') → mtime: if it changed, a new list is needed. last is how many ms the previous round took.
  */
 /** @type {Map<string, Root>} */
@@ -68,8 +68,12 @@ function fits(map, root) {
     && map.head.rules && map.head.rules.maxBytes === cm.MAX_BYTES;
 }
 
-/** Map code among the list entries: the language by extension, foreign code is not taken (minified builds are dropped by recordOf). @param {{ rel: string, dir: boolean }[]} entries */
-function codeOf(entries) {
+/**
+ * Map code among the list entries: the language by extension; foreign code and the folders of the list are not taken (minified builds are dropped by recordOf).
+ * @param {{ rel: string, dir: boolean }[]} entries @param {string[]} skip folders left out of the map (skip.js)
+ */
+function codeOf(entries, skip) {
+  const sift = cm.sieve(skip);
   /** @type {Set<string>} */
   const files = new Set();
   /** @type {Set<string>} */
@@ -77,12 +81,27 @@ function codeOf(entries) {
   for (const e of entries) {
     const rel = e.rel.split(path.sep).join('/');
     // Foreign code (t924) is not in the map; its folders are not watched: the time of hundreds of vendor\ folders would only lengthen the round.
-    if (cm.VENDOR.test(e.dir ? `${rel}/` : rel)) continue;
-    if (e.dir) { dirs.add(e.rel); continue; }
-    if (!cm.LANG_OF[path.extname(e.rel).toLowerCase()]) continue;
-    files.add(rel);
+    // The same for the folders of the list: how many files they hold is counted anew only when the rest of the project gets a new list.
+    // A folder that had none is counted by the answer itself (cli.js sorted), so it is named at once when files appear there.
+    if (!sift.takes(rel, e.dir)) continue;
+    if (e.dir) dirs.add(e.rel); else files.add(rel);
   }
-  return { files, dirs };
+  return { files, dirs, leftOut: sift.leftOut(), other: sift.other() };
+}
+
+/** The folders of the list the map was built by. @param {{ head: any }} map */
+const listOf = (map) => skips.leftOf(map.head).list.map(([dir]) => dir);
+/**
+ * The list as it is on disk now. A spoiled file changes nothing: the list of the map stays, or an edit saved halfway would bring all the probes back. It is said once.
+ * @param {string} root @param {Root} r @returns {Promise<string[]>}
+ */
+async function skipNow(root, r) {
+  const got = await skips.load(root);
+  const was = listOf(/** @type {{ head: any }} */ (r.map));
+  const still = !got.broken ? '' : was.length ? ' — список пропущенных папок оставил прежним' : ' — пока файл не исправлен, в карте кода все папки';
+  if (got.error && r.listErr !== got.error) send({ type: 'error', root, message: `${got.error}${still}` });
+  r.listErr = got.error;
+  return got.broken ? was : got.skip;
 }
 
 /**
@@ -91,7 +110,7 @@ function codeOf(entries) {
  * @returns {Promise<{ rec?: any, skip?: 'big' | 'minified' | 'links' | 'failed' }>}
  */
 async function recordOf(root, rel, prev) {
-  if (MINIFIED.test(rel)) return { skip: 'minified' };
+  if (cm.MINIFIED.test(rel)) return { skip: 'minified' };
   const full = path.join(root, rel);
   let st;
   // A read deadline (t870): if it hangs, the round is cut off with an error marked hung (refresh → plan), instead of holding the shared queue of all folders.
@@ -130,6 +149,21 @@ async function dirTimes(root, dirs) {
     if (st === HUNG) throw hungError(`папка ${path.join(root, d)}`, sp);
     out.set(d, Math.round(st.mtimeMs));
   }
+  return out;
+}
+
+/** A folder time that no folder has: the next look takes a new list. */
+const LOOK_AGAIN = -2;
+/** A folder changed this shortly before a list was begun may have changed after it too: file systems write the time with a step of up to 2 s. */
+const STEP_MS = 2000;
+/**
+ * Times of the folders of a list, as they were before the list was taken. A change made while it was being taken may be not in it, and by the time after it
+ * nobody would know: the wrong count, or a file missing from the map, would stay until some other folder changes.
+ * @param {string} root @param {Iterable<string>} dirs @param {number} begun when the list was begun @param {Map<string, number>} [before] times looked at before it
+ */
+async function timesFor(root, dirs, begun, before = new Map()) {
+  const out = await dirTimes(root, dirs);
+  for (const [d, t] of out) out.set(d, before.get(d) ?? (t < begun - STEP_MS ? t : LOOK_AGAIN));
   return out;
 }
 
@@ -300,15 +334,16 @@ async function start(root) {
     const lk = takeLock(r, root);
     if (lk === 'busy') { r.timer = setTimeout(() => begin(root), PERIOD_MS); return; }
     let map;
+    const begun = Date.now();
     try {
       // Another copy could have finished writing the map and released the lock while we read: take its map, do not build a second one.
       if (lk === 'mine' && fits(await cm.readMapAsync(r.file), root)) { dropLock(r); begin(root); return; }
-      map = await cm.build(root, { cancelled: () => r.gone, gramFail: (lang, e) => gramFail(root, lang, e) });
+      map = await cm.build(root, { cancelled: () => r.gone, gramFail: (lang, e) => gramFail(root, lang, e), was: old ? listOf(old) : [] });
       if (r.gone) return;
       r.map = map;
       save(r, root);
     } finally { dropLock(r); }
-    r.dirs = await dirTimes(root, codeOf((await entriesOrHang(root, () => r.gone)).entries).dirs);
+    r.dirs = await timesFor(root, codeOf((await entriesOrHang(root, () => r.gone)).entries, listOf(map)).dirs, begun);
     send({ type: 'map', root, how: had ? 'rebuild' : 'build', files: map.files.length, symbols: map.head.symbols, changed: map.files.length, ms: Math.round(performance.now() - t0), ...cost() });
   }
   // The polling period comes from the round without parsing (stat of folders and files), not from the first build: otherwise the first round would be 20 builds late.
@@ -324,14 +359,18 @@ async function start(root) {
 
 /**
  * A polling round: what changed on disk goes into the map. full is a new file list without checking folders.
- * @param {string} root @param {Root} r @param {boolean} full @returns {Promise<number>} how many map files changed
+ * @param {string} root @param {Root} r @param {boolean} full @returns {Promise<number>} how many map files changed; 1 when only the counts of the header did
  */
 async function refresh(root, r, full) {
   const map = /** @type {{ head: any, files: any[] }} */ (r.map);
   const byFile = new Map(map.files.map((f) => [f.file, f]));
-  let relist = full;
+  const skip = await skipNow(root, r);
+  let relist = full || JSON.stringify([...skip].sort()) !== JSON.stringify(listOf(map).sort());
+  const begun = Date.now();
+  /** @type {Map<string, number> | undefined} */
+  let now;
   if (!relist) {
-    const now = await dirTimes(root, r.dirs.keys());
+    now = await dirTimes(root, r.dirs.keys());
     for (const [d, t] of now) if (r.dirs.get(d) !== t) { relist = true; break; }
     if (!relist) r.missing = false;
   }
@@ -343,9 +382,14 @@ async function refresh(root, r, full) {
   let listed = null;
   /** @type {Map<string, number> | null} */
   let dirs = null;
+  const was = skips.leftOf(map.head);
+  let leftOut = was;
+  // Files without a parser are counted by a new list only: a file comes or goes with a change of its folder. The list is of the files on the disk
+  // (projectFiles): a deletion that git is not told about yet is counted right now, and git add and commit change no folder.
+  let other = map.head.other;
   if (relist) {
     // The folder did not answer (t870): an error marked hung: the map would take an incomplete list for a full one, and files would vanish from the map.
-    listed = await entriesOrHang(root, () => r.gone);
+    listed = await cm.projectFiles(root, () => r.gone);
     if (r.gone) return 0;
     // The project folder is missing (deleted, renamed, the disk disconnected): an empty list with missing (t861). Without this line the map would become empty,
     // and the write would create the project folder again for the sake of .kermach\codemap. The map stays as it is, the error comes once; when the folder returns, the next round finds it.
@@ -355,10 +399,12 @@ async function refresh(root, r, full) {
       return 0;
     }
     r.missing = false;
-    const c = codeOf(listed.entries);
+    const c = codeOf(listed.entries, skip);
     want = c.files;
+    leftOut = skips.leftOf(c);
+    other = c.other;
     // Into r.dirs only after a successful round (t891): if the round failed, the next one takes the list again and does not lose new files.
-    dirs = await dirTimes(root, c.dirs);
+    dirs = await timesFor(root, c.dirs, begun, now);
   }
   const skipped = { big: /** @type {string[]} */ ([]), minified: /** @type {string[]} */ ([]), links: /** @type {string[]} */ ([]), failed: /** @type {string[]} */ ([]) };
   if (!relist) skipped.minified.push(...(sk.minified || []));
@@ -373,9 +419,15 @@ async function refresh(root, r, full) {
     files.push(x.rec);
   }
   for (const rel of byFile.keys()) if (!want.has(rel)) changed++;
+  // Answers name the style sheets that are not taken, so one that comes or goes alone is written down too.
+  const names = (/** @type {any} */ s) => JSON.stringify(['big', 'minified', 'links', 'failed'].map((k) => [...(s[k] || [])].sort()));
+  if (!changed && names(skipped) !== names(sk)) changed = 1;
+  // The folders left out and the files without a parser are counted in the header: they changed, so the map is written even when its files are the same.
+  // A map of an older version has no such notes at all: it gets them even if there is nothing to count, or answers would go on saying that it is not known.
+  if (!changed && (!map.head.leftOut || JSON.stringify(leftOut) !== JSON.stringify(was) || JSON.stringify(other) !== JSON.stringify(map.head.other))) changed = 1;
   // The previous write failed: repeat it even if nothing changed on disk.
   if (!changed && !relist) { if (r.dirty) save(r, root); return 0; }
-  const head = { ...map.head, rules: { ...map.head.rules, vendor: cm.VENDOR.source }, files: files.length, symbols: files.reduce((n, f) => n + f.symbols.length, 0), skipped, updated: new Date().toISOString() };
+  const head = { ...map.head, rules: { ...map.head.rules, vendor: cm.VENDOR.source }, files: files.length, symbols: files.reduce((n, f) => n + f.symbols.length, 0), skipped, leftOut, other, updated: new Date().toISOString() };
   if (listed) Object.assign(head, { git: listed.git, gitignore: listed.gitignore });
   r.map = { head, files };
   if (changed || r.dirty) save(r, root);

@@ -76,7 +76,12 @@ const resizes = [];
 ipcMain.on('term:resize', (e, ...args) => resizes.push({ wc: e.sender.id, args }));
 /** What the pages sent to the programs of their tabs. */
 const writes = [];
-ipcMain.on('term:write', (_e, { data }) => writes.push(data));
+/** The tab each of them was for. */
+const wroteTo = [];
+ipcMain.on('term:write', (_e, { sid, data }) => {
+  writes.push(data);
+  wroteTo.push(sid);
+});
 /** The made-up clipboard: the texts of the next reads, how long a read takes, how many there were, what was written. */
 const clip = { next: [], ms: [], reads: 0, written: [] };
 /** The calls of the clipboard of Electron: there must be none. */
@@ -339,57 +344,14 @@ const run = async () => {
       JSON.stringify(tabs.map((t, i) => [t.sid, i === 0, i === 0])),
     JSON.stringify(panes.map(({ sid, on, focus }) => ({ sid, on, focus }))),
   );
-  // P38, P15 (m05 S7, request 6): the rows of the list and the tabs of the strip have the sid of their tab, in the order
-  // of the list. The strip is shown and made narrow for a moment (the looks Kermach and Termius hide it,
-  // ui-kermach-project.css): the wheel scrolls it sideways, and its edges fade.
-  const strip = await wc.executeJavaScript(`(async () => {
-    const sids = (sel) => [...document.querySelectorAll(sel)].map((el) => el.dataset.sid);
-    const box = document.getElementById('tabs');
-    // A hidden window draws seldom, and the scroll event of a change may come a frame later: the page is asked again,
-    // frame by frame, up to about a second.
-    const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-    const until = async (ok) => {
-      for (let i = 0; i < 60 && !ok(); i++) await frame();
-    };
-    const out = { rows: sids('#list > [data-sid]'), tabs: sids('#tabs .tab[data-sid]') };
-    box.style.setProperty('display', 'flex', 'important');
-    box.style.maxWidth = '60px';
-    await until(() => box.clientWidth <= 60 && box.scrollWidth > box.clientWidth);
-    // No frame before the wheel: the page brings the chosen tab into view within the redraw, as the legacy render, and
-    // nothing of it waits for a frame to scroll the strip back (the red of PR #261, run 50269471667).
-    const was = box.scrollLeft;
-    const wheel = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
-    box.dispatchEvent(wheel);
-    // Read before any frame: what the wheel did, apart from what may come after it.
-    const sync = box.scrollLeft;
-    await until(() => box.classList.contains('fade-s'));
-    Object.assign(out, { was, sync, now: box.scrollLeft, stopped: wheel.defaultPrevented, fades: box.className });
-    Object.assign(out, { width: box.clientWidth, inside: box.scrollWidth });
-    Object.assign(out, { overflow: getComputedStyle(box).overflowX, ui: document.documentElement.dataset.ui ?? '' });
-    box.style.maxWidth = '';
-    box.scrollLeft = 0;
-    await until(() => !box.classList.contains('fade-s'));
-    out.after = box.className;
-    out.back = { left: box.scrollLeft, width: box.clientWidth, inside: box.scrollWidth };
-    box.style.removeProperty('display');
-    return out;
-  })()`);
-  check(
-    'every row of the list and every tab of the strip has data-sid, in the order of the list (P38)',
-    JSON.stringify([strip.rows, strip.tabs]) === JSON.stringify([tabs.map((t) => t.sid), tabs.map((t) => t.sid)]),
-    JSON.stringify({ rows: strip.rows, tabs: strip.tabs }),
+  // P38 (m05 S7, request 6): the rows of the list have the sid of their tab, in the order of the list.
+  const listed = await wc.executeJavaScript(
+    "[...document.querySelectorAll('#list > [data-sid]')].map((el) => el.dataset.sid)",
   );
   check(
-    'a narrow strip: the wheel scrolls it sideways and its edges fade; back at the start and wide, the start does not fade (P15)',
-    // The zoom of the page rounds the step of 40 to its pixels. Wide again, the end fades only if the tabs still do not fit.
-    strip.was === 0 &&
-      Math.abs(strip.now - 40) < 1 &&
-      strip.stopped &&
-      /\bfade-s\b/.test(strip.fades) &&
-      /\bfade-e\b/.test(strip.fades) &&
-      !/\bfade-s\b/.test(strip.after) &&
-      /\bfade-e\b/.test(strip.after) === strip.back.inside > strip.back.width + 1,
-    JSON.stringify(strip),
+    'every row of the list has data-sid, in the order of the list (P38)',
+    JSON.stringify(listed) === JSON.stringify(tabs.map((t) => t.sid)),
+    JSON.stringify(listed),
   );
   check(
     'window.Terminal is there at dom-ready, and it is the class of the islands: one terminal in a pane',
@@ -934,8 +896,8 @@ const run = async () => {
     check(
       'a folder has its menu; «Open in terminal» asks main for that folder, Esc asks nothing more; then the focus is in the terminal (X9)',
       folder.items === 'project,terminal,folder,copy' &&
-        // As on the legacy page: a menu hears only Esc and leaves the focus where it is.
-        folder.where === 'menu, terminal' &&
+        // The keys of an open menu are its own (divergence: D-099).
+        folder.where === 'menu, not the terminal' &&
         asked === JSON.stringify([['link:has', project]]) &&
         picked === JSON.stringify([['link:terminal', project]]) &&
         leftMenu === asked &&
@@ -1053,12 +1015,14 @@ const run = async () => {
       }),
     );
 
-    // The question takes the place of the menu. Its Enter is for «Cancel».
-    await onRow(project, CLICK);
-    await menuOpen();
+    // The question takes the place of the menu. Its Enter is for «Cancel». The paste is asked for before the menu is there: in
+    // an open menu Ctrl+V is not for the terminal (divergence: D-099).
     clip.next = ['three\nfour'];
+    clip.ms = [1500];
     await js(ctrlV);
-    await until(open, 40, 50);
+    await onRow(project, CLICK);
+    const underQuestion = await menuOpen();
+    await until(open, 60, 50);
     await sleep(300);
     const over = { menu: await js(ITEMS), where: await js(WHERE) };
     await js(enter);
@@ -1069,8 +1033,12 @@ const run = async () => {
     links.asked.length = 0;
     check(
       'a question that takes the place of a menu keeps the focus, and no program gets its Enter; then the focus is in the terminal (D-051)',
-      over.menu === '' && over.where === 'question 1' && noEnterInQuestion === '[]' && afterQuestion === 'terminal 0',
-      JSON.stringify({ over, noEnterInQuestion, afterQuestion }),
+      underQuestion === 'project,terminal,folder,copy' &&
+        over.menu === '' &&
+        over.where === 'question 1' &&
+        noEnterInQuestion === '[]' &&
+        afterQuestion === 'terminal 0',
+      JSON.stringify({ underQuestion, over, noEnterInQuestion, afterQuestion }),
     );
 
     // Main answers on the folder late: its menu takes the place of a question about a paste.
@@ -1099,6 +1067,127 @@ const run = async () => {
         atLast === 'terminal',
       JSON.stringify({ question, instead, noEnterInMenu, atLast }),
     );
+
+    // An open menu has the keys, and gives them back however it goes (divergence: D-099). The keys and the presses are those
+    // of the window: from the opening of the menu on, the program of the tab on the screen gets the letter typed after it.
+    {
+      wc.focus();
+      /** A key as a keyboard gives it: with its letter, and `repeats` more while it is held. */
+      const real = async (keyCode, repeats = 0) => {
+        const char = keyCode === 'Return' ? '\r' : keyCode === 'Space' ? ' ' : keyCode.length === 1 ? keyCode : '';
+        for (let i = 0; i <= repeats; i++) {
+          const modifiers = i ? ['isAutoRepeat'] : [];
+          wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+          if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
+          await sleep(40);
+        }
+        wc.sendInputEvent({ type: 'keyUp', keyCode });
+        await sleep(40);
+      };
+      /** A press in the middle of the element, or at a point from its corner. */
+      const press = async (sel, button = 'left', at = null) => {
+        const r = await js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();
+          return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
+        const zoom = wc.getZoomFactor();
+        const x = Math.round((r.x + (at ? at[0] : r.width / 2)) * zoom);
+        const y = Math.round((r.y + (at ? at[1] : r.height / 2)) * zoom);
+        for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button, clickCount: 1 });
+      };
+      const FOLDER = 'project,terminal,folder,copy';
+      const isFolder = async () => (await js(ITEMS)) === FOLDER;
+      /** Opens the menu of the folder, closes it by `how`, types a letter: what main was asked, and who got what. */
+      const typedAfter = async (how) => {
+        // The program writes on the screen too: the path is put there anew.
+        await put(`\r\n${project}\r\n`);
+        links.asked.length = 0;
+        const first = writes.length;
+        await onRow(project, CLICK);
+        await until(isFolder, 40, 50);
+        await sleep(100);
+        await how();
+        const gone = await menuGone();
+        await sleep(200);
+        await real('x');
+        await sleep(200);
+        from = writes.length;
+        // A program that asked to hear of the focus hears that it left and came back, as with a dialog: not a key.
+        const keys = writes.map((data, i) => ({ data, sid: wroteTo[i] })).slice(first);
+        const got = keys.filter(({ data }) => data !== '\x1b[I' && data !== '\x1b[O');
+        return {
+          gone,
+          where: await js(WHERE),
+          asked: links.asked.splice(0).filter(([ch]) => ch !== 'link:has'),
+          got: got.map(({ data }) => data),
+          to: got.map(({ sid }) => tabs.find((t) => t.sid === sid)?.name),
+        };
+      };
+      const same = (name, is, asked = [], to = 'one') =>
+        check(
+          `${name}, and the next letter goes to the program on the screen, alone (D-099)`,
+          JSON.stringify(is) === JSON.stringify({ gone: true, where: 'terminal 0', asked, got: ['x'], to: [to] }),
+          JSON.stringify(is),
+        );
+      const second = async () => {
+        await real('Down');
+        await real('Down');
+      };
+      const chosen = [['link:terminal', project]];
+      const reads = clip.reads;
+      for (const [name, how, asked] of [
+        ['Esc closes the menu', () => real('Escape')],
+        ['Esc held down closes the menu', () => real('Escape', 3)],
+        ['Tab closes the menu', () => real('Tab')],
+        ['a press outside closes the menu', () => press('#panes > .pane.on', 'left', [4, 4])],
+        ['a press on an item chooses it', () => press('.dlg-menu .item[data-id=terminal]'), chosen],
+        ['Enter chooses the item at the arrows', () => second().then(() => real('Return')), chosen],
+        ['Enter held down chooses it once', () => second().then(() => real('Return', 3)), chosen],
+        ['the space bar chooses it', () => second().then(() => real('Space')), chosen],
+        [
+          'letters, arrows and Ctrl+V stay in the open menu',
+          async () => {
+            for (const k of ['z', 'q', 'Down', 'Up', 'End', 'Home']) await real(k);
+            // An event of the page: a real press might go on to the clipboard of the person.
+            await js(ctrlV);
+            await sleep(200);
+            await real('Escape');
+          },
+        ],
+      ])
+        same(name, await typedAfter(how), asked);
+      check(
+        'Ctrl+V in an open menu does not read the clipboard (D-099)',
+        clip.reads === reads,
+        `${clip.reads - reads}`,
+      );
+
+      let before = '';
+      const replaced = await typedAfter(async () => {
+        await real('Escape');
+        await menuGone();
+        // Main answers on the folder late: its menu takes the place of the menu of a tab.
+        links.ms = [1200];
+        await onRow(project, CLICK);
+        await press(`#list > [data-sid="${sidOf('one')}"]`, 'right');
+        before = await menuOpen();
+        await until(isFolder, 60, 50);
+        await real('Down');
+        await real('Escape');
+      });
+      check('the menu of a tab was open first', !!before && before !== FOLDER, before);
+      same('another menu takes the place of the first and is closed', replaced);
+
+      const shownOther = await typedAfter(async () => {
+        wc.send('term:show', { sid: sidOf('two') });
+        await until(async () => (await onNow()) === sidOf('two'), 40, 50);
+        await sleep(200);
+        if (await js(ITEMS)) await real('Escape');
+      });
+      same('main shows another tab while the menu is open', shownOther, [], 'two');
+      // The letter does not stay on the line of that program: its next word would be glued to it.
+      await c.request('write', { sid: sidOf('two'), data: '\r' });
+      wc.send('term:show', { sid: sidOf('one') });
+      await until(async () => (await onNow()) === sidOf('one') && (await js(WHERE)) === 'terminal 0', 40, 50);
+    }
 
     check(
       'the clipboard of the person was not touched',
@@ -1259,34 +1348,34 @@ const run = async () => {
     JSON.stringify(refusals),
   );
   await printOn(20);
-  // P23, N5 (m05 S7, request 12): "in background: 1" after "Layout" opens its list, and its "show" brings the tab back.
+  // P23 (m05 S7, request 12; D-100): the group "In background" has a row for the tab, and a click on it brings the tab back.
   const bgOf = () =>
     wc.executeJavaScript(`(() => {
-      const b = document.getElementById('bgBtn'), l = document.getElementById('bgList');
-      return b && l && { text: b.textContent, after: b.previousElementSibling?.id, btn: !b.hidden, list: !l.hidden,
-        items: [...l.querySelectorAll('.item button[data-sid]')].map((x) => x.dataset.sid) };
+      const head = document.querySelector('#list > .grp[data-grp="bg"]');
+      const rows = [...document.querySelectorAll('#list > .bgrow')];
+      return { head: head ? head.textContent.trim() : '', rows: rows.map((x) => x.dataset.bgsid),
+        seen: rows.every((x) => x.getClientRects().length > 0) };
     })()`);
+  await until(async () => (await bgOf()).rows.length === 1, 40);
   const bgBefore = await bgOf();
-  await wc.executeJavaScript(`document.getElementById('bgBtn')?.click()`);
-  await until(async () => (await bgOf())?.list, 20);
-  const bgOpen = await bgOf();
-  await wc.executeJavaScript(`document.querySelector('#bgList .item button[data-sid]')?.click()`);
+  await wc.executeJavaScript(`document.querySelector('#list > .bgrow')?.click()`);
   await until(async () => (await paneOf('one'))?.on, 40);
-  const bgAfter = await bgOf();
+  const bgBack = !!(await paneOf('one'))?.on;
   check(
-    'P23: "in background: 1" stands after "Layout"; its list has the tab, and "show" brings it back and closes the list',
-    !!bgBefore &&
-      bgBefore.text.endsWith(': 1') &&
-      bgBefore.after === 'layoutBtn' &&
-      bgBefore.btn &&
-      !bgBefore.list &&
-      JSON.stringify(bgOpen?.items) === JSON.stringify([sidOf('one')]) &&
-      !!(await paneOf('one'))?.on &&
-      !bgAfter?.list,
-    JSON.stringify({ bgBefore, bgOpen, bgAfter }),
+    'P23: the group "In background" has its number and a row for the tab, and a click on the row brings the tab back',
+    bgBefore.head.endsWith('1') &&
+      JSON.stringify(bgBefore.rows) === JSON.stringify([sidOf('one')]) &&
+      bgBefore.seen &&
+      bgBack,
+    JSON.stringify({ bgBefore, bgBack }),
   );
-  await until(async () => !(await bgOf())?.btn, 40);
-  check('P23: with no tab in the background the button is hidden', !(await bgOf())?.btn, JSON.stringify(await bgOf()));
+  await until(async () => !(await bgOf()).head, 40);
+  const bgNone = await bgOf();
+  check(
+    'P23: with no tab in the background the group is not drawn',
+    bgNone.head === '' && bgNone.rows.length === 0,
+    JSON.stringify(bgNone),
+  );
   await eachOnce('after the background');
   check(
     'the tab that came back is shown, and only it is attached again',
@@ -1329,23 +1418,23 @@ const run = async () => {
   }
   await until(async () => (await state()).length === 4, 100, 50);
   const madeFour = (await state()).length;
-  await clicks(`#tabs .tab[data-sid="${first}"]`);
+  await clicks(`#list .term[data-sid="${first}"]`);
   // The pane goes when main has answered the close.
   const gone = async (sid) => {
     await until(async () => !(await state()).some((p) => p.sid === sid), 40);
     return (await state()).map((p) => [p.sid, p.on, p.focus]);
   };
   // Right after the click, before main has answered: the closed tab is not shown.
-  const atCross = await clicks(`#tabs .tab[data-sid="${more[0]}"] [data-close]`);
+  const atCross = await clicks(`#list .term[data-sid="${more[0]}"] [data-close]`);
   const byCross = await gone(more[0]);
-  const atDrawing = await clicks(`#tabs .tab[data-sid="${more[1]}"] [data-close] svg`);
+  const atDrawing = await clicks(`#list .term[data-sid="${more[1]}"] [data-close] svg`);
   const byDrawing = await gone(more[1]);
   const closes = calls.filter((x) => x.ch === 'term:close' && x.wc === wc.id).map((x) => x.args[0]);
-  const byTab = await clicks(`#tabs .tab[data-sid="${second}"]`);
+  const byTab = await clicks(`#list .term[data-sid="${second}"]`);
   const byRow = await clicks(`#list > [data-sid="${first}"]`);
   await wc.executeJavaScript('document.activeElement?.blur()');
   const blurred = (await state()).some((p) => p.focus);
-  const refocused = await clicks(`#tabs .tab[data-sid="${first}"]`);
+  const refocused = await clicks(`#list .term[data-sid="${first}"]`);
   check(
     'a click on the cross of a tab or on its drawing closes it and does not show it; a click on a tab or a row shows it; a click on the shown tab gives the focus back (P16, P18)',
     madeFour === 4 &&
@@ -1400,7 +1489,7 @@ const run = async () => {
   if (five) more.push(five);
   await until(async () => (await state()).some((p) => p.sid === five), 100, 50);
   closeHold.on = true;
-  await clicks(`#tabs .tab[data-sid="${five}"] [data-close]`);
+  await clicks(`#list .term[data-sid="${five}"] [data-close]`);
   await until(async () => calls.some((x) => x.ch === 'term:close' && x.args[0]?.sid === five), 40);
   wc.send('term:data', { sid: five, data: '\r\nHELD-OUT-1\r\n' });
   await sleep(300);
@@ -1419,13 +1508,13 @@ const run = async () => {
     JSON.stringify({ five, heldText }),
   );
   // Now closed for real: the window has its two tabs again.
-  await clicks(`#tabs .tab[data-sid="${five}"] [data-close]`);
+  await clicks(`#list .term[data-sid="${five}"] [data-close]`);
   await gone(five);
   // A tab the cross did not close does not stay behind.
   for (const sid of more) await c.request('kill', { sid }).catch(() => {});
 
-  // P20: a tab carried with the mouse (real input events, as a hand), by its row in the list: the strip is not on the
-  // screen while the list is. «two» before «one» sends one term:reorder, and the strip and the list have the new order;
+  // P20: a tab carried with the mouse (real input events, as a hand), by its row in the list.
+  // «two» before «one» sends one term:reorder, and the list has the new order;
   // Esc in the middle sends nothing; carried back, the order is the one of the start, which the saved tabs below are
   // checked by.
   {
@@ -1443,8 +1532,7 @@ const run = async () => {
         return r && r.height ? { x: r.left + r.width / 2, top: r.top, height: r.height } : null;
       })()`);
     const order = () =>
-      wc.executeJavaScript(`[['#tabs', '.tab'], ['#list', '[data-sid]']].map(([box, sel]) =>
-        [...document.querySelectorAll(box + ' > ' + sel)].map((e) => e.dataset.sid))`);
+      wc.executeJavaScript("[...document.querySelectorAll('#list > [data-sid]')].map((e) => e.dataset.sid)");
     const carry = async (sid, to, esc = false) => {
       const from = await placeOf(sid);
       const onto = await placeOf(to);
@@ -1487,14 +1575,10 @@ const run = async () => {
     };
     await carry(first, second);
     const back = { order: await order(), reorders: reorders() };
-    const both = (a, b) =>
-      JSON.stringify([
-        [a, b],
-        [a, b],
-      ]);
+    const both = (a, b) => JSON.stringify([a, b]);
     check(
-      'a tab carried with the mouse before another sends one term:reorder and the strip and the list have that order; Esc in the middle sends nothing; carried back, the order is the first one (P20)',
-      JSON.stringify(carried) === JSON.stringify({ src: [second, second], before: [first], dragging: true }) &&
+      'a tab carried with the mouse before another sends one term:reorder and the list has that order; Esc in the middle sends nothing; carried back, the order is the first one (P20)',
+      JSON.stringify(carried) === JSON.stringify({ src: [second], before: [first], dragging: true }) &&
         JSON.stringify(afterCarry.order) === both(second, first) &&
         JSON.stringify(afterCarry.reorders) === JSON.stringify([{ sids: [second, first] }]) &&
         !!escMarks?.dragging &&
@@ -1593,9 +1677,9 @@ const run = async () => {
     const at = () =>
       wc.executeJavaScript(`(() => {
         const pane = document.activeElement && document.activeElement.closest('#panes > .pane');
-        const on = document.querySelector('#tabs .tab.on');
+        const on = document.querySelector('#list .term.on');
         return { keys: pane ? pane.dataset.sid : '', shown: on ? on.dataset.sid : '',
-          vis: [...document.querySelectorAll('#tabs .tab.vis')].map((e) => e.dataset.sid),
+          vis: [...document.querySelectorAll('#list .term.vis')].map((e) => e.dataset.sid),
           view: document.querySelectorAll('#panes > .pane.on').length };
       })()`);
     // Asks until the answer is yes, 6 s at most.
@@ -1619,7 +1703,7 @@ const run = async () => {
     await kind('cols2');
     const steps = [await settled('')];
     for (const name of ['one', 'two', 'one']) {
-      await press(`#tabs .tab[data-sid="${sidOf(name)}"]`);
+      await press(`#list .term[data-sid="${sidOf(name)}"]`);
       steps.push(await settled(sidOf(name)));
     }
     check(
@@ -1642,7 +1726,7 @@ const run = async () => {
     const { left, right } = shells;
     await until(async () => (await state()).filter((p) => p.sid === left || p.sid === right).length === 2);
     const pick = async (sid) => {
-      await press(`#tabs .tab[data-sid="${sid}"]`);
+      await press(`#list .term[data-sid="${sid}"]`);
       await settled(sid);
     };
     // «left» in the part with the focus, «right» in the other one.
@@ -1725,7 +1809,7 @@ const run = async () => {
     );
     await kind('one');
     for (const sid of [left, right]) {
-      await press(`#tabs .tab[data-sid="${sid}"] [data-close]`);
+      await press(`#list .term[data-sid="${sid}"] [data-close]`);
       await until(async () => !(await state()).some((p) => p.sid === sid));
       await c.request('kill', { sid }).catch(() => {});
     }
