@@ -83,7 +83,8 @@ beforeAll(() => {
 });
 
 function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-show-'));
+  // The real path: git and the report of a job name the copy by it, and the folder of temporary files may have a short name.
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-show-')));
   dirs.push(dir);
   const project = path.join(dir, 'shop');
   const root = path.join(project, '.kermach', 'roadmap');
