@@ -48,7 +48,7 @@ but the phase stays unaccepted (do not set `status: done`), and the next phase w
    At the end run `kermach roadmap accept {фаза}` again: only lines you will tell the human about should remain in the list.
 3. Review of unstarted cards. Go through the cards from the list "Unstarted cards of other phases": open each one in full.
    Compare with what the phase delivered: file names, decisions, findings of the review and records. For each decide: keep, fix, cancel.
-   A draft of the nearest next phase has become clear — add its "How to check" and remove `draft: да`: only then will the wave start it.
+   A draft of the nearest next phase has become clear — add its "How to check" and remove `draft: да`: only then will the wave start it. If the header of the passport has `checks: yes`, add `check_run` (the check command) too, or `check_by` with the reason why a command cannot check the card.
    A card is missing — propose a new one. Do not edit cards "in progress": if one is affected — tell the human.
 4. "Inbox". Go through each card from the "Inbox" list and the cards made from notes in step 2: into the next phase (`phase:` phase number), cancel or keep.
    A card has no "cancelled" status: after the human's "yes" a cancelled card goes to the Windows Recycle Bin — propose exactly that.
@@ -70,6 +70,7 @@ but the phase stays unaccepted (do not set `status: done`), and the next phase w
 8. The human said "not like that". Create fix cards in this same phase:
    `kermach roadmap new t "Title" --phase {фаза} --files … --text "what to do" --why "why" --check "how to check"`.
    Write the check into `--check`, not into `--text`: otherwise the "How to check" field stays empty.
+   If the header of the passport has `checks: yes`, add `--check-run "the check command"` or, when a command cannot check the card, `--check-by "checker — reason"`: without them the wave of the phase does not start.
    When they are done — again `kermach roadmap accept {фаза}`.
 9. The human said "yes". There is no command for this — edit the files yourself:
    - in the phase file {фаза} mark `[x]` only for criteria with "yes"; set `status: done`;

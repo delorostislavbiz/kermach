@@ -1,6 +1,7 @@
 // `kermach roadmap find "words"`: a search by words over the title, the task, the result and the files of the cards of
 // the board, the done ones too. No more than 10 lines and "shown N of M" at the end; reading changes no file.
-// The command runs from dist/bin/kermach.cjs: the build is made before the tests (`pnpm run build`).
+// The search itself is asked of its module; the command runs where the command is what is checked. It is
+// dist/bin/kermach.cjs: the build is made before the tests (`pnpm run build`).
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,6 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
+const board = require('../../plugins/roadmap/board.js');
+const search = require('../../plugins/roadmap/find.js');
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 
@@ -38,11 +41,15 @@ const roadmap = (project: string, ...args: string[]): SpawnSyncReturns<string> =
   });
 const find = (project: string, ...args: string[]): SpawnSyncReturns<string> => roadmap(project, 'find', ...args);
 
-/** The answer of a successful search: its lines, the card lines and their numbers. */
-function answer(project: string, ...args: string[]): { lines: string[]; rows: string[]; ids: string[] } {
+/** What a successful command prints. */
+function printed(project: string, ...args: string[]): string[] {
   const r = find(project, ...args);
   expect([r.status, r.stderr]).toEqual([0, '']);
-  const lines = r.stdout.trimEnd().split('\n');
+  return r.stdout.trimEnd().split('\n');
+}
+/** The answer of a search: its lines, the card lines and their numbers. */
+function answer(project: string, query: string): { lines: string[]; rows: string[]; ids: string[] } {
+  const lines: string[] = search.lines(board.read(project), query);
   const rows = lines.filter((l) => /^t\d+ /.test(l));
   return { lines, rows, ids: rows.map((l) => l.split(' ')[0]) };
 }
@@ -133,12 +140,16 @@ const snapshot = (dir: string): Record<string, string> =>
 
 describe('kermach roadmap find on a board of 300 cards', { timeout: 120000 }, () => {
   it('finds a done card and prints its number, state, date and title', () => {
-    const a = answer(project, 'корзина доставка');
-    expect(a.lines).toEqual([`t17  готово  ${day(20)}  Корзина пересчитывает доставку`, 'показано 1 из 1']);
+    expect(printed(project, 'корзина доставка')).toEqual([
+      `t17  готово  ${day(20)}  Корзина пересчитывает доставку`,
+      'показано 1 из 1',
+    ]);
   });
 
   it('reads other forms of a word, and words given as separate arguments', () => {
-    expect(answer(project, 'КОРЗИНЕ', 'доставки').ids).toEqual(['t17']);
+    const lines = printed(project, 'КОРЗИНЕ', 'доставки');
+    expect(lines).toEqual(answer(project, 'КОРЗИНЕ доставки').lines);
+    expect(lines[0]).toMatch(/^t17 /);
   });
 
   it.each([
@@ -247,7 +258,7 @@ describe('kermach roadmap find on a board of 300 cards', { timeout: 120000 }, ()
 
   it('leaves the board files as they were', () => {
     const before = snapshot(folder);
-    answer(project, 'корзина');
+    printed(project, 'корзина');
     expect(snapshot(folder)).toEqual(before);
   });
 

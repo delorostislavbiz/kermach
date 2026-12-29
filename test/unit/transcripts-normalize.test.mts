@@ -57,6 +57,15 @@ describe('normalize: a pid and the words of the dictionary', () => {
       answers([ipc(1, 'settings:dict', dict), ipc(2, 'pluginWin:dict', dict), ipc(3, 'settings:first', first)]),
     ).toEqual([dict, dict, first]);
   });
+  it("a plugin's own dictionary keeps its numbers too: the run 52463515616 had a process 4000 (credits.pkMax)", () => {
+    const call = (n: number, args: unknown[], answer: unknown) => ({ ...ipc(n, 'plugin:call', answer), args });
+    const own = { dict: { 'credits.pkMax': 'Длина ответа, токенов (4000)' } };
+    const other = { dict: { a: 'pid 4000' } };
+    expect(answers([call(1, ['credits', 'i18n', ['ru']], own), call(2, ['credits', 'list', []], other)])).toEqual([
+      own,
+      { dict: { a: 'pid <pid>' } },
+    ]);
+  });
   it('a pid elsewhere is still <pid>: a text, another field of the answer, a `dict` of another channel', () => {
     const empty = { lang: 'ru', dict: {} };
     expect(answers([ipc(1, 'term:text', 'process 4000 ended')])).toEqual(['process <pid> ended']);

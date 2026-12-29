@@ -6,6 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const store = require('./main');
 const request = require('./request');
+const origin = require('./origin.js');
 
 const HELP = `kermach credits — задания на кредитах API: файлы .kermach\\credits\\cN.md, одно задание на файл. Окно Kermach и «Роадмап» не нужны.
 Папка проекта — первая от текущей папки вверх, где есть .kermach. Чужие проекты команда не видит.
@@ -40,7 +41,7 @@ const HELP = `kermach credits — задания на кредитах API: фа
   kermach credits topup [--days 5] [--reserve 5]
                                        «Добрать остаток» сейчас: в последние N дней (--days, по умолчанию 5) перед тем, как сгорит
                                        ближайшее начисление, задания очереди идут по одному, пока его остаток выше запаса
-                                       (--reserve, по умолчанию $5). Без флагов — числа из настроек проекта. Флаг нагрузки — стоп
+                                       (--reserve, по умолчанию $5). Без флагов — числа из настроек. Флаг нагрузки — стоп
   kermach credits grants               начисления: сумма, с какого дня, когда сгорает, потрачено и остаток по журналу расходов;
                                        тратится сначала то, что сгорает раньше. Ниже — следующее, которое предлагает программа
   kermach credits grants add 200 2026-12-02 [--from 2026-10-29]
@@ -217,7 +218,7 @@ async function main(argv) {
     if (cmd === 'topup') {
       const { o, pos } = flags(rest, ['days', 'reserve']);
       if (pos.length) die(`credits topup: лишнее «${pos[0]}». Справка — kermach credits --help`, 1);
-      const st = store.settings(dir);
+      const st = store.settings(dir, require('../../daemon/protocol').DATA_DIR);
       const num = (/** @type {string|undefined} */ v, /** @type {number} */ d, /** @type {string} */ k) => {
         if (v === undefined) return d;
         const n = Number(String(v).replace(',', '.'));
@@ -251,13 +252,27 @@ async function main(argv) {
       const { o, pos } = flags(rest, ['result', 'cost'], ['failed']);
       const id = ref(pos);
       if (!o.result || !o.result.trim()) die(`credits done: нужен итог, например kermach credits done ${id} --result "проверка прошла"`, 1);
-      const r = store.done(dir, id, { result: o.result, failed: !!o.failed, cost: o.cost });
+      const dataDir = require('../../daemon/protocol').DATA_DIR;
+      let lost = '';
+      // It did not run here, so the spending journal does not know it: that it is done is said here, and this is kept.
+      if (o.failed || origin.has(dir, dataDir, id)) lost = origin.ran(dir, dataDir, id, { ok: !o.failed });
+      else {
+        const j = store.get(dir, id);
+        try { origin.accept(dir, dataDir, j, store.redoLeft(j).spent); } catch (e) { lost = `запись о задании не сохранена: ${e instanceof Error ? e.message : e}`; }
+      }
+      if (lost) process.stderr.write(`kermach: ${id}: ${lost}\n`);
+      /** @type {{ id: string, status: string }} */
+      let r;
+      try { r = store.done(dir, id, { result: o.result, failed: !!o.failed, cost: o.cost }); } catch (e) { origin.ran(dir, dataDir, id, { ok: false }); throw e; }
       process.stdout.write(`${r.id}: ${r.status}\n`);
     } else if (cmd === 'edit') {
       const { o, pos, allow } = flags(rest, [...store.EDITABLE]);
       const id = ref(pos);
       if (!Object.keys(o).length && !allow) die(`credits edit: что поменять? Например kermach credits edit ${id} --kind запрос. Справка — kermach credits --help`, 1);
+      const dataDir = require('../../daemon/protocol').DATA_DIR;
+      const same = !origin.changed(dir, dataDir, store.get(dir, id));
       const ch = store.edit(dir, id, o, allow);
+      if (same) origin.renew(dir, dataDir, store.get(dir, id));
       process.stdout.write(ch.length ? `${id}: поменял ${ch.join(', ')}\n` : `${id}: всё уже так, файл не трогал\n`);
     } else if (cmd === 'fetch') {
       // t1519: fetch the batch answers (Batch API) of one job or of all sent ones.
@@ -279,6 +294,7 @@ async function main(argv) {
       // redo (t1560): the id and the remarks as one quoted string; without remarks, the rework that is waiting (the panel wrote it).
       const id = ref(cmd === 'redo' ? pos.slice(0, 1) : pos);
       if (cmd === 'redo' && pos.length > 2) die(`credits redo: замечания — одной строкой в кавычках, например kermach credits redo ${id} "сделай кнопку синей"`, 1);
+      if (cmd === 'redo') await store.ownCopy(dir, store.get(dir, id));
       if (cmd === 'redo' && pos.length === 2) { const a = store.redoAdd(dir, id, pos[1]); process.stdout.write(`${id}: замечания записаны — доработка ${a.n}\n`); }
       // The Kermach data folder: the API key (apiKeyHelper) and the spending journal credits\journal.jsonl are the same as for a tab on credits.
       const dataDir = require('../../daemon/protocol').DATA_DIR;

@@ -33,8 +33,8 @@ function roadmapView(kit) {
   const starting = new Set();
 
   const GROUPS = ['wait', 'work', 'ready', 'blocked'];
-  const groupName = (/** @type {string} */ g) => (g === 'wait' ? T('grp.wait', 'Ждёт вас') : g === 'work' ? T('grp.work', 'Работают')
-    : g === 'ready' ? T('grp.ready', 'Можно запускать') : g === 'blocked' ? T('grp.blocked', 'Ждут других') : T('grp.done', 'Готово'));
+  const groupName = (/** @type {string} */ g) => (g === 'wait' ? T('grp.wait', 'Waiting for you') : g === 'work' ? T('grp.work', 'Working')
+    : g === 'ready' ? T('grp.ready', 'Ready to start') : g === 'blocked' ? T('grp.blocked', 'Waiting for others') : T('grp.done', 'Done'));
 
   /** What tells the card from the others in its group; the time is a node of its own, the clock rewrites it. @param {string} group @param {any} r @param {any} c */
   const note = (group, r, c) => {
@@ -42,30 +42,30 @@ function roadmapView(kit) {
     const withTime = (/** @type {string} */ text) => [text ? esc(text) : '', time].filter(Boolean).join(' · ');
     const badge = !!crBadge(c);
     switch (r.why) {
-      case 'question': return withTime(T('grp.question', 'вопрос'));
+      case 'question': return withTime(T('grp.question', 'question'));
       case 'pause': return esc(statusWord('пауза'));
-      case 'human': return esc(T('grp.human', 'делаете вы'));
-      case 'check': return withTime(T('grp.check', 'проверка'));
-      case 'review': return withTime(T('grp.review', 'ревью'));
-      case 'askmain': return withTime(T('grp.askMain', 'спросила главную сессию'));
-      case 'stuck': return withTime(T('grp.stuck', 'остановился'));
-      case 'closed': return esc(T('grp.closed', 'вкладка закрыта'));
-      case 'manual': return withTime(T('grp.manual', 'вручную'));
-      case 'credits': return badge ? '' : esc(T('grp.credits', 'на кредитах'));
-      case 'fail': return esc(T('wave.fail', 'не запущена: {why}', { why: r.text || '?' }));
+      case 'human': return esc(T('grp.human', 'for you to do'));
+      case 'check': return withTime(T('grp.check', 'checking'));
+      case 'review': return withTime(T('grp.review', 'review'));
+      case 'askmain': return withTime(T('grp.askMain', 'asks the main session'));
+      case 'stuck': return withTime(T('grp.stuck', 'stopped'));
+      case 'closed': return esc(T('grp.closed', 'tab closed'));
+      case 'manual': return withTime(T('grp.manual', 'by hand'));
+      case 'credits': return badge ? '' : esc(T('grp.credits', 'on credits'));
+      case 'fail': return esc(T('wave.fail', 'not started: {why}', { why: r.text || '?' }));
       case 'after': {
         const ids = r.ids.join(', ');
-        if (r.gone && r.gone.length) return esc(T('grp.gone', 'нет карты {ids}', { ids: r.gone.join(', ') }));
-        if (r.check && r.check.length === r.ids.length) return esc(T('grp.afterCheck', 'после проверки {ids}', { ids }));
-        return esc(T('grp.after', 'после {ids}', { ids }));
+        if (r.gone && r.gone.length) return esc(T('grp.gone', 'no card {ids}', { ids: r.gone.join(', ') }));
+        if (r.check && r.check.length === r.ids.length) return esc(T('grp.afterCheck', 'after the check of {ids}', { ids }));
+        return esc(T('grp.after', 'after {ids}', { ids }));
       }
-      case 'slot': return esc(T('wave.slot', 'ждёт места'));
-      case 'limit': return esc(T('grp.limit', 'лимит подписки'));
-      case 'refused': return esc(T('grp.refused', 'состояние не сохраняется'));
-      case 'file': return esc(T('wave.file', 'ждёт файл: {id}', { id: (r.ids || []).join(', ') }));
-      case 'load': return esc(T('wave.load', 'ждёт: флаг нагрузки'));
-      case 'draft': return esc(T('draft', 'черновик'));
-      case 'main': return esc(T('grp.main', 'делает главная сессия'));
+      case 'slot': return esc(T('wave.slot', 'waits for a slot'));
+      case 'limit': return esc(T('grp.limit', 'subscription limit'));
+      case 'refused': return esc(T('grp.refused', 'state is not saved'));
+      case 'file': return esc(T('wave.file', 'waits for file: {id}', { id: (r.ids || []).join(', ') }));
+      case 'load': return esc(T('wave.load', 'waiting: load flag'));
+      case 'draft': return esc(T('draft', 'draft'));
+      case 'main': return esc(T('grp.main', 'done by the main session'));
       case 'status': return esc(statusWord(r.text || ''));
       default: return group === 'work' ? withTime('') : '';
     }
@@ -73,26 +73,26 @@ function roadmapView(kit) {
   /** The one action of a row. @param {string} group @param {any} r */
   const button = (group, r) => {
     if (!r.act) return '';
-    const text = r.why === 'question' && r.act !== 'open' ? T('ans.btn', 'Ответить') : r.act === 'go' ? T('grp.go', 'Перейти') : r.act === 'run' ? T('grp.run', 'Запустить') : T('grp.open', 'Открыть');
-    const tip = r.act === 'go' ? T('grp.goTitle', 'Показать вкладку агента этой карты') : r.act === 'run' ? T('grp.runTitle', 'Запустить агента этой карты') : r.act === 'answer' ? T('grp.answerTitle', 'Открыть карту на поле ответа') : text;
+    const text = r.why === 'question' && r.act !== 'open' ? T('ans.btn', 'Answer') : r.act === 'go' ? T('grp.go', 'Go to') : r.act === 'run' ? T('grp.run', 'Start') : T('grp.open', 'Open');
+    const tip = r.act === 'go' ? T('grp.goTitle', 'Show the tab of this card’s agent') : r.act === 'run' ? T('grp.runTitle', 'Start the agent of this card') : r.act === 'answer' ? T('grp.answerTitle', 'Open the card at the answer field') : text;
     // In a narrow panel "Run" is a sign: the words take the place of the title.
     const sign = r.act === 'run' ? '<span class="sg">▶</span>' : r.act === 'go' && group === 'work' ? '<span class="sg">→</span>' : '';
     return `<button type="button" class="ra ${group}${sign ? ' sgn' : ''}" data-ract="${r.act}" data-cid="${esc(r.id)}" title="${esc(tip)}" aria-label="${esc(`${text} ${r.id}`)}"${starting.has(r.id) ? ' disabled' : ''}>${sign}<span class="wd">${esc(text)}</span></button>`;
   };
   /** Who does the card: the person, the model of Claude, otherwise the agent. @param {any} c */
-  const who = (c) => (c.human === 'нужен человек' ? T('grp.you', 'вы') : c.agent && c.agent !== 'claude' ? c.agent : c.model || c.agent || '');
+  const who = (c) => (c.human === 'нужен человек' ? T('grp.you', 'you') : c.agent && c.agent !== 'claude' ? c.agent : c.model || c.agent || '');
   /** What does not fit into the row: the hint of the row. @param {any} c @param {any} it its place in a wave */
   const tip = (c, it) => {
     const run = c.run && !c.run.gone ? when(c.run.started) : '';
-    return [`${c.id} · ${c.title || ''}`, statusWord(c.status), [c.agent, c.model, c.effort].filter(Boolean).join(' '), run ? T('grp.since', 'запущена {t}', { t: run }) : '',
-      it && it.manual && it.st === 'run' ? T('wave.manual', 'запущена вручную') : '', it && it.st === 'closed' ? T('wave.closed', 'вкладка закрыта, карта не готова') : '',
+    return [`${c.id} · ${c.title || ''}`, statusWord(c.status), [c.agent, c.model, c.effort].filter(Boolean).join(' '), run ? T('grp.since', 'started {t}', { t: run }) : '',
+      it && it.manual && it.st === 'run' ? T('wave.manual', 'started manually') : '', it && it.st === 'closed' ? T('wave.closed', 'tab closed, card not done') : '',
       c.askScreen || ''].filter(Boolean).join('\n');
   };
   /** @param {string} group @param {any} r @param {any} c */
   const row = (group, r, c) => {
     const bad = r.why === 'stuck' || r.why === 'closed' || r.why === 'fail' || !!(r.gone && r.gone.length);
     // t1215: the line about this card reached no tab.
-    const untold = c.untold ? `<span class="unt" title="${esc(kit.untoldHint(c.untold))}">⚠<span class="wd"> ${esc(T('untold', 'некому сообщить'))}</span></span>` : '';
+    const untold = c.untold ? `<span class="unt" title="${esc(kit.untoldHint(c.untold))}">⚠<span class="wd"> ${esc(T('untold', 'no one to tell'))}</span></span>` : '';
     const by = r.why === 'human' ? '' : who(c);
     // The words are often longer than their column: the hint has them whole, without the time, which the clock rewrites in the row alone.
     const own = note(group, r, c);
@@ -124,7 +124,7 @@ function roadmapView(kit) {
       html += `<div class="gh done fold" data-fold="${esc(key)}">${chevron(on)}<span>${esc(groupName('done'))} · ${g.done.length}</span>${on ? '' : `<span class="ids">${esc(g.done.join(', '))}</span>`}</div>`;
       if (on) for (const id of g.done) html += byId.has(id) ? cardRow(byId.get(id), byId, true) : '';
     }
-    if (!f.cards.length) html += `<div class="card"><span class="tt" style="color:var(--muted)">${esc(T('noCards', 'В фазе пока нет карт'))}</span></div>`;
+    if (!f.cards.length) html += `<div class="card"><span class="tt" style="color:var(--muted)">${esc(T('noCards', 'No cards in this phase yet'))}</span></div>`;
     return `${html}</div>`;
   };
   /** The progress by states; each part is as wide as its number of cards. @param {any} g */
@@ -146,17 +146,17 @@ function roadmapView(kit) {
     const later = g.free.filter((/** @type {string} */ id) => !ready.has(id));
     const off = !g.free.length;
     const n = later.length ? `${ready.size} + ${later.length}` : String(ready.size);
-    const freeText = later.length && !ready.size ? T('grp.goAfter', 'Запустить после проверки · {n}', { n: later.length }) : T('grp.goReady', 'Запустить готовые · {n}', { n });
-    const freeHint = `${T('wave.freeTitle', 'Запустить готовые: карты «в очереди», у которых все зависимости готовы')}${later.length ? `. ${T('grp.later', 'Эти войдут в волну и начнут сами, когда закончится проверка: {ids}', { ids: later.join(', ') })}` : ''}`;
+    const freeText = later.length && !ready.size ? T('grp.goAfter', 'Start after the check · {n}', { n: later.length }) : T('grp.goReady', 'Start ready · {n}', { n });
+    const freeHint = `${T('wave.freeTitle', 'Start ready cards: queued cards whose dependencies are all done')}${later.length ? `. ${T('grp.later', 'These join the wave and start by themselves when the check ends: {ids}', { ids: later.join(', ') })}` : ''}`;
     const open = !!menu && menu.phase === f.id && menu.kind === 'go';
-    const main = nsel ? `<button type="button" class="gob" data-wave="sel" data-ph="${ph}" title="${esc(T('wave.selTitle', 'Запустить выделенные карты. Выделить: Ctrl+щелчок, Shift+щелчок, рамка мышью; снять — Esc'))}">${esc(T('grp.goSel', 'Запустить выделенные · {n}', { n: nsel }))}</button>`
+    const main = nsel ? `<button type="button" class="gob" data-wave="sel" data-ph="${ph}" title="${esc(T('wave.selTitle', 'Run selected cards. Select: Ctrl+click, Shift+click, drag a frame; clear with Esc'))}">${esc(T('grp.goSel', 'Start selected · {n}', { n: nsel }))}</button>`
       : `<button type="button" class="gob" data-wave="free" data-ph="${ph}" title="${esc(freeHint)}"${off ? ' disabled' : ''}>${esc(freeText)}</button>`;
-    const list = open ? menuBox(item(`data-wave="free" data-ph="${ph}"`, T('grp.mFree', 'Готовые · {n}', { n }), freeHint, off)
-      + item(`data-wave="all" data-ph="${ph}"`, T('grp.mAll', 'Все карты фазы'), T('wave.allTitle', 'Запустить все карты фазы «в очереди»: у кого зависимости не готовы — ждут и стартуют сами'))
-      + item(`data-wave="sel" data-ph="${ph}"`, nsel ? T('wave.selN', 'Выделенные · {n}', { n: nsel }) : T('wave.sel', 'Выделенные'), T('wave.selTitle', 'Запустить выделенные карты. Выделить: Ctrl+щелчок, Shift+щелчок, рамка мышью; снять — Esc'), !nsel)
-      + item(`data-wave="one" data-ph="${ph}"`, T('wave.one', 'Одним агентом'), T('wave.oneTitle', 'Выполнить одним агентом: один промпт и одна вкладка на до 5 карт «в очереди» по порядку — выделенные, а без выделения карты фазы. Карта, которую агент не взял, после закрытия вкладки вернётся в очередь'))
-      + (st().board.creditsBar ? item(`data-wave="credits" data-ph="${ph}"`, T('cr.phase', 'Фазу на кредиты…'), T('cr.phaseTitle', 'Положить карты фазы «в очереди» на кредиты: каждая — отдельное задание «агент», по порядку зависимостей. Сначала окно — что уйдёт и сколько стоит')) : '')) : '';
-    return `<span class="go">${main}<button type="button" class="gob arr" data-menu="go" data-ph="${ph}" aria-expanded="${open}" title="${esc(T('grp.more', 'Другие способы запуска'))}">▾</button>${list}</span>`;
+    const list = open ? menuBox(item(`data-wave="free" data-ph="${ph}"`, T('grp.mFree', 'Ready · {n}', { n }), freeHint, off)
+      + item(`data-wave="all" data-ph="${ph}"`, T('grp.mAll', 'All cards of the phase'), T('wave.allTitle', 'Run all queued cards of the phase: cards with unfinished dependencies wait and start on their own'))
+      + item(`data-wave="sel" data-ph="${ph}"`, nsel ? T('wave.selN', 'Selected · {n}', { n: nsel }) : T('wave.sel', 'Selected'), T('wave.selTitle', 'Run selected cards. Select: Ctrl+click, Shift+click, drag a frame; clear with Esc'), !nsel)
+      + item(`data-wave="one" data-ph="${ph}"`, T('wave.one', 'One agent'), T('wave.oneTitle', "Run with one agent: one prompt and one tab for up to 5 queued cards in order — the selected ones, or the phase's cards if nothing is selected. A card the agent didn't take returns to the queue when the tab closes"))
+      + (st().board.creditsBar ? item(`data-wave="credits" data-ph="${ph}"`, T('cr.phase', 'Phase on credits…'), T('cr.phaseTitle', "Put the phase's «queued» cards on credits: each is a separate «agent» task, in dependency order. First a window — what goes and what it costs")) : '')) : '';
+    return `<span class="go">${main}<button type="button" class="gob arr" data-menu="go" data-ph="${ph}" aria-expanded="${open}" title="${esc(T('grp.more', 'Other ways to start'))}">▾</button>${list}</span>`;
   };
   /** The report of a phase whose cards are all done, and the page of the phase. @param {any} f */
   const moreButton = (f) => {
@@ -164,21 +164,21 @@ function roadmapView(kit) {
     const ph = esc(f.id);
     const open = !!menu && menu.phase === f.id && menu.kind === 'more';
     const seen = r && phDone(f);
-    const sumText = r && (r.sum ? T('report.sumAgain', 'Итог заново') : T('report.sum', 'Итог агентом'));
-    const own = seen ? `<button type="button" class="gob dots" data-report="${ph}" title="${esc(T('report.openTitle', 'Отчёт фазы: что сделано и чем доказано по каждой карте, записи фазы — {file}', { file: r.file }))}">${esc(T('report.open', 'Отчёт'))}</button><button type="button" class="gob dots" data-sum="${ph}" title="${esc(T('report.sumTitle', 'Агент дописывает в отчёт вывод простыми словами и записи, которые пригодятся в других проектах'))}">${esc(sumText)}</button>` : '';
-    const list = open ? menuBox(item(`data-ophase="${ph}"`, T('grp.phasePage', 'Открыть фазу'), T('fz.openTitle', 'Открыть фазу: цель, признаки готовности, здоровье'))
-      + (r && !seen ? item(`data-report="${ph}"`, T('report.open', 'Отчёт'), T('report.openTitle', 'Отчёт фазы: что сделано и чем доказано по каждой карте, записи фазы — {file}', { file: r.file }))
-        + item(`data-sum="${ph}"`, sumText, T('report.sumTitle', 'Агент дописывает в отчёт вывод простыми словами и записи, которые пригодятся в других проектах')) : '')) : '';
-    return `${own}<span class="go"><button type="button" class="gob dots" data-menu="more" data-ph="${ph}" aria-expanded="${open}" title="${esc(T('grp.phaseMenu', 'Страница фазы и отчёт'))}">⋯</button>${list}</span>`;
+    const sumText = r && (r.sum ? T('report.sumAgain', 'Summary again') : T('report.sum', 'Agent summary'));
+    const own = seen ? `<button type="button" class="gob dots" data-report="${ph}" title="${esc(T('report.openTitle', 'Phase report: what was done and the proof for each card, the phase notes — {file}', { file: r.file }))}">${esc(T('report.open', 'Report'))}</button><button type="button" class="gob dots" data-sum="${ph}" title="${esc(T('report.sumTitle', 'The agent adds a plain-words conclusion and the notes that may help in other projects to the report'))}">${esc(sumText)}</button>` : '';
+    const list = open ? menuBox(item(`data-ophase="${ph}"`, T('grp.phasePage', 'Open the phase'), T('fz.openTitle', 'Open the phase: goal, readiness criteria, health'))
+      + (r && !seen ? item(`data-report="${ph}"`, T('report.open', 'Report'), T('report.openTitle', 'Phase report: what was done and the proof for each card, the phase notes — {file}', { file: r.file }))
+        + item(`data-sum="${ph}"`, sumText, T('report.sumTitle', 'The agent adds a plain-words conclusion and the notes that may help in other projects to the report')) : '')) : '';
+    return `${own}<span class="go"><button type="button" class="gob dots" data-menu="more" data-ph="${ph}" aria-expanded="${open}" title="${esc(T('grp.phaseMenu', 'Phase page and report'))}">⋯</button>${list}</span>`;
   };
   /** "Done 6 of 17 · signs 1 of 4", the health and the state of a phase that is not on. @param {any} f @param {any} g @param {number} nsel */
   const facts = (f, g, nsel) => {
-    const out = [esc(T('grp.doneOf', 'Готово {done} из {all}', { done: g.done.length, all: f.cards.length }))];
-    if (f.criteria && f.criteria.length) out.push(esc(T('grp.signs', 'признаков {done} из {all}', { done: f.criteria.filter((/** @type {any} */ c) => c.done).length, all: f.criteria.length })));
+    const out = [esc(T('grp.doneOf', 'Done {done} of {all}', { done: g.done.length, all: f.cards.length }))];
+    if (f.criteria && f.criteria.length) out.push(esc(T('grp.signs', 'criteria {done} of {all}', { done: f.criteria.filter((/** @type {any} */ c) => c.done).length, all: f.criteria.length })));
     const hl = got(kit.HEALTH, f.health);
     if (hl) out.push(`<span class="h ${hl[0]}">${esc(kit.healthWord(hl))}</span>`);
     if (phStatus(f) !== 'идёт') out.push(esc(phaseWord(phStatus(f))));
-    if (nsel) out.push(`<span class="seln">${esc(T('wave.selCount', 'выделено {n}', { n: nsel }))}</span>`);
+    if (nsel) out.push(`<span class="seln">${esc(T('wave.selCount', '{n} selected', { n: nsel }))}</span>`);
     return out.join(' · ');
   };
   /** The rows under the header of a phase that ask for a decision: they are seen in a collapsed phase too. @param {any} f */
@@ -202,14 +202,14 @@ function roadmapView(kit) {
     for (const w of Array.isArray(b.waves) ? b.waves : []) if (w.phase === f.id) html += kit.waveLine(w);
     return html + groups(f, g, byId);
   };
-  const phaseName = (/** @type {any} */ f) => `${T('phase', 'Фаза {n}', { n: f.num })} · ${f.title || f.id}`;
+  const phaseName = (/** @type {any} */ f) => `${T('phase', 'Phase {n}', { n: f.num })} · ${f.title || f.id}`;
   const nselOf = (/** @type {any} */ f) => (st().sel.phase === f.id ? st().sel.ids.size : 0);
 
   /** The right side: the chosen phase. @param {any} f @param {any} g @param {Map<string, any>} byId */
   const phaseWide = (f, g, byId) => {
     const cards = f.cards.map((/** @type {string} */ id) => byId.get(id)).filter(Boolean);
     const nsel = nselOf(f);
-    return `<div class="phase" data-phase="${esc(f.id)}"><div class="ph big"><div class="hh"><div class="n" data-ophase="${esc(f.id)}" title="${esc(T('fz.openTitle', 'Открыть фазу: цель, признаки готовности, здоровье'))}">${esc(phaseName(f))}</div>`
+    return `<div class="phase" data-phase="${esc(f.id)}"><div class="ph big"><div class="hh"><div class="n" data-ophase="${esc(f.id)}" title="${esc(T('fz.openTitle', 'Open the phase: goal, readiness criteria, health'))}">${esc(phaseName(f))}</div>`
       + `<div class="fx">${facts(f, g, nsel)}</div></div>${startButtons(f, g, cards, nsel)}${moreButton(f)}</div>${phaseBody(f, g, byId)}</div>`;
   };
   /** A phase in one column: the name row, and all the rest when it is expanded. @param {any} f @param {any} g @param {Map<string, any>} byId @param {boolean} on */
@@ -217,7 +217,7 @@ function roadmapView(kit) {
     const cards = f.cards.map((/** @type {string} */ id) => byId.get(id)).filter(Boolean);
     const nsel = nselOf(f);
     return `<div class="phase${on ? ' on' : ''}" data-phase="${esc(f.id)}"><div class="ph fold" data-fold="${esc(f.id)}">${chevron(on)}<span class="n" title="${esc(phaseName(f))}">${esc(phaseName(f))}</span>${marks(f, g, !on)}<span class="c">${count(f, g)}</span></div>`
-      + `${on ? `<div class="ph sub"><div class="fx" data-ophase="${esc(f.id)}" title="${esc(T('fz.openTitle', 'Открыть фазу: цель, признаки готовности, здоровье'))}">${facts(f, g, nsel)}</div><div class="gos">${startButtons(f, g, cards, nsel)}${moreButton(f)}</div></div>${phaseBody(f, g, byId)}` : alarms(f)}</div>`;
+      + `${on ? `<div class="ph sub"><div class="fx" data-ophase="${esc(f.id)}" title="${esc(T('fz.openTitle', 'Open the phase: goal, readiness criteria, health'))}">${facts(f, g, nsel)}</div><div class="gos">${startButtons(f, g, cards, nsel)}${moreButton(f)}</div></div>${phaseBody(f, g, byId)}` : alarms(f)}</div>`;
   };
   const count = (/** @type {any} */ f, /** @type {any} */ g) => (phDone(f) && g.done.length === f.cards.length ? '✓' : `${g.done.length} / ${f.cards.length}`);
   /** Marks of a phase that is not open: somebody waits for the person, somebody works, a wave or a check asks for a decision. @param {any} f @param {any} g @param {boolean} on */
@@ -225,7 +225,7 @@ function roadmapView(kit) {
     if (!on) return '';
     const { board: b } = st();
     const ask = (Array.isArray(b.cut) && b.cut.some((/** @type {any} */ w) => w.phase === f.id)) || (Array.isArray(b.checks) && b.checks.some((/** @type {any} */ e) => e.phase === f.id));
-    return (ask ? `<span class="mk bad" title="${esc(T('grp.askMark', 'Волна этой фазы ждёт вашего решения'))}">!</span>` : '')
+    return (ask ? `<span class="mk bad" title="${esc(T('grp.askMark', 'A wave of this phase needs your decision'))}">!</span>` : '')
       + (g.wait.length ? `<span class="mk wait" title="${esc(`${groupName('wait')} · ${g.wait.length}`)}"></span>` : '')
       + (g.work.length ? `<span class="mk work" title="${esc(`${groupName('work')} · ${g.work.length}`)}"></span>` : '');
   };
@@ -236,13 +236,13 @@ function roadmapView(kit) {
     const mrow = (/** @type {string} */ what, /** @type {string} */ text, /** @type {string | number} */ n, cls = '', hint = '') =>
       `<button type="button" class="mr ${cls}" data-do="${what}"${hint ? ` title="${esc(hint)}"` : ''}><span class="mt">${esc(text)}</span><span class="mn">${esc(String(n))}</span></button>`;
     const ib = b.view.inbox;
-    let html = `<div class="lh">${esc(T('grp.materials', 'Материалы'))}</div>`;
-    html += mrow('inbox', T('inbox', 'Входящие'), m.inbox, ib.wait.length ? 'ask' : '', ib.wait.length ? `${groupName('wait')} · ${ib.wait.length}` : '');
-    if (m.notes) html += mrow('notes', T('nt.title', 'Заметки'), m.notes.fresh);
-    if (m.human) html += mrow('human', T('hm.title', 'Проверить человеку'), m.human.open);
-    if (b.passport) html += mrow('passport', T('passport', 'Паспорт проекта'), m.passEmpty ? T('grp.passEmpty', 'пусто: {n}', { n: m.passEmpty }) : '✓', m.passEmpty ? 'warn' : '', m.passEmpty ? I18n.n('roadmap.passEmpty', m.passEmpty, ['{n} раздел не заполнен', '{n} раздела не заполнены', '{n} разделов не заполнено']) : T('passFull', 'заполнен'));
-    if (m.decs) html += mrow('decs', T('decs', 'Решения, тупики, договорённости'), m.decs);
-    if (m.wrong) html += mrow('decsWrong', T('wrongBox', 'Посмотреть: записи с отметкой «неверна»'), m.wrong, 'warn', T('wrongBoxTitle', 'Агент отметил эти записи «неверна» и объяснил почему. Агентам они не подаются, пока вы не решите: «верна» или «отменить»'));
+    let html = `<div class="lh">${esc(T('grp.materials', 'Materials'))}</div>`;
+    html += mrow('inbox', T('inbox', 'Inbox'), m.inbox, ib.wait.length ? 'ask' : '', ib.wait.length ? `${groupName('wait')} · ${ib.wait.length}` : '');
+    if (m.notes) html += mrow('notes', T('nt.title', 'Notes'), m.notes.fresh);
+    if (m.human) html += mrow('human', T('hm.title', 'For a human to check'), m.human.open);
+    if (b.passport) html += mrow('passport', T('passport', 'Project passport'), m.passEmpty ? T('grp.passEmpty', 'empty: {n}', { n: m.passEmpty }) : '✓', m.passEmpty ? 'warn' : '', m.passEmpty ? I18n.n('roadmap.passEmpty', m.passEmpty, ['{n} section not filled in', '{n} sections not filled in', '{n} sections not filled in']) : T('passFull', 'filled in'));
+    if (m.decs) html += mrow('decs', T('decs', 'Decisions, dead ends, agreements'), m.decs);
+    if (m.wrong) html += mrow('decsWrong', T('wrongBox', 'To review: records marked “wrong”'), m.wrong, 'warn', T('wrongBoxTitle', 'An agent marked these records “wrong” and said why. Agents don’t get them until you decide: “correct” or “cancel”'));
     return html + kit.useRows();
   };
   /** The launch settings: how many at once is always seen, the others are behind one row with their values. @param {any} b */
@@ -250,10 +250,10 @@ function roadmapView(kit) {
     if (!b.slots || !b.phases.length) return '';
     const s = kit.settings();
     const on = !!parts.get('set');
-    const sum = [s.bg ? T('bg.cap', 'в фоне') : '', `${T('mainAgent.cap', 'главная:')} ${s.mainAg}`, `${T('mainAsk.cap', 'вопрос мне через:')} ${T('mainAsk.opt', '{n} мин', { n: s.mainAsk })}`].filter(Boolean).join(' · ');
-    return `<div class="lim"><div class="lm" title="${esc(T('lim.title', 'Сколько карт проекта работают одновременно — и запущенные волной, и кнопкой «Запустить». Сверх предела карты волны ждут места'))}"><span class="mt">${esc(T('grp.agents', 'Агентов одновременно'))}</span>`
-      + `<span class="mn">${esc(T('grp.usedOf', '{used} из', { used: b.slots.used }))}</span>${s.limSelect}</div>`
-      + `<button type="button" class="mr st" data-part="set" aria-expanded="${on}" title="${esc(sum)}">${chevron(on)}<span class="mt">${esc(on ? T('grp.settings', 'Настройки запуска') : sum)}</span></button>${on ? `<div class="sb">${s.rest}</div>` : ''}</div>`;
+    const sum = [s.bg ? T('bg.cap', 'in background') : '', `${T('mainAgent.cap', 'main:')} ${s.mainAg}`, `${T('mainAsk.cap', 'question to me after:')} ${T('mainAsk.opt', '{n} min', { n: s.mainAsk })}`].filter(Boolean).join(' · ');
+    return `<div class="lim"><div class="lm" title="${esc(T('lim.title', 'How many project cards run at once, both from a wave and from the Run button. Over the limit, wave cards wait for a slot'))}"><span class="mt">${esc(T('grp.agents', 'Agents at once'))}</span>`
+      + `<span class="mn">${esc(T('grp.usedOf', '{used} of', { used: b.slots.used }))}</span>${s.limSelect}</div>`
+      + `<button type="button" class="mr st" data-part="set" aria-expanded="${on}" title="${esc(sum)}">${chevron(on)}<span class="mt">${esc(on ? T('grp.settings', 'Launch settings') : sum)}</span></button>${on ? `<div class="sb">${s.rest}</div>` : ''}</div>`;
   };
   /** The "In background" list: collapsed while nobody in it needs the person. @param {any} b */
   const background = (b) => {
@@ -264,13 +264,13 @@ function roadmapView(kit) {
     if (!n) return '';
     const need = b.bg.some((/** @type {any} */ r) => ['wait', 'ask', 'stuck', 'error', 'doneask'].includes(r.st));
     const on = parts.has('bg') ? !!parts.get('bg') : need;
-    return `<div class="bgw"><button type="button" class="mr${need ? ' ask' : ''}" data-part="bg" aria-expanded="${on}" title="${esc(T('bgl.title', 'Агенты в скрытых вкладках проекта. Сколько их — на кнопке «в фоне: N» рядом с «+» над вкладками'))}">${chevron(on)}<span class="mt">${esc(T('bgl.cap', 'В фоне'))}</span><span class="mn">${n}</span></button>${on ? kit.bgHtml(b.bg, revs, grades) : ''}</div>`;
+    return `<div class="bgw"><button type="button" class="mr${need ? ' ask' : ''}" data-part="bg" aria-expanded="${on}" title="${esc(T('bgl.title', 'Agents in hidden tabs of the project. How many — see the “in background: N” button next to “+” above the tabs'))}">${chevron(on)}<span class="mt">${esc(T('bgl.cap', 'In background'))}</span><span class="mn">${n}</span></button>${on ? kit.bgHtml(b.bg, revs, grades) : ''}</div>`;
   };
   /** What the person must read before the board. @param {any} b */
   const messages = (b) => {
     const { ncNote } = st();
     let html = ncNote ? `<div class="ncnote${ncNote.bad ? ' bad' : ''}">${esc(ncNote.text)}</div>` : '';
-    if (b.errors.length) html += `<div class="box errs"><div class="cap">${esc(T('errsCap', 'Файлы с ошибкой — не показаны: {n}', { n: b.errors.length }))}</div>${b.errors.map((/** @type {any} */ p) => `<div class="e"><b>${esc(p.file)}</b> — ${esc(p.reason)}</div>`).join('')}</div>`;
+    if (b.errors.length) html += `<div class="box errs"><div class="cap">${esc(T('errsCap', 'Files with errors — not shown: {n}', { n: b.errors.length }))}</div>${b.errors.map((/** @type {any} */ p) => `<div class="e"><b>${esc(p.file)}</b> — ${esc(p.reason)}</div>`).join('')}</div>`;
     return html + kit.warnings();
   };
 
@@ -296,7 +296,7 @@ function roadmapView(kit) {
     const now = chosen(b, list);
     seen = now;
     const msg = messages(b);
-    const none = list.length ? '' : `<div class="why" style="padding:8px 14px">${esc(b.phases.length ? T('grp.allHidden', 'Все фазы готовы. Они скрыты галочкой «скрыть сделанное».') : T('noPhases', 'Фаз пока нет: карты без фазы — во «Входящих».'))}</div>`;
+    const none = list.length ? '' : `<div class="why" style="padding:8px 14px">${esc(b.phases.length ? T('grp.allHidden', 'All phases are done. They are hidden by the “hide done” box.') : T('noPhases', 'No phases yet: cards without a phase are in the Inbox.'))}</div>`;
     const done = b.phases.filter(phDone).length;
     if (wide) {
       const left = list.map((/** @type {any} */ f) => {
@@ -304,12 +304,12 @@ function roadmapView(kit) {
         return `<button type="button" class="mr pr${f.id === now ? ' on' : ''}${phDone(f) ? ' fin' : ''}" data-sphase="${esc(f.id)}" title="${esc(phaseName(f))}"><span class="mt">${esc(`${f.num} · ${f.title || f.id}`)}</span>${marks(f, g, true)}<span class="mn">${count(f, g)}</span></button>`;
       }).join('');
       const f = list.find((/** @type {any} */ x) => x.id === now);
-      return `${msg ? `<div class="rmsg">${msg}</div>` : ''}<div class="rcols"><div class="rleft"><div class="lscroll">${b.phases.length ? `<div class="lh"><span>${esc(T('grp.phases', 'Фазы'))}</span><span class="mn">${esc(T('count', '{done} из {all}', { done, all: b.phases.length }))}</span></div>${left}` : ''}`
+      return `${msg ? `<div class="rmsg">${msg}</div>` : ''}<div class="rcols"><div class="rleft"><div class="lscroll">${b.phases.length ? `<div class="lh"><span>${esc(T('grp.phases', 'Phases'))}</span><span class="mn">${esc(T('count', '{done} of {all}', { done, all: b.phases.length }))}</span></div>${left}` : ''}`
         + `${materials(b)}${background(b)}</div>${settings(b)}</div><div class="rright">${f ? phaseWide(f, b.view.phases[f.id], byId) : none}</div></div>`;
     }
     const { wait, work } = b.view.totals;
     const chips = `<div class="chips">${wait ? `<button type="button" class="chip wait" data-jump="wait"><i></i>${esc(groupName('wait'))} ${wait}</button>` : ''}${work ? `<button type="button" class="chip work" data-jump="work"><i></i>${esc(groupName('work'))} ${work}</button>` : ''}`
-      + `<span class="grow"></span><button type="button" class="chip" data-do="newcard"${st().ncBusy ? ' disabled' : ''} title="${esc(T('newcardTip', 'Новая карта — откроется вкладка Claude: агент спросит, что сделать, изучит проект и предложит карту'))}">+ ${esc(T('grp.newcard', 'Карта'))}</button></div>`;
+      + `<span class="grow"></span><button type="button" class="chip" data-do="newcard"${st().ncBusy ? ' disabled' : ''} title="${esc(T('newcardTip', 'New card — opens a Claude tab: the agent asks what to do, studies the project and proposes a card'))}">+ ${esc(T('grp.newcard', 'Card'))}</button></div>`;
     const phases = list.map((/** @type {any} */ f) => phaseNarrow(f, b.view.phases[f.id], byId, st().folds.has(f.id) ? !!st().folds.get(f.id) : f.id === now)).join('');
     return `${msg}${chips}${phases}${none}<div class="tail">${materials(b)}${background(b)}${settings(b)}</div>`;
   };
@@ -346,8 +346,8 @@ function roadmapView(kit) {
     starting.delete(id);
     const bad = !r || r.error || (what === 'run' && !r.session);
     const why = (r && r.error) || '?';
-    if (bad) kit.note(phase, `${id}: ${what === 'go' ? T('showFail', 'Не показано: {why}', { why }) : T('runFail', 'Не запущено: {why}', { why })}`);
-    else if (what === 'run' && (r.skipped || r.warn)) kit.note(phase, `${id}: ${r.skipped ? T('runSkipped', 'Запущено, но {why}', { why: r.skipped }) : T('runNoStatus', 'Вкладка открыта, но статус не записан: {why}', { why: r.warn })}`);
+    if (bad) kit.note(phase, `${id}: ${what === 'go' ? T('showFail', 'Not shown: {why}', { why }) : T('runFail', 'Not started: {why}', { why })}`);
+    else if (what === 'run' && (r.skipped || r.warn)) kit.note(phase, `${id}: ${r.skipped ? T('runSkipped', 'Started, but {why}', { why: r.skipped }) : T('runNoStatus', 'The tab is open, but the status was not written: {why}', { why: r.warn })}`);
     if (bad) kit.log(`${id}: ${what === 'go' ? 'вкладка не показана' : 'не запущена'}: ${why}`);
     kit.draw();
   };

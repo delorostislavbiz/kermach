@@ -182,5 +182,8 @@
   "credits.batchAgents": "Card agents may send batches",
   "credits.batchAgentsNote": "A card agent sends a batch of requests itself with kermach batch new — paid from the API key. Off — only a person sends batches.",
   "credits.batchAgentsFail": "“Card agents may send batches” not saved: {e}",
+  "credits.former": "Was on in the project folder: {what}. These settings are now kept on this computer and are off. Switch them on again if you need them.",
+  "credits.topupName": "“Use up the balance”",
+  "credits.batchAgentsName": "“Card agents may send batches”",
   "credits.busyUnknown": "{id} is already running (process {pid}): Windows did not report when this process started, so the task is treated as still running — a second run would be paid twice. Wait a minute and try again; if the task is stuck, press “Stop”: the process is left alone and the task stops being “running”"
 }

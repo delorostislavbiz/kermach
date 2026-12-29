@@ -3150,6 +3150,156 @@
     }
   },
   {
+    "id": "D-089",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.check.noCheck",
+      "keys": {
+        "roadmap.check.noCheckRun": "{id}: немає команди перевірки (check_run) і немає причини, чому командою не перевірити (check_by)"
+      }
+    }
+  },
+  {
+    "id": "D-092",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "close.copyStale",
+      "keys": {
+        "close.copyProof": "докази з копії не потрапили до проєкту: {err}. Що зробити: усуньте причину й закрийте картку знову",
+        "close.copyMany": "у доказах картки {n} файлів або понад 1 ГБ — стільки з копії до проєкту не переноситься. Що зробити: залиште в {dir} тільки докази, до {max} файлів, і закрийте картку знову"
+      }
+    }
+  },
+  {
+    "id": "D-092",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "term.linkDir",
+      "keys": {
+        "term.copyDir": "папка {dir} — не копія цього проєкту",
+        "term.copyCard": "у копії проєкту відкривається тільки вкладка агента картки, з дошкою цього проєкту"
+      }
+    }
+  },
+  {
+    "id": "D-091",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "projects.copyName",
+      "keys": {
+        "projects.copyMade": "Копію створено",
+        "projects.copySeen": "git у копії бачить {files}",
+        "projects.copySeenNote": "У git не додавайте: внесіть до .gitignore і закомітьте .gitignore, інакше копію не вдасться влити.",
+        "projects.copyOpen": "Відкрити копію"
+      }
+    }
+  },
+  {
+    "id": "D-091",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "projects.leftSession",
+      "keys": {
+        "projects.leftLast": "У проєкті цих файлів налаштувань уже немає, останні — в копії. Скопіюйте їх у проєкт: {files}"
+      }
+    }
+  },
+  {
+    "id": "D-091",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "worktree.err25",
+      "keys": {
+        "worktree.err26": "git у копії бачить файли налаштувань, яких у git проєкту немає або там інша версія: {list}. Вони не мають потрапити в історію проєкту, тому нічого не змінено. Додайте їх до .gitignore у копії й закомітьте .gitignore. Якщо паролів у файлі немає і він потрібен у git, закомітьте його в проєкті. Якщо в git проєкту інша версія, поверніть у копію її",
+        "worktree.err27": "у комітах копії є файли налаштувань, яких у git проєкту немає або там інша версія: {list}. Злиття занесло б їх в історію проєкту, тому нічого не змінено. Якщо файлу в git проєкту немає, додайте його до .gitignore у проєкті й закомітьте .gitignore. Потім зробіть нову копію (kermach copy new) і перенесіть у неї правки агента без цих файлів"
+      }
+    }
+  },
+  {
+    "id": "D-091",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "add": {
+      "k": "files",
+      "root": "<project1>",
+      "files": {
+        ".git/COMMIT_EDITMSG": ["first", ""],
+        ".git/config": [
+          "[core]",
+          "\trepositoryformatversion = 0",
+          "\tfilemode = false",
+          "\tbare = false",
+          "\tlogallrefupdates = true",
+          "\tsymlinks = false",
+          "\tignorecase = true",
+          ""
+        ],
+        ".git/HEAD": ["ref: refs/heads/main", ""],
+        ".git/index": "<git index>",
+        ".git/logs/HEAD": [
+          "0000000000000000000000000000000000000000 <sha1> transcript <transcript@example.invalid> <time> +0000\tcommit (initial): first",
+          ""
+        ],
+        ".git/logs/refs/heads/kermach/alpha-1127-1200": [
+          "0000000000000000000000000000000000000000 <sha1> unknown <runneradmin@runnervm97w80.(none)> <time> +0000\tbranch: Created from HEAD",
+          ""
+        ],
+        ".git/logs/refs/heads/main": [
+          "0000000000000000000000000000000000000000 <sha1> transcript <transcript@example.invalid> <time> +0000\tcommit (initial): first",
+          ""
+        ],
+        ".git/objects/b5/f49c19a3be9bcc62bcf3a93dd6fa04a6c90f80": "<git object>",
+        ".git/objects/<sha1>": "<git object>",
+        ".git/objects/cd/c043ab903d727c32236977b5a5698aa8bc77a3": "<git object>",
+        ".git/refs/heads/kermach/alpha-1127-1200": ["<sha1>", ""],
+        ".git/refs/heads/main": ["<sha1>", ""],
+        ".git/worktrees/alpha-1127-1200/commondir": ["../..", ""],
+        ".git/worktrees/alpha-1127-1200/gitdir": ["<project1>-копии/alpha-1127-1200/.git", ""],
+        ".git/worktrees/alpha-1127-1200/HEAD": ["ref: refs/heads/kermach/alpha-1127-1200", ""],
+        ".git/worktrees/alpha-1127-1200/index": "<git index>",
+        ".git/worktrees/alpha-1127-1200/kermach-settings.json": {},
+        ".git/worktrees/alpha-1127-1200/logs/HEAD": [
+          "0000000000000000000000000000000000000000 <sha1> unknown <runneradmin@runnervm97w80.(none)> 1795780800 +0000",
+          "<sha1> <sha1> unknown <runneradmin@runnervm97w80.(none)> <time> +0000\treset: moving to HEAD",
+          ""
+        ],
+        ".git/worktrees/alpha-1127-1200/ORIG_HEAD": ["<sha1>", ""],
+        "README.md": ["# alpha", ""]
+      }
+    }
+  },
+  {
     "id": "D-034",
     "session": "start",
     "launch": 0,
@@ -27715,7 +27865,7 @@
     "unlog": "[<pid>] вызов tabIcons:list отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
   },
   {
-    "id": "D-089",
+    "id": "D-098",
     "session": "settings",
     "launch": 0,
     "step": "language-uk",
@@ -27756,7 +27906,7 @@
     }
   },
   {
-    "id": "D-089",
+    "id": "D-098",
     "session": "settings",
     "launch": 0,
     "step": "language-uk",
@@ -27818,7 +27968,7 @@
     }
   },
   {
-    "id": "D-089",
+    "id": "D-098",
     "session": "settings",
     "launch": 0,
     "step": "language-uk",
@@ -27837,7 +27987,7 @@
     }
   },
   {
-    "id": "D-089",
+    "id": "D-098",
     "session": "settings",
     "launch": 0,
     "step": "language-uk",
@@ -29625,6 +29775,342 @@
         "dialogs.uiGlassLight",
         "dialogs.uiGlassDark"
       ]
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.tplBuilt",
+      "keys": {
+        "roadmap.tplKind": "Шаблон виду роботи"
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.pl.cap",
+      "keys": {
+        "roadmap.pl.de": "Deutsch"
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.pl.done",
+      "keys": {
+        "roadmap.pl.en": "English"
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "agents",
+    "launch": 0,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "plugins",
+    "launch": 0,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "plugins",
+    "launch": 0,
+    "step": "credits-on",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "error": "плагин credits выключен"
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "plugins",
+    "launch": 0,
+    "step": "credits-on",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "project-three-tabs",
+    "launch": 0,
+    "step": "open",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "project-three-tabs",
+    "launch": 1,
+    "step": "reopen",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "create",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p3>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-093",
+    "session": "projects-window",
+    "launch": 0,
+    "step": "copy",
+    "pages": "next",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p4>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["credits", "i18n", ["ru"]],
+      "answer": {
+        "dict": {
+          "$file": "plugins/credits/i18n.ru.json"
+        }
+      }
+    }
+  },
+  {
+    "id": "D-094",
+    "session": "agents",
+    "size": ["term:list", "term:create", "term:resize", "term:log"]
+  },
+  {
+    "id": "D-094",
+    "session": "crooked-ipc",
+    "size": ["term:list"]
+  },
+  {
+    "id": "D-094",
+    "session": "plugins",
+    "size": ["term:list"]
+  },
+  {
+    "id": "D-094",
+    "session": "project-three-tabs",
+    "size": ["term:list", "term:create", "term:resize", "term:attach", "term:log"]
+  },
+  {
+    "id": "D-094",
+    "session": "projects-window",
+    "size": ["term:list"]
+  },
+  {
+    "id": "D-095",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "close.linkNoLine",
+      "keys": {
+        "answer.badArg": "не зрозумів аргумент {a}. Відповідь пишіть одним текстом у лапках. Довідка — kermach roadmap --help",
+        "answer.badWord": "не зрозумів аргумент {a}. Якщо це і є відповідь, запишіть її у файл: «{cmd} --text-file відповідь.md», або подайте на вхід команди: «{cmd} -». Лапки навколо одного слова не допомагають. Довідка — kermach roadmap --help",
+        "answer.textFilePlace": "roadmap answer: --text-file ставиться одразу після номера картки, без іншого тексту, наприклад kermach roadmap answer t12 --text-file відповідь.md. Довідка — kermach roadmap --help"
+      }
+    }
+  },
+  {
+    "id": "D-097",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.eff.max",
+      "keys": {
+        "roadmap.first.title": "Картка чекає на перевірку",
+        "roadmap.first.text": "Картка була готова ще до того, як цей проєкт уперше відкрили на цьому комп’ютері, тому Kermach не почав перевірку сам. Якщо перевірка потрібна, натисніть «Перевірити»: перевіряє Claude, і це витрачає ваші ліміти.",
+        "roadmap.first.go": "Перевірити",
+        "roadmap.firstGone": "Картка {id} більше не чекає на перевірку: вона змінилася або перевірка вже почалася"
+      }
+    }
+  },
+  {
+    "id": "D-097",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.cr.model",
+      "keys": {
+        "roadmap.cr.held": "кредити · чекає на вас",
+        "roadmap.cr.heldTitle": "Завдання на кредитах {id} чекає на вас",
+        "roadmap.cr.heldText": "У завданні написано «пройшло», але Kermach не пам’ятає, що його надіслали й закінчили на цьому комп’ютері, або файл завдання відтоді змінився. Перегляньте його. Якщо воно ваше, натисніть «Продовжити»: перевіряльник перегляне копію проєкту, а його зауваження підуть у доопрацювання за ваші кредити.",
+        "roadmap.cr.heldCopy": "Копія проєкту",
+        "roadmap.cr.heldCheck": "Команда перевірки",
+        "roadmap.cr.heldGo": "Продовжити",
+        "roadmap.cr.heldOther": "Тека із завдання — не копія цього проєкту, зроблена для цього завдання. Kermach нічого з нею не робить: не перевіряє й не доопрацьовує. Натисніть «Повернути в чергу», і картку можна буде запустити заново. Завдання й тека залишаться як є.",
+        "roadmap.cr.heldFolder": "Тека із завдання",
+        "roadmap.cr.heldBack": "Повернути в чергу",
+        "roadmap.cr.heldShow": "Показати завдання"
+      }
+    }
+  },
+  {
+    "id": "D-097",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.checkedUnsaved",
+      "keys": {
+        "roadmap.creditsNotOurs": "Перевіряльник знайшов недоробки, але доопрацювання завдання {job} на кредитах не запущено: Kermach не пам’ятає, що це завдання надіслали й закінчили на цьому комп’ютері, або файл завдання відтоді змінився. Перегляньте завдання й натисніть у картці «Продовжити». Зауваження: {rem}",
+        "roadmap.creditsNotKept": "{id} не пішла на кредити: Kermach не зміг зробити запис про неї в папці даних — {why}",
+        "roadmap.creditsStale": "Поки картка була відкрита, завдання {job} змінилося. Перегляньте його ще раз",
+        "roadmap.creditsCopy": "Тека {dir} із завдання на кредитах {job} — не копія цього проєкту, зроблена для цього завдання. Kermach нічого з нею не робить.",
+        "roadmap.creditsCopyAsk": "Git не відповів, чи є тека {dir} із завдання на кредитах {job} копією цього проєкту: {why}."
+      }
     }
   }
 ]

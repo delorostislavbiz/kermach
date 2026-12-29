@@ -1,0 +1,192 @@
+// @ts-check
+'use strict';
+/**
+ * The jobs of Roadmap cards that were sent to credits from this computer, and the agent jobs that were run here: <data>/credits/sent/<project>/cN.json.
+ * The file .kermach/credits/cN.md lies in the folder of the project and may come or change with it (git pull). What goes on
+ * by itself after a job (the card, the checker, the rework) goes on only for the job that is kept here, as it was sent and as it ended here.
+ * A job that ran before this was kept is known by the spending journal: credits-tab.js writes the project, the job and the conversation there at every turn.
+ */
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const projectKey = require('../roadmap/project-key.js');
+
+/** What makes the job what it is. The copy, the conversation and the price change with every run: they are kept by themselves. */
+const FIELDS = ['created', 'card', 'title', 'kind', 'model', 'effort', 'budget', 'files', 'check', 'allow'];
+/** How long a job is kept after its file is gone: a file may be away for a while, on another branch of git. */
+const KEEP_MS = 30 * 86400000;
+
+/** @typedef {{ project: string, job: string, card: string, mark: string, copy: string, session: string, spent: number, ok: boolean, at: number }} Sent ok: the last run was here and passed; spent: on reworks, $ */
+/** @typedef {{ id: string, head: Record<string, string>, body: string }} Job */
+
+/** @param {string} dir @param {string} dataDir */
+const folderOf = (dir, dataDir) => path.join(dataDir, 'credits', 'sent', projectKey.nameOf(dir));
+
+/** @param {string} dir @param {string} dataDir @param {string} id @returns {Sent | null} */
+function kept(dir, dataDir, id) {
+  try {
+    const r = JSON.parse(fs.readFileSync(path.join(folderOf(dir, dataDir), `${id}.json`), 'utf8'));
+    return r && r.project === projectKey.keyOf(dir) && r.job === id ? r : null;
+  } catch { return null; }
+}
+
+/** @param {string} dir @param {string} dataDir @param {Sent} rec */
+function put(dir, dataDir, rec) {
+  const file = path.join(folderOf(dir, dataDir), `${rec.job}.json`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(rec, null, 2)}\n`);
+  fs.renameSync(tmp, file);
+}
+
+/** @param {unknown} v */
+const sum = (v) => crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
+/** The job without its reworks: they are added at the end of the text. @param {Job} j */
+const markOf = (j) => sum([FIELDS.map((k) => j.head[k] || ''), j.body.replace(/\r\n/g, '\n').split(/^## Доработка \d+ · /m)[0].trim()]);
+/** What the person sees before the press: the job, its copy and its conversation. @param {Job} j */
+const seenOf = (j) => sum([markOf(j), j.head.copy || '', j.head.branch || '', j.head.session || '']);
+
+/** @param {string} dir @param {string} dataDir @param {Job} j @param {Partial<Sent>} [ch] */
+function write(dir, dataDir, j, ch) {
+  put(dir, dataDir, { project: projectKey.keyOf(dir), job: j.id, card: j.head.card || '', mark: markOf(j), copy: '', session: '', spent: 0, ok: false, at: Date.now(), ...ch });
+}
+
+/** A card was sent from here. @param {string} dir @param {string} dataDir @param {Job & { file: string }} j */
+function send(dir, dataDir, j) {
+  write(dir, dataDir, j);
+  tidy(dir, dataDir, j);
+}
+
+/** What is kept of jobs whose files are long gone is dropped. @param {string} dir @param {string} dataDir @param {{ file: string }} j */
+function tidy(dir, dataDir, j) {
+  try {
+    const folder = folderOf(dir, dataDir);
+    const there = new Set(fs.readdirSync(path.dirname(j.file)));
+    for (const n of fs.readdirSync(folder)) {
+      const id = path.basename(n, '.json');
+      const old = there.has(`${id}.md`) ? null : kept(dir, dataDir, id);
+      if (old && Date.now() - old.at > KEEP_MS) fs.rmSync(path.join(folder, n), { force: true });
+    }
+  } catch { /* next time */ }
+}
+
+/** The person has looked at a job that ended elsewhere and lets it go on. @param {string} dir @param {string} dataDir @param {Job} j @param {number} spent */
+const accept = (dir, dataDir, j, spent) => write(dir, dataDir, j, { copy: j.head.copy || '', session: j.head.session || '', spent, ok: true });
+
+/** The person has changed the job, or runs it as it is now; nothing for a job that was not sent from here. @param {string} dir @param {string} dataDir @param {Job} j */
+function renew(dir, dataDir, j) {
+  const r = kept(dir, dataDir, j.id);
+  if (r && r.mark !== markOf(j)) put(dir, dataDir, { ...r, mark: markOf(j), ok: false });
+}
+
+/**
+ * A run of an agent job begins here, as the job is now. It is kept for a job without a card too: later its file may name one, with another ceiling and check.
+ * Not kept: the spending journal will answer for it, and the answer is why. @param {string} dir @param {string} dataDir @param {Job & { file: string }} j @param {{ copy: string, session: string }} at @param {number} spent on reworks, by the file
+ */
+function begin(dir, dataDir, j, at, spent) {
+  try {
+    const r = kept(dir, dataDir, j.id);
+    write(dir, dataDir, j, { ...at, spent: r ? r.spent : spent });
+    if (!r) tidy(dir, dataDir, j);
+    return '';
+  } catch (e) { return `запись о запуске не сохранена: ${e instanceof Error ? e.message : e}`; }
+}
+
+/**
+ * A run ended here; nothing for a job of which nothing is kept. Not kept: the card will wait for the person, and the answer is why.
+ * @param {string} dir @param {string} dataDir @param {string} id @param {Partial<Sent>} ch @param {number} [cost] of a rework that ended
+ */
+function ran(dir, dataDir, id, ch, cost = 0) {
+  try {
+    const r = kept(dir, dataDir, id);
+    if (r) put(dir, dataDir, { ...r, ...ch, spent: r.spent + cost, at: Date.now() });
+    return '';
+  } catch (e) { return `запись о запуске не сохранена: ${e instanceof Error ? e.message : e}`; }
+}
+
+/** What is not as it was: '' nothing, or nothing is kept of the job. Without a card nothing goes on by itself, and the person may change the file. After "Accept" and "Reject" there is no copy. @param {string} dir @param {string} dataDir @param {Job} j @returns {'' | 'job' | 'copy'} */
+function changed(dir, dataDir, j) {
+  const r = kept(dir, dataDir, j.id);
+  if (!r) return '';
+  if (r.mark !== markOf(j) && (r.card || j.head.card)) return 'job';
+  return j.head.copy && (j.head.copy !== r.copy || (j.head.session || '') !== r.session) ? 'copy' : '';
+}
+
+/** What was read of a spending journal: up to where, the beginning of a line, and the projects of every job and conversation. @typedef {{ size: number, rest: Buffer, turns: Map<string, Set<string>> }} Journal */
+/** @type {Map<string, Journal>} */
+const journals = new Map();
+/** The data folders whose journal was read at least once, as far as the disk gave it. @type {Set<string>} */
+const readOnce = new Set();
+/** The journal is read by one at a time. */
+let reading = Promise.resolve();
+
+/** @param {string} job @param {string} session */
+const turnOf = (job, session) => `${job} ${session}`;
+
+/** @param {Journal} seen @param {string} line */
+function note(seen, line) {
+  if (!line.includes('"job"')) return;
+  try {
+    const r = JSON.parse(line);
+    if (r.kind !== 'success' || !r.job || !r.session || typeof r.project !== 'string' || !r.project) return;
+    const turn = turnOf(r.job, r.session);
+    seen.turns.set(turn, (seen.turns.get(turn) || new Set()).add(r.project));
+  } catch { /* a damaged line */ }
+}
+
+/** What was added to the spending journal since the last time; the first time all of it. @param {string} dataDir @returns {Promise<void>} */
+function look(dataDir) {
+  const next = async () => {
+    const file = path.join(dataDir, 'credits', 'journal.jsonl');
+    let size = 0;
+    try { ({ size } = await fs.promises.stat(file)); } catch { /* no journal */ }
+    let seen = journals.get(dataDir);
+    if (!seen || size < seen.size) journals.set(dataDir, seen = { size: 0, rest: Buffer.alloc(0), turns: new Map() });
+    if (size === seen.size) return;
+    try {
+      for await (const part of fs.createReadStream(file, { start: seen.size, end: size - 1 })) {
+        const data = Buffer.concat([seen.rest, part]);
+        const end = data.lastIndexOf(10) + 1;
+        for (const line of data.toString('utf8', 0, end).split('\n')) note(seen, line);
+        seen.rest = data.subarray(end);
+        seen.size += part.length;
+      }
+    } catch { /* the rest next time */ }
+  };
+  reading = reading.then(next, next).then(() => { readOnce.add(dataDir); });
+  return reading;
+}
+
+/** Whether the journal was read: before that nobody knows. @param {string} dataDir */
+const looked = (dataDir) => readOnce.has(dataDir);
+
+/** By the spending journal (look): this conversation of the job had a turn of claude here, in this project, and it succeeded. @param {string} dir @param {string} dataDir @param {Job} j */
+function inJournal(dir, dataDir, j) {
+  const seen = journals.get(dataDir);
+  const projects = seen && j.head.session ? seen.turns.get(turnOf(j.id, j.head.session)) : null;
+  return !!projects && [...projects].some((p) => projectKey.same(p, dir));
+}
+
+/** The job is of this computer: it is kept here with this copy and conversation, or the spending journal has it. @param {string} dir @param {string} dataDir @param {Job} j */
+const known = (dir, dataDir, j) => (has(dir, dataDir, j.id) ? !changed(dir, dataDir, j) : inJournal(dir, dataDir, j));
+
+/** Something is kept of the job. @param {string} dir @param {string} dataDir @param {string} id */
+const has = (dir, dataDir, id) => !!kept(dir, dataDir, id);
+
+/** The job passed here, and its file is still the same; if nothing is kept of it, the spending journal answers (look). @param {string} dir @param {string} dataDir @param {Job} j @param {number} spent on reworks, by the file */
+function passed(dir, dataDir, j, spent) {
+  const r = kept(dir, dataDir, j.id);
+  if (!r) return j.head.status === 'прошло' && inJournal(dir, dataDir, j);
+  return r.ok && j.head.status === 'прошло' && !changed(dir, dataDir, j) && spent > r.spent - 1e-4;
+}
+
+/** The refusal to run a job of a card that is not as it was sent; '' for none. @param {string} dir @param {string} dataDir @param {Job} j */
+function refusal(dir, dataDir, j) {
+  const r = kept(dir, dataDir, j.id);
+  const what = r && (r.card || j.head.card) ? changed(dir, dataDir, j) : '';
+  if (!what) return '';
+  return what === 'job' ? `${j.id}: файл задания изменился после того, как карту отправили на кредиты. Посмотрите его и нажмите запуск в панели «Кредиты»`
+    : `${j.id}: в файле задания другая копия проекта или другой разговор, не те, что были здесь. Отправьте карту на кредиты заново`;
+}
+
+module.exports = { send, accept, renew, begin, ran, changed, refusal, look, looked, has, known, passed, seenOf };

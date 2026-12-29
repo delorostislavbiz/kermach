@@ -95,8 +95,8 @@ code. In channel `next` the new projects window is the default since S5, the new
     is within +10 % (#243), on the minimal page. The project window passed on
     25.12.2026 (`docs/migration-05-measure-desktop.md` §12). Channel `next` has no speed
     gate; both windows are measured on the stable flip build (`docs/answers-05-s9.md` §3.1, §3.2).
-- [ ] **Releases:** the stable flip of both windows is published, and the removals are published.
-  - Done: the stable flip is published, 1.3.0 (26.12.2026). The removals are in `main` (S10) and go out with 1.4.0.
+- [x] **Releases:** the stable flip of both windows is published, and the removals are published.
+  - Done: the stable flip is published, 1.3.0 (26.12.2026). The removals (S10) are published with 1.4.0 (28.12.2026).
 - [ ] **Docs:** the report (English and Ukrainian), ADR 0009, `architecture.md`, the register, the inventory and
       `for-context.md`.
   - Done: this report and its Ukrainian copy, the register (D-032 to D-070), the inventory (#120); `for-context.md`
@@ -3200,7 +3200,7 @@ The install smoke of the next release updates from 1.3.0 too: `release-stable.ym
   agreed to the upgrade: it comes after S10, in a pull request of its own.
 - **The build was not measured against a fresh 1.1.1.** The short measurement has no such side (`docs/answers-05-s10.md` §6).
 
-### The requests merged after #424 (24.12–26.12, UTC)
+### The requests merged after #424 (24.12–28.12, UTC)
 
 | Request | What | Merge | Run of `main` | |
 |---|---|---|---|---|
@@ -3209,11 +3209,25 @@ The install smoke of the next release updates from 1.3.0 too: `release-stable.ym
 | #430 | Rostyslav's answers to the list of parity | `b9c8410` | none, only `.md` files | — |
 | #431 | one planned hour replaces the days of use | `cad374a` | none by the merge, only `.md` files; the daily run on this commit is 51916029212 | green |
 | #417 | channel stable opens both windows on their new pages | `36b5b71` | 51951027996 | green |
+| #433 | 1.3.0 is published: the release pin, 1.4.0, S9 closed | `e188899` | 51987499171 | green |
+| #434 | the packages of the terminal page are dev dependencies | `eb40d04` | 51992669093 | green |
+| #435 | `perf-memory`: longer waits, and what a tab holds when its output does not end | `416b431` | 51994291157 | green |
+| #438 | the owners' answers on 1.4.0 and the new look (theirs) | `e2ef4f9` | none, only `.md` files | — |
+| #437 | Effect 4.2.2 for every effect package | `cf8ab4d` | 52012300701 | green |
+| #436 | three themes: Termius Dark, Light and Dark (D-090) | `4f24e5b` | 52013963777 | green |
+| #439 | tools: vite-plus 1.12.0 with @effect/tsgo 0.80.0, pnpm 12.31.0 | `e643350` | 52014585840 | green |
+| #441 | `dev.mjs`: the app's windows on Vite, with Effect UI's devtools | `8585df1` | 52023034906 | green |
+| #440 | the texts of the plugins' window parts are English in the code (D-093) | `ba79cd2` | 52113960323 | green |
+| #442 | 1.4.0: the new look of the windows | `13ee23f` | 52117756155 | green |
+| #444 | the installer smoke: no old key before a round of an old build, and the end of `daemon.log` when it fails (issue #443, closed) | `5c9478d` | 52130154432 | green |
+| #445 | settings files outside git do not get into the history of a project through a copy (D-091) | `184daff` | 52179431234 | green |
+| #446 | the notes of 1.4.0, the missing lines; the couple of hours move to the draft | `43ac27a` | none, only `.md` files | — |
+| #447 | credits and card checks: what is kept on this computer (D-097) | `7e5e166` | 52372727773 | green |
 
 ## S10. The removal of the legacy pages (26.12.2026)
 
-**`main` has no legacy pages any more.** Each window always opens its new page. Nobody has this version installed yet: it is
-published with the next release, 1.4.0, which waits for the use of 1.3.0 (the owners, 26.12.2026). The way back to the old
+**`main` has no legacy pages any more.** Each window always opens its new page. It is
+published with 1.4.0 (28.12.2026, tag `v1.4.0` on `7e5e166`; the runs on the tag, 52376308085 and 52376308315, are green). The way back to the old
 windows is 1.3.0. A fix of 1.3.x is made on `release/1.3.x` from the tag `v1.3.0` and cherry-picked to `main` (plan §5).
 
 - **Part A, #427** (merge `13610d8`): what the legacy pages answered and painted is recorded as data, in
@@ -3322,6 +3336,7 @@ violation, `theme.css`, `data-ready`, a bridge call answered, a clean `main.log`
 
 1. **Answered (15.12): (a), split in two.**
    - The plugins' window parts that run in the app's pages: in S10, with the new pages' i18n.
+     Done after the removal, as a request of its own (`docs/answers-05-s10.md` §2.6): the row D-093 of the register.
    - The plugins' own windows (`page.js`, `side.js`, `editor.js` of automations, tasks, dashboard and the snapshot
      editor): after 05, with those windows (plan §8).
    - The journal line that S3 changed in `main/i18n.ts` («тексты по-русски» → «тексты из кода») is D-035.

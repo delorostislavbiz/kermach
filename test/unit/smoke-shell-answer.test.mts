@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vite-plus/test';
 
-const { shellAnswer, pageSize } = createRequire(import.meta.url)('../smoke/shell-answer.cjs');
+const { shellAnswer, pageSize, prompted } = createRequire(import.meta.url)('../smoke/shell-answer.cjs');
 
 /** The check over a screen that shows `screens` one after another and then stays at the last; the clock is made up. */
 async function run(screens: string[], readMs = 0) {
@@ -29,6 +29,15 @@ describe('app smoke: «shell tab answers»', () => {
     for (const screen of ['', PROMPT, `${PROMPT}echo smoke-marker`])
       expect(await run([screen])).toMatchObject({ ok: false, reads: 20, now: 10_000 });
   });
+  it('is green when the terminal has cut the typed marker at its right edge: the rows are read as one line', async () => {
+    // A tab of 72 columns, as CI had it: the prompt takes 66 of them.
+    const place = String.raw`C:\Users\RUNNER~1\AppData\Local\Temp\kermach-smoke-iOMmKb\project>`;
+    const typed = `Microsoft Windows [Version 10.0.26100.34034]\n\n${place}echo s\nmoke-marker`;
+    expect(await run([`${typed}\nsmoke-marker\n\n${place}`])).toMatchObject({ ok: true, extra: '' });
+    expect(await run([typed])).toMatchObject({ ok: false });
+    // An answer written over the rest of a cut line (#172) is still a failure.
+    expect(await run([`${place}echo s\nsmoke-marker`])).toMatchObject({ ok: false });
+  });
   it('a failure says how long it waited and what it read, on one line', async () => {
     const screen = `${PROMPT}echo smoke-marker`;
     const r = await run([screen], 30);
@@ -48,6 +57,19 @@ describe('app smoke: «shell tab answers»', () => {
     expect(extra).toContain('the screen, 5011 characters, its last 2000: "xxx');
     expect(extra).toMatch(/x last"$/);
     expect(extra.length).toBeLessThan(2200);
+  });
+});
+
+describe('smoke: the prompt of PowerShell on the screen', () => {
+  const place = String.raw`PS C:\Users\RUNNER~1\AppData\Local\Temp\kermach-smoke-pages-iOMmKb\temp-agent\project>`;
+  it('is seen on one row, and when the terminal has cut it at its right edge', () => {
+    expect(prompted(`Windows PowerShell\n\n${place} `)).toBe(true);
+    for (const at of [2, 20, 72, place.length - 1])
+      expect(prompted(`Windows PowerShell\n\n${place.slice(0, at)}\n${place.slice(at)}\n`), `cut at ${at}`).toBe(true);
+  });
+  it('is not seen while there is none, or while a command is typed after it', () => {
+    for (const text of ['', 'Windows PowerShell\n', `${place} dir`, `${place} dir\n one\n two`])
+      expect(prompted(text), text).toBe(false);
   });
 });
 

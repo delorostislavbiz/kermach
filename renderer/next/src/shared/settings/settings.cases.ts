@@ -4,7 +4,7 @@ import { Effect, Layer } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
 import { Case } from 'effect/ui/testing';
 import { makeFake, type FakeHandler } from '../../adapter/fake.ts';
-import { pageLayer } from '../../mount.ts';
+import { casePage } from '../../workbench-theme.ts';
 import { settingsAtom, type SettingsValue } from '../settings.ts';
 import { SettingsWindow } from './dialog.ts';
 import { AgentsDialog } from '../agents-dialog.ts';
@@ -51,7 +51,7 @@ export const settingsPage = (
     ...handlers,
   });
   const read = Effect.map(AtomRegistry.AtomRegistry, (registry) => registry.set(settingsAtom, now));
-  return Layer.effectDiscard(read).pipe(Layer.provideMerge(pageLayer(fake.layer)));
+  return Layer.effectDiscard(read).pipe(Layer.provideMerge(casePage(fake.layer)));
 };
 /** What the window gives a section. */
 export const SECTION: SectionProps = { shown: true, plugins: pluginsOf(PLUGINS), enters: 0, came: 2 };

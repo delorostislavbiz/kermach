@@ -11,6 +11,7 @@ import * as fast from './roadmap-check-fast.mts';
 const require = createRequire(import.meta.url);
 const cp: typeof import('node:child_process') = require('node:child_process');
 const credits = require('../../plugins/credits/main.js');
+const origin = require('../../plugins/credits/origin.js');
 const MODULE = path.join(import.meta.dirname, '..', '..', 'plugins', 'roadmap', 'check-run.js');
 const WIN = process.platform === 'win32';
 const FLAG = 'СТОП-НАГРУЗКА.txt';
@@ -636,28 +637,29 @@ const cardFile = (id: string, o: Card) =>
   `---\nid: ${id}\nphase: f1\nstatus: в очереди\nkind: сделать\nagent: claude\nmodel: sonnet\ndepends: []\nhuman: без человека\ncreated: 2026-12-01 09:00\n${o.run ? `check_run: ${o.run}\n` : ''}${o.heavy ? 'check_heavy: да\n' : ''}---\n# Card ${id}\nЧто сделать: one line.\nЗачем: a check.\nФайлы: \`${id}.txt\`.\nКак проверить: ${o.words ? `\`${o.words}\`` : 'in words'}.\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
 type Card = { run?: string; words?: string; heavy?: boolean };
 
-/** The board of a project and its jobs on credits; the copy of a job is a folder with the same files. */
+/** The board of a project and its first job on credits, c1, which has its copy of the project already, as after a run here. */
 function board(cards: Record<string, Card>) {
   const project = path.join(dir, 'shop');
   const copy = path.join(dir, 'copy');
   const root = path.join(project, '.kermach', 'roadmap');
   const data = path.join(dir, 'data');
   const mine = path.join(data, 'plugins-data', 'roadmap');
-  for (const d of [root, mine]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [mine, path.join(project, 'test')]) fs.mkdirSync(d, { recursive: true });
+  for (const [n, code] of Object.entries({ ok: 0, red: 3 }))
+    fs.writeFileSync(
+      path.join(project, 'test', `${n}.cjs`),
+      `require('fs').writeFileSync('ran-${n}', ''); console.log('the end of ${n}'); process.exitCode = ${code};`,
+    );
+  const branch = 'kermach/credits-c1';
+  fast.gitCommitted(project, branch);
+  cp.execFileSync('git', ['worktree', 'add', '-q', copy, branch], { cwd: project, stdio: 'ignore', windowsHide: true });
+  fs.mkdirSync(root, { recursive: true });
   fs.writeFileSync(
     path.join(root, 'f1.md'),
     '---\nid: f1\nstatus: идёт\n---\n# Phase\nЦель: a phase of the test.\nПризнаки готовности:\n- [ ] one\n',
   );
   const file = (id: string) => path.join(root, `${id}.md`);
   for (const [id, o] of Object.entries(cards)) fs.writeFileSync(file(id), cardFile(id, o));
-  for (const at of [project, copy]) {
-    fs.mkdirSync(path.join(at, 'test'), { recursive: true });
-    for (const [n, code] of Object.entries({ ok: 0, red: 3 }))
-      fs.writeFileSync(
-        path.join(at, 'test', `${n}.cjs`),
-        `require('fs').writeFileSync('ran-${n}', ''); console.log('the end of ${n}'); process.exitCode = ${code};`,
-      );
-  }
   agentDir = path.join(dir, 'agent');
   fs.mkdirSync(agentDir);
   fs.writeFileSync(path.join(agentDir, 'agent.cjs'), AGENT);
@@ -681,7 +683,12 @@ function board(cards: Record<string, Card>) {
     notify: () => {},
   });
   stops.push(() => api.stop('test'));
-  const jobFile = (job: string) => path.join(project, credits.DIR, `${job}.md`);
+  /** The job has run here before, in this copy. */
+  const placed = (job: string) => {
+    credits.patchHead(path.join(project, credits.DIR, `${job}.md`), { copy, branch });
+    expect(origin.ran(project, data, job, { copy })).toBe('');
+    return job;
+  };
   const b = {
     copy,
     project,
@@ -698,9 +705,9 @@ function board(cards: Record<string, Card>) {
     send: async (id: string) => {
       const r = await api.handle('creditsSend', id);
       expect(r.error).toBeUndefined();
-      credits.patchHead(jobFile(r.id), { copy, branch: 'none' });
-      return String(r.id);
+      return placed(String(r.id));
     },
+    placed,
     run: (job: string, o: object = {}) => credits.run(project, job, { dataDir: data, turn, ...o }),
     /** What the agents were given. */
     agents: () => lines(path.join(agentDir, 'jobs.jsonl')).map((l) => JSON.parse(l)),
@@ -803,7 +810,6 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
 
   it('leaves the result for the window, about the files of the copy', async () => {
     const b = board({ t1: { run: 'node test/ok.cjs' } });
-    fast.gitInit(b.copy);
     const job = await b.send('t1');
     await b.allow('t1');
     expect((await b.run(job)).status).toBe('прошло');
@@ -967,8 +973,7 @@ describe('the check of a card on credits', { timeout: 40000 }, () => {
   it('goes as before in a job that has no card: the person wrote the command', async () => {
     const b = board({ t1: {} });
     const job = credits.add(b.project, { title: 'by hand', kind: 'агент', check: 'node test/ok.cjs' });
-    credits.patchHead(path.join(b.project, credits.DIR, `${job}.md`), { copy: b.copy, branch: 'none' });
-    expect(await b.run(job)).toMatchObject({ status: 'прошло' });
+    expect(await b.run(b.placed(job))).toMatchObject({ status: 'прошло' });
     expect(b.ran()).toEqual(['ok']);
   });
 

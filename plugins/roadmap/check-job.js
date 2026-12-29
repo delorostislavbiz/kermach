@@ -31,8 +31,8 @@ const passedBy = (c, shown, job) => !!job && job.head.status === 'прошло' 
 /**
  * The check of a job was repeated by the person and has passed: the job is written as passed, so that it can be accepted. The
  * answer is false if there is nothing to carry over to the card.
- * @param {{ jobs: () => Record<string, any>, runs: () => Record<string, any>, seen: (j: any) => boolean, patchHead: (file: string, ch: Record<string, string>) => void }} d
- *   seen: the result of this job is in the card already
+ * @param {{ jobs: () => Record<string, any>, runs: () => Record<string, any>, seen: (j: any) => boolean, ran: (id: string) => string, patchHead: (file: string, ch: Record<string, string>) => void }} d
+ *   seen: the result of this job is in the card already; ran: the job is kept as passed on this computer (../credits/origin.js), the answer is why it is not
  */
 const passer = (d) => (/** @type {string} */ id, /** @type {string} */ job, /** @type {string} */ line) => {
   const j = d.jobs()[id], r = d.runs()[id];
@@ -40,6 +40,9 @@ const passer = (d) => (/** @type {string} */ id, /** @type {string} */ job, /** 
   // It was written before, and the window was closed before the card got it.
   if (j.head.status === 'прошло') return !d.seen(j);
   if (j.head.status !== 'не прошло') return false;
+  // Before the file: the card takes over only a job that is kept as passed here.
+  const lost = d.ran(j.id);
+  if (lost) throw new Error(lost);
   d.patchHead(j.file, { status: 'прошло', result: `прошло: проверка прошла (${line})`.replace(/\s+/g, ' ').slice(0, 600), need: '', closed: board.stamp() });
   return true;
 };

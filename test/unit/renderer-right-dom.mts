@@ -51,6 +51,8 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
   const pressed: string[] = [];
   /** The width of the panel's strip and of each of its captions. */
   const size = { room: 600, tab: 100, main: 1400 };
+  /** The border of the middle and the right panel, and the margins at the left and the right of a panel. */
+  const frame = { border: 0, margins: {} as Record<string, readonly [number, number]> };
   const rect = () => ({ left: 700, top: 40, width: size.room });
   const badge = {
     hidden: false,
@@ -69,6 +71,15 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
       return !panels.some((p) => !p.hidden);
     },
     getBoundingClientRect: rect,
+    get clientLeft() {
+      return frame.border;
+    },
+    get clientTop() {
+      return frame.border;
+    },
+    get clientWidth() {
+      return size.room - 2 * frame.border;
+    },
   };
   const sideRows = rows.map(([id, text]): SideRow => ({
     id,
@@ -112,13 +123,26 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
   const win = Object.assign(new EventTarget(), {
     Theme: { onChange: (cb: () => void) => (themed.add(cb), () => void themed.delete(cb)) },
     devicePixelRatio: 1,
-    getComputedStyle: () => ({ columnGap: '0', paddingLeft: '0', paddingRight: '0' }),
+    getComputedStyle: (el: { readonly id?: string }) => {
+      const [left, end] = frame.margins[el.id ?? ''] ?? [0, 0];
+      const border = el.id === 'center' ? `${frame.border}px` : '0px';
+      return {
+        columnGap: '0',
+        paddingLeft: '0',
+        paddingRight: '0',
+        marginLeft: `${left}px`,
+        marginRight: `${end}px`,
+        borderLeftWidth: border,
+        borderRightWidth: border,
+      };
+    },
   });
   const html = { classList: classes(), dataset: {} as Record<string, string> };
   const byId: Record<string, unknown> = {
     right,
     sideFoot,
     rtabs,
+    center: { id: 'center' },
     main: {
       get clientWidth() {
         return size.main;
@@ -186,6 +210,9 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
     run,
     pressed,
     size,
+    frame,
+    /** The place of the strip over the panel. */
+    strip: () => [rtabs.style['left'], rtabs.style['top'], rtabs.style['width']],
     badge,
     html: html.classList,
     width: () => right.style['width'],

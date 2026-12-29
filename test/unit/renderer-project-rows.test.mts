@@ -564,11 +564,26 @@ describe('renderer/next: the rows of the project window, played from their cases
         dom.resized();
         yield* sync;
         expect(dom.width()).toBe('400px');
+        // The gaps around the middle and the right panel are nobody's room: the tab keeps its 400 px beside them too.
+        dom.frame.margins = { center: [8, 8], right: [0, 8] };
+        dom.resized();
+        yield* sync;
+        expect(dom.width()).toBe('376px');
+        dom.frame.border = 1;
+        dom.resized();
+        yield* sync;
+        expect(dom.width()).toBe('374px');
+        dom.frame.border = 0;
         dom.size.main = 1400;
         dom.resized();
         yield* sync;
         expect(dom.width()).toBe('480px');
         expect(written()).toEqual([{ rightWidth: 480 }]);
+        // The strip lies inside the border of the panel, whose left upper corner is at 700, 40.
+        expect(dom.strip()).toEqual(['700px', '40px', '380px']);
+        dom.frame.border = 1;
+        dom.resized();
+        expect(dom.strip()).toEqual(['701px', '41px', '378px']);
       }),
     );
   });

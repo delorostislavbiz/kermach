@@ -18,6 +18,7 @@ All files lie directly in `.kermach\roadmap\`, without subfolders.
 | `counter.json` | number counter | one |
 
 The project overview is `.kermach\обзор.md`, next to the board folder, not inside it: what the agent found out about the project before composing the roadmap, with a source for every fact. The file name `обзор.md` stays Russian: the program looks for it by that name. The program itself does not read the overview.
+The goal of the project is `.kermach\goals\g<N>.md`, also next to the board folder: section "Goal of the project". In the board folder such a file is a "wrong name" error.
 
 Name rules:
 - `<N>` — digits only. `t09.md` and `t9.md` are the same number 9; two such files at once are an error in both.
@@ -80,14 +81,15 @@ Header:
 | `bug_phase` | the card fixes something already accepted: in which phase the bug was accepted, optional (t1637) | `f12`; the phase is unclear — no key. A wrong value is a board remark, the card is still read |
 | `bug_by` | who found the bug in already accepted work, optional (t1637) | `human`, `live run`, `review`. A wrong value is a board remark, the card is still read. A bug found before the phase was accepted gets no mark. The count is the second table of `kermach roadmap stats` |
 | `tested` | kind of check: what the work was tested on, written by `kermach roadmap close --tested` (t1642) | `real`, `fake`, `human only`, several separated by commas. Real is what the human will work with: the real agent, the window, the installer, the site or the server. Fake is a stand-in agent, a stub, a test board. Required by `close` except for reviews and research, also with `--no-file`: missing or wrong value — refusal, code 1. An old card without the field is read as is, the acceptance says "kind of check not given"; a wrong word in the file is a board remark. The meaning is checked by the checker, the program looks only at the field |
-| `check_run` | the command that checks the card, optional | one line, for example `pnpm exec vp test run test/unit/cart.test.mts`. A narrow command: only the files of this card. The program reads it as it is. It runs the command itself: on credits after the agent, for other cards when the card is closed. A card is "done" only after a green check, whatever way "done" came. A red check puts the card "in work" again and the agent sees the end of the output; after three red ones in a row the card is "awaiting answer". Only a human can close a card without a check, in the window. An accepted "done" stays accepted when git takes it out of the file for a while: another branch, `git stash`. On Windows a helper process of PowerShell holds the command; if it does not answer, the command is not started and the card is "awaiting answer". The exception is a "done" that appeared while the window was closed, on a card the program had never seen unfinished with this command: for example, the board came from another person. The program checks such a card only if it is new and its command is already allowed, otherwise "done" stays without a check. Only a human allows the command, in the card of the "Roadmap" window. Under the number of a card the program remembers the command its agent was first started with; the consent of a human to another command replaces it. If the command under this number is not the remembered one, a new consent is needed, even if the board was made anew. The signs `&`, `;`, `<`, `>`, `%`, `^`, `$`, the vertical bar and the backquote are forbidden in it. A word in curly braces, for example `{ts,js}`, is not allowed either: this is how a pattern writes the places that may change. No key — the check is only in words in "How to check"; on credits the program takes the first command in backquotes from there, and that one needs a consent too |
+| `check_run` | the command that checks the card, optional | one line, for example `pnpm exec vp test run test/unit/cart.test.mts`. A narrow command: only the files of this card. The program reads it as it is. The program shows the command to the card agent in its task, and the agent does not change it. It runs the command itself: on credits after the agent, for other cards when the card is closed. A card is "done" only after a green check, whatever way "done" came. A red check puts the card "in work" again and the agent sees the end of the output; after three red ones in a row the card is "awaiting answer". Only a human can close a card without a check, in the window. An accepted "done" stays accepted when git takes it out of the file for a while: another branch, `git stash`. On Windows a helper process of PowerShell holds the command; if it does not answer, the command is not started and the card is "awaiting answer". The exception is a "done" that appeared while the window was closed, on a card the program had never seen unfinished with this command: for example, the board came from another person. The program checks such a card only if it is new and its command is already allowed, otherwise "done" stays without a check. Only a human allows the command, in the card of the "Roadmap" window. Under the number of a card the program remembers the command its agent was first started with; the consent of a human to another command replaces it. If the command under this number is not the remembered one, a new consent is needed, even if the board was made anew. The signs `&`, `;`, `<`, `>`, `%`, `^`, `$`, the vertical bar and the backquote are forbidden in it. A word in curly braces, for example `{ts,js}`, is not allowed either: this is how a pattern writes the places that may change. No key — the check is only in words in "How to check"; on credits the program takes the first command in backquotes from there, and that one needs a consent too |
 | `check_result` | the result of the command from `check_run`, written by the program | one line: `passed — 2026-12-26 10:00`, `failed, code 1 — …`, `not checked: … — …` or `closed by a person without a check — …`, in the language of the board. It is a copy for reading: the result itself is in the data folder of the program, an edit of this line changes nothing |
-| `check_by` | who decides that the work is right, optional | `program` — the command from `check_run` is enough; `checker` — the checker agent; `human`. After a dash — the reason why a command alone cannot check it: `human — judge how the page looks`. A wrong word is a board remark, the card is still read |
+| `check_by` | who decides that the work is right, optional | `program` — the command from `check_run` is enough; `checker` — the checker agent; `human`. After a dash — the reason why a command alone cannot check it: `human — judge how the page looks`. A wrong word is a board remark, the card is still read. The card agent sees who checks and why in its task |
 | `check_heavy` | the check loads the computer: a build, the full set of tests, windows; optional | `yes` or `no`; no key — an ordinary check. Another word is a board remark, the card is still read |
 | `priority` | how important the card is, optional | `high`, `normal` or `low`; no key — not named. Written by whoever composes the card. The program only reads it for now: the order of a wave does not depend on it. A wrong word is a board remark, the card is still read |
 | `priority_why` | why this priority, optional | one line, for example `payment cannot be checked without it` |
 | `complexity` | how hard the card is, optional | `simple` or `complex`; no key — not named. Written by whoever composes the card. The program only reads it for now: the model does not depend on it. A wrong word or no `complexity_why` is a board remark, the card is still read |
 | `complexity_why` | why this complexity; required when `complexity` is there | one line, for example `the cause of the freeze is unknown` |
+| `goal` | the conditions of the project goal that the card brings closer, optional | numbers of conditions through commas: `c1, c3`; no key — none are named. Written by whoever composes the card, by the active goal (the section about the project goal). Not a number — a board remark, the card is read. Whether there is such a condition is checked by `kermach roadmap check` |
 | `draft` | draft, optional (t1325) | `да` — a card of a later phase without "How to check": the "all" and "ready" waves skip it with the reason "draft", "Selected" launches it; the card row in the panel has the mark "draft". No key — an ordinary card. See "Card draft" below |
 | `created` | when it was created | `2026-10-12 11:20` |
 | `closed` | when it was closed, optional | `2026-10-12 15:40`; set by the agent on close, by the window when the status changes to "done". No key — this card gets into the prompt of a neighbouring card of the phase (part 5) only if created later (`created`), and the card row on the board has no time: the file time after `git clone` is wrong |
@@ -195,7 +197,7 @@ This protects against an agent's mistake, not against deception. The agent runs 
 
 ### Card draft (t1325)
 The roadmap is written fully in advance: the first phase as full cards, the rest as drafts. A draft is a card with `draft: да` in the header and `status: queued`.
-It has a title, "What to do", "Why", "Files"; "How to check" is empty or a dash. The details and "How to check" are added at the review after the previous phase: from what was learned in the work.
+It has a title, "What to do", "Why", "Files"; "How to check" is empty or a dash. The details and "How to check" are added at the review after the previous phase: from what was learned in the work. If the header of the passport has `checks: yes`, add `check_run` (the check command) too, or `check_by` with the reason why a command cannot check the card.
 Once added, the `draft` key is removed from the header and the card becomes ordinary. A wave takes it only after that: the agent does not get a card without "How to check".
 Why a field and not a status. A draft is "queued, but not written out". A new status would have to be taught to everyone who reads the status: the card count of a phase, the phase report, `kermach roadmap`, translations, editing in the window. The field is seen only by the wave and by the card row in the panel.
 
@@ -213,10 +215,13 @@ What counts as an error:
 - a review card whose "How to check" lacks the phase criteria: a criterion is found when the text has at least half of its words;
 - `depends` on a card that is not on the board;
 - a dependency loop: t1 waits for t2 and t2 waits for t1 (or longer; a card waiting for itself is a loop too).
+- the passport has `checks: yes` and a card of a phase has no check command (`check_run`) and no reason why a command cannot check it (`check_by: checker — …` or `human — …`; `program` promises a command). A draft and a "done" card do not count.
 If errors are found, the phase wave does not start: under the phase the line "Wave not started: the roadmap check found errors" with the list.
 Only a human may launch with them, with the button "run anyway" in the same line. `kermach roadmap wave fN` then answers with code 4 and lists the errors.
 The "Selected" wave checks only the selected cards: it needs neither the review nor the phase criteria. Continuing an interrupted wave is not checked: it was already launched.
 Once the cards are fixed, the line disappears by itself on the next board read.
+
+`kermach roadmap check` also compares the `goal` keys with the active goal. Errors, code 4: a card that is not "done" names a condition that the goal does not have; there is no active goal; while the project has a goal, an item of the key is not a number or the file of a card is not read. When the goal is not read, the command says so and calls no condition absent. Remarks, which do not change the code: a done card of this goal names a condition that the goal does not have; a card of a dropped condition and, without fN, an open condition that no card of this goal names. The remarks about the file of the active goal are always printed: the line of a condition may have a slip. None of this stops a wave or stands as a line under the phase.
 
 ### Fresh roadmap checker (t1438)
 The program catches errors of form. Errors of content — a card that does not move a phase criterion, a check measuring the wrong goal — are caught by a fresh agent: the builder sees its own mistakes poorly.
@@ -327,6 +332,7 @@ card_skills: нет
 | `card_mcp` | `все` · `никаких` · names separated by commas: `playwright, context7` | MCP servers of the card agent. `никаких` — the claude flag `--strict-mcp-config`. A list — only these servers: the program writes their file itself from the Claude settings (`.claude.json` and the project's `.mcp.json`) and passes it to `--mcp-config`; the file is deleted when the agent's tab has exited. Servers from Claude plugins and claude.ai connectors cannot be found from the list — a card with them will not start: use `все` for them. |
 | `card_skills` | `да` · `нет` | `нет` — skills and "/" commands are off: the claude flag `--disable-slash-commands`. |
 | `card_check` | `да` · `нет` | Card checker (t1330). `да` — a card closed by the agent from "Run" is checked by a separate `claude -p` (sonnet, low, read-only): it sees "What to do", "How to check" and the changes since the start of the card, it does not see the agent's conversation. The result is the line `checked:` in the card. "Needs more work" — the remarks go to the agent's tab, the card is "in progress" again, no more than 3 rounds, after the third — "awaiting answer". "Criteria do not fit" — "awaiting answer". Cards of kind `review` and `research` without a command in "How to check" are not checked. |
+| `checks` | `yes` · `no` | `yes` — every full card of a phase has `check_run` or `check_by` with the reason why a command cannot check it; otherwise the roadmap check calls it an error. The author of a new roadmap sets it. No key or `no` — the board asks for nothing. A wrong word is a board remark. |
 | `check_all` | a command, one line | The check of the whole project at the end of a phase, for example `pnpm run check`. The program runs it when all cards of the phase are done and no agent is at work, for 10 minutes at most. If it fails, the phase is not given to acceptance. It does not run without the consent of the person, who reads and approves it in the passport window. The signs and braces that are not allowed in `check_run` are not allowed here either: the program will not run such a command, and it cannot be approved. Put several checks into one script, for example in `package.json`. No key — no such check |
 
 The values are in the table in Russian; the words of the other board languages are read too: `all`, `none`, `yes`, `no`.
@@ -481,6 +487,79 @@ approved:
 Когда не так: the window is on screen.
 ```
 
+## Goal of the project — `.kermach\goals\g<N>.md`
+
+What result the project is going to and how to tell that it is reached. The file lies next to the board folder, not in it; the sample is `samples-goals.en\g1.md` next to this description.
+No goal — everything works as before.
+
+One goal is active. Old ones stay in the same folder with `status: closed`. Two active goals are an error: the program names both and chooses neither.
+If the file of another goal is not read, the program chooses none either: that one may be active too. Correct the file. A file larger than 256 KB is not read, and the program does not write one.
+
+| Key | What it is | Values |
+|---|---|---|
+| `id` | number, the same as in the file name | `g1` |
+| `status` | state of the goal | `active`, `closed` |
+| `created` | when it was created | `2026-10-10 09:00` |
+| `closed` | when it was closed, optional; set by the program | `2026-12-01 18:20` |
+
+`id` and `status` are required. The program keeps your own keys and sections.
+Body: `# …` is the goal in one line, then the sections:
+
+| Section heading | Key in the program | What is in it |
+|---|---|---|
+| `## Result` | `result` | what there will be at the end, in plain text |
+| `## What must not be sacrificed` | `keep` | what must stay whole on the way to the goal |
+| `## What we do not do` | `avoid` | what does not belong to the project |
+| `## Conditions` | `conditions` | the list of conditions: when all are done, the goal is reached |
+
+A condition is three lines:
+
+```
+- c1: Delivery is recalculated when the city changes
+  Check: program — npm test -- src/cart/city.test.ts
+  State: open
+```
+
+- The number `c<N>` does not change and is not given again. Two conditions with one number are an error, the file is not read.
+- `Check:` — `program` and, after a dash, the command in one line, without quotes around it; or `human` and, after a dash, what to look at. For now the program only reads the command and does not run it.
+- `State:` — `open`; `done 2026-10-14 — what confirms it`; `dropped 2026-10-15 — the reason`. The date may be left out, but what stands after the dash is required for `done` and `dropped`. Both labels may be written in bold: `**State:**` or `**State**:`; an edit leaves them so.
+- A condition that is no longer needed is not deleted but dropped. "Dropped" does not count as done: the score "1 of 2 done" has no dropped ones in it, their number stands apart.
+- If the state is not clear (an unknown word, `dropped` without a reason, no line), the condition counts as open and the program gives a remark. A condition below the list under a heading `## …` of your own is not a condition, there is a remark about it too.
+- A condition starts exactly like this: `- c2: `. A line that only looks like its start (`c2. …`, `c2) …`, `• c2: …`, `— c2: …`, `### c2: …`, `Condition (2): …`, `[v] c2: …`, `a) c2: …`, a list item without a number) is not a condition, but it does not become the rest of the condition above either: what stands under it is not of that condition. It stays in the file, there is a remark about it, and its number `c2` is not given to a new condition. The score names such lines apart: "look like conditions but are not read: 1".
+- A line that starts with a dash, an arrow, another mark, a number with a dot or the words "Condition: …" is a list item too. Do not start the rest of a text with them: add it to the line above. When a condition has a second `Check:` or `State:` under it, the line of plain text above them is taken as the start of another condition.
+- A number mentioned without a colon (`see c2`) is plain text, while `see c2: …` looks like a condition. So is the Cyrillic "с" with a space before a number, unless a colon, a dot, a bracket or a dash follows the number: `с 2 …`.
+- The command and the state are one line each. The text of a condition and what a human looks at may go on over the next lines. The program does not read other lines right under them: it gives a remark about the first one, and an edit leaves them in place. An empty line ends the condition: after it there is free text, without a remark. `Check:` and `State:` after an empty line are free text too.
+
+A person changes the goal and drops conditions. The program does not watch over this yet.
+A card names its conditions with the key `goal`. Each goal numbers its conditions from `c1`, and the key does not name the goal. So the check takes a done card as one of the goal in whose time it was closed (`closed`, without it `created`). When the dates do not show it, the card does not cover a condition of the active goal; if the condition has no other cards, the check names both the condition and that card. A done card of the active goal with a number that the goal does not have is a remark, not an error; the numbers of cards of earlier goals are not compared. A card that is not "done" is taken as one of the active goal: after a change of the goal, look through the keys of such cards.
+To see the goal — `kermach roadmap goal`, another one — `kermach roadmap goal g1`. The command only reads, a card agent may call it too. No goal — the command says so, code 0; two active goals or a file that is not read — code 4. No board but a folder of goals — the goal is read all the same; neither a board nor a folder of goals — code 3. In a project inside another project the nearest one counts: the current folder or the first one above that has a board or a folder of goals.
+
+## List of documents — `.kermach\documents.jsonl`
+
+Reports, reviews and other files of the project that must be found without remembering where they lie. The program keeps only the list: it does not change, move or delete the documents. No list — everything works as before.
+
+One record is one line of JSON. The list is only appended to; for each file the last record about it counts. The program carries your own keys of a record into the next one.
+
+| Key | What it is | Values |
+|---|---|---|
+| `path` | the file from the project folder, with `/`; required | `docs/report.md` |
+| `kind` | the kind, in any words | `report`, `review` |
+| `date` | the date of the document | `2026-10-14`; without `--date` the day of the last change of the file when it was added |
+| `link` | what it is linked to: cards, phases, conditions of the goal | `["t12", "f3", "c1"]` |
+| `old` | outdated | `true`, `false` |
+
+```
+{"path":"docs/report.md","kind":"report","date":"2026-10-14","link":["t12","c1"],"old":false}
+```
+
+- `kermach docs add path [--kind kind] [--link t12,c1] [--date YYYY-MM-DD]` — add a document or change its record: only what is named changes, an empty `--kind` or `--link` clears the field. The numbers of a card, a phase and a condition must exist.
+- `kermach docs list` — all documents, the outdated ones last.
+- `kermach docs find "words"` — a search by words in the file name and in the text, up to 10. Words are compared as in `kermach roadmap find`. A file that is not text or is larger than 1 MB is looked for by its name only, and that is said. In the text of a file that is not UTF-8, as a whole or in places (Windows-1251, for example), words that are not in plain Latin letters and digits may not be found, and that is said too.
+- `kermach docs old path` — mark as outdated, `--off` — take the mark away.
+
+A document is a file inside the project. A path that leads out of the project, by itself or through a link, is not taken; a line of the list with such a path is not read. A file that is gone leaves its record, marked "no file". A line that is not read stays in the file, with a remark about it. A list larger than 1 MB is not read, and the program does not write one. The file of the list itself cannot be added as a document.
+The project is the first folder from the current one upward that has `.kermach`; no board is needed.
+
 ## Board language — `lang:` in the passport (t1429)
 
 Statuses, kinds, field labels and passport sections may be written in one of four languages: `ru`, `uk`, `en`, `de`.
@@ -497,8 +576,9 @@ No line, no passport, or an unknown value — the board is Russian. That is how 
 
 How the program reads:
 - header values (`status`, `kind`, `human`, `check_by`, `check_heavy`, `priority`, `complexity`, for a phase `status` and `health`, for an entry `type` and `how`) — in any of the four languages. If the agent wrote `status: готово` on an English board, the card is "done" all the same;
-- "yes" and "no" in the keys `advisor`, `draft`, `solo`, `card_skills`, `card_check`, `pattern`, `global`, "all" and "none" in `card_mcp` — in any of the four languages too. A change of the board language does not rewrite these lines: they read the same on any board. Older versions of the program understand only the Russian words in them;
+- "yes" and "no" in the keys `advisor`, `draft`, `solo`, `card_skills`, `card_check`, `pattern`, `global`, `checks`, "all" and "none" in `card_mcp` — in any of the four languages too. A change of the board language does not rewrite these lines: they read the same on any board. Older versions of the program understand only the Russian words in them;
 - card and phase field labels (`What to do:`) and passport section headings — in Russian and in the board language. A label of another language is ordinary text: the line «Зачем: …» in an English card does not become the field "Why";
+- the goal of the project (`.kermach\goals\`) — words, section headings and labels, all in any of the four languages. So a change of the board language does not rewrite the goal files. The program writes new lines in the board language;
 - case, "ё" and the kind of apostrophe (`'`, `’`, `ʼ`) do not matter.
 
 How the program writes: new header values and new labels — in the board language. Labels already in the file it does not change.
@@ -553,6 +633,17 @@ Words by language:
 | `низкая` | `низька` | `low` | `niedrig` |
 | `простая` | `проста` | `simple` | `einfach` |
 | `сложная` | `складна` | `complex` | `komplex` |
+| `действует` | `діє` | `active` | `aktiv` |
+| `закрыта` | `закрита` | `closed` | `geschlossen` |
+| `Результат` | `Результат` | `Result` | `Ergebnis` |
+| `Чем нельзя жертвовать` | `Чим не можна жертвувати` | `What must not be sacrificed` | `Was nicht geopfert werden darf` |
+| `Чего не делаем` | `Чого не робимо` | `What we do not do` | `Was wir nicht tun` |
+| `Условия` | `Умови` | `Conditions` | `Bedingungen` |
+| `Проверка` | `Перевірка` | `Check` | `Prüfung` |
+| `Состояние` | `Стан` | `State` | `Zustand` |
+| `открыто` | `відкрито` | `open` | `offen` |
+| `выполнено` | `виконано` | `done` | `erfüllt` |
+| `снято` | `знято` | `dropped` | `gestrichen` |
 | `Что сделать` | `Що зробити` | `What to do` | `Was tun` |
 | `Зачем` | `Навіщо` | `Why` | `Wozu` |
 | `Файлы` | `Файли` | `Files` | `Dateien` |
@@ -586,7 +677,7 @@ Task templates name a board word with the placeholder `{доска:<Russian word
 The number is shared across the project and is given as soon as the card appears, including in the Inbox. It does not change when the card is moved into a phase.
 
 A new card or entry — with a command in the Kermach terminal: `kermach roadmap new t "Title"` or `kermach roadmap new d "Gist" --card t12`. The program issues the number: two agents together will not take the same number.
-Card fields are flags: `--text` — "What to do", `--why` — "Why", `--files` — "Files", `--check` — "How to check" (t1439). Write the check in `--check`, not in `--text`: otherwise "How to check" stays empty and the roadmap check will not let the wave launch. A card in a phase without `--check` is a remark in the command output. The keys `check_run`, `check_by` and `check_heavy` are the flags `--check-run "command"`, `--check-by "human — reason"` and `--check-heavy`; a wrong word in `--check-by` is refused with code 1. The keys `priority`, `priority_why`, `complexity` and `complexity_why` are the flags `--priority high`, `--priority-why "reason"`, `--complexity complex` and `--complexity-why "reason"`; a wrong word and `--complexity` without `--complexity-why` are refused with code 1. A card that fixes something already accepted — `--bug-phase fN --bug-by who`: a wrong value, a phase not on the board and `--bug-phase` without `--bug-by` are refused with code 1 (t1637).
+Card fields are flags: `--text` — "What to do", `--why` — "Why", `--files` — "Files", `--check` — "How to check" (t1439). Write the check in `--check`, not in `--text`: otherwise "How to check" stays empty and the roadmap check will not let the wave launch. A card in a phase without `--check` is a remark in the command output. The keys `check_run`, `check_by` and `check_heavy` are the flags `--check-run "command"`, `--check-by "human — reason"` and `--check-heavy`; a wrong word in `--check-by` is refused with code 1. The keys `priority`, `priority_why`, `complexity` and `complexity_why` are the flags `--priority high`, `--priority-why "reason"`, `--complexity complex` and `--complexity-why "reason"`; a wrong word and `--complexity` without `--complexity-why` are refused with code 1. A card that fixes something already accepted — `--bug-phase fN --bug-by who`: a wrong value, a phase not on the board and `--bug-phase` without `--bug-by` are refused with code 1 (t1637). The key `goal` is the flag `--goal c1,c3`; a condition that the goal does not have, not a number, or no active goal — refusal, code 1.
 
 A new card by hand:
 1. Find the largest number — in `counter.json` and among the `t<N>.md` files.

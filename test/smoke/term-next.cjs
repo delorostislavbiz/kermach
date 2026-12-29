@@ -53,6 +53,7 @@ process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2), before anything of daemon/ is required.
 const guard = require('../guard.cjs');
 const { taken, stillRunning } = require('./tab-ends.cjs');
+const { settled } = require('./settled.cjs');
 guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: process.env.KERMACH_DATA }, 'term-next');
 guard.installNetGuard();
 guard.adopt(String(process.env.KERMACH_PIPE));
@@ -1541,28 +1542,39 @@ const run = async () => {
       await sleep(150);
       wc.sendInputEvent({ type: 'mouseUp', ...at(from.x + by, from.y) });
     };
+    // The panel changes at once, the terminal with a frame, and a hidden window draws about once a second. So each step
+    // waits for the width it expects, the same in the daemon and twice in a row, read after two frames of the page (a
+    // picture of it asks for them). `late`: it did not come in 10 s.
+    const read = async () => {
+      void wc.capturePage(undefined, { stayHidden: true }).catch(() => {});
+      await wc.executeJavaScript('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))');
+      const on = await onScreen();
+      return { panel: (await grip())?.panel, cols: on?.cols, daemon: await daemonCols(on?.sid) };
+    };
+    const widths = async (done) => {
+      const got = await settled(read, (w) => w.cols === w.daemon && done(w));
+      return got.ok ? got.value : { ...got.value, late: true };
+    };
     const closed = !(await grip());
+    const before = await widths(() => true);
     if (closed) await clicks('#rightShow');
-    await until(grip, 40);
-    await sleep(600);
-    const open = { panel: (await grip())?.panel, cols: (await onScreen())?.cols };
+    const open = await widths((w) => !!w.panel && (!closed || w.cols !== before.cols));
     await carryEdge(100);
-    await until(async () => (await onScreen())?.cols > open.cols, 40);
-    await sleep(600);
-    const sid = (await onScreen())?.sid;
-    const narrow = { panel: (await grip())?.panel, cols: (await onScreen())?.cols, daemon: await daemonCols(sid) };
+    const narrow = await widths((w) => w.cols > open.cols);
     await carryEdge(-100);
-    await until(async () => (await onScreen())?.cols === open.cols, 40);
-    const again = { panel: (await grip())?.panel, cols: (await onScreen())?.cols };
+    const again = await widths((w) => w.cols === open.cols);
     check(
       'the edge of the right panel dragged 100 px: the panel is narrower and the terminal has more columns, on the screen and in the daemon; dragged back, as before (P10)',
-      !!open.cols &&
+      !open.late &&
+        !narrow.late &&
+        !again.late &&
+        !!open.cols &&
         Math.abs(open.panel - narrow.panel - 100) <= 2 &&
         narrow.cols > open.cols &&
         narrow.daemon === narrow.cols &&
         Math.abs(again.panel - open.panel) <= 2 &&
         again.cols === open.cols,
-      JSON.stringify({ open, narrow, again }),
+      JSON.stringify({ before, open, narrow, again }),
     );
     // The panel is as it was before: the checks below read what the shells have, and a narrower part breaks its lines.
     if (closed) {

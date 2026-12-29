@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { expect, vi } from 'vite-plus/test';
+import { I18n as RU } from './ru-words.mts';
 
 const PLUGIN = path.join(import.meta.dirname, '..', '..', 'plugins', 'roadmap');
 
@@ -36,7 +37,7 @@ export async function drawn(answer: unknown): Promise<Record<string, string>> {
   const quiet = { addEventListener: nothing, removeEventListener: nothing };
   const createElement = () => made[made.push(fakeElement()) - 1];
   let setup: (host: unknown) => () => void = () => nothing;
-  const I18n = { t: (_key: string, ru: string) => ru, n: () => '', lang: 'ru', onChange: () => nothing };
+  const I18n = { ...RU, lang: 'ru', onChange: () => nothing };
   const page = vm.createContext({
     window: { ...quiet, I18n },
     document: { ...quiet, createElement, head: fakeElement(), body: fakeElement() },

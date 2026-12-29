@@ -18,6 +18,7 @@ Zeilen für den Agenten, die das Programm getrennt von den Prompt-Teilen sendet 
 - `## Пачка` — Anfang des Prompts eines Stapels „ein Agent": `{число}` — wie viele Karten, `{карты}` — ihre Nummern, durch Komma getrennt;
 - `## Советник: два раза` — Zeile einer Karte mit `advisor: да`; `## Советник: перед сдачей` — Zeile einer Karte der Stufe sonnet;
 - `## Ответ человека`, `## Ответ главной сессии` — Zeile in den Tab des Agenten nach `kermach roadmap answer`: `{карта}`, `{ответ}` — Antworttext, `{раздел}` — Überschrift des Antwortabschnitts in der Karte;
+- `## Команда проверки` — die Zeilen einer Karte mit `check_run`: `{команда}` ist der Befehl selbst.
 - `## Замечания проверяющего` — Zeile in den Tab des Agenten, wenn der Prüfer die Karte zurückgegeben hat: `{карта}`, `{круг}`, `{кругов}`, `{замечания}`, `{разбор}` — „ (Analyse: Pfad)" oder leer.
 Zeilen in den Tab gehen als eine Zeile: Zeilenumbrüche im Abschnitt werden zu Leerzeichen. Fehlt so ein Abschnitt in Ihrer Kopie, wird der eingebaute genommen.
 
@@ -56,6 +57,7 @@ Das Sitzungsprotokoll (`SESSION.md`, `SESSION-now.md` und Ähnliches) schreibst 
 
 ### Prüfung vor „fertig"
 - Gibt es einen Befehl in der Übersicht oder im Feld „Wie prüfen" — führe ihn aus. Ohne Lauf die Karte nicht schließen.
+- Die Aufgabe hat die Zeile „Der Prüfbefehl dieser Karte“ — führe genau diesen Befehl aus. Die Kopfzeilen `check_run`, `check_by` und `check_heavy` schreibt der Verfasser der Karte: ändere sie nicht.
 - Kein Befehl (Text, Recherche, Review) — mit Karte und Kanon abgleichen. Nachweis — Datei und Zeilen zu jeder Anforderung der Karte. Eine Nacherzählung ohne Datei und Zeile ist kein Nachweis.
 - Speichere den Nachweis als Datei in `.kermach\proofs\{карта}\`: Befehlsausgabe als Text, eine Seite als Bildschirmfoto. Nenne den Dateipfad in `--proof`. Der Prüfer zählt nur, was er öffnen kann: Worte in der Karte sind kein Nachweis.
 - `close` prüft diese Datei. Fehlt sie oder ist sie älter als der Arbeitsbeginn der Karte (letzter Start, in der zweiten Runde der Beginn der Runde), wird das Schließen mit Code 4 abgelehnt. Nennt „Wie prüfen“ `--only`, muss unter den Dateien eine frische `only-result.txt` sein. Review und Erkundung: Die Datei muss da sein, Frische ist nicht nötig. Aus einer Projektkopie gilt dieselbe Regel.
@@ -142,6 +144,10 @@ Berater: rufe den Berater (Werkzeug advisor) vor der ersten Änderung und noch e
 
 ## Советник: перед сдачей
 Berater: rufe vor dem Schließen der Karte einmal den Berater (Werkzeug advisor) und behebe, was er gefunden hat. Kein Werkzeug advisor — schreib das in „Was erledigt wurde" und arbeite ohne ihn.
+
+## Команда проверки
+Der Prüfbefehl dieser Karte (`check_run` im Kopf der Kartendatei): {команда}
+Führe genau diesen Befehl aus und speichere seine Ausgabe als Nachweis. Ändere weder den Befehl noch die Schlüssel `check_run`, `check_by` und `check_heavy` im Kopf der Kartendatei: die schreibt der Verfasser der Karte. Der Befehl startet nicht oder prüft das Falsche — ändere ihn nicht, sondern frage (Abschnitt „Den Menschen fragen“).
 
 ## Ответ человека
 [Роадмап] {карта}: Antwort des Menschen auf deine Frage — „{ответ}". Vollständig — Abschnitt „{раздел}" am Ende der Karte. Arbeite an der Karte weiter.

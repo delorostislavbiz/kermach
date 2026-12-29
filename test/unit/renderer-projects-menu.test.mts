@@ -29,6 +29,8 @@ const rightClick = (page: Page, id: string, at = { x: 30, y: 40 }) =>
     return page.wait();
   });
 const items = (page: Page) => page.all(Locator.testId('menu.item'));
+/** The shapes of the icon 'check'. */
+const TICK = 'M5 12l5 5 9-10|';
 const choose = (page: Page, id: string) =>
   Effect.suspend(() => {
     Locator.fire(items(page).find((i) => i.attrs['data-id'] === id) as TestHost.TestElement, 'click', {});
@@ -402,6 +404,44 @@ describe('the menu of a project (m05 S5, W11)', () => {
     );
   });
 
+  // divergence: D-091
+  it('a new copy where git sees settings files: they are named first, and the copy opens on the word of the person', async () => {
+    const made = project('a2');
+    let there = false;
+    const handlers: Handlers = {
+      ...GIT,
+      'projects:list': () => listOf(there ? [project('a'), made] : [project('a')]),
+      'projects:copy': () => {
+        there = true;
+        return { ok: true, project: made, copied: 2, seen: '.env, config/.env' };
+      },
+      'projects:open': () => ({ ok: true }),
+    };
+    for (const yes of [true, false])
+      await open(handlers, (page) =>
+        Effect.gen(function* () {
+          const opened = () => asked(page).filter(([what]) => what === 'open');
+          yield* rightClick(page, 'a');
+          yield* choose(page, 'copy');
+          page.fake.fire('projects:changed');
+          yield* page.wait(300);
+          expect(question(page)).toEqual([
+            'The copy is made',
+            'git in the copy sees .env, config/.envDo not add them to git: put them into .gitignore and commit .gitignore, or the copy will not be merged.',
+            'Open the copy',
+          ]);
+          expect(opened()).toEqual([]);
+          yield* page.click(yes ? 'dialog.ok' : 'dialog.cancel');
+          yield* page.wait(300);
+          expect(opened()).toEqual(yes ? [['open', 'a2']] : []);
+          expect([page.all(Locator.testId('dialog.root')), page.text(Locator.testId('projects.error'))]).toEqual([
+            [],
+            [''],
+          ]);
+        }),
+      );
+  });
+
   it('the history is asked about, and the question says what happens to the project’s own git (t1171)', async () => {
     const ask = async (git: boolean) => {
       let seen: readonly string[] = [];
@@ -499,6 +539,33 @@ describe('the menu of a project (m05 S5, W11)', () => {
         expect(page.text(Locator.testId('projects.error'))).toEqual(['there is such a group']);
       }),
     );
+  });
+
+  it('"Move to group": the tick is at the group of the project, and at "No group" when it is in none', async () => {
+    const groups = [
+      { id: 'g1', name: 'Clients' },
+      { id: 'g2', name: 'Ideas' },
+    ];
+    /** The drawing of an item: what its shapes are, without their size and colour. */
+    const shapes = (e: TestHost.TestElement): string =>
+      (e.children as readonly TestHost.TestElement[])
+        .filter((c) => 'attrs' in c)
+        .map((c) => `${c.attrs.d ?? c.attrs.points ?? ''}${shapes(c)}`)
+        .join('|');
+    for (const [group, at] of [
+      ['g1', 'g:g1'],
+      ['g2', 'g:g2'],
+      [undefined, 'g:'],
+    ] as const)
+      await open({ 'projects:list': () => listOf([project('a', group ? { group } : {})], { groups }) }, (page) =>
+        Effect.gen(function* () {
+          yield* rightClick(page, 'a');
+          yield* choose(page, 'move');
+          const places = items(page).filter((i) => i.attrs['data-id']?.startsWith('g:'));
+          const ticks = places.filter((i) => shapes(i) === TICK).map((i) => i.attrs['data-id']);
+          expect([places.length, ticks], at).toEqual([3, [at]]);
+        }),
+      );
   });
 
   it('the block the project was moved to is opened; not for a pinned project, which stays in its own (t774)', async () => {

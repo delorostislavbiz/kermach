@@ -126,9 +126,9 @@ describe('a draft', () => {
     ]);
     // An edit answers with the card alone, and the window puts it in the place of the old one.
     expect(saved.item).toMatchObject({ id: 't1', model: 'opus', draft: true });
-    const mark = expect.stringContaining('черновик');
+    const mark = expect.stringContaining('draft');
     // Only the current phase is open, so the second one is drawn as the only phase of the board.
-    expect(await drawn(sent)).toEqual({ t1: mark, t2: expect.not.stringContaining('черновик') });
+    expect(await drawn(sent)).toEqual({ t1: mark, t2: expect.not.stringContaining('draft') });
     const second = sent.phases.filter((f: { id: string }) => f.id === 'f2');
     expect(await drawn({ ...sent, phases: second })).toEqual({ t3: mark });
 
@@ -410,13 +410,192 @@ describe('a flag in the place of words', { timeout: 120000 }, () => {
     ['--check-by', ['--check-heavy']],
     ['--files', ['--check-heavy']],
     ['--files', ['-h']],
+    ['--why', ['--check', 'look']],
+    ['--check', ['--why', 'so']],
+    ['--text', ['--check', 'look']],
+    ['--why', ['--check-heavy']],
   ])('roadmap new: %s does not take the next flag for its value: %j', (flag, next) => {
     const { project, folder } = newBoard('en', {});
     const before = fs.readdirSync(folder);
     const r = roadmap(project, 'new', 't', 'New', flag, ...next);
     expect([r.status, r.stdout]).toEqual([1, '']);
-    expect(r.stderr).toContain(`после ${flag} нужно значение`);
+    expect(r.stderr).toContain(`${flag} needs a value`);
     expect(fs.readdirSync(folder)).toEqual(before);
+  });
+
+  it('roadmap new d: a key is not taken for the value of a field of a record', () => {
+    const { project, folder } = newBoard('en', {});
+    const before = fs.readdirSync(folder);
+    for (const flag of ['--error', '--how', '--agent', '--type', '--stack', '--text']) {
+      const r = roadmap(project, 'new', 'd', 'New', flag, '--global');
+      expect([r.status, r.stdout], flag).toEqual([1, '']);
+      expect(r.stderr, flag).toContain(`${flag} needs a value`);
+    }
+    expect(fs.readdirSync(folder)).toEqual(before);
+  });
+
+  it('a value that only begins like a key is a value still', () => {
+    const { project, folder } = newBoard('en', {});
+    const args = ['--text', '- a list item', '--why', '--force does not work', '--check', '-h'];
+    const r = roadmap(project, 'new', 't', 'New', ...args);
+    expect([r.status, r.stderr]).toEqual([0, '']);
+    const made = fs
+      .readdirSync(folder)
+      .filter((n) => /^t\d+\.md$/.test(n))
+      .map((n) => fs.readFileSync(path.join(folder, n), 'utf8'))
+      .join('');
+    for (const value of ['- a list item', '--force does not work', '-h']) expect(made).toContain(value);
+  });
+
+  /** A board with a card in work and a note: what the commands below would write to. */
+  function working() {
+    const made = newBoard('ru', { t1: card('t1', '').replace('status: в очереди', 'status: в работе') });
+    expect(roadmap(made.project, 'new', 'd', 'Мысль', '--type', 'заметка').status).toBe(0);
+    const all = () => fs.readdirSync(made.folder).map((n) => [n, fs.readFileSync(path.join(made.folder, n), 'utf8')]);
+    return { ...made, all };
+  }
+  const closing = ['close', 't1', '--tested', 'настоящая'];
+  it.each([
+    ['--goal', ['new', 'f', 'Phase', '--goal', '--files']],
+    ['--why', ['note', 'drop', 'd1', '--why', '--all']],
+    ['--title', ['note', 'take', 'd1', '--title', '--all']],
+    ['--phase', ['note', 'take', 'd1', '--phase', '--all']],
+    ['--done', [...closing, '--done', '--force', '--no-file', 'why']],
+    ['--done-file', [...closing, '--done-file', '--force', '--no-file', 'why']],
+    ['--proof', [...closing, '--done', 'x', '--proof', '--force']],
+    ['--used', [...closing, '--done', 'x', '--no-file', 'why', '--used', '--force']],
+    ['--tested', ['close', 't1', '--done', 'x', '--no-file', 'why', '--tested', '--force']],
+    ['--no-file', [...closing, '--done', 'x', '--no-file', '--force']],
+    ['--summary', ['start', '--summary', '--force']],
+    ['--text-file', ['answer', 't1', '--text-file', '--force']],
+    ['--skip', ['human', 'f1.1', '--skip', '--done']],
+  ])('%s does not take the next flag for its value: %j', (flag, args) => {
+    const { project, all } = working();
+    const before = all();
+    const r = roadmap(project, ...args);
+    expect([r.status, r.stdout]).toEqual([1, '']);
+    expect(r.stderr).toContain(`после ${flag} нуж`);
+    expect(all()).toEqual(before);
+  });
+
+  it('a reason that only begins like a key is a reason still', () => {
+    const { project, folder } = working();
+    const r = roadmap(project, 'note', 'drop', 'd1', '--why', '--force does not work');
+    expect([r.status, r.stderr]).toEqual([0, '']);
+    expect(fs.readFileSync(path.join(folder, 'd1.md'), 'utf8')).toContain('--force does not work');
+  });
+
+  it('close: a value that only begins like a key is a value still', () => {
+    const { project, folder } = working();
+    const r = roadmap(project, ...closing, '--done', '--force does not work', '--no-file', '--proof is not needed');
+    expect([r.status, r.stderr]).toEqual([0, '']);
+    const text = fs.readFileSync(path.join(folder, 't1.md'), 'utf8');
+    for (const value of ['--force does not work', '--proof is not needed']) expect(text).toContain(value);
+  });
+
+  it('answer: an unknown key is an error, not the words of the person', () => {
+    const { project, all } = working();
+    const before = all();
+    for (const args of [['--force'], ['yes', '--force'], ['--force', 'yes']]) {
+      const r = roadmap(project, 'answer', 't1', ...args);
+      expect([r.status, r.stdout], args.join(' ')).toEqual([1, '']);
+      expect(r.stderr).toContain('не понял аргумент --force');
+      expect(all()).toEqual(before);
+    }
+  });
+
+  it.each([
+    ['ru', 'после {a} нужно значение', 'не понял аргумент --force', 'в кавычках', 'сразу после номера карты'],
+    ['uk', 'після {a} потрібне значення', 'не зрозумів аргумент --force', 'у лапках', 'одразу після номера картки'],
+    ['en', '{a} needs a value', 'argument --force not understood', 'in quotes', 'right after the card number'],
+    [
+      'de',
+      'nach {a} wird ein Wert benötigt',
+      'Argument --force nicht verstanden',
+      'in Anführungszeichen',
+      'direkt nach der Kartennummer',
+    ],
+  ] as const)('%s: the refusals of a key are in the language of the board', (lang, value, unknown, quotes, place) => {
+    const { project } = newBoard(lang, { t1: card('t1', ''), f1: phase('f1') });
+    const said = (...args: string[]) => {
+      const r = roadmap(project, ...args);
+      expect([r.status, r.stdout], args.join(' ')).toEqual([1, '']);
+      return r.stderr;
+    };
+    for (const args of [
+      ['start', '--summary', '--force'],
+      ['human', 'f1.1', '--skip', '--done'],
+      ['new', 'f', 'Phase', '--goal', '--files'],
+      ['note', 'drop', 'd1', '--why', '--all'],
+      ['new', 't', 'New', '--why', '--check'],
+      ['new', 't', 'New', '--files', '-h'],
+      ['new', 't', 'New', '--text-file', ' '],
+      ['new', 't', 'New', '--check-run', ' '],
+      ['new', 't', 'New', '--goal', ' '],
+      ['new', 't', 'New', '--priority', ' '],
+    ])
+      expect(said(...args), args.join(' ')).toContain(value.replace('{a}', args.at(-2)!));
+    expect(said('answer', 't1', 'yes', '--text-file', 'answer.md')).toContain(place);
+    const words = said('answer', 't1', 'yes', '--force');
+    expect(words).toContain(unknown);
+    expect(words).toContain(quotes);
+    // The shell takes the quotes off one word, so the ways that work are named.
+    for (const args of [['--force'], ['--', '--force']]) {
+      const word = said('answer', 't1', ...args);
+      expect(word).toContain(unknown);
+      expect(word).toContain('kermach roadmap answer t1 --text-file ');
+      expect(word).toMatch(/kermach roadmap answer t1 -[»”“"]/);
+      expect(word).not.toContain(quotes);
+    }
+  });
+
+  it('answer: one word with two dashes goes in the ways the refusal names, and who answers stays', () => {
+    for (const from of [[], ['--from', 'session']]) {
+      const { project, folder } = working();
+      const read = () => fs.readFileSync(path.join(folder, 't1.md'), 'utf8');
+      const command = ['kermach roadmap answer t1', ...from].join(' ');
+      const refusal = roadmap(project, 'answer', 't1', ...from, '--force').stderr;
+      expect(refusal).toContain(`${command} --text-file `);
+      expect(refusal).toContain(`${command} -»`);
+      fs.writeFileSync(path.join(project, 'answer.md'), '--by-file');
+      roadmap(project, 'answer', 't1', ...from, '--text-file', 'answer.md');
+      expect(read()).toContain('--by-file');
+      spawnSync(process.execPath, [CLI, 'roadmap', 'answer', 't1', ...from, '-'], {
+        cwd: project,
+        env: named(),
+        input: '--by-input',
+        windowsHide: true,
+        timeout: 30000,
+      });
+      expect(read()).toContain('--by-input');
+    }
+  });
+
+  it('answer: --text-file after other words is told its place, not called unknown', () => {
+    const { project, all } = working();
+    const before = all();
+    const r = roadmap(project, 'answer', 't1', 'yes', '--text-file', 'answer.md');
+    expect([r.status, r.stdout]).toEqual([1, '']);
+    expect(r.stderr).toContain('--text-file ставится сразу после номера карты');
+    expect(r.stderr).not.toContain('не понял');
+    expect(all()).toEqual(before);
+  });
+
+  it('answer: two dashes alone are no answer, among other words they are a dash', () => {
+    const { project, folder, all } = working();
+    const before = all();
+    const r = roadmap(project, 'answer', 't1', '--');
+    expect([r.status, r.stdout]).toEqual([1, '']);
+    expect(all()).toEqual(before);
+    roadmap(project, 'answer', 't1', 'variant 1', '--', 'the short one');
+    expect(fs.readFileSync(path.join(folder, 't1.md'), 'utf8')).toContain('variant 1 -- the short one');
+  });
+
+  it('answer: words that only begin like a key are an answer still', () => {
+    const { project, folder } = working();
+    const r = roadmap(project, 'answer', 't1', '--force does not work');
+    expect(r.stderr).not.toContain('не понял аргумент');
+    expect(fs.readFileSync(path.join(folder, 't1.md'), 'utf8')).toContain('--force does not work');
   });
 
   it.each([

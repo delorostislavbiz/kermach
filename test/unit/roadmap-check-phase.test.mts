@@ -11,6 +11,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import * as fast from './roadmap-check-fast.mts';
+import { I18n, T } from './ru-words.mts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -1420,9 +1421,8 @@ describe('the window', () => {
     expect(found, String(what)).not.toBeNull();
     return found![1]!;
   };
-  const T = (_key: string, ru: string, v: any = {}) => ru.replace(/\{(\w+)\}/g, (_m, n) => String(v[n]));
   const page = () => {
-    const w: any = { I18n: { t: T } };
+    const w: any = { I18n };
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'plugins', 'roadmap', 'check-form.js'), 'utf8'), { window: w });
     return w;
   };

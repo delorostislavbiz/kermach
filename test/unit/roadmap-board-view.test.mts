@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { I18n } from './ru-words.mts';
 
 const require = createRequire(import.meta.url);
 const { build } = require('../../plugins/roadmap/view.js');
@@ -23,14 +24,7 @@ const card = (id: string, status: string, more: Record<string, unknown> = {}): C
   ...more,
 });
 
-const fill = (text: string, v: Record<string, unknown> = {}) =>
-  text.replace(/\{(\w+)\}/g, (all, k) => (k in v ? String(v[k]) : all));
-const page: any = {
-  I18n: {
-    t: (_key: string, ru: string, v?: Record<string, unknown>) => fill(ru, v),
-    n: (_key: string, n: number, forms: string[]) => fill(forms[2]!, { n }),
-  },
-};
+const page: any = { I18n };
 vm.runInNewContext(fs.readFileSync(FILE, 'utf8'), { window: page, setTimeout, Map, Set });
 
 /** The board drawn in a panel of this width. */

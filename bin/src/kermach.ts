@@ -236,17 +236,21 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
   kermach roadmap new t "Заголовок" [--phase fN] [--files a,b] [--text "что сделать"] [--why "зачем"] [--check "как проверить"]
                                  [--check-run "команда"] [--check-by кто] [--check-heavy] [--bug-phase fM --bug-by кто]
                                  [--priority важность] [--priority-why "причина"]
-                                 [--complexity сложность --complexity-why "причина"]
+                                 [--complexity сложность --complexity-why "причина"] [--goal c1,c3]
                                        новая карта: без --phase — во «Входящие»; печатает номер и путь файла.
                                        --why — поле «Зачем», --check — «Как проверить»: проверку пишите сюда, а не в --text.
                                        Карта в фазе без --check — замечание в выводе: волна фазы не стартует, пока поле пусто.
                                        --check-run — команда проверки одной строкой; --check-by — кто решает, что работа верна:
                                        программа, проверяющий или человек, после тире — причина; --check-heavy — проверка
                                        нагружает компьютер. Программа запускает команду сама, когда карту закрывают: готова карта
-                                       только после зелёной проверки. Команду сперва утверждает человек в окне «Роадмап»
+                                       только после зелёной проверки. Команду сперва утверждает человек в окне «Роадмап».
+                                       Карту на кредитах программа проверяет так же, сразу после агента.
+                                       Команду, в которой есть знаки &, ;, <, >, %, ^, $, обратная кавычка или вертикальная черта, программа не запускает
                                        --priority — высокая, обычная или низкая; --complexity — простая или сложная;
                                        --priority-why и --complexity-why — причина одной строкой. --complexity без
                                        --complexity-why и неверное слово — отказ, код 1
+                                       --goal — номера условий действующей цели, которые карта придвигает, через запятую.
+                                       Условия, которого в цели нет, или действующей цели нет — отказ, код 1
                                        --bug-phase и --bug-by — карта чинит уже принятое: в какой фазе ошибка была принята
                                        и кто нашёл: человек, живой прогон или ревью. Фаза не ясна — только --bug-by.
                                        Неверное значение, фаза, которой нет на доске, --bug-phase без --bug-by — отказ, код 1
@@ -335,6 +339,11 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
   kermach roadmap notes --wrong        записи, которые агент отметил «неверна»: агентам не подаются, ждут человека
   kermach roadmap find "слова"         найти карты по словам в названии, задаче, итоге и файлах, и закрытые тоже: до 10
                                        строк — номер, состояние, дата, название — и «показано N из M». Поиск по словам, не по смыслу
+  kermach roadmap goal [gN]            цель проекта из .kermach\\goals: результат, чем нельзя жертвовать, чего не делаем и условия
+                                       с состоянием и проверкой; «снято» в счёт не идёт. Без номера — действующая. Только читает.
+                                       Цели нет — так и сказано, код 0; действующих две или файл с ошибкой — код 4;
+                                       нет ни доски, ни папки целей — код 3. Берётся ближайший проект: текущая папка
+                                       или первая выше, где есть доска или цели
   kermach roadmap status [fN]          короткий итог доски, до 40 строк: по фазам сколько карт готово, карты «ждёт ответа»
                                        с первой строкой вопроса, «в работе», находки карты-ревью. fN — одна фаза
   kermach roadmap accept fN            «Прими фазу» для главной сессии: признаки фазы, ревью, записи, не начатые карты
@@ -351,11 +360,16 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
   kermach roadmap human fN.K --skip "причина"
                                        отметить часть «не нужно», причина обязательна. Строка не удаляется; ошибка — код 4
   kermach roadmap check [fN]           проверка роадмапа без ИИ, та же, что перед волной: карта без «Как проверить» или «Файлы»
-                                       (черновик и «готово» не в счёт), ревью без признаков фазы в «Как проверить», фаза без
+                                       (черновик и «готово» не в счёт), при «checks: да» в паспорте — карта без команды (check_run)
+                                       и без причины (check_by), ревью без признаков фазы в «Как проверить», фаза без
                                        карты-ревью или признаков готовности, depends на карту, которой нет, кольцо depends.
                                        Без fN — незаконченные фазы. Ошибки есть — код 4: волна фазы не стартует, пока человек
                                        не нажмёт «запускать всё равно» в панели «Роадмапа». Ниже — замечания доски всего проекта
                                        и строка о сломанном проверяющем, с фазами и без; на код выхода они не влияют
+                                       Ключи goal карт сверяются с действующей целью: ссылка на условие, которого в ней нет,
+                                       и непрочитанная карта — ошибки, код 4, но волну они не останавливают. Карта снятого условия
+                                       и, без fN, открытое условие без карт — замечания, на код выхода не влияют. Готовая карта
+                                       прежней цели условие действующей не закрывает
   kermach roadmap stats [fN]           таблица итогов по готовым картам (t1503): вид карты, агент, модель и усилие — сколько
                                        карт, сколько закрыто с первой попытки (tries: 1 и проверяющий не возвращал), сколько
                                        вернул проверяющий. Без fN — вся доска. Главная читает её раз в фазу.
@@ -499,6 +513,16 @@ const CLOSE_KEYS = {
     'close.whyOnlyEmpty',
   '«Как проверить» велит прогнать --only, а в --proof нет файла only-result.txt. Что сделать: прогоните --only, скопируйте итог в {dir}only-result.txt и назовите этот путь в --proof':
     'close.whyNoOnly',
+  'доказательства из копии не попали в проект: {err}. Что сделать: устраните причину и закройте карту снова':
+    'close.copyProof',
+  'в доказательствах карты {n} файлов или больше 1 ГБ — столько из копии в проект не переносится. Что сделать: оставьте в {dir} только доказательства, до {max} файлов, и закройте карту снова':
+    'close.copyMany',
+  // The refusals of a key of answer are in the language of the board too.
+  'не понял аргумент {a}. Ответ пишите одним текстом в кавычках. Справка — kermach roadmap --help': 'answer.badArg',
+  'не понял аргумент {a}. Если это и есть ответ, запишите его в файл: «{cmd} --text-file ответ.md», или подайте на вход команды: «{cmd} -». Кавычки вокруг одного слова не помогают. Справка — kermach roadmap --help':
+    'answer.badWord',
+  'roadmap answer: --text-file ставится сразу после номера карты, без другого текста, например kermach roadmap answer t12 --text-file ответ.md. Справка — kermach roadmap --help':
+    'answer.textFilePlace',
 } as Record<string, string>;
 /** t1682: lines about the load flag — the answers of wave and status, and a close refusal. The dictionary keys are flag.* */
 const FLAG_SAY = {
@@ -704,7 +728,7 @@ function parse(argv: string[]): Record<string, any> {
   if (argv[0] === 'sessions') return { sessions: sessionsArgs(argv.slice(1)) };
   if (argv[0] !== 'browser')
     die(
-      `нет такой команды: ${argv[0]}. Есть тринадцать: kermach browser, kermach roadmap, kermach tasks, kermach tab, kermach agent, kermach sessions, kermach copy, kermach companion, kermach main, kermach code, kermach credits, kermach batch и kermach auto (справка — kermach browser --help, kermach roadmap --help, kermach tasks --help, kermach tab --help, kermach agent --help, kermach sessions --help, kermach copy --help, kermach companion --help, kermach main --help, kermach code --help, kermach credits --help, kermach batch --help, kermach auto --help)`,
+      `нет такой команды: ${argv[0]}. Есть пятнадцать: kermach browser, kermach roadmap, kermach tasks, kermach tab, kermach agent, kermach sessions, kermach copy, kermach companion, kermach main, kermach code, kermach credits, kermach batch, kermach auto, kermach docs и kermach diag (справка — kermach browser --help, kermach roadmap --help, kermach tasks --help, kermach tab --help, kermach agent --help, kermach sessions --help, kermach copy --help, kermach companion --help, kermach main --help, kermach code --help, kermach credits --help, kermach batch --help, kermach auto --help, kermach docs --help, kermach diag --help)`,
       1,
     );
   const rest = argv.slice(1);
@@ -857,6 +881,7 @@ function bomText(buf: Buffer) {
  * on 17.11 Windows Defender cut off the close of agent t2034 because of a list of network commands in --done. "-" is standard input, as in notes -.
  * A file that is neither UTF-8 nor UTF-16 with a BOM (for example cp1251 from Notepad) is refused, instead of putting garbled text in the card.
  * The path is relative to the current folder; if the file is not there, to the project folder (as with --proof): an agent that did cd into a subfolder names the path from the project root.
+ * From a copy with the board of the project (cardCopy) the folder of the copy comes first.
  * @param flag the flag name for the refusal
  */
 function fileText(p: string, flag: string) {
@@ -867,7 +892,8 @@ function fileText(p: string, flag: string) {
   }
   let full = path.resolve(p);
   if (!path.isAbsolute(p) && !fs.existsSync(full)) {
-    const home = boardProject();
+    const at = cardCopy();
+    const home = at && fs.existsSync(path.join(at.copy, p)) ? at.copy : boardProject();
     if (home && fs.existsSync(path.join(home, p))) full = path.join(home, p);
   }
   let buf;
@@ -921,6 +947,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       rest[0] === 'mode' ||
       rest[0] === 'prompt' ||
       rest[0] === 'find' ||
+      rest[0] === 'goal' ||
       rest[0] === 'human') &&
       isHelp(rest[1]))
   )
@@ -937,6 +964,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     let summary = '';
     if (rest.length === 3 && rest[1] === '--summary') {
       summary = rest[2];
+      if (isFlag(summary)) die(closeSay('после {a} нужно значение', { a: '--summary' }), 1);
       if (summary === '-') {
         const r = stdinText();
         if (r.warn) process.stderr.write(`${r.warn}\n`);
@@ -1020,7 +1048,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       const a = rest[i];
       if (a === '--goal') {
         const v = rest[++i];
-        if (v === undefined || !v.trim()) die('после --goal нужно значение', 1);
+        if (v === undefined || !v.trim() || isFlag(v)) die(closeSay('после {a} нужно значение', { a }), 1);
         goal = v.trim();
       } else if (/^--\S+$/.test(a) && a !== '--help')
         die(`не понял аргумент ${a}. Справка — kermach roadmap --help`, 1);
@@ -1085,14 +1113,40 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     }
     // t2041: answer tN --text-file path — a long answer in a file, not on the command line.
     else if (rest[2] === '--text-file') {
-      if (rest.length !== 4 || !String(rest[3] || '').trim())
+      if (rest.length !== 4 || !String(rest[3] || '').trim() || isFlag(rest[3]))
         die(
           'roadmap answer: после --text-file нужен один путь к файлу, например kermach roadmap answer t12 --text-file ответ.md. Справка — kermach roadmap --help',
           1,
         );
       text = fileText(rest[3], '--text-file');
+    } else {
+      // An unknown key is not the words of the person; a text with a key in it is written in quotes.
+      const key = rest.slice(2).find(isFlag);
+      if (key === '--text-file')
+        die(
+          closeSay(
+            'roadmap answer: --text-file ставится сразу после номера карты, без другого текста, например kermach roadmap answer t12 --text-file ответ.md. Справка — kermach roadmap --help',
+          ),
+          1,
+        );
+      // The shell takes the quotes off one word, so it does not become an answer by them.
+      const alone = rest.slice(2).filter((x) => x !== '--').length === 1;
+      if (key)
+        die(
+          alone
+            ? closeSay(
+                'не понял аргумент {a}. Если это и есть ответ, запишите его в файл: «{cmd} --text-file ответ.md», или подайте на вход команды: «{cmd} -». Кавычки вокруг одного слова не помогают. Справка — kermach roadmap --help',
+                { a: key, cmd: `kermach roadmap answer ${ref}${from ? ` --from ${from}` : ''}` },
+              )
+            : closeSay(
+                'не понял аргумент {a}. Ответ пишите одним текстом в кавычках. Справка — kermach roadmap --help',
+                { a: key },
+              ),
+          1,
+        );
     }
-    if (!text.trim()) die('roadmap answer: текст ответа пустой. Справка — kermach roadmap --help', 1);
+    if (!text.trim() || text.trim() === '--')
+      die('roadmap answer: текст ответа пустой. Справка — kermach roadmap --help', 1);
     return { answer: ref, text, from };
   }
   // t1327: accept fN — the facts of a phase and the "accept the phase" instruction for the main session (plugins\roadmap\accept.js).
@@ -1107,8 +1161,10 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     if (rest.length === 2 && rest[1] === '--all') return { human: true, all: true };
     if (/^f\d{1,6}\.\d{1,4}$/.test(rest[1] || '')) {
       if (rest.length === 3 && rest[2] === '--done') return { human: true, ref: rest[1], mark: 'done' };
-      if (rest.length === 4 && rest[2] === '--skip' && rest[3].trim())
+      if (rest.length === 4 && rest[2] === '--skip' && rest[3].trim()) {
+        if (isFlag(rest[3])) die(closeSay('после {a} нужно значение', { a: '--skip' }), 1);
         return { human: true, ref: rest[1], mark: 'skip', why: rest[3] };
+      }
     }
     die(
       'roadmap human: не понял аргументы. Нужно kermach roadmap human [--all], kermach roadmap human fN.K --done или kermach roadmap human fN.K --skip "причина". Справка — kermach roadmap --help',
@@ -1240,7 +1296,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       const v = rest[++i];
       if (!['--done', '--done-file', '--proof', '--used', '--no-file', '--tested'].includes(a))
         die(closeSay('не понял аргумент {a}. Справка — kermach roadmap --help', { a }), 1);
-      if (v === undefined || !v.trim())
+      if (v === undefined || !v.trim() || isFlag(v))
         die(
           a === '--no-file'
             ? closeSay(
@@ -1343,7 +1399,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       const a = args[i];
       const val = () => {
         const v = args[++i];
-        if (v === undefined || !v.trim()) die(`после ${a} нужно значение`, 1);
+        if (v === undefined || !v.trim() || isFlag(v)) die(closeSay('после {a} нужно значение', { a }), 1);
         return v.trim();
       };
       if (verb === 'list' && a === '--all') o.all = true;
@@ -1368,6 +1424,12 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
   // find "words": the cards by words. It only reads the board, so a card agent may run it; no words is refused in the board language.
   // The refusal of an unknown flag is in the board language, so it is said when the board is read.
   if (rest[0] === 'find') return { find: rest.slice(1).join(' '), badFlag: rest.slice(1).find(isFlag) };
+  // goal [gN]: the goal of the project. It only reads, so a card agent may run it; a wrong argument is refused in the board language.
+  if (rest[0] === 'goal')
+    return {
+      goalId: rest[1] || '',
+      badArgs: rest.length > 2 || (rest[1] !== undefined && !/^g\d{1,6}$/.test(rest[1])),
+    };
   if (rest[0] !== 'new') die(`нет такой команды: roadmap ${rest[0]}. Справка — kermach roadmap --help`, 1);
   const kind = rest[1];
   if (kind !== 't' && kind !== 'd')
@@ -1396,6 +1458,8 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     priority_why?: string;
     complexity?: string;
     complexity_why?: string;
+    // The value of --goal of a card: numbers of conditions. The --goal of a new phase is its text, o.goal.
+    conditions?: string;
     bug_phase?: string;
     bug_by?: string;
     stack?: string[];
@@ -1405,14 +1469,15 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
   let textFile = false;
   for (let i = 2; i < rest.length; i++) {
     const a = rest[i];
+    // The next flag is not a value: it was left out. A sentence that begins like a flag, and -h and --help, are values.
     const val = () => {
       const v = rest[++i];
-      if (v === undefined) die(`после ${a} нужно значение`, 1);
+      if (v === undefined || isFlag(v)) die(closeSay('после {a} нужно значение', { a }), 1);
       return v;
     };
     // A command, a word of a list and a file name do not begin with a dash: the value was left out and this is the next flag.
     const notFlag = (v: string) => {
-      if (v.trim().startsWith('-')) die(`после ${a} нужно значение`, 1);
+      if (v.trim().startsWith('-')) die(closeSay('после {a} нужно значение', { a }), 1);
       return v;
     };
     if (a === '--phase' && kind === 't') {
@@ -1448,7 +1513,7 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
       if (o.text !== undefined)
         die('roadmap new: --text и --text-file вместе не бывают: текст либо словами, либо файлом', 1);
       const v = val();
-      if (!v.trim()) die('после --text-file нужно значение', 1);
+      if (!v.trim()) die(closeSay('после {a} нужно значение', { a }), 1);
       textFile = true;
       o.text = fileText(v, '--text-file').trim();
       if (!o.text) die(`roadmap new: --text-file: файл ${v} пустой`, 1);
@@ -1459,16 +1524,21 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     // The header keys about the check (plugins/roadmap/head-keys.js); the word of --check-by is checked when the board language is known.
     else if ((a === '--check-run' || a === '--check-by') && kind === 't') {
       const v = notFlag(val()).trim();
-      if (!v) die(`после ${a} нужно значение`, 1);
+      if (!v) die(closeSay('после {a} нужно значение', { a }), 1);
       o[a === '--check-run' ? 'check_run' : 'check_by'] = v;
     } else if (a === '--check-heavy' && kind === 't') o.check_heavy = true;
+    // The conditions of the goal (the header key goal); they are checked against the goal when the board is known.
+    else if (a === '--goal' && kind === 't') {
+      o.conditions = notFlag(val()).trim();
+      if (!o.conditions) die(closeSay('после {a} нужно значение', { a }), 1);
+    }
     // The header keys about the order of the cards, from the same table; their words too are checked by the board language.
     else if (
       (a === '--priority' || a === '--priority-why' || a === '--complexity' || a === '--complexity-why') &&
       kind === 't'
     ) {
       const v = notFlag(val()).trim();
-      if (!v) die(`после ${a} нужно значение`, 1);
+      if (!v) die(closeSay('после {a} нужно значение', { a }), 1);
       o[a.slice(2).replace('-', '_') as 'priority' | 'priority_why' | 'complexity' | 'complexity_why'] = v;
     }
     // t1628: a card from notes: the notes get its number in taken within the same command. The title and text come from the notes, if not given.
@@ -1648,14 +1718,64 @@ function statusLines(b: any, project: string, only?: string): string[] {
   return out;
 }
 
-/** The project folder with the board: from the current folder upward to the first one that has .kermach\roadmap. */
-function boardProject(): string {
-  for (let d = process.cwd(); ; d = path.dirname(d)) {
+let cardCopyCache: { home: string; copy: string } | null | undefined;
+/**
+ * The command is called from a copy of the project whose board KERMACH_BOARD names: the core gives it to the tab of a card, in a copy too (terminals/service.ts
+ * openCardInCopy). The board is then the one of the project, and the files are the ones of the copy. null: as without the variable; so it is
+ * in the project itself, in a copy of another project and under a nearer board. A board that is not there is a refusal in a copy: a card done only there is lost.
+ */
+function cardCopy(): { home: string; copy: string } | null {
+  if (cardCopyCache !== undefined) return cardCopyCache;
+  cardCopyCache = null;
+  const named = String(ENV('BOARD') || '').trim();
+  const home =
+    /[\\/]\.kermach[\\/]roadmap[\\/]?$/.test(named) && path.isAbsolute(named) ? path.resolve(named, '..', '..') : '';
+  if (!home) return null;
+  const isDir = (d: string) => fs.statSync(d, { throwIfNoEntry: false })?.isDirectory() === true;
+  const real = (d: string) => {
     try {
-      if (fs.statSync(path.join(d, '.kermach', 'roadmap')).isDirectory()) return d;
+      return fs.realpathSync.native(d);
     } catch {
-      /* not here — go up */
+      return d;
     }
+  };
+  for (let d = process.cwd(); path.dirname(d) !== d; d = path.dirname(d)) {
+    let git = '';
+    try {
+      git = fs.readFileSync(path.join(d, '.git'), 'utf8');
+    } catch {
+      /* .git is a folder, or there is none: not a copy */
+    }
+    if (/^gitdir:.*[\\/]worktrees[\\/][^\\/]+\s*$/m.test(git)) {
+      if (!isDir(named))
+        die(
+          `доски «Роадмапа» нет: KERMACH_BOARD ведёт в ${named}, а такой папки нет. Команду вызвали из копии проекта: запись только в копию человек не увидит, поэтому ничего не записано`,
+          3,
+        );
+      const { copyAt } = require(path.join(__dirname, '..', '..', 'dist', 'main', 'worktree.js'));
+      // The system may give the current folder by its real path, while the project is known by a link.
+      const copy = copyAt(home, d) || copyAt(real(home), real(d));
+      if (copy) return (cardCopyCache = { home, copy });
+    }
+    if (isDir(path.join(d, '.kermach', 'roadmap'))) return null;
+  }
+  return null;
+}
+
+/**
+ * The project folder with the board: from the current folder upward to the first one that has .kermach\roadmap, or one of other folders there.
+ * From a copy, in the tab of a card, the project itself (cardCopy).
+ */
+function boardProject(folders = ['roadmap']): string {
+  const at = cardCopy();
+  if (at) return at.home;
+  for (let d = process.cwd(); ; d = path.dirname(d)) {
+    for (const folder of folders)
+      try {
+        if (fs.statSync(path.join(d, '.kermach', folder)).isDirectory()) return d;
+      } catch {
+        /* not here — go up */
+      }
     if (path.dirname(d) === d) return '';
   }
 }
@@ -1688,12 +1808,16 @@ function copyStale(copy: string, main: string): (file: string) => boolean {
     let base = fork;
     const first = (run(copy, ['rev-list', '--first-parent', '--reverse', `${fork}..HEAD`]).split('\n')[0] || '').trim();
     if (first) {
-      const [par = '', mail = '', subj = ''] = run(copy, ['log', '-1', '--format=%P%n%ae%n%s', first]).split('\n');
-      if (
-        par.trim() === fork &&
-        mail.trim() === 'copy@kermach.local' &&
-        subj.startsWith('Kermach: несохранённые правки проекта перед копией')
-      )
+      // git log converts the message by the settings and the locale, so one that is not known in UTF-8 is read from the commit itself
+      // (snapshotsOf in main/worktree.ts).
+      const ask = ['log', '-1', '--no-show-signature', '--encoding=UTF-8', '--format=%P%n%ae%n%s', first];
+      const [par = '', mail = '', subj = ''] = run(copy, ask).split('\n');
+      const isSnapshot = (text: string) => text.startsWith('Kermach: несохранённые правки проекта перед копией');
+      const raw = () => {
+        const text = run(copy, ['cat-file', 'commit', first]);
+        return text.slice(text.indexOf('\n\n') + 2);
+      };
+      if (par.trim() === fork && mail.trim() === 'copy@kermach.local' && (isSnapshot(subj) || isSnapshot(raw())))
         base = first;
     }
     const z = (out: string) => out.split('\0').filter(Boolean);
@@ -1718,8 +1842,13 @@ function copyStale(copy: string, main: string): (file: string) => boolean {
 /**
  * The main project folder, when the command is called from a copy (t1638); not a copy: ''.
  * The launch record and the reviewer's grades lie under the main project, a copy has none.
+ * In the tab of a card in a copy (cardCopy) it is the project of its board, which may be a linked working folder itself.
  */
-const copyMain = (project: string): string => projectKey().mainOf(project);
+function copyMain(project: string): string {
+  const at = cardCopy();
+  if (at) return project === at.copy ? at.home : '';
+  return projectKey().mainOf(project);
+}
 
 /**
  * The permission for a card to work with notes (t1694): the key notes: yes (the Russian word) in the card header and a fingerprint in notes-allow.json in the plugin's data folder.
@@ -1786,6 +1915,37 @@ function notesGuard(project: string, what: string) {
       5,
     );
 }
+/**
+ * A card is closed from a copy: its proofs go to the project, and the words of the card name them there (plugins/roadmap/copy-proofs.js).
+ * Not brought: a refusal, the card stays as it was. The answer is the project, whose board gets the card.
+ */
+function proofsHome(at: { home: string; copy: string }, board: any, o: any): string {
+  const card = board.oneCard(at.home, o.close);
+  if (!card) return at.home;
+  const proofs = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'copy-proofs.js'));
+  const no = (ru: string, vars: Record<string, string>) =>
+    die(closeSay('карта не закрыта: {why}', { why: closeSay(ru, vars) }), 4);
+  let r: any;
+  try {
+    const words = { done: o.done, proof: o.proof, used: o.used };
+    r = proofs.closeWords({ ...at, card, cwd: process.cwd(), stale: copyStale(at.copy, at.home), words });
+  } catch (e) {
+    return no(
+      'доказательства из копии не попали в проект: {err}. Что сделать: устраните причину и закройте карту снова',
+      {
+        err: String(e instanceof Error ? e.message : e),
+      },
+    );
+  }
+  if ('many' in r)
+    return no(
+      'в доказательствах карты {n} файлов или больше 1 ГБ — столько из копии в проект не переносится. Что сделать: оставьте в {dir} только доказательства, до {max} файлов, и закройте карту снова',
+      { n: String(r.many), dir: `.kermach/proofs/${card.id}/`, max: String(proofs.MAX_FILES) },
+    );
+  Object.assign(o, r.words);
+  return at.home;
+}
+
 /** note allow tN [--off] (t1694): notes: yes in the card header and a fingerprint; --off removes both. */
 function notesAllow(project: string, ref: string, off: boolean) {
   const file = path.join(project, '.kermach', 'roadmap', `${ref}.md`);
@@ -1905,6 +2065,18 @@ function checkLines(board: any, b: any, phase: string = '') {
       { where, n: found.length },
     ),
   ];
+}
+
+/**
+ * The lines of the roadmap check and what follows them about the keys goal of the cards (goal.js). ok is false when there are
+ * errors of either kind; the errors of the keys alone do not stand under the line "no errors".
+ */
+function goalCheck(board: any, project: string, b: any, phase: string = ''): { lines: string[]; ok: boolean } {
+  const goal = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'goal.js'));
+  const links = goal.links(b, goal.read(project), phase);
+  const lines = checkLines(board, b, phase);
+  const ok = lines.length === 1;
+  return { lines: [...(ok && !links.ok ? [links.first] : lines), ...links.lines], ok: ok && links.ok };
 }
 
 /**
@@ -2087,9 +2259,21 @@ function humanLines(b: any, all: boolean): string[] {
   return lines;
 }
 
+/**
+ * The remark about a new card of a phase on a board that asks for checks, or '': made without a command and a reason,
+ * the card would hold the wave back.
+ */
+function uncheckedNote(board: any, b: any, id: string): string {
+  const made = b.cards.find((c: any) => c.id === id);
+  const why = made ? board.lacksCheck(b, made) : '';
+  return why && `замечание: ${why}`;
+}
+
 /** kermach roadmap new (t684, t804): board.create hands out the number, the same as the button in the window; it prints the number, the path and the "looks like" hint. */
 async function roadmap(o: any) {
-  const project = boardProject();
+  // The goals lie beside the board, not in it: they are read without a board too. The nearest project counts: one inside another may have
+  // goals of its own and no board.
+  let project = boardProject(o.goalId === undefined ? undefined : ['roadmap', 'goals']);
   if (!project)
     die(
       `доски «Роадмапа» нет: ни в ${process.cwd()}, ни выше нет папки .kermach\\roadmap. Откройте в Kermach окно проекта → «Роадмап» → «Составить роадмап»`,
@@ -2112,15 +2296,15 @@ async function roadmap(o: any) {
     const b = board.read(project);
     if (o.phase && !b.phases.some((f: any) => f.id === o.phase))
       return die(`roadmap check: фазы ${o.phase} на доске нет`, 4);
-    const lines = checkLines(board, b, o.phase);
     // t1695: the remarks and a broken reviewer are shown on any board. They do not affect the exit code: it is only about errors.
     const remarks = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'accept.js')).boardRemarks(
       b,
       project,
       roadmapDataDir(),
     );
+    const { lines, ok } = goalCheck(board, project, b, o.phase);
     process.stdout.write(`${clean([...lines, ...(remarks.length ? ['', ...remarks] : [])].join('\n'))}\n`);
-    if (lines.length > 1) process.exitCode = 4;
+    if (!ok) process.exitCode = 4;
     return;
   }
   if (o.stats) {
@@ -2153,8 +2337,9 @@ async function roadmap(o: any) {
           ...(o.title ? { title: o.title } : {}),
           ...(o.phase ? { phase: o.phase } : {}),
         });
+        const unchecked = o.phase && !r.again ? uncheckedNote(board, board.read(project), r.card) : '';
         process.stdout.write(
-          `${clean(r.again ? `${r.notes.join(', ')} уже взята в ${r.card}: новая карта не заведена` : `заведена ${r.card}: ${path.join(board.root(project), `${r.card}.md`)}\n${r.notes.join(', ')}: taken: ${r.card}`)}\n`,
+          `${clean(r.again ? `${r.notes.join(', ')} уже взята в ${r.card}: новая карта не заведена` : `заведена ${r.card}: ${path.join(board.root(project), `${r.card}.md`)}\n${r.notes.join(', ')}: taken: ${r.card}${unchecked && `\n${unchecked}`}`)}\n`,
         );
       } else process.stdout.write(`${clean(noteLines(board, board.read(project), !!o.all, !!o.fresh).join('\n'))}\n`);
     } catch (e) {
@@ -2224,6 +2409,14 @@ async function roadmap(o: any) {
     const out = search.lines(b, o.find);
     if (!out) return die(search.text('noWords', b.lang), 1);
     process.stdout.write(`${clean(out.join('\n'))}\n`);
+    return;
+  }
+  if (o.goalId !== undefined) {
+    const goal = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'goal.js'));
+    if (o.badArgs) return die(goal.text('badArgs', board.boardLang(project)), 1);
+    const out = goal.lines(goal.read(project), o.goalId);
+    process.stdout.write(`${clean(out.lines.join('\n'))}\n`);
+    if (!out.ok) process.exitCode = 4;
     return;
   }
   if (o.wrong) {
@@ -2351,6 +2544,9 @@ async function roadmap(o: any) {
   }
   if (o.close) {
     let c: any;
+    // From a copy with the board of the project: the work and its proofs are checked in the copy, the card is that of the project.
+    const at = cardCopy();
+    if (at) project = at.copy;
     // t1697: a card's tab closes only its own cards: KERMACH_CARD=t12, or a batch t12,t13. The main session (no KERMACH_CARD) closes any.
     const own = String(ENV('CARD') || '')
       .split(',')
@@ -2449,20 +2645,21 @@ async function roadmap(o: any) {
       }
     }
     // The check command of the card. The window may be closed, so it is run here; the consent and the results are those of the main project, the files are the ones of this folder.
+    // With the board of the project (at) the card is that of the project alone.
     const main = copyMain(project);
-    const home = main && board.oneCard(main, o.close) ? main : project;
+    const home = at || (main && board.oneCard(main, o.close)) ? main : project;
     const checked = board.oneCard(home, o.close);
     const rule = require('../../plugins/roadmap/check-close.js');
     const results = path.join(protocol().DATA_DIR, 'plugins-data', 'roadmap');
     let note = '';
     let checkHead: Record<string, string> = {};
     let verdict: any = null;
-    const report = {
+    const report = () => ({
       done: o.done,
       proof: o.nofile === undefined ? o.proof : `Без файла, причина: ${o.nofile}`,
       ...(o.tested ? { tested: o.tested } : {}),
       ...(o.used ? { used: o.used } : {}),
-    };
+    });
     if (checked) {
       try {
         verdict = await rule.close({
@@ -2480,7 +2677,9 @@ async function roadmap(o: any) {
       const v = verdict;
       if (v.head) checkHead = { check_result: v.head };
       if (!v.ok) {
-        const keys = { ...(v.status ? { status: v.status } : {}), ...checkHead, ...(v.keep ? report : {}) };
+        // The person may let the card go on without this folder: what the report names goes to the project now.
+        if (at) project = v.keep ? proofsHome(at, board, o) : at.home;
+        const keys = { ...(v.status ? { status: v.status } : {}), ...checkHead, ...(v.keep ? report() : {}) };
         try {
           for (const p of new Set([home, project]))
             if (Object.keys(keys).length && board.oneCard(p, o.close)) board.update(p, o.close, keys);
@@ -2494,18 +2693,20 @@ async function roadmap(o: any) {
     const accept = (closed: string) => {
       if (verdict) for (const p of new Set([home, project])) rule.accept(results, p, checked, closed, verdict.by);
     };
+    // After the check, which goes in the copy: the folder is the project from here on.
+    if (at) project = proofsHome(at, board, o);
     try {
       const fields = {
         ...checkHead,
         status: 'готово',
         closed: (verdict && verdict.closed) || board.stamp(),
-        ...report,
+        ...report(),
       };
       // t1669 (d687): from a copy the card is also closed on the main project's board: the window, the wave and the reviewer see that one. The same record on the copy's board
       // equals the main project's file on a merge and does not trigger the "unsaved edits" refusal.
       // The result is there before "done": the window does not make the check once more. And after it: the window may have seen the card not done in between.
       accept(fields.closed);
-      if (main && board.oneCard(main, o.close)) c = board.update(main, o.close, fields);
+      if (main && main !== project && board.oneCard(main, o.close)) c = board.update(main, o.close, fields);
       if (board.oneCard(project, o.close) || !c) c = board.update(project, o.close, fields);
       accept(fields.closed);
     } catch (e) {
@@ -2546,7 +2747,20 @@ async function roadmap(o: any) {
   const noWhy = board.noHeadReason(o, lang, flagOf);
   if (noWhy.length) return die(noWhy.join('\n'), 1);
   const keyFlags = ['check_run', 'check_by', 'check_heavy', 'priority', 'priority_why', 'complexity', 'complexity_why'];
-  const headKeys = Object.fromEntries(keyFlags.filter((k) => o[k]).map((k) => [k, o[k]]));
+  const headKeys: Record<string, unknown> = Object.fromEntries(keyFlags.filter((k) => o[k]).map((k) => [k, o[k]]));
+  // Like a missing phase of --bug-phase: a condition that the goal does not hold is refused before the card gets a number.
+  if (o.conditions) {
+    const bad = board.badHeadKey('goal', o.conditions, lang);
+    if (bad) return die(bad.replace('goal', '--goal'), 1);
+    const ids = board.headList('goal', o.conditions);
+    // Only commas or a dash: a file may have such a key, but a flag without a number is a mistake.
+    if (!ids.length)
+      return die(board.warnSay('{key}: «{v}» — нужно {p}<номер>', lang, { key: '--goal', v: o.conditions, p: 'c' }), 1);
+    const goal = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'goal.js'));
+    const unknown: string = goal.unknownIds(goal.read(project), ids);
+    if (unknown) return die(unknown.startsWith('goal:') ? `--${unknown}` : `--goal: ${unknown}`, 1);
+    headKeys.goal = ids;
+  }
   let id: string;
   try {
     const files = o.files ? { files: o.files } : {};
@@ -2602,6 +2816,8 @@ async function roadmap(o: any) {
   if (o.kind === 't')
     out.push(...require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'find.js')).likeNew(b, id));
   for (const w of b.warnings.filter((x: any) => x.file === `${id}.md`)) out.push(`замечание: ${w.reason}`);
+  const unchecked = o.kind === 't' && o.phase ? uncheckedNote(board, b, id) : '';
+  if (unchecked) out.push(unchecked);
   if (o.global)
     out.push(
       'замечание: --global только пишет global: да в шапку — общей базы записей нет (d648, убрана в t1685), в другие проекты запись не уйдёт',
@@ -3138,7 +3354,7 @@ async function roadmapWindow(cmd: 'start' | 'wave', board: string, o: any) {
     if (summary && !r.already) {
       const bd = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'board.js'));
       try {
-        out.push(...checkLines(bd, bd.read(board)));
+        out.push(...goalCheck(bd, board, bd.read(board)).lines);
       } catch (e) {
         out.push(`проверка роадмапа не прошла: ${(e && (e as any).message) || e}`);
       }
@@ -3404,6 +3620,7 @@ const COPY_HELP = `kermach copy — копии проекта под git для 
 
   kermach copy new [имя]               новая копия; без имени — <проект>-ММДД-ЧЧММ. Несохранённые правки проекта
                                        (изменённые и новые файлы) попадают в копию; коммит в проекте для этого не нужен.
+                                       Файлы настроек вне git (.env и подобные) копируются, но в историю проекта не попадают.
                                        Печатает путь копии и ветку; дальше работайте в копии: cd <путь>
   kermach copy list                    копии проекта: имя, ветка, коммитов сверх проекта, файлов с несохранёнными правками, путь
   kermach copy diff [имя] [--stat]     что изменено в копии против проекта, от общей основы, с несохранёнными правками копии;
@@ -3411,7 +3628,9 @@ const COPY_HELP = `kermach copy — копии проекта под git для 
   kermach copy merge [имя]             влить копию в проект: коммит слияния в текущую ветку проекта. Сначала проверка без касания
                                        папок; конфликт — ничего не меняется, печатаются файлы и строки, код 2. Несохранённые
                                        правки в копии — отказ: закоммитьте их в копии. Несохранённые правки человека в проекте
-                                       в тех же файлах, отличные от итога, — отказ со списком; совпадающие с итогом не мешают
+                                       в тех же файлах, отличные от итога, — отказ со списком; совпадающие с итогом не мешают.
+                                       Файл настроек проекта (.env и подобные) попал бы в историю — отказ: внесите его
+                                       в .gitignore и закоммитьте .gitignore
   kermach copy remove [имя] [--force]  удалить копию: папку и ветку kermach/<имя>, если она влита. Несохранённые правки
                                        в копии — отказ со списком файлов; --force — удалить и с ними. Из папки копии не удаляется:
                                        сначала cd в папку проекта
@@ -3441,9 +3660,10 @@ function copyArgs(rest: string[]) {
 
 async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boolean }) {
   const worktree = require(path.join(__dirname, '..', '..', 'dist', 'main', 'worktree.js'));
-  // An empty language: i18n touches neither the disk nor settings.js (which needs electron), so the refusal texts stay in Russian.
+  // The command speaks Russian, so its refusals come from ru.json; the language of the settings is not asked, settings.js needs electron.
   const i18n = require(path.join(__dirname, '..', '..', 'dist', 'main', 'i18n.js'));
-  worktree.useText(i18n.make({ lang: () => '', plugins: () => [], pluginOn: () => false, log: () => {} }).t);
+  const ruFile = () => path.join(__dirname, '..', '..', 'plugins', 'translate', 'ru.json');
+  worktree.useText(i18n.make({ lang: () => '', plugins: () => [], pluginOn: () => false, log: () => {}, ruFile }).t);
   const at = await worktree.placeOf(process.cwd());
   // t1669 (d447): when Git is missing, the refusal names Git instead of saying "not a project under git".
   if (!at && !(await worktree.hasGit(process.cwd()))) die(`kermach copy: ${worktree.noGitText()}`, 3);
@@ -3463,6 +3683,11 @@ async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boo
             ? `несохранённые правки проекта в копии: файлов ${r.changed}`
             : 'от последнего коммита: несохранённых правок в проекте нет',
           ...(r.copied.length ? [`файлы настроек вне git скопированы: ${r.copied.join(', ')}`] : []),
+          ...(r.exposed.length
+            ? [
+                `git в копии видит ${r.exposed.join(', ')} — в git не добавляйте: внесите в .gitignore и закоммитьте .gitignore, иначе копия не вольётся`,
+              ]
+            : []),
           ...(r.nested.length
             ? [`пропущены вложенные git без коммитов (в копию не попадают): ${r.nested.join(', ')}`]
             : []),
@@ -3734,6 +3959,9 @@ async function main() {
     return require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'codemap', 'cli.js')).main(
       process.argv.slice(3),
     );
+  // kermach docs keeps the list of the project's documents in .kermach\documents.jsonl, without a window; parsing and help are in plugins\roadmap\docs.js.
+  if (process.argv[2] === 'docs')
+    return require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'docs.js')).main(process.argv.slice(3));
   // t1157: kermach tasks handles the project's tasks in the files of .kermach\tasks, without a window; parsing and help are in plugins\tasks\cli.js.
   if (process.argv[2] === 'tasks')
     return require(path.join(__dirname, '..', '..', 'plugins', 'tasks', 'cli.js')).main(process.argv.slice(3));
@@ -3803,7 +4031,7 @@ async function main() {
   // The general help lists all commands (t931, kermach tab t1052, kermach sessions t809); the help of kermach code comes from its cli.js, which loads only fs and path.
   if ('help' in o) {
     process.stdout.write(
-      `${'all' in o ? `${AUTO_LINE}\n\n${HELP}\n\n${ROADMAP_HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'tasks', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'credits', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'credits', 'batch-cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'automations', 'cli.js')).HELP}\n\n${TAB_HELP}\n\n${SESSIONS_HELP}\n\n${COPY_HELP}\n\n${COMPANION_HELP}\n\n${AGENT_HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'codemap', 'cli.js')).HELP}` : HELP}\n`,
+      `${'all' in o ? `${AUTO_LINE}\n\n${HELP}\n\n${ROADMAP_HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'tasks', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'credits', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'credits', 'batch-cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'automations', 'cli.js')).HELP}\n\n${TAB_HELP}\n\n${SESSIONS_HELP}\n\n${COPY_HELP}\n\n${COMPANION_HELP}\n\n${AGENT_HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'codemap', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'docs.js')).HELP}` : HELP}\n`,
     );
     return;
   }

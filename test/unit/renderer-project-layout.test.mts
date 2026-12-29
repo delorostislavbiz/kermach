@@ -26,6 +26,7 @@ import {
   type State,
   type TabInfo,
 } from '../../renderer/next/src/project/layout.ts';
+import { paneCorners } from '../../renderer/next/src/project/layout-view.ts';
 import { recorded, recordedRuns } from './legacy-record.mts';
 
 const KINDS = ['one', 'cols2', 'cols3', 'one2', 'grid4', 'nope'];
@@ -457,4 +458,23 @@ describe('the layouts of the page against the runs of the legacy page', () => {
     // Forty steps to be read.
     same(drawn(7, 40), ALL);
   });
+});
+
+it('only a part in a lower corner of the area has that corner round, whatever the dividers are', () => {
+  const none = { '--pane-left': '0', '--pane-right': '0' };
+  const [left, right] = [
+    { ...none, '--pane-left': '1' },
+    { ...none, '--pane-right': '1' },
+  ];
+  const corners = (kind: string, fr: readonly number[]) => {
+    const parts = rects(kind, fr).map((_r, i) => `s${i}`);
+    return parts.map((_sid, i) => paneCorners({ kind, fr, parts, focus: 0 } as never, i));
+  };
+  for (const a of [0.15, 0.3333, 0.5, 0.8499]) {
+    expect(corners('cols2', [a])).toEqual([left, right]);
+    expect(corners('cols3', [a / 2, 0.8501])).toEqual([left, none, right]);
+    expect(corners('one2', [a, 0.4567])).toEqual([left, none, right]);
+    expect(corners('grid4', [a, 0.4567])).toEqual([none, none, left, right]);
+  }
+  expect(paneCorners(null, 0)).toEqual({});
 });

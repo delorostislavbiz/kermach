@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { I18n, T } from './ru-words.mts';
 
 const require = createRequire(import.meta.url);
 const PLUGINS = path.join(import.meta.dirname, '..', '..', 'plugins');
@@ -557,9 +558,12 @@ describe('the line of a card at the launch of its agent', { timeout: 60000 }, ()
   });
 
   it('is the one of the closed card when nobody has seen it before', async () => {
-    const p = start({}, { solo: true });
+    const p = start({ t2: 'npm test b.js' }, { solo: true });
+    await p.ok('npm test {файлы}', 't2');
+    // The project has been looked at: a card that was done before that waits for the person.
+    p.write('t2', 'npm test b.js', 'в работе');
+    await p.kept('t2');
     p.write('t1', 'npm test a.js', 'готово');
-    await p.ok('npm test {файлы}');
     await p.kept('t1');
     p.write('t1', 'npm test c.js', 'готово');
     expect(await p.state()).toMatchObject({ st: 'changed', was: 'npm test a.js' });
@@ -745,9 +749,7 @@ describe('a card without a command', () => {
 
 const NEW = { st: 'new', line: 'npm test <a.js', folder: '/work/shop', pattern: 'npm test {файлы}' };
 const form = () => {
-  const t = (_key: string, ru: string, v: Record<string, unknown> = {}) =>
-    ru.replace(/\{(\w+)\}/g, (all, k) => (k in v ? String(v[k]) : all));
-  const page: any = { I18n: { t } };
+  const page: any = { I18n };
   if (fs.existsSync(FORM)) vm.runInNewContext(fs.readFileSync(FORM, 'utf8'), { window: page });
   expect(page.kermachCheckForm).toBeTypeOf('function');
   const field = { value: '' };
@@ -856,7 +858,7 @@ describe('the form of the card', () => {
   });
 
   it('does not dress the row of the board check, which has the class "chk" too', () => {
-    const page: any = { I18n: { t: (_key: string, ru: string) => ru } };
+    const page: any = { I18n };
     vm.runInNewContext(fs.readFileSync(FORM, 'utf8'), { window: page });
     const src = fs.readFileSync(path.join(PLUGINS, 'roadmap', 'window.js'), 'utf8');
     const row = /<div class="wave cut chk"[\s\S]*?<\/div><\/div>/.exec(src)![0];
@@ -929,7 +931,7 @@ describe('the window of the card', () => {
   };
 
   it('has the box, gives it to the form and passes the buttons of the form on', async () => {
-    const page: any = { I18n: { t: (_key: string, ru: string) => ru } };
+    const page: any = { I18n };
     vm.runInNewContext(fs.readFileSync(FORM, 'utf8'), { window: page });
     const calls: any[][] = [];
     const heard: Record<string, (ev: any) => void> = {};
@@ -938,7 +940,7 @@ describe('the window of the card', () => {
     const names = {
       w: page,
       esc: String,
-      T: (_key: string, ru: string) => ru,
+      T,
       RM_TEXT: [],
       RM_CLOSE: [],
       RM_HUMAN: {},

@@ -91,6 +91,12 @@ const WORDS = {
   'все': ['все', 'all', 'alle'], 'никаких': ['ніяких', 'none', 'keine'],
   'высокая': ['висока', 'high', 'hoch'], 'обычная': ['звичайна', 'normal', 'normal'], 'низкая': ['низька', 'low', 'niedrig'],
   'простая': ['проста', 'simple', 'einfach'], 'сложная': ['складна', 'complex', 'komplex'],
+  // The file of a goal, goal.js.
+  'действует': ['діє', 'active', 'aktiv'], 'закрыта': ['закрита', 'closed', 'geschlossen'],
+  'Результат': ['Результат', 'Result', 'Ergebnis'], 'Чем нельзя жертвовать': ['Чим не можна жертвувати', 'What must not be sacrificed', 'Was nicht geopfert werden darf'],
+  'Чего не делаем': ['Чого не робимо', 'What we do not do', 'Was wir nicht tun'], 'Условия': ['Умови', 'Conditions', 'Bedingungen'],
+  'Проверка': ['Перевірка', 'Check', 'Prüfung'], 'Состояние': ['Стан', 'State', 'Zustand'],
+  'открыто': ['відкрито', 'open', 'offen'], 'выполнено': ['виконано', 'done', 'erfüllt'], 'снято': ['знято', 'dropped', 'gestrichen'],
 };
 /**
  * Other spellings of header values on read (t1429): an agent wrote an understandable but wrong word, and the card is still read.
@@ -101,7 +107,13 @@ const ALIASES = {
   'в очереди': ['queue', 'todo', 'to do'], 'в работе': ['in work', 'working'], 'ждёт ответа': ['waiting', 'wartet'],
   'на ревью': ['reviewing'], 'пауза': ['pause'],
   'агент': ['агенту'], 'программа': ['программе', 'оркестратор', 'оркестратору', 'orchestrator'],
+  // The effort is written in Russian on every board (FORMAT.md), but an agent of a Ukrainian board writes it in its own language.
+  'минимальное': ['мінімальне', 'minimal'], 'низкое': ['низьке', 'low', 'niedrig'], 'среднее': ['середнє', 'medium', 'mittel'],
+  'высокое': ['високе', 'high', 'hoch'], 'очень высокое': ['дуже високе', 'very high', 'xhigh', 'sehr hoch'],
+  'максимальное': ['максимальне', 'maximum', 'max', 'maximal'],
 };
+/** The words of the effort, as agents.js reads them. */
+const EFFORTS = ['минимальное', 'низкое', 'среднее', 'высокое', 'очень высокое', 'максимальное'];
 /** The board language by the lang: value of the passport header: ru, empty and unknown mean '' (Russian). @param {unknown} v */
 const langCode = (v) => { const s = String(v || '').trim().toLowerCase(); return LANGS.includes(s) && s !== 'ru' ? s : ''; };
 /** A format word in the board language: the Russian word from WORDS → the translation; with no translation or on a Russian board, as is. @param {string} v @param {string} [lang] */
@@ -193,6 +205,12 @@ const WARN_TEXT = {
   ', неверно: {v}': [', неправильно: {v}', ', invalid: {v}', ', ungültig: {v}'],
   'card_skills «{s}»: нужно «да» или «нет» — ключ не действует': ['card_skills «{s}»: потрібно «так» або «ні» — ключ не діє', 'card_skills "{s}": need "yes" or "no" — the key has no effect', 'card_skills „{s}“: nötig sind „ja“ oder „nein“ — der Schlüssel wirkt nicht'],
   'card_check «{s}»: нужно «да» или «нет» — ключ не действует': ['card_check «{s}»: потрібно «так» або «ні» — ключ не діє', 'card_check "{s}": need "yes" or "no" — the key has no effect', 'card_check „{s}“: nötig sind „ja“ oder „nein“ — der Schlüssel wirkt nicht'],
+  'checks «{s}»: нужно «да» или «нет» — ключ не действует': ['checks «{s}»: потрібно «так» або «ні» — ключ не діє', 'checks "{s}": need "yes" or "no" — the key has no effect', 'checks „{s}“: nötig sind „ja“ oder „nein“ — der Schlüssel wirkt nicht'],
+  '{id}: нет команды проверки (check_run) и нет причины, почему командой проверить нельзя (check_by)': [
+    '{id}: немає команди перевірки (check_run) і немає причини, чому командою не перевірити (check_by)',
+    '{id}: no check command (check_run) and no reason why a command cannot check it (check_by)',
+    '{id}: kein Prüfbefehl (check_run) und kein Grund, warum ein Befehl nicht prüfen kann (check_by)',
+  ],
   'паспорт проекта пуст: нет ни одного заполненного раздела из {n} — агенты карт получат пустую часть 2 промпта; заполните разделы в окне «Паспорт»': [
     'паспорт проєкту порожній: немає жодного заповненого розділу з {n} — агенти карток отримають порожню частину 2 промпту; заповніть розділи у вікні «Паспорт»',
     'the project passport is empty: none of the {n} sections is filled in — card agents will get an empty part 2 of the prompt; fill in the sections in the "Passport" window',
@@ -244,14 +262,14 @@ const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'check_result'
  * @typedef {{ id: string, num: number, file: string, title: string, phase: string, status: string, kind: string, agent: string, model: string,
  *   effort: string, depends: string[], human: string, created: string, closed: string, source: string, used: Record<string, string>, served: string[], fields: Record<string, string>,
  *   body?: string, draft: boolean, from: string, bug_phase: string, bug_by: string, tested: string[], check_run: string, check_by: string, check_by_why: string, check_heavy: boolean,
- *   priority: string, priority_why: string, complexity: string, complexity_why: string,
+ *   priority: string, priority_why: string, complexity: string, complexity_why: string, goal: string[],
  *   extra: Record<string, string> }} Card
  * draft is `draft: yes` in the header (t1325), the word in any board language; the key itself stays in extra.
  * from is the "Tasks" task the card came from (t1163): k<N> in .kermach\tasks of the same project.
  * bug_phase, bug_by: the card fixes an already accepted item (t1637): in which phase the error was accepted and who found it (BUG_BY).
  * tested is the check kind (t1642): Russian words from TESTED; with no field an empty list: such a card is old or was closed bypassing close.
  * check_run, check_by with check_by_why (the reason after the dash), check_heavy, priority and complexity with their reasons
- * are the keys of head-keys.js.
+ * and goal (the numbers of the conditions of the goal that the card names) are the keys of head-keys.js.
  * used is an agent review of given records (t836): d<N> → "helped", "was not needed", "wrong" or "did not open" (t1336: a record not opened does not count in the "helped" share).
  * served is which d<N> the program gave the agent in the task (t1008), written by addServed.
  * @typedef {{ id: string, num: number, file: string, title: string, status: string, health: string, healthWhy: string, healthBy: string, healthAt: string,
@@ -269,7 +287,7 @@ const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'check_result'
  * wrongBare is the tN from the wrong header without a "Wrong (tN): …" line (t998): the mark does not act, the board gives a warning; the window removes them on "right".
  * from is the records a pattern is built from (type pattern, t1002); approved is the day a person approved the pattern (it acts only if the text sha1
  * matched approved.json in the data folder, t845); pattern "no" means a person said "not a pattern": the record is no longer suggested as a pattern center.
- * @typedef {{ file: string, sections: Record<string, { title: string, text: string, empty: boolean }>, missing: string[], hidden: string[], hiddenBy: '' | 'loose' | 'pair' }} Passport
+ * @typedef {{ file: string, checks?: boolean, sections: Record<string, { title: string, text: string, empty: boolean }>, missing: string[], hidden: string[], hiddenBy: '' | 'loose' | 'pair' }} Passport
  * hidden are sections that exist only inside a ``` code block (hiddenKeys, t614, t622): the window does not see them, a write refuses.
  * hiddenBy is why: loose means a ``` without a pair above, pair means a ``` pair around the section.
  * @typedef {{ root: string, lang: string, exists: boolean, passport: Passport | null, phases: Phase[], cards: Card[], inbox: string[], decisions: Decision[],
@@ -297,6 +315,8 @@ const isYes = (v) => yesNo(v) === 'да';
 const badHeadKey = (key, v, lang = '') => headKeys.badKey(key, v, lang, HEAD_WORDS);
 /** The remarks about card keys that miss their required reason, in the board language; name is how a key is called. @param {Record<string, unknown>} head @param {string} [lang] @param {(key: string) => string} [name] */
 const noHeadReason = (head, lang = '', name) => headKeys.noReason(head, lang, HEAD_WORDS, name);
+/** The right items of a card key of the form list, as the program keeps them. @param {string} key @param {string} v @returns {string[]} */
+const headList = (key, v) => headKeys.readList(key, v, HEAD_WORDS).got;
 /** Who found an error (t1637): a word of any board language → the Russian word from BUG_BY or ''. The value of the --bug-by flag is checked by it. @param {string} v */
 const bugByWord = (v) => canon(BUG_BY, v);
 /**
@@ -438,13 +458,14 @@ function ownRoot(project, dir) {
 
 /**
  * The board folder for writing: the project exists, .kermach and roadmap are created one by one and each is checked before the next step:
- * otherwise mkdir through a .kermach junction would create a folder outside the project. @param {string} project
+ * otherwise mkdir through a .kermach junction would create a folder outside the project. dir is another folder beside the board one (goal.js).
+ * @param {string} project @param {string} [dir]
  */
-function ensureRoot(project) {
-  const dir = root(project);
+function ensureRoot(project, dir = root(project)) {
   if (!alive.ok(path.resolve(project)) || !fs.statSync(path.resolve(project)).isDirectory()) throw new Error(`нет папки проекта ${project}`);
   for (const d of [path.dirname(dir), dir]) {
-    if (!fs.existsSync(d)) fs.mkdirSync(d);
+    // recursive: another process may have just made it.
+    if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
     ownRoot(project, d);
   }
   return dir;
@@ -1014,7 +1035,10 @@ function item(kind, num, file, text, lang = '') {
     // t1397: a passport of only a header (card_mcp, card_skills): card agents go with an empty part 2, a warning on the board.
     const gap = passportGap(out, lang);
     const warn = gap ? [...st.warn, gap] : st.warn;
-    return { item: { file, sections: out, missing: Object.keys(PASSPORT).filter((k) => !secs[k]), hidden, hiddenBy: hidden.length ? (looseFence(p) ? 'loose' : 'pair') : '' }, ...(warn.length ? { warn } : {}) };
+    // The passport says whether the full cards of the board must name their checks.
+    const checks = yesNo(h.checks);
+    if (!checks && blank(h.checks || '')) warn.push(warnSay('checks «{s}»: нужно «да» или «нет» — ключ не действует', lang, { s: h.checks }));
+    return { item: { file, ...(checks === 'да' ? { checks: true } : {}), sections: out, missing: Object.keys(PASSPORT).filter((k) => !secs[k]), hidden, hiddenBy: hidden.length ? (looseFence(p) ? 'loose' : 'pair') : '' }, ...(warn.length ? { warn } : {}) };
   }
   if (!p.head) return E('нет шапки: файл начинается со строки ---');
   const id = `${kind}${num}`;
@@ -1062,7 +1086,7 @@ function item(kind, num, file, text, lang = '') {
     for (const k of Object.keys(CARD_FIELDS)) fields[k] = sp[k] ? fieldValue(sp[k].value) : '';
     // body (t1105) is the whole text after the heading in file order: fields, free lines, the sections "## Orchestrator answer". Part 4 of the prompt gives it.
     const body = (tl < 0 ? [] : p.lines.slice(tl + 1)).map((l) => l.replace(/\s+$/, '')).join('\n').trim();
-    return { item: { id, num, file, title, phase, status, kind: kindOf, agent: blank(h.agent || ''), model: blank(h.model || ''), effort: blank(h.effort || ''),
+    return { item: { id, num, file, title, phase, status, kind: kindOf, agent: blank(h.agent || ''), model: blank(h.model || ''), effort: canon(EFFORTS, h.effort || '') || blank(h.effort || ''),
       depends, human, created: h.created || '', closed: blank(h.closed || ''), source: blank(h.source || ''), used, served, fields, body, draft: isYes(h.draft), from: /^k\d{1,6}$/.test(from) ? from : '', bug_phase: /^f\d{1,6}$/.test(bugPhase) ? bugPhase : '', bug_by: bugBy, tested: tst.words, .../** @type {any} */ (own.fields), extra }, warn };
   }
   if (kind === 'f') {
@@ -1715,7 +1739,7 @@ const SAVE_PAUSE_MS = 150;
  * t2100: the check also before the first attempt: the file could have changed between the read and the write (milliseconds); the read is small, there is no pause. Without old there is no check.
  * @param {string} file @param {string} text @param {string} [old]
  */
-function save(file, text, old) {
+function replace(file, text, old) {
   const dir = path.dirname(file);
   let tmp = '';
   for (let i = 0; ; i++) {
@@ -1739,13 +1763,18 @@ function save(file, text, old) {
         throw Object.assign(new Error(`файл поменяли во время записи (${path.basename(file)}): правка не записана — перечитайте файл и повторите`), { code: 'KERMACH_CHANGED' });
       }
     }
-    try { fs.renameSync(tmp, file); remember(file, text); return; } catch (e) {
+    try { fs.renameSync(tmp, file); return; } catch (e) {
       last = e;
       if (i < SAVE_TRIES - 1) pause();
     }
   }
   try { fs.unlinkSync(tmp); } catch { /* the temp file is already gone */ }
   throw new Error(`файл ${path.basename(file)} не записан (занят другой программой?): ${(last && /** @type {any} */ (last).message) || last}`);
+}
+/** Write a board file, as in replace, and keep its text in the memory of the board. @param {string} file @param {string} text @param {string} [old] */
+function save(file, text, old) {
+  replace(file, text, old);
+  remember(file, text);
 }
 
 /** A header value as a string. @param {unknown} v */
@@ -2309,13 +2338,20 @@ function withNoteLock(project, fn) { return runSync(noteLockSteps(project, fn, L
  */
 function withNoteLockAsync(project, fn) { return runAsync(noteLockSteps(project, fn, LOCK_STEP_ASYNC_MS)); }
 /**
+ * The same lock in another file (goal.js), synchronous. busy is the refusal when a neighbor does not release it in time.
+ * @template T @param {string} file its folder exists @param {string} busy @param {() => T} fn @returns {T}
+ */
+function withLock(file, busy, fn) { return runSync(lockSteps(file, busy, fn, LOCK_STEP_MS)); }
+/** @template T @param {string} project @param {() => T} fn @param {number} step @returns {Generator<number, T, void>} */
+function* noteLockSteps(project, fn, step) {
+  return yield* lockSteps(inside(ensureRoot(project), NOTE_LOCK), 'заметки сейчас правит другая сессия — повторите команду через несколько секунд', fn, step);
+}
+/**
  * The steps of withNoteLock (t1992): yield is a pause before a new attempt to take the lock.
  * Taking the lock, fn and releasing the lock are one synchronous piece after the last pause: there are no pauses under the lock, as before.
- * @template T @param {string} project @param {() => T} fn @param {number} step the pause between attempts, ms @returns {Generator<number, T, void>}
+ * @template T @param {string} file @param {string} busy @param {() => T} fn @param {number} step the pause between attempts, ms @returns {Generator<number, T, void>}
  */
-function* noteLockSteps(project, fn, step) {
-  const dir = ensureRoot(project);
-  const file = inside(dir, NOTE_LOCK);
+function* lockSteps(file, busy, fn, step) {
   const mine = JSON.stringify({ pid: process.pid, at: Date.now(), r: Math.random().toString(36).slice(2) });
   const until = Date.now() + LOCK_WAIT_MS;
   for (let round = 0; ; round++) {
@@ -2325,7 +2361,7 @@ function* noteLockSteps(project, fn, step) {
     // and in the window main process (withNoteLockAsync) also a thread without a single yield (spikes/t2004-notelock/probe-cpu-before.txt).
     // A released abandoned lock also waits one step before a new attempt: 25 ms in the command, 100 ms in the window.
     if (round > 0) {
-      if (Date.now() > until) throw new Error('заметки сейчас правит другая сессия — повторите команду через несколько секунд');
+      if (Date.now() > until) throw new Error(busy);
       yield step;
     }
     try { fs.writeFileSync(file, mine, { flag: 'wx' }); break; } catch (e) {
@@ -2739,7 +2775,7 @@ const CRIT_HIT = 0.5;
 /**
  * The roadmap check without AI (t1437): errors visible by looking at board files. It does not read the disk: it works over the already read board (d449).
  * A phase: there is no review card (noReview), there are no readiness signs (noCriteria). A phase card that is not "done" and not a draft: an empty "How to check" (noCheck)
- * or "Files" (noFiles); a review whose "How to check" does not list the phase signs (reviewCrit: n of all are missing): a reference "by each sign" does not count.
+ * or "Files" (noFiles); on a board that asks for checks, also with no check command and no reason (noCheckRun); a review whose "How to check" does not list the phase signs (reviewCrit: n of all are missing): a reference "by each sign" does not count.
  * A card that is not "done": depends on a card that does not exist (dependsGone, dep); a dependency ring (cycle, ring is the numbers around the circle, a walk over the whole board: depends goes between phases).
  * phase is one phase; without it, the phases that are not "done" with no cards or with not done ones. ids are only these cards (the "selected" wave): there are no phase checks.
  * @param {Board} b @param {{ phase?: string, ids?: string[] }} [o]
@@ -2766,6 +2802,8 @@ function checkBoard(b, o = {}) {
       scope.add(c.id);
       if (c.status === 'готово' || c.draft) continue;
       if (empty(c.fields.check)) out.push({ code: 'noCheck', phase: f.id, id: c.id, reason: `${c.id}: нет «Как проверить»` });
+      const bare = lacksCheck(b, c);
+      if (bare) out.push({ code: 'noCheckRun', phase: f.id, id: c.id, reason: bare });
       if (empty(c.fields.files)) out.push({ code: 'noFiles', phase: f.id, id: c.id, reason: `${c.id}: нет «Файлы»` });
       if (c.kind === 'ревью' && f.criteria.length && !empty(c.fields.check)) {
         const have = words(c.fields.check);
@@ -2812,6 +2850,16 @@ function checkBoard(b, o = {}) {
   };
   for (const c of b.cards) if (!mark.get(c.id)) walk(c.id);
   return out;
+}
+
+/**
+ * The remark about a card that says nothing about its check, in the board language, or ''. Only a board whose passport
+ * has `checks: yes` asks, so an older board gets none; a draft and a done card are not asked.
+ * @param {Board} b @param {Card} c
+ */
+function lacksCheck(b, c) {
+  if (!b.passport || !b.passport.checks || c.draft || c.status === 'готово' || headKeys.saysCheck(c)) return '';
+  return warnSay('{id}: нет команды проверки (check_run) и нет причины, почему командой проверить нельзя (check_by)', b.lang, { id: c.id });
 }
 
 /** ownRoot without blocking the main process: realpath is asynchronous. @param {string} project @param {string} dir */
@@ -3327,4 +3375,6 @@ function proofChecklist(card, bases, start, say = sayRu) {
   return { ok: true, why: '', text };
 }
 
-module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, parse, oneCard, cardOf, boardLang, checkAll, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist };
+module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, headList, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, cardOf, boardLang, checkAll, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, lacksCheck, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofNotEvidence, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist,
+  // What goal.js builds the file of a goal with: the same parsing, words and write as the files of the board.
+  alive, ensureRoot, readSmall, parse, put, joined, replace, withLock, secText, titleLine, warnSay, isDay, blank, word: HEAD_WORDS.canon };

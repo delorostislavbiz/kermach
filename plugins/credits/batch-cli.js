@@ -4,7 +4,8 @@
 // (the same core module, Windows decryption). There is no second key and no second Batches API client. Called by bin\lib\kermach.js.
 // The project folder is the first one going up from the current folder that has .kermach.
 // Exit codes: 1 wrong arguments, 3 no project or a work error, 4 not sent without price confirmation / the batch is not ready yet,
-// 5 a card agent (KERMACH_CARD) or an automation run (KERMACH_AUTOMATION, t2134) calls new, again, cancel or allow.
+// 5 a card agent (KERMACH_CARD) or an automation run (KERMACH_AUTOMATION, t2134) calls new, again, cancel or allow off;
+// allow on, whoever calls it: the checkbox is switched on in the window.
 'use strict';
 const path = require('path');
 const fs = require('fs');
@@ -20,7 +21,7 @@ const HELP = `kermach batch — пачки запросов (Message Batches API
                     [--effort low|medium|high] [--web] [--fetch] [--code] [--allow-secret файл]… [--yes]
                                        отправить пачку. Рецепт задаёт источник, модель, указание и инструменты (свои — .kermach\\batch\\recipes\\*.md);
                                        флаги поверх рецепта. Без --recipe нужно указание (--prompt или --prompt-file) и источник.
-                                       Цена в худшем случае выше порога (в настройках проекта, $5) — пачка не уходит, пока нет --yes.
+                                       Цена в худшем случае выше порога ($5) — пачка не уходит, пока нет --yes.
                                        Файлы с ключами и .env пропускаются; отправить такой файл — --allow-secret <файл>
                                        Модели Claude 5 сначала размышляют, и размышления входят в --max-tokens: мал лимит — ответ
                                        обрезан или пуст. --effort — глубина размышлений, по умолчанию low (у рецепта — своё)
@@ -32,12 +33,14 @@ const HELP = `kermach batch — пачки запросов (Message Batches API
   kermach batch again <пачка> truncated|errored|expired|paused [--max-tokens N] [--effort low|medium|high]
                                        новая пачка из кусков прежней: обрезанные (по умолчанию лимит вдвое больше, усилие прежнее или low),
                                        ошибочные, истёкшие и отменённые, продолжение незаконченных (pause_turn)
-  kermach batch allow [on|off]         флажок «Агенты карт могут отправлять пачки» (по умолчанию выключен). Без аргумента — показать
+  kermach batch allow [off]            показать флажок «Агенты карт могут отправлять пачки» (по умолчанию выключен); off — выключить.
+                                       Включить его можно только в окне проекта: панель «Кредиты»
   kermach batch --help                 эта справка
 
-Из вкладки агента карты (KERMACH_CARD в окружении) new, again, cancel и allow отказывают с кодом 5: агент сам не тратит деньги.
-Включит флажок человек: kermach batch allow on в своём терминале (флаг — batchAgents в .kermach\\credits\\settings.json). list, status, get, recipes агентам можно.
-Из прогона автоматизации (KERMACH_AUTOMATION в окружении: агент или скрипт) new, again, cancel и allow отказывают с кодом 5 всегда, флажок их не открывает:
+Из вкладки агента карты (KERMACH_CARD в окружении) new, again, cancel и allow off отказывают с кодом 5: агент сам не тратит деньги.
+Флажок включает человек в окне проекта, в панели «Кредиты»; allow on из терминала отказывает всем с кодом 5. Флажок хранится на этом компьютере, а не в папке проекта.
+list, status, get, recipes и показ флажка агентам можно.
+Из прогона автоматизации (KERMACH_AUTOMATION в окружении: агент или скрипт) new, again, cancel и allow off отказывают с кодом 5 всегда, флажок их не открывает:
 пачки по расписанию — автоматизация вида «пачка» с порогом цены $5 и месячным лимитом.`;
 
 /** @param {string} msg @param {number} code @returns {never} */
@@ -144,25 +147,31 @@ async function main(argv) {
   const CMDS = ['new', 'recipes', 'list', 'status', 'get', 'cancel', 'again', 'allow'];
   if (!CMDS.includes(cmd)) die(`нет такой команды: batch ${cmd}. Есть ${CMDS.join(', ')}. Справка — kermach batch --help`, 1);
   const rest = argv.slice(1);
+  const dataDir = require('../../daemon/protocol').DATA_DIR;
+  // An agent and a person look the same in a terminal, so the checkbox is switched on in the window.
+  if (cmd === 'allow' && rest[0] === 'on') {
+    die('batch allow on: из терминала флажок не включается. Включите его в окне проекта: панель «Кредиты», флажок «Агенты карт могут отправлять пачки»', 5);
+  }
+  // Showing the checkbox is for everyone, like list and status.
+  const spends = ['new', 'again', 'cancel'].includes(cmd) || (cmd === 'allow' && rest.length > 0);
   // An automation run (an agent or a script) does not spend the key's money itself: refused before any reading of the project and the key (t2134).
-  if (['new', 'again', 'cancel', 'allow'].includes(cmd) && autoRun()) {
+  if (spends && autoRun()) {
     die(`batch ${cmd}: нет доступа — команду вызвал прогон автоматизации (KERMACH_AUTOMATION). Пачку по расписанию отправляет автоматизация вида «пачка» с порогом цены и месячным лимитом; пачками вручную распоряжается человек`, 5);
   }
   // A card agent does not spend money itself: refused before any reading of the project and the key.
-  if (['new', 'again', 'cancel', 'allow'].includes(cmd) && cardAgent()) {
+  if (spends && cardAgent()) {
     const dir0 = project();
-    const open = (cmd === 'new' || cmd === 'again') && dir0 && store.settings(dir0).batchAgents;
-    if (!open) die(`batch ${cmd}: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). ${cmd === 'new' || cmd === 'again' ? 'Пачку отправляет человек или главная сессия; человек разрешает агентам флажком «Агенты карт могут отправлять пачки» (kermach batch allow on в его терминале)' : 'Пачками распоряжается человек или главная сессия'}`, 5);
+    const open = (cmd === 'new' || cmd === 'again') && dir0 && store.settings(dir0, dataDir).batchAgents;
+    if (!open) die(`batch ${cmd}: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). ${cmd === 'new' || cmd === 'again' ? 'Пачку отправляет человек или главная сессия; человек разрешает агентам флажком «Агенты карт могут отправлять пачки» в окне проекта, в панели «Кредиты»' : 'Пачками распоряжается человек или главная сессия'}`, 5);
   }
   const dir = project();
   if (!dir) die(`проекта нет: ни в ${process.cwd()}, ни выше нет папки .kermach. Пачки ведутся в папке проекта Kermach`, 3);
-  const dataDir = require('../../daemon/protocol').DATA_DIR;
   try {
     if (cmd === 'allow') {
       const { pos } = flags(rest, []);
-      if (pos.length > 1 || (pos[0] && !['on', 'off'].includes(pos[0]))) die('batch allow: on, off или без аргумента', 1);
-      if (pos[0]) store.saveSettings(dir, { batchAgents: pos[0] === 'on' });
-      process.stdout.write(`«Агенты карт могут отправлять пачки»: ${store.settings(dir).batchAgents ? 'включено' : 'выключено'}\n`);
+      if (pos.length > 1 || (pos[0] && pos[0] !== 'off')) die('batch allow: off или без аргумента', 1);
+      if (pos[0]) store.saveSettings(dir, dataDir, { batchAgents: false });
+      process.stdout.write(`«Агенты карт могут отправлять пачки»: ${store.settings(dir, dataDir).batchAgents ? 'включено' : 'выключено'}\n`);
     } else if (cmd === 'recipes') {
       const { pos } = flags(rest, []);
       if (pos.length) die(`batch recipes: лишнее «${pos[0]}»`, 1);
@@ -176,7 +185,7 @@ async function main(argv) {
       const { o, pos, secret } = flags(rest, ['recipe', 'files', 'cards', 'lines-file', 'model', 'prompt', 'prompt-file', 'name', 'max-tokens', 'effort', 'allow-secret'], ['web', 'fetch', 'code', 'yes']);
       if (pos.length) die(`batch new: лишнее «${pos[0]}». Справка — kermach batch --help`, 1);
       let input;
-      try { input = store.packInput(dir, newInput(dir, o, secret)); } catch (e) { die(`batch new: ${e instanceof Error ? e.message : e}`, 1); }
+      try { input = store.packInput(dir, newInput(dir, o, secret), dataDir); } catch (e) { die(`batch new: ${e instanceof Error ? e.message : e}`, 1); }
       const est = batch.estimate(dir, input);
       if (!est.count) die(`batch new: нечего отправлять: ни одного куска${est.skipped.length ? `; пропущены: ${est.skipped.map((s) => `${s.file} (${s.why})`).join(', ')}` : ''}`, 1);
       process.stdout.write(`кусков: ${est.count}, модель ${est.model}, max_tokens ${est.maxTokens} с размышлениями, усилие ${est.effort}; цена примерно ${usd(est.typical)}, в худшем случае ${usd(est.worst)}${est.priced ? '' : ' (цены модели нет в таблице)'}\n`);

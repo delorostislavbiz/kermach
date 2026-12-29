@@ -7,11 +7,18 @@ Read: `main` at `416b431`, `improve/design` at `0823ed3`, #436 at `2d14dff`, `ef
 1. **1.4.0 comes after one or two days of 1.3.0 in use, with the first part of the new look.** This replaces "the design goes into
    `main` after the tag of 1.4.0".
 2. **In it:** S10, the three themes (#436), the updates of the tools and of `effect`, and the restyle of `improve/design`.
-3. **The restyle is what the style sheets can give:** sizes, straight corners, the project window from edge to edge, the panels and pages
-   of the plugins. The values of Termius Dark do not change.
+3. **The restyle is what the style sheets can give:** sizes, round corners, the panels of the project window with gaps of 8 px,
+   the panels and pages of the plugins. The values of Termius Dark do not change. (Corrected on 27.12.2026: the owners and Rostyslav
+   agreed on the mockups. Before that this point said "straight corners" and "from edge to edge".)
 4. **Not in it:** what needs new markup. From the mockups: the tabs grouped by their state, the list of what needs the person, the status
    line, the agent's question as a card, the new pages of Settings. These come after 1.4.0, window by window.
-5. **Before the tag:** a build `next-v1.4.0-1`, one planned hour of the owner on it, and Rostyslav's couple of hours.
+5. **Before the tag:** a build `next-v1.4.0-1`, and one planned hour of the owner on `pnpm start` at the commit of the build.
+   Rostyslav has installed the build and looked through its windows, with clean logs: that is enough for the tag.
+   **Before the publishing:** Rostyslav's couple of hours of ordinary work with agents, on the draft of `v1.4.0`. He closes his
+   usual Kermach, makes a copy of `%APPDATA%\Kermach`, installs `Kermach-Setup.exe` from the draft over 1.3.0 and works in it; at
+   least once he makes a copy of a project and merges it back. Then the logs are read and the draft is published. If he finds a
+   fault, the draft is deleted, the fault is fixed and the tag is made again. (Corrected on 27.12.2026: before that this point put
+   his couple of hours before the tag, on the installed build.)
 
 ## 2. How it is built: the restyle first, the components beside it
 

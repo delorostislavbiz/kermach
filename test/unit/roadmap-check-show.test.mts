@@ -9,6 +9,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import * as fast from './roadmap-check-fast.mts';
 import { drawn as windowRows } from './roadmap-window.mts';
+import { I18n, T } from './ru-words.mts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -16,6 +17,7 @@ const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const PLUGIN = path.join(ROOT, 'plugins', 'roadmap');
 const guard = require('../guard.cjs');
 const credits = require('../../plugins/credits/main.js');
+const origin = require('../../plugins/credits/origin.js');
 const board = require('../../plugins/roadmap/board.js');
 const allow = require('../../plugins/roadmap/check-allow.js');
 const rule = require('../../plugins/roadmap/check-close.js');
@@ -202,6 +204,8 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
 }
 
 type Plugin = ReturnType<typeof start>;
+/** The branch of the copy of the first job on credits. */
+const BRANCH = 'kermach/credits-c1';
 /** A copy of the project (a work tree) whose check says where it was run. */
 function copyOf(p: Plugin, code: number) {
   const copy = path.join(path.dirname(p.project), 'copy');
@@ -209,11 +213,17 @@ function copyOf(p: Plugin, code: number) {
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: p.project, stdio: 'ignore' });
   git('add', '-A');
   git('commit', '-qm', 'one');
-  git('worktree', 'add', '-q', copy);
+  git('worktree', 'add', '-q', '-b', BRANCH, copy);
   const says = (n: number) =>
     fs.writeFileSync(path.join(copy, 'check.cjs'), `console.log('run in the copy'); process.exit(${n});\n`);
   says(code);
   return { copy, says };
+}
+
+/** The job was sent from here and its agent has worked in this copy; ok: its check was green. */
+function ranIn(p: Plugin, job: string, copy: string, ok = false) {
+  credits.patchHead(path.join(p.project, credits.DIR, `${job}.md`), { copy, branch: BRANCH });
+  expect(origin.ran(p.project, path.join(p.data, '..', '..'), job, { copy, ...(ok && { ok }) })).toBe('');
 }
 
 const rowsOf = (b: any): any[] => ['wait', 'work', 'ready', 'blocked'].flatMap((g) => b.view.phases.f1[g]);
@@ -558,10 +568,8 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
   });
 });
 
-const fill = (text: string, v: Record<string, unknown> = {}) =>
-  text.replace(/\{(\w+)\}/g, (all, k) => (k in v ? String(v[k]) : all));
 const page = () => {
-  const w: any = { I18n: { t: (_key: string, ru: string, v?: Record<string, unknown>) => fill(ru, v) } };
+  const w: any = { I18n };
   vm.runInNewContext(fs.readFileSync(path.join(PLUGIN, 'check-form.js'), 'utf8'), { window: w });
   return w;
 };
@@ -803,7 +811,7 @@ describe('the mark in the row', () => {
     const body = /\n  const cardRow = (\(c, byId, pick = false\) => \{\n[\s\S]*?\n  \});\n/.exec(src)![1];
     const row = vm.runInNewContext(`(${body})`, {
       w: page(),
-      T: (_key: string, ru: string, v?: Record<string, unknown>) => fill(ru, v),
+      T,
       got: (o: any, k: string) => o[k],
       RM_STATUS: { 'ждёт ответа': { icon: '?', tone: 'warn' }, готово: { icon: 'v', tone: 'ok' } },
       shownWord: (c: any) => c.status,
@@ -842,7 +850,7 @@ describe('a check on credits', { timeout: 60000 }, () => {
     await p.open();
     const { id } = await p.handle('creditsSend', 't1');
     const file = path.join(p.project, credits.DIR, `${id}.md`);
-    credits.patchHead(file, { copy: c.copy, branch: 'none' });
+    ranIn(p, id, c.copy);
     if (got) rule.ran(p.data, p.project, 't1', LINE, got, { root: c.copy, job: id });
     credits.patchHead(file, { status: 'не прошло', result, closed: board.stamp() });
     await until(async () => (await p.snapshot()).cards[0].status === 'ждёт ответа');
@@ -936,7 +944,7 @@ describe('a check on credits', { timeout: 60000 }, () => {
     const file = path.join(p.project, credits.DIR, `${id}.md`);
     // The card shows the command from the moment it is sent.
     expect((await p.snapshot()).cards[0].chk).toBeUndefined();
-    credits.patchHead(file, { copy: c.copy, branch: 'none' });
+    ranIn(p, id, c.copy, true);
     const from = { root: c.copy, job: id };
     rule.ran(p.data, p.project, 't1', LINE, { st: 'passed', code: 0, out: 'fine', why: '' }, from);
     credits.patchHead(file, { status: 'прошло', result: 'прошло: проверка прошла', closed: board.stamp() });

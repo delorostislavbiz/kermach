@@ -15,7 +15,7 @@
   html, body { margin: 0; height: 100%; background: var(--bg, #141729); color: var(--text, #C9D0DC); font: 13px 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; user-select: none; }
   body { display: flex; flex-direction: column; }
   #bar { flex: none; height: 48px; display: flex; align-items: center; gap: 4px; padding: 0 10px; background: var(--title, #1A1D2F); border-bottom: 1px solid var(--line, #0F1222); }
-  button { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text, #C9D0DC); font: inherit; cursor: pointer; }
+  button { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--corner, 6px); background: none; color: var(--text, #C9D0DC); font: inherit; cursor: pointer; }
   button:hover { background: var(--hover, #21253A); }
   button.on { background: var(--accent-bg, #22304A); border-color: var(--accent, #2091F6); color: var(--text, #fff); }
   button:disabled { color: var(--disabled, #4A4E62); background: none; cursor: default; }

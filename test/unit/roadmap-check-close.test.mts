@@ -15,6 +15,7 @@ const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const guard = require('../guard.cjs');
 const board = require('../../plugins/roadmap/board.js');
 const credits = require('../../plugins/credits/main.js');
+const origin = require('../../plugins/credits/origin.js');
 const allow = require('../../plugins/roadmap/check-allow.js');
 const rule = require('../../plugins/roadmap/check-close.js');
 const checkPast = require('../../plugins/roadmap/check-past.js');
@@ -262,6 +263,17 @@ function start(
 }
 type Plugin = ReturnType<typeof start>;
 
+/** The job of a card that was sent from here has run here and passed, in this copy, as the runner of credits leaves it. */
+function jobPassed(p: Plugin, id: string, at: { copy?: string; branch?: string } = {}) {
+  credits.patchHead(path.join(p.project, credits.DIR, `${id}.md`), {
+    status: 'прошло',
+    result: 'прошло',
+    closed: board.stamp(),
+    ...at,
+  });
+  expect(origin.ran(p.project, path.join(p.data, '..', '..'), id, { ok: true, copy: at.copy ?? '' })).toBe('');
+}
+
 /** The ways "done" comes, each to its end. */
 const WAYS: [way: string, cards: Record<string, Card>, done: (p: Plugin) => Promise<unknown>][] = [
   ['kermach roadmap close', { t1: {} }, (p) => p.close()],
@@ -289,11 +301,7 @@ const WAYS: [way: string, cards: Record<string, Card>, done: (p: Plugin) => Prom
       await p.open();
       const r = await p.handle('creditsSend', 't1');
       expect(r.error).toBeUndefined();
-      credits.patchHead(path.join(p.project, credits.DIR, `${r.id}.md`), {
-        status: 'прошло',
-        result: 'прошло',
-        closed: board.stamp(),
-      });
+      jobPassed(p, r.id);
       p.shut();
       await p.open();
     },
@@ -824,17 +832,13 @@ describe('the window and the others', { timeout: 60000 }, () => {
       execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: p.project, stdio: 'ignore' });
     git('add', 'check.cjs');
     git('commit', '-qm', 'one');
-    git('worktree', 'add', '-q', copy);
+    const branch = 'kermach/credits-c1';
+    git('worktree', 'add', '-q', '-b', branch, copy);
     fs.writeFileSync(path.join(copy, 't1.txt'), 'the work\n');
     await p.open();
     const { id } = await p.handle('creditsSend', 't1');
     rule.passed(p.data, p.project, 't1', LINE, await rule.printOf(copy));
-    credits.patchHead(path.join(p.project, credits.DIR, `${id}.md`), {
-      status: 'прошло',
-      result: 'прошло',
-      copy,
-      closed: board.stamp(),
-    });
+    jobPassed(p, id, { copy, branch });
     p.shut();
     await p.open();
     await until(() => p.head('check_result'));
@@ -2150,24 +2154,20 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
 });
 
 describe('what is run, where and when', { timeout: 60000 }, () => {
-  it('a folder named by the file of a job is not taken if it is not a copy of the project', async () => {
+  it('nothing is run for a job whose folder is not a copy of the project: the card waits for the person', async () => {
     const p = start({ t1: { status: 'в очереди' } }, { git: true });
     const other = path.join(path.dirname(p.project), 'other');
     fs.mkdirSync(other);
     fs.writeFileSync(path.join(other, 'check.cjs'), GREEN_CHECK);
     await p.open();
     const { id } = await p.handle('creditsSend', 't1');
-    credits.patchHead(path.join(p.project, credits.DIR, `${id}.md`), {
-      status: 'прошло',
-      result: 'прошло',
-      copy: other,
-      closed: board.stamp(),
-    });
+    jobPassed(p, id, { copy: other });
     p.shut();
     await p.open();
-    await until(() => p.head('check_result'));
-    expect(p.head('check_result')).toMatch(/^не прошла, код 1/);
-    expect(p.status()).not.toBe('готово');
+    const wait = async () => (await p.handle('board')).creditJobs.t1.wait;
+    await until(async () => (await wait())?.why === 'copy');
+    expect(await wait()).toMatchObject({ why: 'copy', copy: other });
+    expect([p.status(), p.runs(), p.head('check_result')]).toEqual(['в работе', 0, '']);
   });
 
   it('a heavy check waits while the load flag is there', async () => {
