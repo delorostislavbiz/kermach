@@ -78,7 +78,8 @@ What stood against the cutover was confidence. It rests on:
 - One daemon to change. A change of behaviour is a change of a scenario, or a registered divergence against the
   frozen copy.
 - The unit tests that guarded copies against the text of `daemon.js` compare with a file that no longer
-  changes: a record. They stay: a red one says that a rule of the daemon was changed.
+  changes: a record. They stay: a red one says that a rule of the daemon was changed. (Since 29.12.2026 they hold its answers
+  as data, `test/fixtures/legacy-daemon-answers/`, and read no text of it.)
 - The stable channel gets the Effect daemon with the first stable release made after the cutover. A stable user meets
   it through an update over a running legacy daemon: the install smoke test has that case, from `next-v1.0.9-6`; the
   same from the stable 1.0.9 is a step of `release-stable.yml` on every tag `vX.Y.Z` (pull request 6), and was done

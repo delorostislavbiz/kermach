@@ -1,4 +1,5 @@
-// The refusals of `create` (daemon/next/core/create-refusal.ts, plan 03 S8): every tag gives the text legacy gives.
+// The refusals of `create` (daemon/next/core/create-refusal.ts, plan 03 S8): every tag gives the text
+// the legacy daemon gave.
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,10 +15,6 @@ import {
 } from '../../../daemon/next/core/create-refusal.ts';
 
 const RECORDS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'golden', 'transcripts');
-const LEGACY = fs.readFileSync(
-  path.resolve(RECORDS, '..', '..', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'),
-  'utf8',
-);
 const recorded = JSON.parse(fs.readFileSync(path.join(RECORDS, 'crooked.json'), 'utf8'));
 const answer = (name: string): string => recorded[name][0].error;
 
@@ -40,25 +37,16 @@ describe('the text of a refusal of `create`', () => {
       [{ _tag: 'SpawnFailed', message: 'File not found: shell.exe' }, 'File not found: shell.exe'],
     ];
     for (const [r, text] of all) expect(createRefusalText(r)).toBe(text);
-  });
-
-  it('each of these texts is in the source of the legacy daemon, with the same limit of the folder check', () => {
     expect(CWD_WAIT_MS).toBe(3000);
-    expect(LEGACY).toContain('const CWD_WAIT_MS = 3000;');
-    expect(LEGACY).toContain("c.fail(id, 'демон останавливается')");
-    expect(LEGACY).toContain('`папка ${cwd} не отвечает ${CWD_WAIT_MS / 1000} с — сетевой диск недоступен?`');
-    expect(LEGACY).toContain('`нет папки ${cwd}`');
-    expect(LEGACY).toContain("'не указана программа (file)'");
   });
 
-  it('node-pty without conpty.dll: the text for a person, the same as legacy, with the reason in brackets', () => {
+  it('node-pty without conpty.dll: the text for a person, with the reason in brackets', () => {
     const msg = 'Cannot find conpty.dll at C:/app';
     const text = spawnErrorText(msg);
-    expect(text).not.toBe(msg);
-    expect(text.endsWith(`(${msg})`)).toBe(true);
-    // The whole sentence is in the source of legacy as a template with `${msg}`.
-    expect(LEGACY).toContain(text.replace(msg, '${msg}'));
-    expect(spawnErrorText('cannot FIND CONPTY.DLL')).not.toBe('cannot FIND CONPTY.DLL');
+    expect(text).toBe(
+      'Файлы программы заменены, пока она работала: новый терминал не открыть. Остановите программу полностью («Остановить всё» в окне «Проекты») и откройте снова. (Cannot find conpty.dll at C:/app)',
+    );
+    expect(spawnErrorText('cannot FIND CONPTY.DLL')).toBe(text.replace(msg, 'cannot FIND CONPTY.DLL'));
     expect(spawnErrorText('anything else')).toBe('anything else');
     expect(createRefusalText({ _tag: 'SpawnFailed', message: msg })).toBe(text);
   });

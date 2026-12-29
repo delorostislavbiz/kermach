@@ -1,11 +1,8 @@
-// Unit tests of the pure reducer of the agent state (plan 7.1). The reference is the legacy code itself: the methods
-// `setState` and `titleState` are cut out of daemon/daemon.js as text and run on a fake tab; the reducer of
-// daemon/next/core/agent-state.ts has to give the same fields, the same log lines and the same event on every input of a
-// grid (agent × state × who set it × new state × who sets × warm turn × time). Then a few cases by hand, as documentation.
+// Unit tests of the pure reducer of the agent state (plan 7.1). It is held to what the methods `setState` and `titleState` of
+// the legacy daemon answered (test/fixtures/legacy-daemon-answers/agent-state.json): the same fields, the same log lines and
+// the same event on every input of a grid (agent × state × who set it × new state × who sets × warm turn × time). Then a few
+// cases by hand, as documentation: they say what a digest of the grid cannot.
 import { describe, expect, it } from 'vite-plus/test';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   kindChanged,
   runsChanged,
@@ -17,46 +14,9 @@ import {
   type WarmTurn,
 } from '../../../daemon/next/core/agent-state.ts';
 import * as rules from '../../../daemon/next/core/state-rules.ts';
+import { digest, recorded } from '../legacy-record.mts';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const SRC = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
-const methodOf = (head: string): string => {
-  const a = SRC.indexOf(`\n  ${head}`);
-  if (a < 0) throw new Error(`not found in daemon/daemon.js: ${head}`);
-  return SRC.slice(a + 1, SRC.indexOf('\n  }\n', a) + 4).trim();
-};
-const NAMES = [
-  'SETTLE_MS',
-  'LOUD_WORK_MS',
-  'TITLE_RULES',
-  'CLAUDE_WORK',
-  'CLAUDE_IDLE',
-  'CODEX_ASK_TITLE',
-  'CODEX_WORK',
-] as const;
-/** A legacy method as a function of a fake tab; the clock, the log and the broadcast are ours. */
-const legacy = (head: string) => {
-  const make = new Function('log', 'broadcast', 'Date', ...NAMES, `return function ${methodOf(head)}`);
-  return (self: any, now: number, args: unknown[]): { logs: string[]; events: unknown[] } => {
-    const logs: string[] = [];
-    const events: unknown[] = [];
-    class At extends Date {
-      static override now(): number {
-        return now;
-      }
-    }
-    const fn = make(
-      (m: string) => logs.push(m),
-      (m: unknown) => events.push(m),
-      At,
-      ...NAMES.map((n) => (rules as any)[n]),
-    );
-    fn.apply(self, args);
-    return { logs, events };
-  };
-};
-const legacySetState = legacy('setState(state, by) {');
-const legacyTitleState = legacy('titleState(t) {');
+const held = recorded('agent-state', 'legacy-daemon-answers');
 
 const NOW = Date.UTC(2026, 11, 2, 10, 0, 0);
 const model = (o: Partial<AgentModel> = {}): AgentModel => ({
@@ -95,39 +55,43 @@ const WARMS: Array<WarmTurn | null> = [
   { at: NOW - 1000, hand: true, busy: true },
 ];
 
-describe('agent state reducer against the legacy setState', () => {
+/** The answer of a rule in one case: the fields after it, the log lines and the events. */
+type SetState = (
+  m: AgentModel,
+  next: string,
+  by: string,
+) => readonly [after: object, logs: string[], events: unknown[]];
+/** The whole grid: a line for "agent/who counts the state: state → new state", in it a digest of 144 cases for each who sets. */
+const gridOf = (run: SetState): { lines: Record<string, string[]>; n: number } => {
+  const lines: Record<string, string[]> = {};
+  let n = 0;
+  for (const [agent, stateAgent] of AGENTS)
+    for (const state of STATES)
+      for (const next of STATES.slice(1))
+        lines[`${agent || 'none'}/${stateAgent || 'none'}: ${state || 'none'} → ${next}`] = BYS.map((by) => {
+          const seen: unknown[] = [];
+          for (const stateBy of ['', ...BYS])
+            for (const warmTurn of WARMS)
+              for (const workingAt of [0, NOW - 100, NOW - 5000])
+                for (const unseen of [false, true]) {
+                  const m = model({ agent, stateAgent, state, stateBy, warmTurn, workingAt, unseen, stateAt: 'was' });
+                  seen.push(run(m, next, by));
+                }
+          n += seen.length;
+          return `${by} ${digest(seen)}`;
+        });
+  return { lines, n };
+};
+
+describe('agent state reducer against the answers of the legacy setState', () => {
   it('gives the same fields, log lines and event on the whole grid', { timeout: 30000 }, () => {
     expect(OTHER).toBeTruthy();
-    let n = 0;
-    for (const [agent, stateAgent] of AGENTS)
-      for (const state of STATES)
-        for (const stateBy of ['', ...BYS])
-          for (const next of STATES.slice(1))
-            for (const by of BYS)
-              for (const warmTurn of WARMS)
-                for (const workingAt of [0, NOW - 100, NOW - 5000])
-                  for (const unseen of [false, true]) {
-                    const m = model({ agent, stateAgent, state, stateBy, warmTurn, workingAt, unseen, stateAt: 'was' });
-                    const self: any = { ...m, warmTurn: warmTurn && { ...warmTurn } };
-                    const ref = legacySetState(self, NOW, [next, by]);
-                    const step = setState(m, next, by, NOW);
-                    const where = JSON.stringify({
-                      agent,
-                      stateAgent,
-                      state,
-                      stateBy,
-                      next,
-                      by,
-                      warmTurn,
-                      workingAt,
-                      unseen,
-                    });
-                    expect(applied(m, step.patch), where).toEqual(self);
-                    expect(stepLogs(step), where).toEqual(ref.logs);
-                    const event = stepEvent(step);
-                    expect(event ? [event] : [], where).toEqual(ref.events);
-                    n++;
-                  }
+    const { lines, n } = gridOf((m, next, by) => {
+      const step = setState(m, next, by, NOW);
+      const event = stepEvent(step);
+      return [applied(m, step.patch), stepLogs(step), event ? [event] : []];
+    });
+    held.same('setState', lines);
     expect(n).toBe(5 * 5 * 6 * 4 * 5 * 4 * 3 * 2);
   });
 
@@ -138,7 +102,7 @@ describe('agent state reducer against the legacy setState', () => {
   });
 });
 
-describe('title signal against the legacy titleState', () => {
+describe('title signal against the answers of the legacy titleState', () => {
   const TITLES = [
     '◐ work',
     '◑ work',
@@ -162,23 +126,31 @@ describe('title signal against the legacy titleState', () => {
     'cursor',
     'hermes',
   ];
-  it('gives the same signal on the whole grid', { timeout: 30000 }, () => {
-    let n = 0;
-    for (const a of ['claude', 'codex', '', ...Object.keys(rules.TITLE_RULES)])
-      for (const state of STATES)
-        for (const settleUntil of [0, NOW + 1, NOW])
-          for (const warmTurn of WARMS)
-            for (const t of TITLES) {
-              const m = model({ stateAgent: a, state, settleUntil, warmTurn });
-              const calls: unknown[][] = [];
-              const self: any = { ...m, setState: (...x: unknown[]) => calls.push(x) };
-              legacyTitleState(self, NOW, [t]);
-              const sig = titleSignal(m, t, NOW);
-              const where = JSON.stringify({ a, state, settleUntil, warmTurn, t });
-              expect(sig ? [[sig, 'title']] : [], where).toEqual(calls);
-              n++;
-            }
-    expect(n).toBeGreaterThan(1000);
+  const SIGN: Record<string, string> = { working: 'w', done: 'd', waiting: '?' };
+  const signOf = (signal: string | null): string => (signal === null ? '-' : (SIGN[signal] ?? signal));
+  /** For each agent and title a string: a sign for each state × settle time × warm turn, "-" for no signal. */
+  const signalsOf = (run: (m: AgentModel, t: string) => string | null): Record<string, Record<string, string>> =>
+    Object.fromEntries(
+      ['claude', 'codex', '', ...Object.keys(rules.TITLE_RULES)].map((stateAgent) => [
+        stateAgent,
+        Object.fromEntries(
+          TITLES.map((t) => [
+            t,
+            STATES.map((state) =>
+              [0, NOW + 1, NOW]
+                .flatMap((settleUntil) =>
+                  WARMS.map((warmTurn) => signOf(run(model({ stateAgent, state, settleUntil, warmTurn }), t))),
+                )
+                .join(''),
+            ).join(' '),
+          ]),
+        ),
+      ]),
+    );
+  it('gives the same signal on the whole grid', () => {
+    const signals = signalsOf((m, t) => titleSignal(m, t, NOW));
+    held.same('titleState', signals);
+    expect(Object.keys(signals).length).toBeGreaterThan(3);
   });
 });
 

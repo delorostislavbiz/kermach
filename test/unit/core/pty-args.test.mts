@@ -1,35 +1,8 @@
 // Unit tests of the pure core (plan 7.1): arguments of the terminal process and the merge of tab meta.
-// Two providers: legacy — `ptyArgs` (with `quotedSpace`, `winArg`) and `mergeMeta` cut out of daemon/daemon.js as text
-// (the reference), next — daemon/next/core/pty-args.ts and merge-meta.ts.
+// The expected values are the answers of the legacy daemon: its functions passed the same table.
 import { describe, expect, it } from 'vite-plus/test';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { ptyArgs } from '../../../daemon/next/core/pty-args.ts';
 import { mergeMeta } from '../../../daemon/next/core/merge-meta.ts';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const SRC = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
-const lineOf = (rx: RegExp): string => {
-  const m = rx.exec(SRC);
-  if (!m) throw new Error(`not found in daemon/daemon.js: ${rx}`);
-  return m[0];
-};
-const fnOf = (head: string): string => {
-  const a = SRC.indexOf(head);
-  if (a < 0) throw new Error(`not found in daemon/daemon.js: ${head}`);
-  return SRC.slice(a, SRC.indexOf('\n}\n', a) + 2);
-};
-
-type Args = (args: string[], platform: string) => string[] | string;
-const legacyArgs: Args = (args, platform) =>
-  new Function(
-    'process',
-    `${lineOf(/^const quotedSpace = .*$/m)}\n${lineOf(/^const winArg = .*$/m)}\n${fnOf('function ptyArgs(')}\nreturn ptyArgs;`,
-  )({ platform })(args);
-type Merge = (had: Record<string, any>, patch: Record<string, any>) => Record<string, any>;
-const legacyMerge: Merge = (had, patch) =>
-  new Function(`${fnOf('function mergeMeta(')}\nreturn mergeMeta;`)()(had, patch);
 
 const B = '\\';
 const argCases: Array<[string, string[], string, string[] | string]> = [
@@ -91,25 +64,18 @@ const metaCases: Array<[string, Record<string, any>, Record<string, any>, Record
   ['an empty patch changes nothing', { kind: 'claude', a: 1 }, {}, { kind: 'claude', a: 1 }],
 ];
 
-for (const [name, args, merge] of [
-  ['legacy', legacyArgs, legacyMerge],
-  ['next', ptyArgs, mergeMeta],
-] as Array<[string, Args, Merge]>) {
-  describe(`ptyArgs (${name})`, () => {
-    for (const [title, input, platform, want] of argCases)
-      it(title, () => {
-        const copy = [...input];
-        expect(args(input, platform)).toEqual(want);
-        expect(input).toEqual(copy);
-      });
+describe('ptyArgs', () => {
+  it.each(argCases)('%s', (_title, input, platform, want) => {
+    const copy = [...input];
+    expect(ptyArgs(input, platform)).toEqual(want);
+    expect(input).toEqual(copy);
   });
-  describe(`mergeMeta (${name})`, () => {
-    for (const [title, had, patch, want] of metaCases)
-      it(title, () => {
-        const before = JSON.stringify(had);
-        expect(merge(had, patch)).toEqual(want);
-        // The former meta is not changed in place.
-        expect(JSON.stringify(had)).toBe(before);
-      });
+});
+describe('mergeMeta', () => {
+  it.each(metaCases)('%s', (_title, had, patch, want) => {
+    const before = JSON.stringify(had);
+    expect(mergeMeta(had, patch)).toEqual(want);
+    // The former meta is not changed in place.
+    expect(JSON.stringify(had)).toBe(before);
   });
-}
+});
