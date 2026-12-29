@@ -82,17 +82,23 @@ const run = async () => {
     const key = (keyCode) => {
       for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode });
     };
-    /** A key as a keyboard gives it: with its letter, and `repeats` more while it is held. */
-    const typed = async (keyCode, repeats = 0) => {
+    /** A key goes down, or repeats while it is held, as a keyboard gives it: with its letter. */
+    const down = async (keyCode, repeat = false) => {
       const char = keyCode === 'Enter' ? '\r' : keyCode === 'Space' ? ' ' : keyCode.length === 1 ? keyCode : '';
-      for (let i = 0; i <= repeats; i++) {
-        const modifiers = i ? ['isAutoRepeat'] : [];
-        wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
-        if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
-        await sleep(40);
-      }
+      const modifiers = repeat ? ['isAutoRepeat'] : [];
+      wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+      if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
+      await sleep(40);
+    };
+    /** It repeats so many times and is let go. */
+    const letGo = async (keyCode, repeats) => {
+      for (let i = 0; i < repeats; i++) await down(keyCode, true);
       wc.sendInputEvent({ type: 'keyUp', keyCode });
       await sleep(40);
+    };
+    const typed = async (keyCode, repeats = 0) => {
+      await down(keyCode);
+      await letGo(keyCode, repeats);
     };
     const rect = (sel) =>
       js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();
@@ -455,6 +461,46 @@ const run = async () => {
     );
     key('a');
     check('a press after them does', !!(await until(`document.getElementById('area').dataset.keys === '1'`)));
+
+    // A key that is still held chooses nothing, neither the one that opened the menu nor the one that opened the menu beside
+    // an item (divergence: D-099). These are pressed on the button itself, so the page hears them: its count is done above.
+    await js(`document.getElementById('from').focus()`);
+    /** `keyCode` is held until the item `first` has the focus and some repeats more: the item, the menus beside, the answer. */
+    const held = async (keyCode, first) => {
+      await down(keyCode);
+      await until(`document.activeElement.dataset.id === '${first}'`);
+      await letGo(keyCode, 4);
+      await sleep(100);
+      return [(await chosen())[0], await sides(), await last()];
+    };
+    for (const k of ['Enter', 'Down']) {
+      const before = await last();
+      const got = await held(k, 'first');
+      same(`the menu of a button: ${k} held on the button stays on the first item`, got, ['first', 0, before]);
+      await typed('Escape');
+      await gone('.dlg-menu');
+      await until(`document.activeElement.id === 'from'`);
+    }
+    for (const k of ['Enter', 'Space']) {
+      await typed('Enter');
+      await until(`document.activeElement.dataset.id === 'first'`);
+      await typed('Down');
+      const got = await held(k, 'inner');
+      same(`the menu beside an item: ${k} held on the item opens it and chooses nothing`, got, [
+        'inner',
+        1,
+        'menu:null',
+      ]);
+      mouse(vw - 10, vh - 10);
+      await gone('.dlg-menu');
+      const back = await until(`document.activeElement.id === 'from'`);
+      same(`the menu beside an item: after ${k} held there a press outside gives the focus back`, back, true);
+      await js(`document.getElementById('from').focus()`);
+    }
+    await typed('Enter');
+    await until(`document.activeElement.dataset.id === 'first'`);
+    await typed('Enter');
+    check('the menu of a button: a new press chooses', !!(await said('menu:first')), await last());
     check('the CSP refused nothing, no errors in the console', errors.length === 0, errors.join(' | ').slice(0, 500));
     check('the window was never visible', !w.isVisible());
     if (process.env.SMOKE_SHOTS) {

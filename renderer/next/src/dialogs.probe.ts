@@ -67,6 +67,9 @@ const Probe = Html.component({
         h.button
           .id('from')
           .on('click', ({ clickCount }) => Msg.Under({ byKey: clickCount === 0 }))
+          .on('keydown', ({ key }) => (key === 'ArrowDown' ? Msg.Under({ byKey: true }) : undefined), {
+            preventDefault: true,
+          })
           .children('Open'),
         open === 'under'
           ? Menu(h, {
