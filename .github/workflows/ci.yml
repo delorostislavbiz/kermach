@@ -7,7 +7,7 @@
 # The filter is root-level `*.md`, not `**/*.md`: plugins/roadmap/*.md and plugins/credits/agent.md are prompts the app loads.
 # Run by hand from the Actions tab (workflow_dispatch) when a docs-only change should be checked anyway.
 #
-# Wall time (plan-migration-04 S0): the work runs in parallel jobs (`static`, `smoke`, `scenarios`, `transcripts`, `ported`). `checks` and `golden`
+# Wall time (plan-migration-04 S0): the work runs in parallel jobs (`static`, `tests`, `smoke`, `scenarios`, `transcripts`, `ported`). `checks` and `golden`
 # are small jobs that wait for their parts, so the required checks keep their names. A gate passes only when each part
 # succeeded, or was skipped for the reason it may be skipped (documents only; no daemon-side file); a part skipped because
 # the run was cancelled fails it. The daemon's own suites — the golden scenarios on Electron-as-Node and on the frozen
@@ -90,7 +90,12 @@ jobs:
           bash scripts/ci-changes.sh "$RUNNER_TEMP/names.txt" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
           { echo '```'; cat "$RUNNER_TEMP/names.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-  # Type check, lint, unit and domain tests, the golden scenarios on Node, the guard proof.
+  # The test files run in parts (test/parts.cjs), so that no job is much longer than the others: the quick ones here, the ones
+  # that start git, a shell, the `kermach` command or a daemon in the job `tests`. Each part checks first that every test file of
+  # the tree is in exactly one part. Each leaves the list of the files it ran and the life edges they took, and the job `suite`
+  # checks them together.
+  #
+  # Type check, lint, the quick tests, the guard proof.
   static:
     needs: changes
     # Skipped only when `changes` succeeded and said: documents only. If `changes` failed, this runs.
@@ -119,8 +124,8 @@ jobs:
       - name: Format and lint (new code only)
         run: pnpm run check
 
-      - name: Unit and domain tests, all golden scenarios on Node
-        run: pnpm run test
+      - name: The quick tests (the part `quick` of test/parts.cjs)
+        run: node test/parts.cjs quick
 
       # The shared guard against the real defect of 06.12 (docs/answers-03-r30-2.md §3.3): the two lines of
       # test/golden/harness.ts are removed in this checkout and one scenario file must stop at assertIsolated, before
@@ -128,7 +133,17 @@ jobs:
       - name: The guard stops a scenario that lost its isolation
         run: node scripts/guard-proof.cjs
 
-      # The journals of the daemons of the scenarios that failed (test/golden/harness.ts keeps them).
+      # For the job `suite`; of a red part too, so that its red is the only one.
+      - name: What this part ran
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-part-quick
+          path: test-results/parts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # The journals of the daemons of the scenarios that failed (test/golden/harness.ts keeps them): here only of the guard proof.
       - name: Journals of the failed scenarios
         if: failure()
         uses: actions/upload-artifact@v7
@@ -146,6 +161,77 @@ jobs:
       - name: How the vitest workers ended (only the ones that did not end with 0)
         if: always()
         run: if (Test-Path "$env:RUNNER_TEMP\vitest-worker-exit.log") { Get-Content "$env:RUNNER_TEMP\vitest-worker-exit.log" } else { Write-Host "every worker ended with 0" }
+
+  # The tests that start programs, all golden scenarios on Node among them, a runner for each part of test/parts.cjs. The matrix is
+  # held against the parts by test/unit/test-parts.test.mts.
+  tests:
+    needs: changes
+    # Skipped only when `changes` succeeded and said: documents only. If `changes` failed, this runs.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - name: Build dist/ (the daemon bundle and main)
+        run: pnpm run build:daemon
+
+      - name: The tests of this part
+        run: node test/parts.cjs ${{ matrix.part }}
+
+      # For the job `suite`; of a red part too, so that its red is the only one.
+      - name: What this part ran
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-part-${{ matrix.part }}
+          path: test-results/parts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Journals of the failed scenarios
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: golden-logs-tests-${{ matrix.part }}
+          path: test-results/golden-logs/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: No process of the tests is left alive
+        if: always()
+        run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
+
+      - name: How the vitest workers ended (only the ones that did not end with 0)
+        if: always()
+        run: if (Test-Path "$env:RUNNER_TEMP\vitest-worker-exit.log") { Get-Content "$env:RUNNER_TEMP\vitest-worker-exit.log" } else { Write-Host "every worker ended with 0" }
+
+  # The parts together (test/suite.mts): every part left its data, every test file ran exactly once, and the ratchet of the life
+  # edges, which only the whole set can answer. Seconds, no install. It runs after a red part too: the data of a part that did
+  # not end is missing, and that is red here. "Re-run failed jobs" finds the data of the parts that are not run again.
+  suite:
+    needs: [changes, static, tests]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: test-part-*
+          path: test-results/parts
+
+      - name: Every test file ran once, and the life edges
+        run: node test/suite.mts test-results/parts
 
   # The app smoke: the real app from the build, hidden, on its own data dirs and daemon pipes. The scripts of `test:smoke`, the
   # run in channel "next" and the updater end to end (docs/answers-04-s11.md §2: check, download with its sha256, the launch of a
@@ -352,13 +438,13 @@ jobs:
         if: always()
         run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
 
-  # The required checks. A part passes when it succeeded, or when it was skipped for its own reason: `static`,
+  # The required checks. A part passes when it succeeded, or when it was skipped for its own reason: `static`, `tests`, `suite`,
   # `smoke`, `transcripts` and `ported` only for a documents-only pull request, `scenarios` only for a pull request without a
   # daemon-side file. Anything else (failed, cancelled, skipped because the run was cancelled) fails the gate.
-  # `smoke`, `scenarios` and `transcripts` are matrices: their result is `success` only when every leg succeeded, and `skipped`
+  # `tests`, `smoke`, `scenarios` and `transcripts` are matrices: their result is `success` only when every leg succeeded, and `skipped`
   # only when the job's own `if:` skipped all of it (the `if:` is read before the matrix is expanded).
   checks:
-    needs: [changes, static, smoke, scenarios, transcripts]
+    needs: [changes, static, tests, suite, smoke, scenarios, transcripts]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -370,16 +456,20 @@ jobs:
           CODE: ${{ needs.changes.outputs.code }}
           DAEMON: ${{ needs.changes.outputs.daemon }}
           STATIC: ${{ needs.static.result }}
+          TESTS: ${{ needs.tests.result }}
+          SUITE: ${{ needs.suite.result }}
           SMOKE: ${{ needs.smoke.result }}
           SCENARIOS: ${{ needs.scenarios.result }}
           TRANSCRIPTS: ${{ needs.transcripts.result }}
         run: |
-          echo "changes: $CHANGES (code=$CODE daemon=$DAEMON); static: $STATIC; smoke: $SMOKE; scenarios: $SCENARIOS; transcripts: $TRANSCRIPTS"
+          echo "changes: $CHANGES (code=$CODE daemon=$DAEMON); static: $STATIC; tests: $TESTS; suite: $SUITE; smoke: $SMOKE; scenarios: $SCENARIOS; transcripts: $TRANSCRIPTS"
           docs_only=false; no_daemon=false
           if [ "$CHANGES" = success ] && [ "$CODE" = false ]; then docs_only=true; fi
           if [ "$CHANGES" = success ] && [ "$DAEMON" != true ]; then no_daemon=true; fi
           ok() { [ "$1" = success ] || { [ "$1" = skipped ] && [ "$2" = true ]; }; }
           ok "$STATIC" "$docs_only" || { echo "static: $STATIC"; exit 1; }
+          ok "$TESTS" "$docs_only" || { echo "tests: $TESTS"; exit 1; }
+          ok "$SUITE" "$docs_only" || { echo "suite: $SUITE"; exit 1; }
           ok "$SMOKE" "$docs_only" || { echo "smoke: $SMOKE"; exit 1; }
           ok "$SCENARIOS" "$no_daemon" || { echo "scenarios: $SCENARIOS"; exit 1; }
           ok "$TRANSCRIPTS" "$docs_only" || { echo "transcripts: $TRANSCRIPTS"; exit 1; }
