@@ -68,6 +68,7 @@ for (const name of ['execFile', 'spawn', 'spawnSync', 'execFileSync']) {
 const credits = require('../../plugins/credits/main.js');
 const projectKey = require('../../plugins/roadmap/project-key.js');
 const board = require('../../plugins/roadmap/board.js');
+const allow = require('../../plugins/roadmap/check-allow.js');
 const roadmap = require('../../plugins/roadmap/main.js');
 
 const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n') : []);
@@ -99,6 +100,13 @@ const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, stdio
 const card = (id: string, status: string) =>
   `---\nid: ${id}\nphase: f1\nstatus: ${status}\nkind: сделать\nagent: claude\ndepends: []\ncreated: 2026-12-26 21:46\n---\n# Card ${id}\nЧто сделать: x\nЗачем: y\nФайлы: \`a.txt\`\nКак проверить: \`node -v\`\nОсобые указания: —\nЧто сделано: —\nДоказательство: —\n`;
 
+/** The person has allowed the command of the cards: without that no job of a card runs. */
+const consent = (data: string, dir: string) => {
+  const line = 'node -v';
+  const given = { line, pattern: line, at: '2026-12-26 21:46' };
+  allow.approve(path.join(data, 'plugins-data', 'roadmap'), dir, { id: 't0', check_run: line }, given);
+};
+
 let made = 0;
 /** A project with the cards t1 and t2, and the data folder of the program. */
 const newProject = (status = 'в очереди') => {
@@ -115,6 +123,7 @@ const newProject = (status = 'в очереди') => {
   git(dir, 'init', '-q');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'start');
+  consent(data, dir);
   return { dir, data, bag: {} as any };
 };
 type Project = ReturnType<typeof newProject>;
@@ -904,6 +913,7 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
       git(work, 'config', '--global', 'safe.directory', `%(prefix)/${slashes(workThere)}/*`);
       const p = newProject();
       p.dir = share + p.dir.slice(2);
+      consent(p.data, p.dir);
       send(p);
       return p;
     };

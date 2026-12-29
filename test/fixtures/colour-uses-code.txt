@@ -597,6 +597,93 @@ background | var(--hover)
 color | var(--text)
 color | var(--muted)
 
+## plugins/roadmap/board-view.js
+roadmapView | html | color: var(--muted)
+css | #plugin-roadmap-panel .bv button { color: inherit }
+css | #plugin-roadmap-panel .bv button:focus-visible { outline: var(--focus,var(--rm-info)) }
+css | #plugin-roadmap-panel .bv .rmsg { border-bottom: var(--line,rgba(141,145,165,0.14)) }
+css | #plugin-roadmap-panel .bv .rleft { border-right: var(--line,rgba(141,145,165,0.14)) }
+css | #plugin-roadmap-panel .bv .lh { color: var(--muted) }
+css | #plugin-roadmap-panel .bv .mr { border: 0; background: transparent }
+css | #plugin-roadmap-panel .bv .mr:hover { background: var(--hover) }
+css | #plugin-roadmap-panel .bv .mn { color: var(--muted) }
+css | #plugin-roadmap-panel .bv .mr.ask .mn,#plugin-roadmap-panel .bv .mr.warn .mn { color: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .pr.on { background: var(--raised,var(--hover)) }
+css | #plugin-roadmap-panel .bv .pr.fin .mt { color: var(--muted) }
+css | #plugin-roadmap-panel .bv .mk.wait,#plugin-roadmap-panel .bv .chip.wait i { background: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .mk.work,#plugin-roadmap-panel .bv .chip.work i { background: var(--rm-info) }
+css | #plugin-roadmap-panel .bv .mk.bad { color: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .use,#plugin-roadmap-panel .bv .asked { border: 0; background: none; color: var(--muted) }
+css | #plugin-roadmap-panel .bv .lim { border-top: var(--line,rgba(141,145,165,0.14)) }
+css | #plugin-roadmap-panel .bv .lim .lm .mn { color: var(--rm-ok) }
+css | #plugin-roadmap-panel .bv .fx { color: var(--muted) }
+css | #plugin-roadmap-panel .bv .gob { border: 0; background: var(--button,var(--accent)); color: var(--button-fg,var(--on-accent,#fff)) }
+css | #plugin-roadmap-panel .bv .gob:hover:not(:disabled) { filter: brightness(0.9) }
+css | #plugin-roadmap-panel .bv .gob:disabled { background: var(--hover); color: var(--muted) }
+css | #plugin-roadmap-panel .bv .gob.arr { border-left: color-mix(in srgb,var(--button-fg,#000) 30%,transparent) }
+css | #plugin-roadmap-panel .bv .gob.dots { background: transparent; color: var(--text); border: var(--line,rgba(141,145,165,0.2)) }
+css | #plugin-roadmap-panel .bv .gob.dots:hover:not(:disabled) { background: var(--hover); filter: none }
+css | #plugin-roadmap-panel .bv .menu2 { background: var(--menu,var(--bg)); border: var(--line,rgba(141,145,165,0.3)); box-shadow: rgba(0,0,0,0.35) }
+css | #plugin-roadmap-panel .bv .mi { border: 0; background: transparent }
+css | #plugin-roadmap-panel .bv .mi span { color: var(--muted) }
+css | #plugin-roadmap-panel .bv .mi:hover:not(:disabled) { background: var(--hover) }
+css | #plugin-roadmap-panel .bv .mi:disabled { opacity: 0.5 }
+css | #plugin-roadmap-panel .bv .pbar i { background: var(--hover) }
+css | #plugin-roadmap-panel .bv .pbar i.done { background: var(--muted) }
+css | #plugin-roadmap-panel .bv .pbar i.wait { background: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .pbar i.work { background: var(--rm-info) }
+css | #plugin-roadmap-panel .bv .pbar i.ready { background: var(--rm-ok) }
+css | #plugin-roadmap-panel .bv .gh { color: var(--muted) }
+css | #plugin-roadmap-panel .bv .gh.wait { color: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .gh.wait i { background: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .gh.work { color: var(--rm-info) }
+css | #plugin-roadmap-panel .bv .gh.work i { background: var(--rm-info) }
+css | #plugin-roadmap-panel .bv .gh.ready { color: var(--rm-ok) }
+css | #plugin-roadmap-panel .bv .gh.ready i { border: var(--rm-ok) }
+css | #plugin-roadmap-panel .bv .grow-row { border: 0; border-left: transparent; border-bottom: var(--line,rgba(141,145,165,0.12)) }
+css | #plugin-roadmap-panel .bv .grow-row:hover { background: var(--hover) }
+css | #plugin-roadmap-panel .bv .grow-row.wait { border-left-color: var(--rm-warn); background: color-mix(in srgb,var(--rm-warn) 7%,transparent) }
+css | #plugin-roadmap-panel .bv .grow-row.work { border-left-color: var(--rm-info) }
+css | #plugin-roadmap-panel .bv .grow-row.ready { border-left-color: var(--rm-ok) }
+css | #plugin-roadmap-panel .bv .grow-row.blocked .tn { color: var(--muted) }
+css | #plugin-roadmap-panel .bv .grow-row.sel { background: color-mix(in srgb,var(--rm-info) 18%,transparent); box-shadow: none }
+css | #plugin-roadmap-panel .bv .grow-row .qs { color: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .grow-row .unt { color: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .grow-row .by { color: var(--muted) }
+css | #plugin-roadmap-panel .bv .grow-row .why2 { color: var(--muted) }
+css | #plugin-roadmap-panel .bv .grow-row.wait .why2,#plugin-roadmap-panel .bv .grow-row .why2.bad { color: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .grow-row.work .why2:not(.bad) { color: var(--rm-info) }
+css | #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-bad { color: var(--rm-bad) }
+css | #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-warn { color: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-quiet { color: var(--muted) }
+css | #plugin-roadmap-panel .bv .grow-row .ckm { color: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .grow-row .ckm.ck-bad { color: var(--rm-bad) }
+css | #plugin-roadmap-panel .bv .ra { border: var(--line,rgba(141,145,165,0.25)); background: transparent }
+css | #plugin-roadmap-panel .bv .ra:hover:not(:disabled) { background: var(--raised,var(--hover)) }
+css | #plugin-roadmap-panel .bv .ra:disabled { opacity: 0.5 }
+css | #plugin-roadmap-panel .bv .ra.wait { border-color: var(--rm-warn); color: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .ra.work { border-color: transparent; color: var(--muted) }
+css | #plugin-roadmap-panel .bv .ra.ready { color: var(--rm-ok) }
+css | #plugin-roadmap-panel .bv .chip { border: var(--line,rgba(141,145,165,0.25)); background: transparent }
+css | #plugin-roadmap-panel .bv .chip:hover { background: var(--hover) }
+css | #plugin-roadmap-panel .bv .chip.wait { border-color: var(--rm-warn); color: var(--rm-warn) }
+css | #plugin-roadmap-panel .bv .chip.work { color: var(--rm-info) }
+css | #plugin-roadmap-panel .bv:not(.wide) .phase { border-top: var(--line,rgba(141,145,165,0.14)) }
+css | #plugin-roadmap-panel .bv .ph.fold:hover { background: var(--hover) }
+css | #plugin-roadmap-panel .bv .tail { border-top: var(--line,rgba(141,145,165,0.14)) }
+
+## plugins/roadmap/check-form.js
+css | #plugin-roadmap-panel .chk .says { color: var(--rm-warn) }
+css | #plugin-roadmap-panel .chk .says.good { color: var(--text) }
+css | #plugin-roadmap-panel .chk .res.bad { color: var(--rm-bad) }
+css | #plugin-roadmap-panel .chk .res.warn { color: var(--rm-warn) }
+css | #plugin-roadmap-panel .chk .res.quiet { color: var(--muted) }
+css | #plugin-roadmap-panel .chk .k,#plugin-roadmap-panel .chk .tx { color: var(--muted) }
+css | #plugin-roadmap-panel .chk pre.out { border: var(--line,rgba(141,145,165,0.2)) }
+css | #plugin-roadmap-panel .chk label { color: var(--muted) }
+css | #plugin-roadmap-panel .chk .pat { background: var(--bg); color: var(--text); border: var(--line,rgba(141,145,165,0.2)) }
+css | #plugin-roadmap-panel .chk .err { color: var(--rm-bad) }
+
 ## plugins/roadmap/window.js
 roadmapSetup | ICON | fill: none
 roadmapSetup | ICON | stroke: currentColor
@@ -623,10 +710,6 @@ roadmapSetup | textContent | #plugin-roadmap-panel .errs { border-color: rgba(va
 roadmapSetup | textContent | #plugin-roadmap-panel .errs .cap { color: var(--rm-bad) }
 roadmapSetup | textContent | #plugin-roadmap-panel .ph .s { color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel .ph .c { color: var(--muted) }
-roadmapSetup | textContent | #plugin-roadmap-panel .ph .wbtns .wlabel { color: var(--muted) }
-roadmapSetup | textContent | #plugin-roadmap-panel .ph .wbtns button { border: var(--line,rgba(141,145,165,0.2)); background: transparent; color: var(--text) }
-roadmapSetup | textContent | #plugin-roadmap-panel .ph .wbtns button:hover:not(:disabled) { background: var(--hover) }
-roadmapSetup | textContent | #plugin-roadmap-panel .ph .wbtns button:disabled { color: var(--muted); opacity: 0.55 }
 roadmapSetup | textContent | #plugin-roadmap-panel .ph .seln { color: var(--rm-info) }
 roadmapSetup | textContent | #plugin-roadmap-panel .wnote { color: var(--rm-warn) }
 roadmapSetup | textContent | #plugin-roadmap-panel .wave { background: color-mix(in srgb,var(--rm-info) 8%,transparent) }
@@ -642,8 +725,6 @@ roadmapSetup | textContent | #plugin-roadmap-panel .wave .wx.warn { color: var(-
 roadmapSetup | textContent | #plugin-roadmap-panel .wave button { border: var(--line,rgba(141,145,165,0.2)); background: transparent; color: var(--text) }
 roadmapSetup | textContent | #plugin-roadmap-panel .wave button[data-wave="stop"] { color: var(--rm-bad); border-color: color-mix(in srgb,var(--rm-bad) 50%,transparent) }
 roadmapSetup | textContent | #plugin-roadmap-panel .wave button[data-wave="stop"].sure { background: var(--rm-bad); color: var(--on-accent,#fff) }
-roadmapSetup | textContent | #plugin-roadmap-panel .sess { border-color: var(--accent,#21b568) }
-roadmapSetup | textContent | #plugin-roadmap-panel .sess .lim + .bgl { border-top: var(--line,rgba(141,145,165,0.14)) }
 roadmapSetup | textContent | #plugin-roadmap-panel .lim { color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel .bgl-h { color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel .bgl-e { color: var(--muted) }
@@ -692,7 +773,6 @@ roadmapSetup | textContent | #plugin-roadmap-panel .rcrd .dep { color: var(--mut
 roadmapSetup | textContent | #plugin-roadmap-panel .rcrd .tile { border: var(--line,rgba(141,145,165,0.2)) }
 roadmapSetup | textContent | #plugin-roadmap-panel .rcrd .tile .k { color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel .rcrd .tile .s { color: var(--muted) }
-roadmapSetup | textContent | #plugin-roadmap-panel .card.done-row .tt { color: var(--text) }
 roadmapSetup | textContent | #plugin-roadmap-panel .si.muted { color: var(--muted); background: rgba(var(--muted-rgb,141,145,165),0.16) }
 roadmapSetup | textContent | #plugin-roadmap-panel .si.info { color: var(--rm-info); background: color-mix(in srgb,var(--rm-info) 18%,transparent) }
 roadmapSetup | textContent | #plugin-roadmap-panel .si.warn { color: var(--rm-warn); background: color-mix(in srgb,var(--rm-warn) 18%,transparent) }
@@ -848,7 +928,6 @@ roadmapSetup | background = on ? "var(--hover)" : ""
 roadmapSetup | color = on ? "var(--text)" : "var(--muted)"
 roadmapSetup | background | var(--hover)
 roadmapSetup | color | var(--text)
-roadmapSetup | html | color: var(--muted)
 roadmapSetup | text | lab(f.key)
 
 ## plugins/stream/scene.html

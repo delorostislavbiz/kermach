@@ -27865,6 +27865,228 @@
     "unlog": "[<pid>] вызов tabIcons:list отклонён (чужая страница, window 6): data:text/html,<title>foreign</title>"
   },
   {
+    "id": "D-098",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "change": {
+      "field": "dict",
+      "keys": {
+        "roadmap.doneFolded": {
+          "from": "готово · згорнуто",
+          "to": null
+        },
+        "roadmap.wave.label": {
+          "from": "Хвиля:",
+          "to": null
+        },
+        "roadmap.wave.free": {
+          "from": "Незалежні",
+          "to": null
+        },
+        "roadmap.wave.all": {
+          "from": "Усі",
+          "to": null
+        },
+        "roadmap.wave.freeTitle": {
+          "from": "Запустити незалежні: картки «в черзі», у яких усі залежності готові",
+          "to": "Запустити готові: картки «в черзі», у яких усі залежності готові"
+        },
+        "roadmap.wave.mode.free": {
+          "from": "незалежні",
+          "to": "готові"
+        },
+        "roadmap.lim.cap": {
+          "from": "Сесій одночасно: зайнято {used} з",
+          "to": null
+        }
+      }
+    }
+  },
+  {
+    "id": "D-098",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.wave.loadLine",
+      "keys": {
+        "roadmap.grp.wait": "Чекає на вас",
+        "roadmap.grp.work": "Працюють",
+        "roadmap.grp.ready": "Можна запускати",
+        "roadmap.grp.blocked": "Чекають на інших",
+        "roadmap.grp.done": "Готово",
+        "roadmap.grp.question": "питання",
+        "roadmap.grp.human": "робите ви",
+        "roadmap.grp.check": "перевірка",
+        "roadmap.grp.review": "рев’ю",
+        "roadmap.grp.askMain": "питає головну сесію",
+        "roadmap.grp.stuck": "зупинився",
+        "roadmap.grp.credits": "на кредитах",
+        "roadmap.grp.limit": "ліміт підписки",
+        "roadmap.grp.refused": "стан не зберігається",
+        "roadmap.grp.gone": "немає картки {ids}",
+        "roadmap.grp.afterCheck": "після перевірки {ids}",
+        "roadmap.grp.after": "після {ids}",
+        "roadmap.grp.main": "робить головна сесія",
+        "roadmap.grp.go": "Перейти",
+        "roadmap.grp.run": "Запустити",
+        "roadmap.grp.open": "Відкрити",
+        "roadmap.grp.goTitle": "Показати вкладку агента цієї картки",
+        "roadmap.grp.runTitle": "Запустити агента цієї картки",
+        "roadmap.grp.answerTitle": "Відкрити картку на полі відповіді",
+        "roadmap.grp.you": "ви",
+        "roadmap.grp.since": "запущена {t}",
+        "roadmap.grp.goSel": "Запустити виділені · {n}",
+        "roadmap.grp.goReady": "Запустити готові · {n}",
+        "roadmap.grp.mFree": "Готові до запуску · {n}",
+        "roadmap.grp.mAll": "Усі картки фази",
+        "roadmap.grp.more": "Інші способи запуску",
+        "roadmap.grp.phasePage": "Відкрити фазу",
+        "roadmap.grp.phaseMenu": "Сторінка фази і звіт",
+        "roadmap.grp.doneOf": "Готово {done} з {all}",
+        "roadmap.grp.signs": "ознак {done} з {all}",
+        "roadmap.grp.askMark": "Хвиля цієї фази чекає на ваше рішення",
+        "roadmap.grp.materials": "Матеріали",
+        "roadmap.grp.passEmpty": "порожньо: {n}",
+        "roadmap.grp.agents": "Агентів одночасно",
+        "roadmap.grp.usedOf": "{used} з",
+        "roadmap.grp.settings": "Налаштування запуску",
+        "roadmap.grp.phases": "Фази",
+        "roadmap.grp.newcard": "Картка",
+        "roadmap.grp.closed": "вкладку закрито",
+        "roadmap.grp.manual": "вручну",
+        "roadmap.grp.goAfter": "Запустити після перевірки · {n}",
+        "roadmap.grp.later": "Ці ввійдуть у хвилю й почнуть самі, коли закінчиться перевірка: {ids}",
+        "roadmap.grp.allHidden": "Усі фази готові. Їх приховано позначкою «сховати зроблене»."
+      }
+    }
+  },
+  {
+    "id": "D-098",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.stallQuietSec",
+      "keys": {
+        "roadmap.scrTrust": "агент питає, чи довіряти теці: «{q}» Відповідає лише людина, у самій вкладці",
+        "roadmap.scrPerm": "агент просить дозволу: «{q}» Відповідь дають у його вкладці",
+        "roadmap.scrMenu": "агент показує вибір: «{q}» Відповідь дають у його вкладці",
+        "roadmap.scrNoState": "агент не подає ознак роботи, екран не змінюється. Погляньте на його вкладку",
+        "roadmap.scrStands": "[Роадмап] {id} стоїть: {why}"
+      }
+    }
+  },
+  {
+    "id": "D-098",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "page.partFailed",
+      "keys": {
+        "roadmap.chk.cap": "Команда перевірки",
+        "roadmap.chk.st.ok": "Команду затверджено на цьому комп’ютері.",
+        "roadmap.chk.st.new": "Програма не запустить команду, доки ви її не затвердите.",
+        "roadmap.chk.st.absent": "Програма не запустить команду: файлу {what} ще немає. Коли він з’явиться, підійде зразок, який ви вже затвердили. Якщо це не файл, затвердьте команду як є.",
+        "roadmap.chk.st.changed": "Команда не та, що була раніше під цим номером: її змінили або дошку склали наново. Програма не запустить її без вашої згоди.",
+        "roadmap.chk.st.erased": "Раніше під цим номером була команда, тепер її немає. Без неї програма не перевірить картку сама.",
+        "roadmap.chk.st.bad": "Програма ніколи не запустить таку команду.",
+        "roadmap.chk.st.broken": "Програма не запустить команду: файл із затвердженнями не читається. Видаліть його й затвердьте команди знову: {what}",
+        "roadmap.chk.was": "Було",
+        "roadmap.chk.now": "Стало",
+        "roadmap.chk.line": "Команда",
+        "roadmap.chk.folder": "Папка",
+        "roadmap.chk.warn": "Команда виконає код цього проєкту.",
+        "roadmap.chk.pattern": "Зразок",
+        "roadmap.chk.p.files": "файли",
+        "roadmap.chk.p.names": "імена",
+        "roadmap.chk.p.card": "картка",
+        "roadmap.chk.hint": "Ви затверджуєте зразок для всіх карток проєкту. Змінюватися в команді зможуть лише ці місця: {f} — файли проєкту, {n} — імена перевірок, {c} — номер картки.",
+        "roadmap.chk.ok": "Затвердити",
+        "roadmap.chk.okErased": "Згоден, без команди",
+        "roadmap.chk.drop": "Відкликати",
+        "roadmap.chk.why.sign": "Знак {what} у команді заборонено: ним можна запустити щось інше.",
+        "roadmap.chk.why.quote": "Лапки в команді стоять неправильно.",
+        "roadmap.chk.why.long": "Вона задовга.",
+        "roadmap.chk.why.place": "Місце {what} тут не підходить.",
+        "roadmap.chk.why.program": "Програму на початку зразка треба назвати прямо.",
+        "roadmap.chk.why.other": "Зразок не підходить до цієї команди.",
+        "roadmap.chk.why.absent": "Файлу {what} ще немає, тому місце {f} його не приймає. Створіть файл або залиште в зразку його ім’я.",
+        "roadmap.chk.why.empty": "Зразок порожній.",
+        "roadmap.chk.why.moved": "Команда вже інша. Прочитайте її ще раз.",
+        "roadmap.chk.why.many": "У проєкті вже {what} зразків, більше не можна. Відкличте зайві.",
+        "roadmap.chk.why.gone": "Картка не читається.",
+        "roadmap.chk.why.unsaved": "Не записано: {what}",
+        "roadmap.chk.noStart": "{ids}: не запущено — затвердження команд перевірки не читаються або не записуються: {why}",
+        "roadmap.chk.early": "загальна перевірка проєкту не пройшла — фазу {ph} приймати рано",
+        "roadmap.chk.all.cap": "Команда загальної перевірки проєкту",
+        "roadmap.chk.all.erased": "Команду прибрали з паспорта. Без неї програма не перевірить проєкт наприкінці фази.",
+        "roadmap.chk.all.changed": "Команду в паспорті змінили. Програма не запустить її без вашої згоди.",
+        "roadmap.chk.all.run": "Триває загальна перевірка проєкту.",
+        "roadmap.chk.all.turn": "Загальна перевірка проєкту чекає: на цьому комп'ютері йде інша.",
+        "roadmap.chk.all.load": "Загальна перевірка проєкту чекає: стоїть прапорець навантаження.",
+        "roadmap.chk.all.busy": "Загальна перевірка проєкту почнеться, коли зупиняться агенти: {ids}.",
+        "roadmap.chk.all.blind": "Загальна перевірка проєкту чекає: програма не дізналася, чи працюють зараз агенти. Вона спитає ще раз сама.",
+        "roadmap.chk.all.failed": "Загальна перевірка проєкту не пройшла, код {code}.",
+        "roadmap.chk.all.timeout": "Загальна перевірка проєкту тривала задовго, програма її зупинила.",
+        "roadmap.chk.all.program": "Загальна перевірка проєкту не запустилася: на комп'ютері немає програми, яку називає команда.",
+        "roadmap.chk.all.helper": "Загальну перевірку проєкту не запускали: не відповів PowerShell, а без нього програма не закрила б усе, що команда запустить.",
+        "roadmap.chk.all.start": "Загальна перевірка проєкту не запустилася або обірвалася.",
+        "roadmap.chk.all.ask": "Загальна перевірка проєкту чекає на вас: прочитайте її команду в паспорті й затвердьте.",
+        "roadmap.chk.all.bad": "Загальної перевірки проєкту ще не було: таку команду програма ніколи не запустить. Перепишіть її в паспорті, причину названо там.",
+        "roadmap.chk.all.passed": "Загальна перевірка проєкту пройшла.",
+        "roadmap.chk.all.due": "Загальної перевірки проєкту ще не було.",
+        "roadmap.chk.all.wait": "Усі картки готові, але приймати фазу рано",
+        "roadmap.chk.all.out": "Кінець виводу",
+        "roadmap.chk.all.open": "Відкрити паспорт",
+        "roadmap.chk.all.again": "Перевірити ще раз",
+        "roadmap.chk.all.without": "Прийняти без перевірки",
+        "roadmap.chk.all.withoutTitle": "Ваше рішення важливіше за перевірку. У файлі фази залишиться позначка, що її прийняли без перевірки",
+        "roadmap.chk.why.again": "Повторити зараз не можна: картка вже в іншому стані.",
+        "roadmap.chk.res.turn": "Перевірка чекає: на цьому комп'ютері йде інша.",
+        "roadmap.chk.res.load": "Перевірка важка і чекає: стоїть прапорець навантаження.",
+        "roadmap.chk.res.run": "Іде перевірка.",
+        "roadmap.chk.res.passed": "Перевірка пройшла.",
+        "roadmap.chk.res.timeout": "Перевірка йшла довше ніж {n} хв, програма її зупинила.",
+        "roadmap.chk.res.noFile": "Перевірка не пройшла: немає файлу, який називає команда.",
+        "roadmap.chk.res.failed": "Перевірка не пройшла, код {code}.",
+        "roadmap.chk.res.program": "Перевірка не запустилася: на комп'ютері немає програми з команди. Це не помилка роботи.",
+        "roadmap.chk.res.helper": "Перевірку не запускали: не відповів PowerShell, а без нього програма не закрила б усе, що команда запустить. Це не помилка роботи.",
+        "roadmap.chk.res.lost": "Перевірка не запустилася або обірвалася. Це не помилка роботи.",
+        "roadmap.chk.res.person": "Картку закрила людина без перевірки — {at}.",
+        "roadmap.chk.res.none": "Програма цю картку не перевіряє: команди перевірки в ній немає.",
+        "roadmap.chk.by": "Перевіряє",
+        "roadmap.chk.by.program": "програма",
+        "roadmap.chk.by.grader": "перевіряльник",
+        "roadmap.chk.by.person": "людина",
+        "roadmap.chk.reason": "Причина",
+        "roadmap.chk.when": "Коли",
+        "roadmap.chk.again": "Повторити",
+        "roadmap.chk.againTitle": "Запустити команду ще раз. Якщо вона пройде, картка стане готовою",
+        "roadmap.chk.mark.ask": "потрібна згода",
+        "roadmap.chk.mark.failed": "не пройшла",
+        "roadmap.chk.mark.timeout": "вийшов час",
+        "roadmap.chk.mark.start": "не запустилася",
+        "roadmap.chk.mark.passed": "перевірена",
+        "roadmap.chk.mark.person": "без перевірки",
+        "roadmap.chk.mark.none": "без команди"
+      }
+    }
+  },
+  {
     "id": "D-090",
     "session": "agents",
     "launch": 0,
@@ -29968,10 +30190,22 @@
     "change": {
       "field": "dict",
       "keys": {
-        "dashboard.lane.wait": "Чекає на вас",
-        "dashboard.lane.done": "Закінчив, ви ще не дивилися",
-        "dashboard.sum.wait": "Чекає на вас: {n}",
-        "dashboard.said": "Ви написали о {hm}:"
+        "dashboard.lane.wait": {
+          "from": "Чекає на тебе",
+          "to": "Чекає на вас"
+        },
+        "dashboard.lane.done": {
+          "from": "Закінчив, ти ще не дивився",
+          "to": "Закінчив, ви ще не дивилися"
+        },
+        "dashboard.sum.wait": {
+          "from": "Чекає на тебе: {n}",
+          "to": "Чекає на вас: {n}"
+        },
+        "dashboard.said": {
+          "from": "Ти написав о {hm}:",
+          "to": "Ви написали о {hm}:"
+        }
       }
     }
   },

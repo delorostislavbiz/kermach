@@ -55,10 +55,11 @@
 //       that step, named whole, is gone (D-034: the carry-over of localStorage is made in an earlier step). One that
 //       takes away nothing is refused. Or [{ "id": "D-0xx", "session", "launch", "step", "win", "ch", "insert": { "field", "after",
 //       "keys": {...} } }]: the answer's object "field" has these keys now, after the key "after" (D-039: new texts in
-//       the dictionary of settings:dict). One that inserts nothing, or a key the baseline has, is refused. And the other
-//       way, "remove": { "field", "keys": [...] } (D-090): these keys are gone; one the baseline has not is refused. And
-//       "change": { "field", "keys": {...} } (D-100): these keys have another value now, each named with it; one the
-//       baseline has not, or has with that value, is refused. Or [{ "id": "D-0xx",
+//       the dictionary of settings:dict). One that inserts nothing, or a key the baseline has, is refused. Or, with the same
+//       names, "change": { "field", "keys": { "<key>": { "from", "to" } } }: a key of that object has another text now, or,
+//       with "to": null, is gone (D-098, D-100). It is applied after the inserts; one that changes nothing, or whose "from" is not
+//       the text there, is refused. declare-texts.cjs writes both for a dictionary. And the other way,
+//       "remove": { "field", "keys": [...] } (D-090): these keys are gone; one the baseline has not is refused. Or [{ "id": "D-0xx",
 //       "session", "size": ["term:list", …] }] (D-094): the size of a terminal in these calls of the project windows is not compared
 //       (page-size.cjs); one that finds no size in the baseline is refused. "pages": "next" in an entry is a note: the
 //       difference is of the new pages, not of main. A divergence is visible here, never made by editing a baseline.
@@ -182,7 +183,8 @@ const severalSteps = (d) =>
   !d.drop &&
   !d.relog &&
   !d.unlog &&
-  !d.insert;
+  !d.insert &&
+  !d.change;
 
 /** The content of a file an answer names ("$file"), its texts as the normalizer writes them. @param {unknown} name */
 function fileValue(name) {
@@ -319,6 +321,24 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
         `divergences.json: an insert without the launch, win, ch, field, after or keys: ${JSON.stringify(d).slice(0, 200)}`,
       );
   const inserted = new Map(inserts.map((d) => [d, 0]));
+  // Keys it had, and has with another text now, or has not at all (D-098): each is named with its old text.
+  const changes = divs.filter((d) => d.session === session && d.change);
+  for (const d of changes) {
+    const keys = Object.values(d.change.keys || {});
+    if (
+      typeof d.launch !== 'number' ||
+      typeof d.win !== 'string' ||
+      typeof d.ch !== 'string' ||
+      typeof d.change.field !== 'string' ||
+      !keys.length ||
+      keys.some((k) => !k || !k.from || k.to === undefined || JSON.stringify(k.from) === JSON.stringify(k.to))
+    )
+      throw new Error(
+        `divergences.json: a change without the launch, win, ch, field, or a key's from and another to: ${JSON.stringify(d).slice(0, 200)}`,
+      );
+  }
+  /** The entries that have changed their answer. */
+  const changed = new Set();
   // Keys an object of an answer had and has no more (D-090: the texts of the themes that went).
   const removes = divs.filter((d) => d.session === session && d.remove);
   for (const d of removes)
@@ -334,20 +354,6 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
         `divergences.json: a remove without the launch, win, ch, field or keys: ${JSON.stringify(d).slice(0, 200)}`,
       );
   const removed = new Map(removes.map((d) => [d, 0]));
-  // Keys an object of an answer has with another value now (D-100: a text of the dictionary said in other words).
-  const changes = divs.filter((d) => d.session === session && d.change);
-  for (const d of changes)
-    if (
-      typeof d.launch !== 'number' ||
-      typeof d.win !== 'string' ||
-      typeof d.ch !== 'string' ||
-      typeof d.change.field !== 'string' ||
-      !Object.keys(d.change.keys || {}).length
-    )
-      throw new Error(
-        `divergences.json: a change without the launch, win, ch, field or keys: ${JSON.stringify(d).slice(0, 200)}`,
-      );
-  const changed = new Map(changes.map((d) => [d, 0]));
   let step = '';
   let launch = 0;
   const out = [];
@@ -409,7 +415,7 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
       }
     }
     for (const d of divs) {
-      if (d.add || d.drop || d.relog || d.unlog || d.insert || d.remove || d.change) continue;
+      if (d.add || d.drop || d.relog || d.unlog || d.insert || d.change || d.remove) continue;
       if (
         d.session === session &&
         (d.steps ? d.steps.includes(step) : d.step === step) &&
@@ -440,6 +446,22 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
       r = { ...r, answer: { ...r.answer, [d.insert.field]: Object.fromEntries(entries) } };
       inserted.set(d, (inserted.get(d) || 0) + 1);
     }
+    for (const d of changes) {
+      if (r.k !== 'ipc' || d.launch !== launch || d.step !== step || d.win !== r.win || d.ch !== r.ch) continue;
+      const old = r.answer && r.answer[d.change.field];
+      if (!old || typeof old !== 'object') continue;
+      for (const [k, { from }] of Object.entries(d.change.keys))
+        if (JSON.stringify(old[k]) !== JSON.stringify(from))
+          throw new Error(
+            `divergences.json: a change whose "from" is not the old text of ${k}: ${JSON.stringify(old[k])}`,
+          );
+      const entries = Object.entries(old).flatMap(([k, v]) => {
+        const c = Object.hasOwn(d.change.keys, k) ? d.change.keys[k] : { to: v };
+        return c.to === null ? [] : [[k, c.to]];
+      });
+      r = { ...r, answer: { ...r.answer, [d.change.field]: Object.fromEntries(entries) } };
+      changed.add(d);
+    }
     for (const d of removes) {
       if (r.k !== 'ipc' || d.launch !== launch || d.step !== step || d.win !== r.win || d.ch !== r.ch) continue;
       const old = r.answer && r.answer[d.remove.field];
@@ -451,28 +473,16 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
       r = { ...r, answer: { ...r.answer, [d.remove.field]: Object.fromEntries(kept) } };
       removed.set(d, (removed.get(d) || 0) + 1);
     }
-    for (const d of changes) {
-      if (r.k !== 'ipc' || d.launch !== launch || d.step !== step || d.win !== r.win || d.ch !== r.ch) continue;
-      const old = r.answer && r.answer[d.change.field];
-      if (!old || typeof old !== 'object') continue;
-      const { keys } = d.change;
-      const wrong = Object.keys(keys).filter((k) => !(k in old) || JSON.stringify(old[k]) === JSON.stringify(keys[k]));
-      if (wrong.length)
-        throw new Error(
-          `divergences.json: a change of keys the baseline has not, or has with that value: ${wrong.join(', ')}`,
-        );
-      r = { ...r, answer: { ...r.answer, [d.change.field]: { ...old, ...keys } } };
-      changed.set(d, (changed.get(d) || 0) + 1);
-    }
     out.push(r);
   }
   flush();
   for (const [d, n] of removed)
     if (!n) throw new Error(`divergences.json: a remove that removes nothing: ${JSON.stringify(d).slice(0, 200)}`);
-  for (const [d, n] of changed)
-    if (!n) throw new Error(`divergences.json: a change that changes nothing: ${JSON.stringify(d).slice(0, 200)}`);
   for (const [d, n] of inserted)
     if (!n) throw new Error(`divergences.json: an insert that inserts nothing: ${JSON.stringify(d).slice(0, 200)}`);
+  for (const d of changes)
+    if (!changed.has(d))
+      throw new Error(`divergences.json: a change that changes nothing: ${JSON.stringify(d).slice(0, 200)}`);
   for (const [d, n] of dropped)
     if (!n) throw new Error(`divergences.json: a drop that takes away nothing: ${JSON.stringify(d)}`);
   for (const [d, n] of relogged)
@@ -762,7 +772,7 @@ async function main() {
   process.exit(failed ? 1 : 0);
 }
 
-module.exports = { SESSIONS, firstDifference, vacuous, adjusted, needsTwins, needsLegacyPages };
+module.exports = { SESSIONS, firstDifference, vacuous, adjusted, fileValue, needsTwins, needsLegacyPages };
 
 if (require.main === module)
   main().catch((e) => {

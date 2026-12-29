@@ -7,7 +7,7 @@
 // "Show prompt" (t514) is the card prompt across the whole panel, read only: five labeled parts, the text is assembled by the main part (prompt.js) from files.
 // "Run" (t515) is the card agent tab in the top strip, the first message is the same prompt; the card status then follows the tab (main.js, sync).
 // The window calls sync on every change of the tab list: so "pause" arrives as soon as a tab is closed.
-// A wave (t687): in the phase header "Independent", "All", "Selected"; the queue is led by the main part, the window draws the wave rows and card marks ("waits for a slot").
+// A wave (t687): in the phase header the ready cards, all of them or the selected ones; the queue is led by the main part, the window draws the wave rows and card marks ("waits for a slot").
 // "Stop" closes the wave tabs from here (the waveClose event → term.close): the main part has no such command.
 // Selection (t688) is within one phase only: Ctrl+click, Shift+click, a mouse frame; Esc or a click on an empty place clears it. A plain click opens the card.
 // The project session limit (t689) is a row above the phases, the value is in the main part bag.
@@ -35,8 +35,6 @@ const RM_STATUS = {
 const RM_GRADING = { icon: '◐', tone: 'info' };
 /** A card is finished for the window: "done" and the check is over; the wave counts it the same way. @param {any} c */
 const rmDone = (c) => c.status === 'готово' && !c.grading;
-/** Card statuses at which work goes on for the card: a phase with such a card is expanded. */
-const RM_ACTIVE = new Set(['в работе', 'ждёт ответа', 'на проверке', 'на ревью', 'пауза']);
 /** Card body fields (board.js keys): the label; mono means monospaced, for paths and commands. */
 const RM_TEXT = [
   { key: 'what', en: 'what to do' }, { key: 'why', en: 'why' }, { key: 'files', en: 'files', mono: true },
@@ -61,6 +59,11 @@ const RM_PASSPORT = [
   { key: 'disconnect', en: 'connection loss' }, { key: 'samples', en: 'where the samples and canon are' }, { key: 'keep', en: 'do not touch' },
   { key: 'required', en: 'what else is required besides a green check' }, { key: 'journal', en: 'log' },
 ];
+
+/** The picture of the board, next to this file; the address is known only while the script runs. */
+const RM_VIEW = document.currentScript ? new URL('board-view.js', /** @type {HTMLScriptElement} */ (document.currentScript).src).href : 'board-view.js';
+/** The check command of a card, next to it as well. */
+const RM_CHECK = RM_VIEW.replace(/board-view\.js$/, 'check-form.js');
 
 /** @param {any} host */
 function roadmapSetup(host) {
@@ -208,16 +211,10 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .ph .s { color: var(--muted); flex-shrink: 0; }
     #plugin-roadmap-panel .ph .h { flex-shrink: 0; }
     #plugin-roadmap-panel .ph .c { color: var(--muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
-    /* Волна (t687): кнопки в заголовке фазы. t1132: имя и счёт — первая строка (имя с нулевой основой не выталкивает счёт),
-       кнопки — всегда второй строкой и переносятся внутри рамки, на любой ширине панели. */
+    /* t1132: имя и счёт фазы — одна строка: имя с нулевой основой не выталкивает счёт. */
     #plugin-roadmap-panel .ph { flex-wrap: wrap; row-gap: 4px; padding-top: 4px; padding-bottom: 4px; box-sizing: border-box; }
     #plugin-roadmap-panel .ph .n { flex: 1 1 0; }
     #plugin-roadmap-panel .ph .grow { display: none; }
-    #plugin-roadmap-panel .ph .wbtns { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 0 100%; min-width: 0; }
-    #plugin-roadmap-panel .ph .wbtns .wlabel { align-self: center; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-    #plugin-roadmap-panel .ph .wbtns button { height: 22px; padding: 0 8px; border: 1px solid var(--line, rgba(141,145,165,.2)); border-radius: 4px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; white-space: nowrap; cursor: pointer; }
-    #plugin-roadmap-panel .ph .wbtns button:hover:not(:disabled) { background: var(--hover); }
-    #plugin-roadmap-panel .ph .wbtns button:disabled { color: var(--muted); opacity: .55; cursor: default; }
     #plugin-roadmap-panel .ph .seln { color: var(--rm-info); flex-shrink: 0; font-size: 11.5px; }
     #plugin-roadmap-panel .wnote { padding: 0 12px 6px; font-size: 11.5px; line-height: 16px; color: var(--rm-warn); overflow-wrap: anywhere; }
     #plugin-roadmap-panel .wave { margin: 2px 8px 4px; padding: 5px 8px; border-radius: 5px; background: color-mix(in srgb, var(--rm-info) 8%, transparent); display: flex; flex-direction: column; gap: 3px; }
@@ -240,11 +237,6 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .wave button { height: 22px; padding: 0 8px; border: 1px solid var(--line, rgba(141,145,165,.2)); border-radius: 4px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer; flex-shrink: 0; }
     #plugin-roadmap-panel .wave button[data-wave="stop"] { color: var(--rm-bad); border-color: color-mix(in srgb, var(--rm-bad) 50%, transparent); }
     #plugin-roadmap-panel .wave button[data-wave="stop"].sure { background: var(--rm-bad); color: var(--on-accent, #fff); }
-    /* t1098: «Сессий одновременно» и «В фоне» — одним блоком в рамке, как соседние .box. */
-    #plugin-roadmap-panel .sess { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; }
-    #plugin-roadmap-panel .sess { border-color: var(--accent, #21B568); }  /* t1631: рамка ярче соседних, цвет из темы */
-    #plugin-roadmap-panel .sess .lim, #plugin-roadmap-panel .sess .bgl { padding: 0; }
-    #plugin-roadmap-panel .sess .lim + .bgl { border-top: 1px solid var(--line, rgba(141,145,165,.14)); padding-top: 6px; }
     #plugin-roadmap-panel .lim { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 0 4px; color: var(--muted); font-size: 11.5px; min-width: 0; }
     #plugin-roadmap-panel .lim > select, #plugin-roadmap-panel .lim > .bgx { white-space: nowrap; }
     #plugin-roadmap-panel .lim > span:first-child { margin-right: -6px; }
@@ -314,7 +306,6 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .rcrd .tile .v { font-weight: 600; font-size: 14px; margin-top: 2px; }
     #plugin-roadmap-panel .rcrd .tile .s { color: var(--muted); font-size: 11px; margin-top: 2px; }
     #plugin-roadmap-panel .rcrd .foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
-    #plugin-roadmap-panel .card.done-row .tt { color: var(--text); }
     #plugin-roadmap-panel .si { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; line-height: 1; }
     #plugin-roadmap-panel .si.muted { color: var(--muted); background: rgba(var(--muted-rgb, 141,145,165), .16); }
     #plugin-roadmap-panel .si.info { color: var(--rm-info); background: color-mix(in srgb, var(--rm-info) 18%, transparent); }
@@ -564,8 +555,8 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .rdecs .dpatt button:disabled { opacity: .55; cursor: default; }
     #plugin-roadmap-panel .rdecs .none { padding: 4px; color: var(--muted); }
     @container rmp (max-width: 479px) {
-      #plugin-roadmap-panel .card:not(.done-row) { flex-wrap: wrap; row-gap: 1px; padding-top: 4px; padding-bottom: 4px; }
-      #plugin-roadmap-panel .card:not(.done-row) .meta { flex-basis: 100%; margin-left: 0; padding-left: 26px; white-space: normal; }
+      #plugin-roadmap-panel .card { flex-wrap: wrap; row-gap: 1px; padding-top: 4px; padding-bottom: 4px; }
+      #plugin-roadmap-panel .card .meta { flex-basis: 100%; margin-left: 0; padding-left: 26px; white-space: normal; }
     }
     /* Узкая панель: подпись поля над значением, три списка и переключатель — на всю ширину строки. */
     @container rmp (max-width: 399px) {
@@ -701,8 +692,10 @@ function roadmapSetup(host) {
   /** The sum of the card check prices (t1633). @param {{ sum: number }} g */
   const costText = (g) => `$${(Number(g.sum) || 0).toFixed(2).replace('.', ',')}`;
   const phaseWord = (/** @type {string} */ s) => (s === 'идёт' ? T('ph.run', 'active') : s === 'готова' ? T('ph.done', 'done') : T('ph.plan', 'planned'));
-  /** The phase is done (t513, FORMAT.md): with signs, when all are checked; with no signs, by the status in the file. @param {any} f */
-  const phDone = (f) => (f.criteria && f.criteria.length ? !!f.ready : f.status === 'готова');
+  /** The phase is done (t513, FORMAT.md): with signs, when all are checked and the check of the whole project does not hold it; with no signs, by the status in the file. @param {any} f */
+  const phDone = (f) => (f.criteria && f.criteria.length ? !!f.ready && !unchecked(f) : f.status === 'готова');
+  /** All cards are done, but the check of the whole project has not passed, and the person has not accepted the phase without it. A phase with the status "done" in its file is not among phaseChecks: it was accepted. @param {any} f */
+  const unchecked = (f) => { const s = last && last.phaseChecks && last.phaseChecks[f.id]; return !!s && s.st !== 'passed' && !s.skipped; };
   /** The phase status for display: "done" only by phDone; if the file says "done" but not all signs are checked, "in progress". The file does not change. @param {any} f */
   const phStatus = (f) => (phDone(f) ? 'готова' : f.status === 'готова' ? 'идёт' : f.status);
   const HEALTH = { 'зелёный': ['g', 'zel', 'green'], 'жёлтый': ['y', 'zhel', 'yellow'], 'красный': ['r', 'kras', 'red'] };
@@ -836,8 +829,13 @@ function roadmapSetup(host) {
     // t2019: a question to the main session has a calm color and the words "waits for the main session"; orange is only for a question to the person.
     if (c.status === 'ждёт ответа') tone = c.askMain ? ' info' : ' warn';
     if (c.status === 'ждёт ответа' && c.askMain) meta = meta.replace(shownWord(c), T('bgl.askMain', 'waiting for the main session'));
+    // #425: the question the agent itself shows in its tab, in its own words.
+    if (c.askScreen) meta += ` · ${c.askScreen}`;
     // t1633: the price of a finished check is the word "estimate": on a subscription no money is charged.
     if (c.gradeCost && !c.grading) meta += ` · ${T('gradeCost', 'review ≈{cost}, estimate', { cost: costText(c.gradeCost) })}`;
+    // The mark of the check command (check-form.js has its words).
+    const mk = c.chk && w.kermachCheckForm ? w.kermachCheckForm.mark(c.chk) : null;
+    if (mk) { meta += ` · ${mk.text}`; if (mk.tone !== 'quiet' && !(c.askMain && c.status === 'ждёт ответа')) tone = ' warn'; }
     // t1215 (d333): the "waits for an answer" or "done" line did not reach the tab that called kermach roadmap run: say so here.
     if (c.untold) { meta += ` · ⚠ ${T('untold', 'no one to tell')}`; tone = ' warn'; }
     const on = pick && sel.ids.has(c.id) ? ' sel' : '';
@@ -872,33 +870,6 @@ function roadmapSetup(host) {
     return last.cards.filter((/** @type {any} */ c) => ids.has(c.id) && c.status !== 'готово').reverse();
   };
 
-  /**
-   * Wave buttons in the phase header (t687): the phase is not done and has a card "in queue". "Selected" is inactive while nothing is selected in this phase.
-   * @param {any} f @param {any[]} cards @param {number} nsel
-   */
-  const waveButtons = (f, cards, nsel) => {
-    if (phDone(f) || !cards.some((c) => c.status === 'в очереди')) return '';
-    const b = (/** @type {string} */ mode, /** @type {string} */ text, /** @type {string} */ title, off = false) =>
-      `<button type="button" data-wave="${mode}" data-ph="${esc(f.id)}" title="${esc(title)}"${off ? ' disabled' : ''}>${esc(text)}</button>`;
-    return `<span class="wbtns"><span class="wlabel">${esc(T('wave.label', 'Wave:'))}</span>${b('free', T('wave.free', 'Independent'), T('wave.freeTitle', 'Run independent cards: queued cards whose dependencies are all done'))}`
-      + b('all', T('wave.all', 'All'), T('wave.allTitle', 'Run all queued cards of the phase: cards with unfinished dependencies wait and start on their own'))
-      + b('sel', nsel ? T('wave.selN', 'Selected · {n}', { n: nsel }) : T('wave.sel', 'Selected'), T('wave.selTitle', 'Run selected cards. Select: Ctrl+click, Shift+click, drag a frame; clear with Esc'), !nsel)
-      // t703: a batch by one agent: the selected cards, and with no selection the phase cards "in queue", up to 5.
-      + b('one', T('wave.one', 'One agent'), T('wave.oneTitle', 'Run with one agent: one prompt and one tab for up to 5 queued cards in order — the selected ones, or the phase\'s cards if nothing is selected. A card the agent didn\'t take returns to the queue when the tab closes'))
-      // t1522: the "Credits" plugin exists: the phase cards as jobs in the depends order.
-      + (last && last.creditsBar ? `<span class="wlabel">·</span>${b('credits', T('cr.phase', 'Phase on credits…'), T('cr.phaseTitle', 'Put the phase\'s «queued» cards on credits: each is a separate «agent» task, in dependency order. First a window — what goes and what it costs'))}` : '')
-      + '</span>';
-  };
-  /**
-   * The phase report (t701): for a phase where all cards are done and the file is assembled: "Report" (a document) and "Result by agent". If the result is already appended: the "Result again" button.
-   * @param {any} f @param {any} b
-   */
-  const reportButtons = (f, b) => {
-    const r = b.reports && b.reports[f.id];
-    if (!r) return '';
-    return `<span class="wbtns"><button type="button" data-report="${esc(f.id)}" title="${esc(T('report.openTitle', 'Phase report: what was done and the proof for each card, the phase notes — {file}', { file: r.file }))}">${esc(T('report.open', 'Report'))}</button>`
-      + `<button type="button" data-sum="${esc(f.id)}" title="${esc(T('report.sumTitle', 'The agent adds a plain-words conclusion and the notes that may help in other projects to the report'))}">${esc(r.sum ? T('report.sumAgain', 'Summary again') : T('report.sum', 'Agent summary'))}</button></span>`;
-  };
   /** "Report" is a document tab (the "Markdown" plugin); if it is missing or refused, the default program. @param {string} ph */
   const reportOpen = async (ph) => {
     const r = last && last.reports && last.reports[ph];
@@ -947,14 +918,14 @@ function roadmapSetup(host) {
     /** @type {Record<string, string>} */
     const WHY = { human: T('wave.why.human', 'needs a person'), inbox: T('wave.why.inbox', 'in the Inbox'), running: T('wave.why.running', 'already running'),
       wave: T('wave.why.wave', 'already in another wave'), phase: T('wave.why.phase', 'not in this phase'), agent: T('wave.why.agent', 'different agent'),
-      draft: T('wave.why.draft', 'draft') };
+      draft: T('wave.why.draft', 'draft'), credits: T('grp.credits', 'on credits') };
     // Skips of the continuation of an interrupted wave (t1422).
     Object.assign(WHY, { changed: T('wave.why.changed', 'changed after the stop'), gone: T('wave.why.gone', 'card is not on the board') });
     return got(WHY, x.why) || x.why;
   };
   /** A wave row in a phase (t687): a letter and a kind, "running · N of M" / "finished" / "stopped by a person · time", a bar, skips and closed tabs. @param {any} wv */
   const waveLine = (wv) => {
-    const mode = got({ free: T('wave.mode.free', 'independent'), all: T('wave.mode.all', 'all'), sel: T('wave.mode.sel', 'selected') }, wv.mode) || wv.mode;
+    const mode = got({ free: T('wave.mode.free', 'ready'), all: T('wave.mode.all', 'all'), sel: T('wave.mode.sel', 'selected') }, wv.mode) || wv.mode;
     const st = wv.state === 'run' ? T('wave.run', 'running · {done} of {all}', { done: wv.done, all: wv.all })
       : wv.state === 'stopped' ? T('wave.stopped', 'stopped by a person · {at}', { at: when(wv.ended) })
         : T('wave.done', 'finished · {done} of {all}', { done: wv.done, all: wv.all });
@@ -1049,6 +1020,112 @@ function roadmapSetup(host) {
     };
     setTimeout(pick, 50);
   };
+  const untoldHint = (/** @type {string} */ why) => T('untoldHint', 'The “[Roadmap]” line about this card did not reach the tab it was started from ({why}) and went out as a Windows notification. Open the card and the mark goes away; it also goes away after the next message to that tab', { why });
+  // ——— The picture of the board: board-view.js, loaded once per window ———
+  /** @type {any} */
+  let bv = null;
+  /** Why board-view.js is not here; empty while it is loading. */
+  let bvFail = '';
+  /** Two rows of the materials that are only read. */
+  const useRows = () => {
+    const b = last;
+    let html = '';
+    // The usefulness of notes (t837): used reviews of cards for all time and two quality counters. No reviews and no repeats means no row.
+    // 3 missed repeats or more is a reason to review the selection (the 14.10 memory conclusions, question 3): the row is labeled so.
+    const use = useOf(b);
+    if (use.given || use.unmerged) {
+      html += `<div class="box inbox use${use.missed >= 3 ? ' fix' : ''}" title="${esc(T('use.title', 'Agents\' feedback on the notes they were given — the used field of cards, for all time. Not merged — records marked “similar to dN”: the same cause was written down again. Missed repeat — a card\'s new record is similar to an old one, but the old one was not given to this card. Notes are not counted as missed. Three such cases are a reason to look into how notes are picked'))}">`
+        + `<span>${esc(T('use.cap', 'Notes for agents: given {n}, helped {ok}, wrong {bad}', { n: use.given, ok: use.ok, bad: use.bad }))}</span>`
+        + `<span class="uq">${esc(T('use.q', 'not merged: {u} (reach agents: {r}), missed repeat: {m}', { u: use.unmerged, r: use.reach, m: use.missed }))}`
+        + `${use.missed >= 3 ? esc(T('use.fix', ' — look into picking')) : ''}</span></div>`;
+    }
+    // "By meaning" queries (t842, the 14.10 decision): an agent called kermach code meaning: the counter is from the journal next to the code map. If there were no queries, no row.
+    if (b.asked && b.asked.asked > 0) html += `<div class="box inbox asked" title="${esc(T('asked.title', 'Agents searched the code with kermach code meaning. Search by meaning is not connected yet, so they searched by words. “Not found” means the answer was empty or weak: the query words are not in the code, or the best place matched half of the words or fewer. If “not found” grows, it is time to return to search by meaning. Queries are in {file}', { file: b.asked.file }))}">`
+      + `<span>${esc(T('asked.cap', 'Search by meaning: asked {n}, not found {m}', { n: b.asked.asked, m: b.asked.missed }))}</span></div>`;
+    return html;
+  };
+  /** What stands in the way of the whole board: only these two lines of the warnings reach the person. */
+  const warnings = () => {
+    const b = last;
+    let html = '';
+    // t1632: the checker is broken and the main session could not be told: this is the only thing a person sees from that data.
+    // t2080: a card state write is rejected (main.js put): the person sees it here, not only in main.log.
+    if (b.writeRefused) html += `<div class="note warn writerefused">${esc(T('writeRefused', 'The program cannot save the card state since {at}: the state file is over the limit. Until this is fixed, new cards do not start, and marks about runs and checks are not saved. The program retries every {sec} s. What to do: tell the main session — it needs the file {file} and the lines in main.log saying that the card state was not saved.', b.writeRefused))}</div>`;
+    if (b.graderDown) html += `<div class="note warn graderdown">${esc(T('graderDown', 'The cards have not been checked since {at}: the checker does not start. The program retries every {min} min. The main session could not be told.', b.graderDown))}</div>`;
+    return html;
+  };
+  /** The fields of the launch settings. */
+  const settingsHtml = () => {
+    const b = last;
+    const opts = Array.from({ length: Number(b.slots.top) || 8 }, (_, i) => i + 1).map((n) => `<option value="${n}"${n === b.slots.max ? ' selected' : ''}>${n}</option>`).join('');
+    // "In background" (t1060): card agents are in hidden tabs, a card has "Show", a finished one closes itself, the screen is in .kermach/runs/<card>-<time>.log.
+    const rest = `<label class="bgx" title="${esc(T('bg.title', 'The card agent starts in a hidden tab: it is not in the strip, the card gets a “Show” button. When the card is “done”, the tab closes by itself, the screen stays in .kermach/runs/<card>-<time>.log'))}">`
+      + `<input type="checkbox" data-do="bg"${bgOn ? ' checked' : ''}><span>${esc(T('bg.cap', 'in background'))}</span></label>`
+      // "Main session agent" (t1485): kermach roadmap start and the "New main session" button open the main tab on it.
+      + `<label class="bgx" title="${esc(T('mainAgent.title', 'Which agent opens the main session: kermach roadmap start and the “New main session” button. Card messages go to the tab marked “Main” — you can move the mark from the tab menu'))}">`
+      + `<span>${esc(T('mainAgent.cap', 'main:'))}</span><select data-do="magent">${(lists.AGENTS || ['claude', 'codex']).map((/** @type {string} */ a) => `<option value="${esc(a)}"${a === mainAg ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></label>`
+      // t2128: the term after which a card question from the main session goes to the person. A saved term outside the list gets its own row.
+      + `<label class="bgx" title="${esc(T('mainAsk.title', 'A card\'s question goes to the main session first. If it does not answer within this time, the question comes to you: a notification and Telegram. The main session gets a reminder at half this time'))}">`
+      + `<span>${esc(T('mainAsk.cap', 'question to me after:'))}</span><select data-do="mainask">${[...new Set([...mainAskList, mainAsk])].sort((x, y) => x - y).map((n) => `<option value="${n}"${n === mainAsk ? ' selected' : ''}>${esc(T('mainAsk.opt', '{n} min', { n }))}</option>`).join('')}</select></label>`;
+    return { bg: bgOn, mainAg, mainAsk, rest, limSelect: `<select data-do="lim">${opts}</select>` };
+  };
+  /** The numbers of the materials. The inbox counts open cards, like its own screen (t516); notes and lines for the person have no row on a board without them. */
+  const materials = () => ({
+    inbox: inboxCards().length,
+    notes: notesAll().length ? { fresh: notesAll().filter(noteNew).length } : null,
+    human: humanAll().length ? { open: humanOpen().length } : null,
+    passEmpty: last.passport ? passEmpty(last.passport) : 0,
+    decs: last.decisions.filter((/** @type {any} */ d) => d.type !== 'заметка').length,
+    wrong: last.decisions.filter(isWrong).length,
+  });
+  const bvStart = () => {
+    bv = w.kermachRoadmapView({ body, esc, got, chevron, lasted, when, crBadge, cardRow, phDone, phStatus, phaseWord, statusWord, HEALTH, sumWord, cutLine, checkLine, phaseCheck: (/** @type {any} */ f) => (allCheck(f) ? ckAll.row(allCheck(f)) : ''), checkMark: (/** @type {string} */ code) => (w.kermachCheckForm ? w.kermachCheckForm.mark(code) : null), waveLine, bgHtml, materials, useRows, warnings, api,
+      healthWord: (/** @type {string[]} */ h) => T(`health.${h[1]}`, h[2]),
+      settings: settingsHtml, draw: () => draw(), openInbox: () => openInbox(), newcard: () => newcardRun(), log: (/** @type {string} */ m) => host.log(m), untoldHint,
+      note: (/** @type {string} */ phase, /** @type {string} */ text) => { if (text) waveNote = { phase, text }; else if (waveNote && waveNote.phase === phase) waveNote = null; },
+      openCard: (/** @type {string} */ id, /** @type {boolean} */ answer) => {
+        openCard(id);
+        const box = answer ? /** @type {HTMLTextAreaElement | null} */ (cardEl.querySelector('.ansv')) : null;
+        if (box) { box.focus(); box.scrollIntoView({ block: 'center' }); }
+      },
+      st: () => ({ board: last, sel, folds, wItems, hideDone, waveNote, ncNote: nc.note, ncBusy: nc.busy }) });
+    style.textContent += w.kermachRoadmapView.css;
+    bv.size(panel.clientWidth);
+    if (open) draw();
+  };
+  if (typeof w.kermachRoadmapView === 'function') setTimeout(() => { if (!stopped) bvStart(); }, 0);
+  else {
+    const tag = document.createElement('script');
+    tag.src = RM_VIEW;
+    tag.onload = () => { if (!stopped) bvStart(); };
+    tag.onerror = () => { bvFail = 'board-view.js'; host.log('доска: board-view.js не загрузился'); if (!stopped && open) draw(); };
+    document.head.appendChild(tag);
+  }
+  // ——— The check command of the open card: check-form.js, loaded the same way ———
+  /** @type {any} */
+  let ckf = null;
+  /** The same form for the command of the passport, and the words for the check of the whole project. @type {any} */
+  let ckp = null, ckAll = null;
+  /** How the check of the whole project stands for a phase. @param {any} f */
+  const allCheck = (f) => (ckAll && last && last.phaseChecks && last.phaseChecks[f.id]) || null;
+  const ckStart = () => {
+    ckf = w.kermachCheckForm({ esc, api, card: () => (cur && !stopped ? cur.id : ''), box: () => cardEl.querySelector('.chk') });
+    style.textContent += w.kermachCheckForm.css;
+    ckp = w.kermachCheckForm({ esc, api, whole: true, card: () => (ps && !stopped ? 'passport' : ''), box: () => passEl.querySelector('.chk') });
+    ckAll = w.kermachCheckForm.phase({ esc });
+    void ckf.refresh();
+    void ckp.refresh();
+    if (open) draw();
+    paintPhase();
+  };
+  if (typeof w.kermachCheckForm === 'function') setTimeout(() => { if (!stopped) ckStart(); }, 0);
+  else {
+    const tag = document.createElement('script');
+    tag.src = RM_CHECK;
+    tag.onload = () => { if (!stopped) ckStart(); };
+    tag.onerror = () => host.log('карта: check-form.js не загрузился');
+    document.head.appendChild(tag);
+  }
   const draw = () => {
     if (stopped) return;
     const b = last;
@@ -1066,6 +1143,7 @@ function roadmapSetup(host) {
     newcard.setAttribute('aria-disabled', String(nc.busy));
     orchBtn.hidden = !(b && !b.error && b.exists);
     orchBtn.setAttribute('aria-disabled', String(oc.busy));
+    if (bv) bv.off();
     if (!b) { body.textContent = ''; return; }
     if (b.error) { body.innerHTML = `<div class="box errs"><div class="e">${esc(T('readFail', 'Board not read: {why}', { why: b.error }))}</div></div>`; return; }
     if (!b.exists) {
@@ -1086,57 +1164,6 @@ function roadmapSetup(host) {
     // The board appeared: the line under the button has served: if the empty screen returns (the folder was deleted), there is no old line.
     comp.note = null;
     label.hidden = false;
-    /** @type {Map<string, any>} */
-    const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
-    // Above the board there is no "composing…" line (t583): the board exists, so composing is over, even if the tab is alive.
-    // The counter is open cards, like the "Inbox" screen list (t516): a closed card leaves both the list and the number.
-    let html = nc.note ? `<div class="ncnote${nc.note.bad ? ' bad' : ''}">${esc(nc.note.text)}</div>` : '';
-    html += `<div class="box inbox ibx" data-do="inbox"><span>${esc(T('inbox', 'Inbox'))}</span><span class="badge">${inboxCards().length}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // Notes (t1628): an item next to "Inbox", the counter is only new ones. No notes on the board means no item.
-    if (notesAll().length) html += `<div class="box inbox ibx" data-do="notes"><span>${esc(T('nt.title', 'Notes'))}</span><span class="badge">${notesAll().filter(noteNew).length}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // What a person should check (t1644): a board without such lines has no item, like "Decisions". The counter is open ones: if all are closed, the item with zero, closed ones are visible on the screen.
-    if (humanAll().length) html += `<div class="box inbox ibx" data-do="human"><span>${esc(T('hm.title', 'For a human to check'))}</span><span class="badge">${humanOpen().length}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // No passport means no row: an empty "passport" block on a board without a passport says nothing.
-    if (b.passport) html += `<div class="box inbox pass" data-do="passport"><span>${esc(T('passport', 'Project passport'))}</span>${passBadge(b.passport)}<span class="grow"></span>${chevron(false)}</div>`;
-    // No records means no row, as for the passport: the agent creates d<N>.md as a file, and the row appears by itself (t517).
-    // Notes are counted by their own item (t1628).
-    const nDecs = b.decisions.filter((/** @type {any} */ d) => d.type !== 'заметка').length;
-    if (nDecs) html += `<div class="box inbox ibx" data-do="decs"><span>${esc(T('decs', 'Decisions, dead ends, agreements'))}</span><span class="badge">${nDecs}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // "To look at" (t987): records an agent marked "wrong"; if there are none, there is no row.
-    const nWrong = b.decisions.filter(isWrong).length;
-    if (nWrong) html += `<div class="box inbox ibx wrongs" data-do="decsWrong" title="${esc(T('wrongBoxTitle', 'An agent marked these records “wrong” and said why. Agents don’t get them until you decide: “correct” or “cancel”'))}">`
-      + `<span>${esc(T('wrongBox', 'To review: records marked “wrong”'))}</span><span class="badge">${nWrong}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // The usefulness of notes (t837): used reviews of cards for all time and two quality counters. No reviews and no repeats means no row.
-    // 3 missed repeats or more is a reason to review the selection (the 14.10 memory conclusions, question 3): the row is labeled so.
-    const use = useOf(b);
-    if (use.given || use.unmerged) {
-      html += `<div class="box inbox use${use.missed >= 3 ? ' fix' : ''}" title="${esc(T('use.title', 'Agents\' feedback on the notes they were given — the used field of cards, for all time. Not merged — records marked “similar to dN”: the same cause was written down again. Missed repeat — a card\'s new record is similar to an old one, but the old one was not given to this card. Notes are not counted as missed. Three such cases are a reason to look into how notes are picked'))}">`
-        + `<span>${esc(T('use.cap', 'Notes for agents: given {n}, helped {ok}, wrong {bad}', { n: use.given, ok: use.ok, bad: use.bad }))}</span>`
-        + `<span class="uq">${esc(T('use.q', 'not merged: {u} (reach agents: {r}), missed repeat: {m}', { u: use.unmerged, r: use.reach, m: use.missed }))}`
-        + `${use.missed >= 3 ? esc(T('use.fix', ' — look into picking')) : ''}</span></div>`;
-    }
-    // "By meaning" queries (t842, the 14.10 decision): an agent called kermach code meaning: the counter is from the journal next to the code map. If there were no queries, no row.
-    if (b.asked && b.asked.asked > 0) html += `<div class="box inbox asked" title="${esc(T('asked.title', 'Agents searched the code with kermach code meaning. Search by meaning is not connected yet, so they searched by words. “Not found” means the answer was empty or weak: the query words are not in the code, or the best place matched half of the words or fewer. If “not found” grows, it is time to return to search by meaning. Queries are in {file}', { file: b.asked.file }))}">`
-      + `<span>${esc(T('asked.cap', 'Search by meaning: asked {n}, not found {m}', { n: b.asked.asked, m: b.asked.missed }))}</span></div>`;
-    // The project session limit (t689): busy now and the list 1…top. The main part did not send slots before t689, so no row.
-    const sessAt = html.length;
-    if (b.slots && b.phases.length) {
-      const opts = Array.from({ length: Number(b.slots.top) || 8 }, (_, i) => i + 1).map((n) => `<option value="${n}"${n === b.slots.max ? ' selected' : ''}>${n}</option>`).join('');
-      html += `<div class="lim" title="${esc(T('lim.title', 'How many project cards run at once, both from a wave and from the Run button. Over the limit, wave cards wait for a slot'))}">`
-        + `<span>${esc(T('lim.cap', 'Sessions at once: {used} busy of', { used: b.slots.used }))}</span><select data-do="lim">${opts}</select>`
-        // "In background" (t1060): card agents are in hidden tabs, a card has "Show", a finished one closes itself, the screen is in .kermach/runs/<card>-<time>.log.
-        + `<label class="bgx" title="${esc(T('bg.title', 'The card agent starts in a hidden tab: it is not in the strip, the card gets a “Show” button. When the card is “done”, the tab closes by itself, the screen stays in .kermach/runs/<card>-<time>.log'))}">`
-        + `<input type="checkbox" data-do="bg"${bgOn ? ' checked' : ''}><span>${esc(T('bg.cap', 'in background'))}</span></label>`
-        // "Main session agent" (t1485): kermach roadmap start and the "New main session" button open the main tab on it.
-        + `<label class="bgx" title="${esc(T('mainAgent.title', 'Which agent opens the main session: kermach roadmap start and the “New main session” button. Card messages go to the tab marked “Main” — you can move the mark from the tab menu'))}">`
-        + `<span>${esc(T('mainAgent.cap', 'main:'))}</span><select data-do="magent">${(lists.AGENTS || ['claude', 'codex']).map((/** @type {string} */ a) => `<option value="${esc(a)}"${a === mainAg ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></label>`
-        // t2128: the term after which a card question from the main session goes to the person. A saved term outside the list gets its own row.
-        + `<label class="bgx" title="${esc(T('mainAsk.title', 'A card\'s question goes to the main session first. If it does not answer within this time, the question comes to you: a notification and Telegram. The main session gets a reminder at half this time'))}">`
-        + `<span>${esc(T('mainAsk.cap', 'question to me after:'))}</span><select data-do="mainask">${[...new Set([...mainAskList, mainAsk])].sort((x, y) => x - y).map((n) => `<option value="${n}"${n === mainAsk ? ' selected' : ''}>${esc(T('mainAsk.opt', '{n} min', { n }))}</option>`).join('')}</select></label></div>`;
-    }
-    // The "In background" list (t1073): who is in hidden tabs, in what state, how long it runs. The number of hidden tabs is the "in background: N" button at "+" (t1061), not repeated here.
-    if (Array.isArray(b.bg) && b.phases.length) html += bgHtml(b.bg, Array.isArray(b.reviews) ? b.reviews : [], Array.isArray(b.grades) ? b.grades : []);
-    if (html.length > sessAt) html = `${html.slice(0, sessAt)}<div class="box sess">${html.slice(sessAt)}</div>`;
     wItems = new Map();
     for (const wv of Array.isArray(b.waves) ? b.waves : []) for (const it of wv.items) {
       const was = wItems.get(it.id);
@@ -1147,60 +1174,8 @@ function roadmapSetup(host) {
       const fz = b.phases.find((/** @type {any} */ x) => x.id === sel.phase);
       for (const id of [...sel.ids]) if (!fz || !fz.cards.includes(id)) sel.ids.delete(id);
     }
-    // t1075: file errors (a card is not shown) in red. t1632: warnings (b.warnings) do not go to the screen, the main session triages them at acceptance.
-    if (b.errors.length) {
-      html += `<div class="box errs"><div class="cap">${esc(T('errsCap', 'Files with errors — not shown: {n}', { n: b.errors.length }))}</div>`;
-      for (const p of b.errors) html += `<div class="e"><b>${esc(p.file)}</b> — ${esc(p.reason)}</div>`;
-      html += '</div>';
-    }
-    // t1632: the checker is broken and the main session could not be told: this is the only thing a person sees from that data.
-    // t2080: a card state write is rejected (main.js put): the person sees it here, not only in main.log.
-    if (b.writeRefused) html += `<div class="note warn writerefused">${esc(T('writeRefused', 'The program cannot save the card state since {at}: the state file is over the limit. Until this is fixed, new cards do not start, and marks about runs and checks are not saved. The program retries every {sec} s. What to do: tell the main session — it needs the file {file} and the lines in main.log saying that the card state was not saved.', b.writeRefused))}</div>`;
-    if (b.graderDown) html += `<div class="note warn graderdown">${esc(T('graderDown', 'The cards have not been checked since {at}: the checker does not start. The program retries every {min} min. The main session could not be told.', b.graderDown))}</div>`;
-    for (const f of b.phases) {
-      const cards = f.cards.map((/** @type {string} */ id) => byId.get(id)).filter(Boolean);
-      const done = cards.filter(rmDone);
-      const grading = cards.some((/** @type {any} */ c) => c.grading);
-      if (hideDone && phDone(f) && !grading) continue;
-      const busy = phStatus(f) === 'идёт' || grading || cards.some((/** @type {any} */ c) => RM_ACTIVE.has(c.status));
-      const fopen = folds.has(f.id) ? !!folds.get(f.id) : busy;
-      const hl = got(HEALTH, f.health);
-      const dot = hl ? hl[0] : '';
-      let right = '';
-      if (fopen && hl) right += `<span class="h ${hl[0]}">${esc(T(`health.${hl[1]}`, hl[2]))}</span>`;
-      if (!fopen || !hl) right += `<span class="s">${esc(phaseWord(phStatus(f)))}</span>`;
-      if (cards.length) right += `<span class="c">${esc(T('count', '{done} of {all}', { done: done.length, all: cards.length }))}</span>`;
-      const nsel = sel.phase === f.id ? sel.ids.size : 0;
-      if (nsel) right = `<span class="seln">${esc(T('wave.selCount', '{n} selected', { n: nsel }))}</span>${right}`;
-      html +=`<div class="box phase" data-phase="${esc(f.id)}"><div class="ph fold" data-fold="${esc(f.id)}"><span class="dot ${dot}"></span>`
-        + `<span class="n" data-ophase="${esc(f.id)}" title="${esc(T('fz.openTitle', 'Open the phase: goal, readiness criteria, health'))}">${esc(T('phase', 'Phase {n}', { n: f.num }))} · ${esc(f.title || f.id)}</span><span class="grow"></span>${right}`
-        + `${waveButtons(f, cards, nsel)}${reportButtons(f, b)}</div>`;
-      if (waveNote && waveNote.phase === f.id) html += `<div class="wnote">${esc(waveNote.text)}</div>`;
-      else if (b.reports && b.reports[f.id] && b.reports[f.id].sumSt) html += `<div class="wnote">${esc(sumWord(b.reports[f.id].sumSt))}</div>`;
-      // An interrupted wave (t1422) is visible in a collapsed phase too: when the window opens, it is at once visible that the wave can be continued.
-      for (const wv of Array.isArray(b.cut) ? b.cut : []) if (wv.phase === f.id) html += cutLine(wv);
-      // The roadmap check (t1437) is also in a collapsed phase: a wave did not start because of it.
-      for (const e of Array.isArray(b.checks) ? b.checks : []) if (e.phase === f.id) html += checkLine(e);
-      if (!fopen) { html += '</div>'; continue; }
-      if (cards.length) html += `<div class="bar"><i style="width:${Math.round((done.length / cards.length) * 100)}%"></i></div>`;
-      if (hl && dot !== 'g' && f.healthWhy) html += `<div class="why">${esc([f.healthWhy, f.healthBy, f.healthAt].filter(Boolean).join(' · '))}</div>`;
-      for (const wv of Array.isArray(b.waves) ? b.waves : []) if (wv.phase === f.id) html += waveLine(wv);
-      const live = cards.filter((/** @type {any} */ c) => !rmDone(c));
-      html += '<div class="cards">';
-      for (const c of live) html += cardRow(c, byId, true);
-      if (done.length && !hideDone) {
-        const key = `${f.id}:done`;
-        if (folds.get(key)) for (const c of done) html += cardRow(c, byId, true);
-        else {
-          html += `<div class="card done-row fold" data-fold="${esc(key)}"><span class="si ok">✓</span><span class="tt">${esc(done.map((/** @type {any} */ c) => c.id).join(', '))}</span>`
-            + `<span class="meta">${esc(T('doneFolded', 'done · collapsed'))}</span></div>`;
-        }
-      }
-      if (!cards.length) html += `<div class="card"><span class="tt" style="color:var(--muted)">${esc(T('noCards', 'No cards in this phase yet'))}</span></div>`;
-      html += '</div></div>';
-    }
-    if (!b.phases.length && !b.errors.length) html += `<div class="why" style="padding:4px 4px">${esc(T('noPhases', 'No phases yet: cards without a phase are in the Inbox.'))}</div>`;
-    body.innerHTML = html;
+    // The picture of the board is board-view.js. A board without the groups is a shot of an older version, the fresh one is on its way.
+    if (bv && b.view) { bv.size(panel.clientWidth); bv.paint(b); } else body.innerHTML = bvFail ? `<div class="box errs"><div class="e">${esc(T('readFail', 'Board not read: {why}', { why: bvFail }))}</div></div>` : '';
   };
 
   // ——— A card across the whole panel (t512) ———
@@ -1371,6 +1346,7 @@ function roadmapSetup(host) {
       + '<div class="step" data-step="next" hidden></div><div class="step" data-step="pick" hidden><span></span><button type="button" class="btn" data-act="unpick"></button></div></div></div>'
       + `<div class="f" data-f="human">${lab('human')}<div class="v"><div class="seg" data-k="human">`
       + Object.keys(RM_HUMAN).map((v) => `<button type="button" data-v="${esc(v)}"></button>`).join('') + `</div>${ext('human')}</div></div></div>`
+      + '<div class="box cbox chk" hidden></div>'
       + `<div class="box cbox"><div class="cap" data-cap="close"></div>${RM_CLOSE.map(text).join('')}</div>`
       + '<div class="box cbox"><div class="cap" data-cap="decs"></div><div class="decs"></div></div>';
   };
@@ -1706,6 +1682,7 @@ function roadmapSetup(host) {
     }
     paintCard(c);
     paintNotes();
+    if (ckf) void ckf.refresh();
   };
 
   /** @param {string} id */
@@ -1726,6 +1703,7 @@ function roadmapSetup(host) {
     paintCard(c);
     paintNotes();
     growAll();
+    if (ckf) void ckf.refresh();
   };
   /**
    * The card prompt across the whole panel (t514), instead of the form: the number, label and mark of each part, the text as it goes to the agent.
@@ -1894,7 +1872,7 @@ function roadmapSetup(host) {
   /** The view frame, once at open: input lives in the fields, a redraw touches only labels and marks. */
   const passHtml = () => '<div class="ctop"><div class="cbar"><span class="back" data-sact="back"></span><span class="ttl"></span><span class="pbadge"></span>'
     + `<span class="grow"></span><label class="plang"><span></span><select data-plang>${BOARD_LANGS.map((k) => `<option value="${k}">${esc(langName(k))}</option>`).join('')}</select></label><span class="saved"></span>`
-    + '<span class="cbtns"><button type="button" class="btn pri" data-sact="save"></button></span></div><div class="notes"></div></div>'
+    + '<span class="cbtns"><button type="button" class="btn pri" data-sact="save"></button></span></div><div class="notes"></div></div><div class="box cbox chk" hidden></div>'
     + RM_PASSPORT.map((s, i) => `<div class="box psec" data-sec="${esc(s.key)}"><div class="phd"><span class="pn">${String(i + 1).padStart(2, '0')}</span>`
       + `<span class="pt" data-pt="${esc(s.key)}"></span><span class="pnote warn" hidden></span></div>`
       + `<textarea data-s="${esc(s.key)}" rows="1" spellcheck="false"${s.mono ? ' class="mono"' : ''}></textarea><div class="ext" hidden></div></div>`).join('');
@@ -1994,6 +1972,7 @@ function roadmapSetup(host) {
     passEl.scrollTop = 0;
     paintPassport();
     for (const e of passEl.querySelectorAll('textarea')) grow(/** @type {HTMLTextAreaElement} */ (e));
+    if (ckp) void ckp.refresh();
   };
   const closePassport = () => {
     ps = null;
@@ -2007,6 +1986,7 @@ function roadmapSetup(host) {
   };
   /** The board arrived again: compare sections. If the file is missing or has an error: without edits back to the board, with edits a mark, input stays. */
   const refreshPassport = () => {
+    if (ckp) void ckp.refresh();
     if (!ps) return;
     const p = last && last.passport;
     if (p) { ps.notes.gone = ''; psync(p); paintPassport(); return; }
@@ -2072,6 +2052,8 @@ function roadmapSetup(host) {
     const a = /** @type {HTMLElement | null} */ (t.closest('[data-sact]'));
     if (a && a.dataset.sact === 'back') { pleave(closePassport); return; }
     if (a && a.dataset.sact === 'save') { psave(); return; }
+    const form = /** @type {HTMLElement | null} */ (t.closest('[data-act^="chk"]'));
+    if (form && ckp) { void ckp.click(form.dataset.act); return; }
     const note = /** @type {HTMLElement | null} */ (t.closest('[data-snote]'));
     if (!note) return;
     const n = ps.notes;
@@ -2138,24 +2120,33 @@ function roadmapSetup(host) {
    * The program does not set the status "done": a person or the main session sets it after acceptance. @param {any} f @param {any[]} cards @param {any[]} done
    */
   const acceptBox = (f, cards, done) => {
-    if (!cards.length || done.length < cards.length || phDone(f)) return '';
+    if (!cards.length || done.length < cards.length) return '';
     const miss = f.criteria.filter((/** @type {any} */ c) => !c.done);
     const a = fz && fz.acc;
+    const all = allCheck(f);
+    // Accepted without the check a moment ago: the text for the main session is still needed.
+    if (phDone(f)) return all && all.skipped && a && (a.text || a.err) ? `<div class="box cbox acc">${accText(f, a)}</div>` : '';
+    if (all && all.st !== 'passed') return ckAll.box(all, a ? accText(f, a) : '');
     let h = `<div class="box cbox acc"><div class="cap">${esc(T('fz.accCap', 'All cards are done — the phase can be accepted'))}</div>`;
     h += miss.length ? `<div class="tx">${esc(T('fz.accMiss', 'Criteria not checked:'))}</div>` + miss.map((/** @type {any} */ c) => `<div class="crit"><span class="si muted">·</span><span class="ct">${esc(c.text)}</span></div>`).join('')
       : f.criteria.length ? `<div class="tx">${esc(T('fz.accAll', 'All criteria are checked — only the status “done” is left to set.'))}</div>`
         : `<div class="tx none">${esc(T('fz.accNoCrit', 'No criteria — a person decides what to accept by.'))}</div>`;
     h += `<div class="acts"><button type="button" class="btn" data-zact="accept"${a && a.busy ? ' disabled' : ''} title="${esc(T('fz.accTitle', 'Same as kermach roadmap accept {id}: phase facts and instructions for the main session', { id: f.id }))}">${esc(T('fz.accept', 'Accept phase'))}</button></div>`;
-    if (a && a.err) h += `<div class="note bad">${esc(a.err)}</div>`;
-    if (a && a.text) h += `<div class="tx">${esc(T('fz.accHow', 'Give the main session the command kermach roadmap accept {id} or this text; the status “done” is set after acceptance.', { id: f.id }))}</div><pre class="acctx" style="white-space:pre-wrap;user-select:text;max-height:24em;overflow:auto">${esc(a.text)}</pre>`;
+    if (a) h += accText(f, a);
     return h + '</div>';
   };
-  const acceptClick = () => {
+  /** What came of the click: the text for the main session or an error. @param {any} f @param {any} a */
+  const accText = (f, a) => {
+    if (a.err) return `<div class="note bad">${esc(a.err)}</div>`;
+    return !a.text ? '' : `<div class="tx">${esc(T('fz.accHow', 'Give the main session the command kermach roadmap accept {id} or this text; the status “done” is set after acceptance.', { id: f.id }))}</div><pre class="acctx" style="white-space:pre-wrap;user-select:text;max-height:24em;overflow:auto">${esc(a.text)}</pre>`;
+  };
+  /** @param {boolean} [without] the person accepts without the check of the whole project */
+  const acceptClick = (without = false) => {
     if (!fz || (fz.acc && fz.acc.busy)) return;
     const z = fz, id = fz.id;
     z.acc = { busy: true, text: '', err: '' };
     paintPhase();
-    api('accept', id).then((/** @type {any} */ r) => {
+    api('accept', id, { without }).then((/** @type {any} */ r) => {
       if (fz !== z) return;
       z.acc = r && typeof r.text === 'string' ? { busy: false, text: r.text, err: '' } : { busy: false, text: '', err: T('fz.accFail', 'Acceptance not assembled: {why}', { why: (r && r.error) || '?' }) };
       if (!r || r.error) host.log(`приёмка ${id}: ${(r && r.error) || '?'}`);
@@ -2270,6 +2261,9 @@ function roadmapSetup(host) {
     if (!fz) return;
     if (t.closest('[data-zact="back"]')) { closePhase(); return; }
     if (t.closest('[data-zact="accept"]')) { acceptClick(); return; }
+    if (t.closest('[data-zact="without"]')) { acceptClick(true); return; }
+    if (t.closest('[data-zact="check"]')) { fz.acc = undefined; void api('phaseCheck', fz.id); return; }
+    if (t.closest('[data-zact="passport"]')) { closePhase(); openPassport(); return; }
     const c =/** @type {HTMLElement | null} */ (t.closest('[data-crit]'));
     if (c) { toggleCrit(Number(c.dataset.crit)); return; }
     if (t.closest('[data-znote="ok"]')) { fz.notes.upd = false; fz.notes.clash = false; paintPhase(); return; }
@@ -3389,6 +3383,7 @@ function roadmapSetup(host) {
     if (act && act.dataset.act === 'credits') { launch(true); return; }
     if (act && act.dataset.act === 'toCredits') { crFormOpen(); return; }
     if (act && act.dataset.act === 'crGo') { crFormGo(); return; }
+    if (act && ckf && /^chk/.test(act.dataset.act || '')) { void ckf.click(act.dataset.act); return; }
     if (act && act.dataset.act === 'crNo') { /** @type {HTMLElement} */ (cardEl.querySelector('.crform')).hidden = true; return; }
     if (act && act.dataset.act === 'firstGo') { firstGo(); return; }
     if (act && act.dataset.act === 'crHeldGo') { heldGo(); return; }
@@ -3433,7 +3428,7 @@ function roadmapSetup(host) {
     paintRight();
     paintRow();
     if (save) api('setState', { open: on });
-    if (on) load();
+    if (on) { if (bv) bv.fresh(); load(); }
   };
   /** The panel goes into the column: under "Files" if they are there, otherwise first; visible if open. The Git list is below. */
   const toRight = () => {
@@ -3442,7 +3437,11 @@ function roadmapSetup(host) {
     panel.hidden = !open;
   };
   /** The panel moved: the column, the row on the left, the header button; card fields by the new width. */
-  const moved = () => { paintRight(); paintRow(); paintFull(); if (cur) growAll(); };
+  const moved = () => { paintRight(); paintRow(); paintFull(); if (cur) growAll(); resized(); };
+  /** One column or two, by the width of the panel: the board is drawn anew when it changes. */
+  const resized = () => { if (!stopped && bv && bv.size(panel.clientWidth) && open) draw(); };
+  const watchSize = new ResizeObserver(resized);
+  watchSize.observe(panel);
   /** Scroll of panel parts (t601): moving a node to another place resets scrollTop: remember before the move, restore when the panel is visible again. */
   const parts = [body, cardEl, promptEl, passEl, phaseEl, inboxEl, humanEl, notesEl, decsEl];
   const scrolls = () => parts.map((el) => el.scrollTop);
@@ -3753,7 +3752,7 @@ function roadmapSetup(host) {
   document.addEventListener('mouseup', bandStop);
   /** Esc clears the selection if input is not in a field and not in a terminal (xterm has its own textarea). @param {KeyboardEvent} ev */
   const onKey = (ev) => {
-    if (ev.key !== 'Escape' || stopped || !sel.ids.size || panel.hidden || body.hidden) return;
+    if (ev.key !== 'Escape' || stopped || panel.hidden || body.hidden || (bv && bv.escape()) || !sel.ids.size) return;
     const t = /** @type {HTMLElement | null} */ (ev.target);
     if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return;
     const a = document.activeElement;
@@ -3797,6 +3796,7 @@ function roadmapSetup(host) {
   body.addEventListener('keyup', (ev) => { if (ev.key === 'Escape' && isLim(ev.target)) limDone(); });
   body.addEventListener('click', (ev) => {
     if (Date.now() - bandEnd < 300) return;
+    if (bv && bv.click(ev)) return;
     const wb = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('[data-wave]'));
     if (wb) { if (!(/** @type {HTMLButtonElement} */ (wb)).disabled) waveClick(wb); return; }
     // t1522: the "credits · …" icon on a card row is a job in the "Credits" panel, it does not open the card.
@@ -3955,7 +3955,7 @@ function roadmapSetup(host) {
     }
   });
   // The "how long it runs" time in the "In background" list (t1073): once a minute only the labels are rewritten; the data arrive with the board by events.
-  const bgClock = setInterval(() => { if (open) for (const e of body.querySelectorAll('.bgr .bt')) e.textContent = lasted(Number(/** @type {HTMLElement} */ (e).dataset.since) || 0); }, 60000);
+  const bgClock = setInterval(() => { if (open) for (const e of body.querySelectorAll('[data-since]')) e.textContent = lasted(Number(/** @type {HTMLElement} */ (e).dataset.since) || 0); }, 60000);
   // A wave "stop" (t687): the main part named the tabs, the window closes them without a question, like term.close; the status "pause" will be set by sync.
   host.on('waveClose', (/** @type {any} */ x) => {
     const close = host.caps && host.caps.tabs && host.caps.tabs.closeSilently;
@@ -3993,6 +3993,7 @@ function roadmapSetup(host) {
     if (syncTimer) clearTimeout(syncTimer);
     if (pq.timer) clearTimeout(pq.timer);
     clearInterval(bgClock);
+    watchSize.disconnect();
     document.removeEventListener('mousemove', bandMove);
     document.removeEventListener('mouseup', bandStop);
     document.removeEventListener('keydown', onKey);
