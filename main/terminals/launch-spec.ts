@@ -29,6 +29,8 @@ export interface LaunchPorts {
   writeAtomic(dir: string, file: string, text: string): void;
   /** Whether a project folder answers (dir-alive.ts ok): a dead network path would hold the windows. */
   dirAlive(p: string): boolean;
+  /** The path of a copy of this project, in the spelling of the project; null if the folder is not one (worktree.ts copyAt). */
+  copyAt(project: string, dir: unknown): string | null;
   /** A fresh conversation number. */
   randomUUID(): string;
   /** A variable of the program's environment (process.env). */
@@ -344,6 +346,32 @@ function linkCwd(io: LaunchPorts, kind: string, o: any): { dir: string } | { err
   if (!io.isDir(dir)) return { error: io.t('term.noDir', 'no folder {dir}', { dir }) };
   return { dir: path.resolve(dir) };
 }
+/**
+ * The agent of a card in a copy of the project: the folder is outside the project, but it is a copy of this very project. The key is the module's Symbol, like AUTO_DIR:
+ * it does not pass through IPC and JSON, and only openCardInCopy sets it (and revive by the copy mark that checkExtra writes). Unlike the other two marks
+ * the tab has its model, environment and first message, so the board in the environment is checked too: the commands of the agent write there.
+ */
+export const COPY_DIR = Symbol('copyDir');
+/** The board folder of a project: KERMACH_BOARD of the agent of a card (plugins/roadmap/main.js). */
+export const boardOf = (project: string) => path.join(project, '.kermach', 'roadmap');
+/**
+ * The folder of a tab in a copy: only the agent of a card, with the board of this project. git's records say whether the folder is a copy of it (copyAt);
+ * they are asked again at every start, so a copy that is gone or was replaced is refused after a restart too.
+ */
+function copyCwd(io: LaunchPorts, kind: string, o: any, project: string): { dir: string } | { error: string } {
+  const dir = o[COPY_DIR];
+  const board = o.env && typeof o.env === 'object' ? o.env.KERMACH_BOARD : undefined;
+  if (kind === 'shell' || !isCardExtra(o) || typeof board !== 'string' || path.relative(boardOf(project), board) !== '')
+    return {
+      error: io.t('term.copyCard', 'only a tab of a card agent with the board of this project opens in a project copy'),
+    };
+  if (!io.dirAlive(project))
+    return { error: io.t('term.dirDead', 'the project folder does not respond: {path}', { path: project }) };
+  const copy = o.cwd === dir ? io.copyAt(project, dir) : null;
+  return copy
+    ? { dir: copy }
+    : { error: io.t('term.copyDir', 'folder {dir} is not a copy of this project', { dir: String(dir) }) };
+}
 /** The automation runs folder in the program data: store.RUNS of the automations plugin (src\plugins\automations\store.js). */
 const AUTO_RUNS = 'automation-runs';
 /**
@@ -589,6 +617,7 @@ function checkExtra(
         mcp?: string[];
         auto?: boolean;
         link?: boolean;
+        copy?: boolean;
       } | null;
       prompt: string;
       title: string;
@@ -617,6 +646,7 @@ function checkExtra(
     mcp?: string[];
     auto?: boolean;
     link?: boolean;
+    copy?: boolean;
   } = {};
   if (o.args !== undefined) {
     if (
@@ -669,6 +699,12 @@ function checkExtra(
     if ('error' in a) return a;
     x.cwd = a.dir;
     x.link = true;
+  } else if (COPY_DIR in o) {
+    // The mark without a folder is a refusal too, not a tab in the project folder.
+    const a = copyCwd(io, kind, o, p.path);
+    if ('error' in a) return a;
+    x.cwd = a.dir;
+    x.copy = true;
   } else if (o.cwd !== undefined && o.cwd !== '') {
     if (typeof o.cwd !== 'string') return { error: 'cwd: ждал строку' };
     const dir = path.resolve(p.path, o.cwd);
@@ -821,6 +857,7 @@ function launchWith(
     mcp?: string[];
     auto?: boolean;
     link?: boolean;
+    copy?: boolean;
   } | null,
   prompt: string,
   ag?: { name: string; mode: string } | null,

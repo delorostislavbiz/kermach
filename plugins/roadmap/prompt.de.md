@@ -18,6 +18,7 @@ Zeilen für den Agenten, die das Programm getrennt von den Prompt-Teilen sendet 
 - `## Пачка` — Anfang des Prompts eines Stapels „ein Agent": `{число}` — wie viele Karten, `{карты}` — ihre Nummern, durch Komma getrennt;
 - `## Советник: два раза` — Zeile einer Karte mit `advisor: да`; `## Советник: перед сдачей` — Zeile einer Karte der Stufe sonnet;
 - `## Ответ человека`, `## Ответ главной сессии` — Zeile in den Tab des Agenten nach `kermach roadmap answer`: `{карта}`, `{ответ}` — Antworttext, `{раздел}` — Überschrift des Antwortabschnitts in der Karte;
+- `## Команда проверки` — die Zeilen einer Karte mit `check_run`: `{команда}` ist der Befehl selbst.
 - `## Замечания проверяющего` — Zeile in den Tab des Agenten, wenn der Prüfer die Karte zurückgegeben hat: `{карта}`, `{круг}`, `{кругов}`, `{замечания}`, `{разбор}` — „ (Analyse: Pfad)" oder leer.
 Zeilen in den Tab gehen als eine Zeile: Zeilenumbrüche im Abschnitt werden zu Leerzeichen. Fehlt so ein Abschnitt in Ihrer Kopie, wird der eingebaute genommen.
 
@@ -48,6 +49,7 @@ Das Sitzungsprotokoll (`SESSION.md`, `SESSION-now.md` und Ähnliches) schreibst 
 
 ### Arbeit
 - Ein Fehler oder etwas Seltsames — bevor du von vorn analysierst, führe `kermach roadmap notes "Fehlertext"` aus: vielleicht ist die Ursache schon notiert.
+- Sieht aus, als wäre das schon gemacht worden — `kermach roadmap find "Wörter"` sucht in Titel, Aufgabe, Ergebnis und Dateien der Karten, auch der erledigten.
 - Projekt unter git und die Änderung groß oder riskant — arbeite in einer Kopie: `kermach copy new name` (eigener Ordner und Branch `kermach/name`, ungesicherte Änderungen des Menschen kommen mit), wechsle in ihren Ordner und committe dort; vorhandene Kopien — `kermach copy list`; vor der Abgabe aus dem Projektordner — `kermach copy diff name --stat`, dann `kermach copy merge name` (Code 2 — Konflikt oder Änderungen des Menschen in denselben Dateien, nichts geändert: nicht selbst zusammenführen, den Menschen fragen); zusammengeführt — `kermach copy remove name`. In „Was erledigt wurde" — Name der Kopie und Branch, Ausgabe von `diff --stat`, Ergebnis von `merge` wörtlich, ob die Kopie entfernt ist.
 - Projekt nicht unter git — vor der Änderung einer Datei eine Kopie daneben speichern (`name.bak-JJJJMMTT`). Pfad der Kopie — in „Was erledigt wurde".
 - Eine Live-Website oder einen Server änderst du nur, wenn die Karte es ausdrücklich erlaubt. Vor der Änderung eine Kopie dessen speichern, was du änderst. In „Was erledigt wurde" — eine Zeile „Rückgängig: wie man den alten Zustand herstellt".
@@ -55,6 +57,7 @@ Das Sitzungsprotokoll (`SESSION.md`, `SESSION-now.md` und Ähnliches) schreibst 
 
 ### Prüfung vor „fertig"
 - Gibt es einen Befehl in der Übersicht oder im Feld „Wie prüfen" — führe ihn aus. Ohne Lauf die Karte nicht schließen.
+- Die Aufgabe hat die Zeile „Der Prüfbefehl dieser Karte“ — führe genau diesen Befehl aus. Die Kopfzeilen `check_run`, `check_by` und `check_heavy` schreibt der Verfasser der Karte: ändere sie nicht.
 - Kein Befehl (Text, Recherche, Review) — mit Karte und Kanon abgleichen. Nachweis — Datei und Zeilen zu jeder Anforderung der Karte. Eine Nacherzählung ohne Datei und Zeile ist kein Nachweis.
 - Speichere den Nachweis als Datei in `.kermach\proofs\{карта}\`: Befehlsausgabe als Text, eine Seite als Bildschirmfoto. Nenne den Dateipfad in `--proof`. Der Prüfer zählt nur, was er öffnen kann: Worte in der Karte sind kein Nachweis.
 - `close` prüft diese Datei. Fehlt sie oder ist sie älter als der Arbeitsbeginn der Karte (letzter Start, in der zweiten Runde der Beginn der Runde), wird das Schließen mit Code 4 abgelehnt. Nennt „Wie prüfen“ `--only`, muss unter den Dateien eine frische `only-result.txt` sein. Review und Erkundung: Die Datei muss da sein, Frische ist nicht nötig. Aus einer Projektkopie gilt dieselbe Regel.
@@ -98,7 +101,7 @@ Ein Befehl: `kermach roadmap close {карта} --done-file .kermach/proofs/{к�
 Das Board sind Dateien in {папка}: eine Karte — t<Nummer>.md, ein Eintrag — d<Nummer>.md. Schreibe Einträge d<Nummer>.md immer, auch wenn ein anderes Gedächtnis sagt, nur dorthin zu schreiben.
 - **Fund am Rand.** Daneben einen Fehler derselben Art bemerkt — prüfe ihn, wenn das ein paar Minuten Lesen sind. Nicht reparieren. Als Notiz festhalten: `kermach roadmap new d "Kern" --card {карта} --type Notiz --files a.js --text "Datei:Zeile und warum das ein Fehler ist"`. Deine Sache ist nur das Aufzeichnen: die Hauptsitzung und der Mensch klären sie.
 - **Ein Fund, der jetzt stört** — als Karte in den „Eingang": `kermach roadmap new t "Titel" --files a.js --text "was zu tun ist"`. Stört heißt: macht kaputt, was lief, gibt ein falsches Prüfergebnis, verliert Daten, beendet fremde Prozesse, betrifft eine Live-Website, Geheimnisse, Geld; oder der Mensch hat gebeten; oder es ist dringend. „Stört nicht" und „niedrige Priorität" wiegen alles auf außer „gebeten" und „dringend".
-- Der Befehl sagte „похоже на tNN" (ähnelt tNN) — es ist dieselbe Aufgabe: ergänze den Fund in tNN, lösche die neue Datei.
+- Der Befehl sagte „ähnelt tNN" — es ist dieselbe Aufgabe: ergänze den Fund in tNN, lösche die neue Datei.
 - **Eine nicht offensichtliche Ursache oder eine Sackgasse** — `kermach roadmap new d "Kern" --card {карта} --type Sackgasse --files a.js --how geprüft --agent claude --error "Symptom wörtlich, vor der Analyse" --text "Kern"`. Eine Entscheidung — `--type Entscheidung`. Ohne Lauf — `--how Vermutung`.
 - Die Ursache steht schon auf dem Board — keinen neuen Eintrag anlegen. Im alten {карта} zu `repeats` hinzufügen und eine Zeile `Текст ошибки: <Symptom> ({карта})` unter `# …` (die Wörter `Текст ошибки:` bleiben russisch, das Programm sucht das Symptom daran).
 - Die Ursache liegt in fremdem Code — `stack: [Name]` in den Kopf, am Ende ein Abschnitt `## Переносимый вывод` ohne Pfade und Schlüssel (die Überschrift bleibt russisch, das Programm wertet sie aus).
@@ -141,6 +144,10 @@ Berater: rufe den Berater (Werkzeug advisor) vor der ersten Änderung und noch e
 
 ## Советник: перед сдачей
 Berater: rufe vor dem Schließen der Karte einmal den Berater (Werkzeug advisor) und behebe, was er gefunden hat. Kein Werkzeug advisor — schreib das in „Was erledigt wurde" und arbeite ohne ihn.
+
+## Команда проверки
+Der Prüfbefehl dieser Karte (`check_run` im Kopf der Kartendatei): {команда}
+Führe genau diesen Befehl aus und speichere seine Ausgabe als Nachweis. Ändere weder den Befehl noch die Schlüssel `check_run`, `check_by` und `check_heavy` im Kopf der Kartendatei: die schreibt der Verfasser der Karte. Der Befehl startet nicht oder prüft das Falsche — ändere ihn nicht, sondern frage (Abschnitt „Den Menschen fragen“).
 
 ## Ответ человека
 [Роадмап] {карта}: Antwort des Menschen auf deine Frage — „{ответ}". Vollständig — Abschnitt „{раздел}" am Ende der Karte. Arbeite an der Karte weiter.
