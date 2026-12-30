@@ -26,7 +26,7 @@ export const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 export const until = async (what: () => unknown, ms = 30000) => {
   for (const end = Date.now() + ms; Date.now() < end; await rest(10)) if (await what()) return true;
   if (await what()) return true;
-  throw new Error(`waited ${ms} ms in vain for ${what}`);
+  throw new Error(`waited ${ms} ms in vain for ${String(what)}`);
 };
 
 /** The program looks at these every few seconds. They are read once, when its code is loaded. */
