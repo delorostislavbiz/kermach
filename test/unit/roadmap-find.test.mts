@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
@@ -17,7 +18,7 @@ const ROOT = path.join(import.meta.dirname, '..', '..');
 const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-find-'));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+afterAll(() => removeFolder(work));
 
 /** An environment with a test pipe and data folder named, outside any Kermach terminal. */
 const named = (): NodeJS.ProcessEnv => {

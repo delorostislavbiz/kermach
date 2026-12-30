@@ -11,6 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { COMMAND, asked, commandEnv } from '../kermach-code.ts';
+import { mapHost } from '../map-host.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -19,7 +21,8 @@ const cm = require(path.join(CODEMAP, 'index.js'));
 const skips = require(path.join(CODEMAP, 'skip.js'));
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-skip-'));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+// Windows may hold the folder for a moment after the process of the map has ended.
+afterAll(() => removeFolder(work));
 
 const listFile = (root: string) => path.join(root, '.kermach', 'codemap.json');
 const mapFile = (root: string) => path.join(root, '.kermach', 'codemap', 'map.jsonl');
@@ -924,7 +927,7 @@ fs.promises.readdir = async (dir, ...more) => {
     process.env.T840_PERIOD_MS = '50';
     // By default the pause is 20 times the last look: one slow look on a busy machine would make the test wait for minutes.
     process.env.T840_PERIOD_X = '1';
-    host = require(path.join(CODEMAP, 'host.js'));
+    host = mapHost();
     root = path.join(work, 'live');
     fs.mkdirSync(path.join(root, '.kermach'), { recursive: true });
     write(root, PROJECT);

@@ -7,6 +7,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -46,7 +47,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await new Promise<void>((r) => server.close(() => r()));
-  fs.rmSync(data, { recursive: true, force: true });
+  removeFolder(data);
   if (before.pipe === undefined) delete process.env.KERMACH_PIPE;
   else process.env.KERMACH_PIPE = before.pipe;
   if (before.data === undefined) delete process.env.KERMACH_DATA;

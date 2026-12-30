@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { removeFolder } from '../remove-folder.ts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TREE = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-test-unit-entry-'));
@@ -16,7 +17,7 @@ fs.mkdirSync(path.join(TREE, 'daemon'));
 for (const f of ['protocol.js', 'platform.js', 'channel-arg.js'])
   fs.copyFileSync(path.join(ROOT, 'daemon', f), path.join(TREE, 'daemon', f));
 fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(TREE, 'package.json'));
-afterAll(() => fs.rmSync(TREE, { recursive: true, force: true }));
+afterAll(() => removeFolder(TREE));
 
 /** Writes an entry file at `rel` of the temporary tree that loads its daemon/protocol.js, runs it with no channel named. */
 function runEntry(rel: string) {

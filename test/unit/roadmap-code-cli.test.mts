@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { asked, started, type Said } from '../kermach-code.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const MAX_LINES = 100;
@@ -17,7 +18,7 @@ const MAX_ROWS = 15;
 const LINE_CHARS = 300;
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-code-'));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+afterAll(() => removeFolder(work));
 
 const file = (i: number) => `src/f${String(i).padStart(3, '0')}.js`;
 

@@ -5,11 +5,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openLog } from '../../../daemon/next/infra/Log.ts';
+import { removeFolder } from '../../remove-folder.ts';
 
 let dir = '';
 const fresh = (): string => (dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-log-test-')));
 afterEach(() => {
-  if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  if (dir) removeFolder(dir);
   dir = '';
 });
 

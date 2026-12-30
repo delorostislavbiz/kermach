@@ -14,6 +14,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
 import { copyAppCode } from '../../build/app-files.mts';
 import { CLI_OUT, DAEMON_OUT } from '../../build/pack-scripts.mjs';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
@@ -24,7 +25,7 @@ const UNNAMED: string = require('../../daemon/platform.js').UNNAMED;
 const WIN = process.platform === 'win32';
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-cli-'));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+afterAll(() => removeFolder(work));
 
 /** An environment with a test pipe and data folder named, outside any Kermach terminal. */
 const named = (): NodeJS.ProcessEnv => {

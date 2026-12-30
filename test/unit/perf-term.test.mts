@@ -7,13 +7,14 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const sum = require('../../scripts/perf-term-sum.cjs');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'perf-term-test-'));
-afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+afterAll(() => removeFolder(tmp));
 
 type Row = Record<string, any>;
 const MIB = 1048576;
