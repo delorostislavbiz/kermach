@@ -84,6 +84,18 @@ function sweep(temp) {
   }
 }
 
+/** What a ported check writes next to itself: its data and its copy of the app. The reports and the pictures are small and stay. */
+const OUTPUT = /^(?:(?:live)?data|app-(?:new|old))(?:-|$)/;
+
+/** Removes the data of a ported check from its folder. @param {string} dir the folder of the check */
+function dropOutput(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true }))
+    if (e.isDirectory() && OUTPUT.test(e.name)) {
+      const why = remove(path.join(dir, e.name), 10);
+      if (why) console.log(`      ${e.name} is not removed (${why}), the next run of this check removes it`);
+    }
+}
+
 /** The temporary folder of the machine, also inside a run. */
 function outerTemp() {
   const temp = os.tmpdir();
@@ -92,7 +104,8 @@ function outerTemp() {
 
 /** Makes the folder of this run the temporary folder of this process and its children. @returns {string} the folder */
 function ownTemp() {
-  const temp = os.tmpdir();
+  // In full: a program may change its working folder before it ends.
+  const temp = path.resolve(os.tmpdir());
   if (RUN.test(path.basename(temp))) return temp;
   sweep(temp);
   let dir = '';
@@ -115,4 +128,4 @@ function ownTemp() {
   return dir;
 }
 
-module.exports = { RUN, STALE_MS, outerTemp, ownTemp, sweep };
+module.exports = { RUN, STALE_MS, dropOutput, outerTemp, ownTemp, sweep };

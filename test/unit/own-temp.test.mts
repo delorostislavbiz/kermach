@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const MODULE = path.resolve(import.meta.dirname, '..', 'own-temp.cjs');
-const { STALE_MS, outerTemp, sweep } = createRequire(import.meta.url)(MODULE);
+const { STALE_MS, dropOutput, outerTemp, sweep } = createRequire(import.meta.url)(MODULE);
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-own-temp-'));
 const children: ChildProcess[] = [];
@@ -145,6 +145,46 @@ describe('the temporary folder of a run', () => {
     fs.utimesSync(second, before, before);
     sweep(temp);
     expect(fs.readdirSync(temp)).toEqual([path.basename(dir)]);
+  });
+  it('a temporary folder that is named from the working folder, which then changes: nothing stays', () => {
+    const temp = machine();
+    const other = machine();
+    const r = spawnSync(process.execPath, ['-e', `${OWN} process.chdir(${JSON.stringify(other)});`], {
+      cwd: temp,
+      env: envOf('.'),
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    expect({ code: r.status, err: r.stderr }).toEqual({ code: 0, err: '' });
+    expect([fs.readdirSync(temp), fs.readdirSync(other)]).toEqual([[], []]);
+  });
+  it('a ported check: its data and its copy of the app go, its files, reports and pictures stay', () => {
+    const dir = machine();
+    const elsewhere = machine();
+    fs.writeFileSync(path.join(elsewhere, 'keep'), 'x');
+    for (const d of [
+      'data',
+      'data-quit',
+      'data-d-new-m1',
+      'livedata-17',
+      'app-new',
+      'screens',
+      'database',
+      'application',
+    ])
+      fs.mkdirSync(path.join(dir, d));
+    fs.symlinkSync(elsewhere, path.join(dir, 'app-new', 'link'), 'junction');
+    for (const f of ['check.js', 'result.txt', 'data.json']) fs.writeFileSync(path.join(dir, f), 'x');
+    dropOutput(dir);
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      'application',
+      'check.js',
+      'data.json',
+      'database',
+      'result.txt',
+      'screens',
+    ]);
+    expect(fs.readdirSync(elsewhere)).toEqual(['keep']);
   });
   it('the tests run in one, and the folder of the machine is known there', () => {
     expect(path.dirname(os.tmpdir())).toBe(outerTemp());
