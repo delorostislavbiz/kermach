@@ -19,10 +19,14 @@ const helper = require('./roadmap-check-helper.cjs');
 const HELPER = path.join(import.meta.dirname, 'roadmap-check-helper.cjs').replaceAll('\\', '/');
 
 export const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-/** Waits for what a process of its own brings about: how long that takes says nothing of the program. */
+/**
+ * Waits for what a process of its own brings about: how long that takes says nothing of the program. What has not come is an
+ * error with the words of the question: a test that only went on could be green without what it waited for.
+ */
 export const until = async (what: () => unknown, ms = 30000) => {
   for (const end = Date.now() + ms; Date.now() < end; await rest(10)) if (await what()) return true;
-  return !!(await what());
+  if (await what()) return true;
+  throw new Error(`waited ${ms} ms in vain for ${String(what)}`);
 };
 
 /** The program looks at these every few seconds. They are read once, when its code is loaded. */
