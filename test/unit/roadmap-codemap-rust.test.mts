@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { asked } from '../kermach-code.ts';
+import { mapHost } from '../map-host.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -3581,7 +3582,7 @@ describe('maps made before Rust', { timeout: 120000 }, () => {
     expect(a.err).toContain('старой версии');
 
     process.env.T840_PERIOD_MS = '50';
-    const host = require(path.join(CODEMAP, 'host.js'));
+    const host = mapHost();
     try {
       const m: any = await new Promise((res) => {
         host.watch(r, mapFile(r), res);

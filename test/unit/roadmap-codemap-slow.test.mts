@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { asked } from '../kermach-code.ts';
+import { mapHost } from '../map-host.ts';
 
 process.env['KERMACH_CODEMAP_FILE_MS'] = '1000';
 const require = createRequire(import.meta.url);
@@ -75,7 +76,7 @@ describe('the map process', { timeout: 120000 }, () => {
   it('does not try the file again until it changes, and takes it when it is ordinary', async () => {
     process.env['T840_PERIOD_MS'] = '50';
     process.env['T840_PERIOD_X'] = '1';
-    const host = require(path.join(CODEMAP, 'host.js'));
+    const host = mapHost();
     const root = path.join(work, 'live');
     fs.mkdirSync(path.join(root, '.kermach'), { recursive: true });
     put(root, 'a.js', 'function a() {}\n');

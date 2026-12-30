@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 import { asked } from '../kermach-code.ts';
+import { mapHost } from '../map-host.ts';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
@@ -1184,7 +1185,7 @@ describe('kermach code, pages that are not taken whole', { timeout: 120000 }, ()
     const r = await mapped('later-pages', { 'a.css': '.first { color: red }\n' });
     vi.stubEnv('T840_PERIOD_MS', '50');
     vi.stubEnv('T840_PERIOD_X', '1');
-    const host = require(path.join(CODEMAP, 'host.js'));
+    const host = mapHost();
     const until = async (what: string, ok: () => boolean) => {
       const end = Date.now() + 20000;
       while (!ok()) {
@@ -1219,7 +1220,7 @@ describe('kermach code, pages that are not taken whole', { timeout: 120000 }, ()
     const a = code(r, 'find', '.btn');
     expect(a.status, a.out).toBe(3);
     vi.stubEnv('T840_PERIOD_MS', '50');
-    const host = require(path.join(CODEMAP, 'host.js'));
+    const host = mapHost();
     try {
       const m: any = await new Promise((res) => {
         host.watch(r, mapFile(r), res);
@@ -1442,7 +1443,7 @@ describe('kermach code, style sheets that are not taken', { timeout: 120000 }, (
     const r = await mapped('later', { 'a.css': '.first { color: red }\n' });
     vi.stubEnv('T840_PERIOD_MS', '50');
     vi.stubEnv('T840_PERIOD_X', '1');
-    const host = require(path.join(CODEMAP, 'host.js'));
+    const host = mapHost();
     const until = async (what: string, ok: () => boolean) => {
       const end = Date.now() + 20000;
       while (!ok()) {
@@ -1482,7 +1483,7 @@ describe('kermach code, style sheets that are not taken', { timeout: 120000 }, (
     const r = await mapped('alone', { 'a.css': '.first { color: red }\n' });
     vi.stubEnv('T840_PERIOD_MS', '50');
     vi.stubEnv('T840_PERIOD_X', '1');
-    const host = require(path.join(CODEMAP, 'host.js'));
+    const host = mapHost();
     try {
       const next = () => new Promise<any>((res) => host.watch(r, mapFile(r), res));
       expect(await next()).toMatchObject({ type: 'map', how: 'read', changed: 0 });
@@ -1515,7 +1516,7 @@ describe('maps made before CSS', { timeout: 120000 }, () => {
     expect(a.err).toContain('старой версии');
 
     vi.stubEnv('T840_PERIOD_MS', '50');
-    const host = require(path.join(CODEMAP, 'host.js'));
+    const host = mapHost();
     try {
       const m: any = await new Promise((res) => {
         host.watch(r, mapFile(r), res);
