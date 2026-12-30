@@ -4,11 +4,13 @@
 processes. A check passes when it exits with 0 and its report ends with `ИТОГ:` without a failure.
 
 ```
-node test/golden/ported.cjs                      # all 21 entry points
+node test/golden/ported.cjs                      # all 21 entry points, on dist/daemon-next.cjs
 node test/golden/ported.cjs t85-daemon t82-clear # some
 node test/golden/ported.cjs --daemon <file>      # the 11 checks that depend on the daemon file, on another file
 node test/golden/ported.cjs --list
 ```
+
+`pnpm run build:daemon` first. A name of no check, and a run of nothing, end with an error.
 
 Each check runs at most 300 s; on the limit its line says `(timeout after 300 s)`. Next to each check runs
 `watch-ported.cjs`. It is silent for the first 120 s; the longest normal check takes about 60 s. After that it prints
@@ -21,12 +23,14 @@ log, so the live log is the only place where a hang shows).
 |---|---|---|
 | Start the daemon file themselves | `t85-daemon`, `t333-title`, `t334-states`, `t1210-hooks`, `t82-clear`, `t1013-race`, `t1464-redraw`, `t1316-legacy` | yes |
 | Start the daemon through the app | `t1315-moved`, `t-warm-tab` (plan name `t2039-warm-tab`), `t2099-utf8` | yes — the runner sets `KERMACH_DAEMON_ENTRY`, `daemon/client.js` takes the file from it (never in an installed app: `daemonEntry()`, unit test `test/unit/daemon-entry.test.mts`) |
-| Checks how the app quits; green even on a daemon file that throws | `t1216-launch` | not about the daemon file |
-| Read the daemon **source text** and pull functions out of it by name | `t1181-resize`, `t2152-field-mark`, `t2059-safe/cursor-probe.js` | no — they cannot see a bundled daemon; candidates for unit tests of the pure core (plan §7.1) |
+| Checks how the app quits; green even on a daemon file that throws | `t1216-launch/quit.js` | not about the daemon file |
+| Starts its own copy of `dist/daemon-next.cjs` with its own `node-pty` | `t1216-launch/pdaemon.js` | no — it always takes the build of the tree |
+| Read the **source text** of the frozen legacy daemon and pull functions out of it by name | `t1181-resize`, `t2152-field-mark`, `t2059-safe/cursor-probe.js` | no — they cannot see a bundled daemon; candidates for unit tests of the pure core (plan §7.1) |
 | Test other modules (`daemon/own-root.js`, `main/` settings and stores) | `t141-own`, the rest of `t2059-safe` | not about the daemon file |
 
 `--daemon` was checked both ways: with a file that throws on start all 11 checks fail, with the legacy daemon all 11 pass.
-Without `--daemon` the checks run on the frozen legacy daemon, `test/fixtures/legacy-daemon` (the oracle).
+CI runs every check once, on the daemon of the app. Until 29.12.2026 it ran them on the frozen legacy daemon too;
+`--daemon test/fixtures/legacy-daemon/daemon/daemon.js` still does it by hand.
 
 ## Language
 
@@ -41,10 +45,11 @@ visible line.
 
 `test/golden/harness.ts` starts a real daemon on its own data dir and pipe and drives it through the real
 `daemon/client.js`. The daemon is `dist/daemon-next.cjs` (`pnpm run build:daemon` first); `GOLDEN_IMPL=legacy` points it
-at the frozen legacy daemon in `test/fixtures/legacy-daemon`. `test/golden/scenarios/*.test.mts` run in
-`pnpm test`: 77 scenarios in 16 files (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting,
-codex-rollout, warm, persist, channel-next, tray, cross-version, transcript, warm-hand, crooked, crooked-hooks; cross-version does not run with `GOLDEN_IMPL=legacy`).
-`GOLDEN_RUNTIME=electron` starts the daemon under Electron-as-Node.
+at the frozen legacy daemon in `test/fixtures/legacy-daemon`, by hand only. `test/golden/scenarios/*.test.mts` run in
+`pnpm test`.
+`GOLDEN_RUNTIME=electron` starts the daemon under Electron-as-Node. In CI the scenarios on Node are part 1 of the job `tests`
+(`test/parts.cjs`), and the job `scenarios` runs them under Electron-as-Node. That an update takes over from the daemon of
+1.0.9 is checked by the installer smoke (`build/smoke-install.cjs`, in `release-stable.yml`).
 
 ## Time
 

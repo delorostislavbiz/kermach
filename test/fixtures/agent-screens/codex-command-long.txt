@@ -1,0 +1,45 @@
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: Do you want to allow this one PowerShell call to create note1.txt through note40.txt in the active project
+  directory?
+
+  $ Set-Content -LiteralPath note1.txt -Value 1
+  Set-Content -LiteralPath note2.txt -Value 2
+  Set-Content -LiteralPath note3.txt -Value 3
+  Set-Content -LiteralPath note4.txt -Value 4
+  Set-Content -LiteralPath note5.txt -Value 5
+  Set-Content -LiteralPath note6.txt -Value 6
+  Set-Content -LiteralPath note7.txt -Value 7
+  Set-Content -LiteralPath note8.txt -Value 8
+  Set-Content -LiteralPath note9.txt -Value 9
+  Set-Content -LiteralPath note10.txt -Value 10
+  Set-Content -LiteralPath note11.txt -Value 11
+  Set-Content -LiteralPath note12.txt -Value 12
+  Set-Content -LiteralPath note13.txt -Value 13
+  Set-Content -LiteralPath note14.txt -Value 14
+  Set-Content -LiteralPath note15.txt -Value 15
+  Set-Content -LiteralPath note16.txt -Value 16
+  Set-Content -LiteralPath note17.txt -Value 17
+  Set-Content -LiteralPath note18.txt -Value 18
+  Set-Content -LiteralPath note19.txt -Value 19
+  Set-Content -LiteralPath note20.txt -Value 20
+  Set-Content -LiteralPath note21.txt -Value 21
+  Set-Content -LiteralPath note22.txt -Value 22
+  Set-Content -LiteralPath note23.txt -Value 23
+  Set-Content -LiteralPath note24.txt -Value 24
+  Set-Content -LiteralPath note25.txt -Value 25
+  Set-Content -LiteralPath note26.txt -Value 26
+  Set-Content -LiteralPath note27.txt -Value 27
+  Set-Content -LiteralPath note28.txt -Value 28
+  Set-Content -LiteralPath note29.txt -Value 29
+  Set-Content -LiteralPath note30.txt -Value 30
+  Set-Content -LiteralPath note31.txt -Value 31
+  Set-Content -LiteralPath note32.txt -Value 32
+  [… 47 lines] ctrl+a view all                                                                                        
+› 1. Yes, proceed (y)                                                                                                   
+  2. Yes, and don't ask again for commands that start with `Set-Content -LiteralPath note1.txt -Value 1` (p)            
+  3. No, and tell Codex what to do differently (esc)
+  Press enter to confirm or esc to cancel                                                                               

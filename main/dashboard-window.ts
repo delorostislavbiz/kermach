@@ -18,6 +18,7 @@ import * as projects from './projects.ts';
 import * as alive from './dir-alive.ts';
 import { kindOf, shownTitle } from './tab-look.ts';
 import * as catalog from './agents.ts';
+import { isHushed, onHush } from './sound.ts';
 import * as collect from '../plugins/dashboard/collect.js';
 import { emit } from './ipc/adapter.ts';
 
@@ -91,6 +92,7 @@ async function tabsByProject(): Promise<Map<string, import('../plugins/dashboard
         at,
         hidden: !!(s.meta && s.meta.hidden),
         unseen: !!s.unseen,
+        hushed: isHushed(s.sid),
         perm,
         question,
         prompt: talkOf(s.prompt),
@@ -282,6 +284,7 @@ function register(c: Ctx) {
     });
     soon();
   };
+  onHush(soon);
   if (c.link) c.link.onClient(wire);
   else c.daemon.then(wire, () => {});
   // The window's language, theme and title buttons: pluginWin:look, pluginWin:dict, pluginWin:win (main\plugin-windows.js, docs/main-design.md §8.3),
@@ -353,7 +356,7 @@ function register(c: Ctx) {
     (c.showTab || require('./project-window').showTab)(p.id, sid);
     return { ok: true };
   });
-  // The button of the Projects window (renderer\projects-page.js) and of the project window's header: a core part behind plugin:call
+  // The button of the Projects window (renderer/next/src/projects/) and of the project window's header: a core part behind plugin:call
   // (docs/main-design.md §8.3); for dashboard:open the bridge checks that the call comes from a program page, by the old channel name.
   // The window's own three commands (own) are checked by fromWindow above.
   (require('./plugin-bridge') as typeof import('./plugin-bridge.ts')).registerCore('dashboard', {

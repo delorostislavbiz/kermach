@@ -23,12 +23,20 @@ const tab = (sid: string, more: Record<string, unknown> = {}) => ({
 const SIZE = { cols: 120, rows: 40 };
 const OK = () => ({ ok: true });
 
+const MARKS: Readonly<Record<string, string>> = { mainmark: '★', compmark: '◇', compheld: '⚠' };
+/** A row of the list: the name, and a character for each mark after it. */
+const nameAndMarks = (row: TestHost.TestElement): string => {
+  const name = row.children.find((c) => c._tag === 'Element' && c.attrs['class'] === 'n') as TestHost.TestElement;
+  const marks = name.children.flatMap((c) => (c._tag === 'Element' ? (c.attrs['class'] ?? '').split(' ') : []));
+  return Locator.textOf(name) + marks.map((c) => MARKS[c] ?? '').join('');
+};
+
 type Page = {
   readonly fake: Fake;
   readonly args: (ch: string) => readonly (readonly unknown[])[];
   /** The tabs that have a pane, the shown one with a star. */
   readonly panes: () => readonly string[];
-  /** The text of each row of the list. */
+  /** The name and the marks of each row of the list. */
   readonly rows: () => readonly string[];
   readonly questions: () => readonly string[];
   readonly items: () => readonly (string | undefined)[];
@@ -36,7 +44,7 @@ type Page = {
   /** A click on a choice of the context window, by its value. */
   readonly pick: (value: string) => Effect.Effect<void>;
   /** A right click on the row of a tab, or on its tab of the strip. */
-  readonly menu: (sid: string, where?: 'row' | 'tab') => Effect.Effect<void>;
+  readonly menu: (sid: string) => Effect.Effect<void>;
   /** A click on the item of the menu with this id. */
   readonly choose: (id: string) => Effect.Effect<void>;
   readonly click: (testId: string, i?: number) => Effect.Effect<void>;
@@ -116,7 +124,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
             const sid = p.attrs['data-sid'] ?? '';
             return (p.attrs['class'] ?? '').split(' ').includes('on') ? `${sid}*` : sid;
           }),
-        rows: () => all('project.row').map((r) => textOf(r)),
+        rows: () => all('project.row').map(nameAndMarks),
         questions: () => all('dialog.root').map(textOf),
         items: () => all('menu.item').map((i) => i.attrs['data-id']),
         labels: () => all('menu.item').map(textOf),
@@ -125,9 +133,9 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
             const el = page.all(Locator.attr('data-v', value))[0];
             if (el) fire(el as TestHost.TestElement, 'click', {});
           }),
-        menu: (sid, where = 'row') =>
+        menu: (sid) =>
           then(() => {
-            const el = all(where === 'row' ? 'project.row' : 'project.tab').find((r) => r.attrs['data-sid'] === sid);
+            const el = all('project.row').find((r) => r.attrs['data-sid'] === sid);
             if (el)
               fire(el, 'contextmenu', { button: 2, x: 30, y: 40, ctrl: false, meta: false, alt: false, shift: false });
           }),
@@ -143,8 +151,8 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
           }),
         press: (id) =>
           then(() => {
-            const el = page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined;
-            if (el) fire(el, 'click', {});
+            const el = [...page.all(Locator.attr('id', id)), ...page.all(Locator.attr('data-id', id))][0];
+            if (el) fire(el as TestHost.TestElement, 'click', {});
           }),
         right: (id) =>
           then(() => {
@@ -237,14 +245,10 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
             [ROADMAP, 'companions'],
           ]);
           const star = page.byClass('mainmark');
-          // One in the row of the list, one on the tab of the strip, both for `a`.
-          expect(star.map((e) => Locator.textOf(e))).toEqual(['★', '★']);
+          expect(star).toHaveLength(1);
           expect(star[0]?.attrs['title']).toBe('Main: card messages go here');
-          expect(page.byClass('compmark').map((e) => e.attrs['title'])).toEqual([
-            'Companion session: Docs',
-            'Companion session: Docs',
-          ]);
-          expect(page.byClass('compheld')).toHaveLength(2);
+          expect(page.byClass('compmark').map((e) => e.attrs['title'])).toEqual(['Companion session: Docs']);
+          expect(page.byClass('compheld')).toHaveLength(1);
           expect(page.rows()).toEqual(['a★', 'b◇⚠', 'c']);
         }),
     );
@@ -276,7 +280,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
           payload: { list: [{ sid: 'a', topic: 'Notes', named: true }] },
         });
         yield* page.wait();
-        expect(page.byClass('compmark')).toHaveLength(2);
+        expect(page.byClass('compmark')).toHaveLength(1);
       }),
     );
   });
@@ -364,8 +368,9 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
   it('P30: "Companion session…" is in the "+" menu only with the plugin; it asks the topic, then the agent, then calls `companion` (project-page.js:1739)', async () => {
     await open({ ...list(claude('a')), ...roadmap('a') }, (page) =>
       Effect.gen(function* () {
-        yield* page.press('plus');
-        expect(page.byId('addCompanion')?.attrs['hidden']).toBeDefined();
+        yield* page.press('newTab');
+        expect(page.items()).toContain('addClaudeBypass');
+        expect(page.items()).not.toContain('addCompanion');
         yield* page.leave();
       }),
     );
@@ -379,8 +384,8 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
       },
       (page) =>
         Effect.gen(function* () {
-          yield* page.press('plus');
-          expect(page.byId('addCompanion')?.attrs['hidden']).toBeUndefined();
+          yield* page.press('newTab');
+          expect(page.items()).toContain('addCompanion');
           yield* page.press('addCompanion');
           expect(page.questions()[0]).toContain('Companion session topic');
           // An empty topic gives nothing.
@@ -390,7 +395,7 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
           expect(page.labels()).toEqual(['Main session agent', 'Claude', 'Codex']);
           yield* page.choose('codex');
           expect(calls(page).at(-1)).toEqual([ROADMAP, 'companion', 'Docs', 'codex']);
-          yield* page.press('plus');
+          yield* page.press('newTab');
           yield* page.press('addCompanion');
           yield* page.type('Notes');
           yield* page.click('dialog.ok');
@@ -405,10 +410,10 @@ describe('renderer/next: the main tab, the companions and the hand-over (S7, req
     await open({ ...list(claude('a')), ...roadmap('a') }, (page) =>
       Effect.gen(function* () {
         const before = calls(page).length;
-        yield* page.press('plus');
+        yield* page.press('newTab');
         yield* page.press('addCompanion');
         yield* page.leave();
-        yield* page.press('plus');
+        yield* page.press('newTab');
         yield* page.press('addCompanion');
         yield* page.type('Docs');
         yield* page.click('dialog.ok');

@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
 import { copyAppCode } from '../../build/app-files.mts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -27,7 +28,7 @@ const { CSP, rendererProblems, listFiles } = require('../../build/renderer-check
 
 describe('renderer build (Migration 05 S4)', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-renderer-build-'));
-  afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  afterAll(() => removeFolder(tmp));
 
   it('the tree has the build of renderer/next/, not older than its sources', () => {
     expect(staleRenderer(ROOT)).toBe('');
@@ -40,16 +41,52 @@ describe('renderer build (Migration 05 S4)', () => {
     copyAppCode(ROOT, app);
     for (const page of RENDERER_PAGES) expect(fs.existsSync(path.join(app, page)), page).toBe(true);
     expect(fs.existsSync(path.join(app, 'renderer', 'next'))).toBe(false);
-    // The legacy pages stay until S10.
-    for (const page of ['index.html', 'projects.html', 'plugin-worker.js'])
-      expect(fs.existsSync(path.join(app, 'renderer', page)), page).toBe(true);
+    // Beside the pages: what they and the plugins' own windows load as files. The legacy pages are gone (S10).
+    expect(fs.readdirSync(path.join(app, 'renderer')).sort()).toEqual([
+      'dist',
+      'i18n.js',
+      'icons.js',
+      'plugin-worker.js',
+      'theme.css',
+      'theme.js',
+      'ui-kermach-project.css',
+      'ui-kermach-projects.css',
+      'ui-kermach.css',
+      'ui.css',
+    ]);
+    // No scheme and no font of a theme that is gone (D-090): the font of the terminal is the only one.
+    expect(fs.readdirSync(path.join(app, 'fonts'))).toEqual(['JetBrainsMonoNLNerdFontPropo-ExtraLight.ttf']);
+    expect(fs.readdirSync(path.join(app, 'plugins')).sort()).toEqual([
+      'automations',
+      'browser',
+      'credits',
+      'dashboard',
+      'files',
+      'frame',
+      'git',
+      'history',
+      'limits',
+      'markdown',
+      'prompts',
+      'roadmap',
+      'stream',
+      'tasks',
+      'translate',
+    ]);
+    // Nor a rule of them in the sheets, the pages and the plugins, which have styles in their code too.
+    for (const dir of ['renderer', 'plugins'])
+      for (const file of listFiles(path.join(app, dir)).filter((f) => /\.(css|html|js)$/.test(f)))
+        expect(fs.readFileSync(path.join(app, dir, file), 'utf8'), `${dir}/${file}`).not.toMatch(
+          /data-ui[~|^$*]?=\W{0,2}(studio|deck|glass)/,
+        );
+    expect(fs.readFileSync(path.join(ROOT, 'THIRD-PARTY-NOTICES.txt'), 'utf8')).not.toContain('plugins/themes');
   });
 
   it('the staged renderer/ passes the Build check: CSP, no sources, no devtools (build/renderer-check.cjs)', () => {
     expect(rendererProblems(path.join(tmp, 'app', 'renderer'))).toEqual([]);
   });
 
-  it('the staged pages link the legacy CSS of renderer/, unbundled (docs/renderer-design.md §8.2)', () => {
+  it('the staged pages link the CSS of renderer/, unbundled (docs/renderer-design.md §8.2)', () => {
     const dist = path.join(tmp, 'app', 'renderer', 'dist');
     for (const page of Object.keys(CSP)) {
       expect(fs.readFileSync(path.join(dist, page), 'utf8'), page).toMatch(
@@ -102,6 +139,23 @@ describe('renderer build (Migration 05 S4)', () => {
       'assets/a.js: eval or new Function',
       'assets/a.js.map: a source map',
     ]);
+  });
+
+  it('the kit may name the frame of the devtools in its list; the devtools themselves are found beside it', () => {
+    const renderer = path.join(tmp, 'devtools', 'renderer');
+    const script = path.join(renderer, 'dist', 'a.js');
+    fs.mkdirSync(path.dirname(script), { recursive: true });
+    const found = (text: string) => {
+      fs.writeFileSync(script, text);
+      return rendererProblems(renderer).includes('a.js: ui-devtools');
+    };
+    const from = (file: string) => fs.readFileSync(path.join(ROOT, 'node_modules', file), 'utf8');
+    const quoted = String.raw`\"`;
+    const kit = from('effect/dist/ui/kit/internal/modal.js').replaceAll(quoted, '"');
+    expect(kit).toContain('ui-devtools');
+    expect(found(kit)).toBe(false);
+    expect(found(kit + from('@effect/ui-devtools/dist/internal/layer.js'))).toBe(true);
+    expect(found(kit + 'e.setAttribute("data-effect-ui-devtools","")')).toBe(true);
   });
 
   it('a call of fetch is found under any object, the prefetch of a query is not one', () => {

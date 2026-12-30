@@ -1,6 +1,5 @@
-// The new pages in an INSTALLED app (Migration 05 S4, docs/plan-migration-05.md §5 S4/S5): the install smoke starts the
-// installed Kermach.exe with `--pages=next` and checks that both windows load their page of renderer/dist/ from the
-// scheme, before S5 flips the default of channel next. test/smoke/pages-next.cjs does the same for the tree's main
+// The pages in an INSTALLED app (Migration 05 S4, docs/plan-migration-05.md §5 S4/S5): the install smoke starts the
+// installed Kermach.exe and checks that both windows load their page of renderer/dist/ from the scheme. test/smoke/pages-next.cjs does it for the tree's main
 // inside the tree's Electron; here the program is the exe that was installed, so the exe is not ours to patch.
 //
 // How it looks inside without product code: the exe is started with `--inspect-brk=127.0.0.1:<port>` (the Electron
@@ -9,7 +8,8 @@
 // console line of every page is kept by its address), lets main go, and then asks the pages what they say about
 // themselves, with the same questions as pages-next.cjs: the address, the production CSP of the <meta>, no CSP violation
 // in the console, ../theme.css applied, the root mounted, `data-ready` set, a call of the bridge answered (the sender
-// check of D-033). And for the run: main.log has no «схема: не отдан» and no refusal of a new page.
+// check of D-033). Then the terminal: a shell opened from the page, a typed line, the output. And for the run: main.log
+// has no «схема: не отдан» and no refusal of a new page.
 //
 // Usage: node test/smoke/installed-pages.cjs --exe <Kermach.exe> --data <dir> --pipe <name> --project <dir>
 //        [--root <folder of the install: every process of it is stopped at the end>] [--timeout <ms>]
@@ -23,6 +23,7 @@ const { spawn, spawnSync, execFileSync } = require('child_process');
 
 const guard = require('../guard.cjs');
 const { CSP } = require('../../build/renderer-check.cjs');
+const newTabMenu = require('./new-tab.cjs');
 
 const arg = (k, d = '') => {
   const i = process.argv.indexOf(k);
@@ -77,6 +78,10 @@ const PREAMBLE = `(() => {
     const w = kp.loadedAt(url);
     return w ? w.webContents.executeJavaScript(js) : Promise.resolve({ noWindow: url });
   };
+  kp.type = (url, text) => {
+    const w = kp.loadedAt(url);
+    return w ? w.webContents.insertText(text) : undefined;
+  };
   kp.consoleAt = (url) => kp.consoleOf.get(url) || [];
   kp.anyVisible = () => kp.wins().some((w) => w.isVisible());
 })()`;
@@ -96,6 +101,26 @@ const PAGE_STATE = `(async () => {
     error: answer && answer.error,
   };
 })()`;
+
+/**
+ * The terminal of the page: which of its renderers draws, and the row of the cursor. xterm moves its text field to the
+ * cursor when it has read the output, so the row says that the output of the shell came to the page (0: none yet).
+ */
+const TERMINAL = `(() => {
+  const el = document.querySelector('.xterm');
+  const field = el && el.querySelector('.xterm-helper-textarea');
+  if (!field) return null;
+  const box = el.querySelector('.xterm-screen').getBoundingClientRect();
+  return {
+    draws: el.querySelector('.xterm-rows') ? 'dom' : el.querySelector('canvas') ? 'webgl' : '',
+    wide: box.width > 100 && box.height > 50,
+    left: parseFloat(field.style.left) || 0,
+    top: parseFloat(field.style.top) || 0,
+  };
+})()`;
+const FOCUS = `document.querySelector('.xterm .xterm-helper-textarea').focus()`;
+const ENTER = `document.querySelector('.xterm .xterm-helper-textarea').dispatchEvent(
+  new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true }))`;
 
 /** A minimal DevTools protocol client over the global WebSocket. */
 const connect = (url) =>
@@ -158,7 +183,7 @@ const under = (root) => {
   const env = { ...guard.scrub(process.env), KERMACH_DATA: DATA, KERMACH_PIPE: PIPE };
   for (const k of ['KERMACH_CHANNEL', 'ELECTRON_RUN_AS_NODE', 'KERMACH_SOUND', 'KERMACH_AUTOSTART']) delete env[k];
   Object.assign(env, { KERMACH_CODEX_LIMITS: '0', KERMACH_AGENT_LIMITS: '0' });
-  const child = spawn(EXE, [`--inspect-brk=127.0.0.1:${port}`, '--pages=next', '--project', PROJECT], {
+  const child = spawn(EXE, [`--inspect-brk=127.0.0.1:${port}`, '--project', PROJECT], {
     env,
     stdio: 'ignore',
     windowsHide: true,
@@ -263,6 +288,44 @@ const under = (root) => {
       const lines = await inMain(`__kp.consoleAt(${JSON.stringify(url)})`).catch(() => []);
       const csp = lines.filter((l) => /Content Security Policy|CSP/i.test(l));
       check(`${name}: no CSP violation in its console`, csp.length === 0, csp.join(' | ').slice(0, 300));
+    }
+    // The terminal of the installed app. xterm and its WebGL are inside the built page, their packages are not shipped
+    // (docs/answers-05-s10.md §2.5): a shell is opened from the page, a line is typed into the page's terminal, the shell
+    // runs it, and what the shell prints comes back to the terminal.
+    {
+      const onPage = (js) => inMain(`__kp.run(${JSON.stringify(PAGE.project)}, ${JSON.stringify(js)})`);
+      const until = async (ask, ms = 30000) => {
+        const end = Date.now() + ms;
+        for (;;) {
+          const got = await Promise.resolve()
+            .then(ask)
+            .catch(() => null);
+          if (got || Date.now() > end) return got;
+          await sleep(200);
+        }
+      };
+      const typed = path.join(PROJECT, 'typed-in-the-terminal.txt');
+      await onPage(newTabMenu.choose('addShell'));
+      const prompt = await until(async () => {
+        const t = await onPage(TERMINAL);
+        return t && t.left > 0 ? t : null;
+      });
+      check(
+        'the terminal: a shell opened from the page prints its prompt there',
+        !!prompt && !!prompt.draws && prompt.wide,
+        JSON.stringify(prompt || (await onPage(TERMINAL).catch(String))),
+      );
+      if (prompt) {
+        await onPage(`${FOCUS}; true`);
+        await inMain(`__kp.type(${JSON.stringify(PAGE.project)}, 'echo typed > typed-in-the-terminal.txt')`);
+        await onPage(`${ENTER}; true`);
+        check('the terminal: a line typed into it runs in the shell', !!(await until(() => fs.existsSync(typed))));
+        const next = await until(async () => {
+          const t = await onPage(TERMINAL);
+          return t && t.top > prompt.top ? t : null;
+        });
+        check('the terminal: the output that follows comes to the page', !!next, JSON.stringify(next));
+      }
     }
     check('no window is visible', !(await inMain('__kp.anyVisible()').catch(() => true)));
     const errors = await inMain('__kp.errors').catch(() => ['unreadable']);

@@ -4,7 +4,7 @@ import { Effect, Layer } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
 import { Case } from 'effect/ui/testing';
 import { makeFake, type FakeHandler } from '../../adapter/fake.ts';
-import { pageLayer } from '../../mount.ts';
+import { casePage } from '../../workbench-theme.ts';
 import { settingsAtom, type SettingsValue } from '../settings.ts';
 import { SettingsWindow } from './dialog.ts';
 import { AgentsDialog } from '../agents-dialog.ts';
@@ -14,7 +14,6 @@ import {
   HOOK,
   KEY_SET,
   PLUGINS,
-  SCHEMES,
   SETTINGS,
   TG_GROUP,
   TG_SET,
@@ -52,20 +51,20 @@ export const settingsPage = (
     ...handlers,
   });
   const read = Effect.map(AtomRegistry.AtomRegistry, (registry) => registry.set(settingsAtom, now));
-  return Layer.effectDiscard(read).pipe(Layer.provideMerge(pageLayer(fake.layer)));
+  return Layer.effectDiscard(read).pipe(Layer.provideMerge(casePage(fake.layer)));
 };
 /** What the window gives a section. */
-export const SECTION: SectionProps = { shown: true, plugins: pluginsOf(PLUGINS), schemes: SCHEMES, enters: 0, came: 2 };
+export const SECTION: SectionProps = { shown: true, plugins: pluginsOf(PLUGINS), enters: 0, came: 2 };
 
 export const SettingsWindowCases = Case.make(SettingsWindow, {
   opened: { props: {}, layer: settingsPage() },
 });
 export const LookCases = Case.make(LookSection, {
   kermach: { props: SECTION, layer: settingsPage() },
-  scheme: { props: SECTION, layer: settingsPage({ ui: 'termius', theme: 'night', plugins: { themes: true } }) },
-  glassWithoutFrame: {
+  termius: { props: SECTION, layer: settingsPage({ ui: 'termius' }) },
+  lightWithoutFrame: {
     props: SECTION,
-    layer: settingsPage({ ui: 'glass', appearance: 'light', plugins: { frame: false } }),
+    layer: settingsPage({ ui: 'kermach', appearance: 'light', plugins: { frame: false } }),
   },
 });
 export const GeneralCases = Case.make(GeneralSection, {

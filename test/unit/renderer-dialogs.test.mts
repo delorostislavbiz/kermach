@@ -17,8 +17,10 @@ import { CtxWin, ctxValue } from '../../renderer/next/src/shared/ctx-win.ts';
 import { langAtom } from '../../renderer/next/src/shared/i18n.ts';
 import { BUILTIN, PALETTE, acceptOwn, ownAtom } from '../../renderer/next/src/shared/icons.ts';
 import * as cases from '../../renderer/next/src/shared/dialogs.cases.ts';
-import { Menu, Place, placeOf } from '../../renderer/next/src/shared/menu.ts';
+import { giveBackTo, rememberPresses } from '../../renderer/next/src/shared/give-back.ts';
+import { Menu, Place, placeOf, placeUnder } from '../../renderer/next/src/shared/menu.ts';
 import { IMAGE_MAX, readPicture } from '../../renderer/next/src/shared/picture.ts';
+import { Modal } from '../../renderer/next/src/shared/modal.ts';
 import { Rename } from '../../renderer/next/src/shared/rename.ts';
 import { Surface, whenFree } from '../../renderer/next/src/shared/surface.ts';
 import { TESTID } from '../../renderer/next/src/shared/testids.ts';
@@ -61,38 +63,120 @@ describe('renderer/next: the menu (S7)', () => {
         Effect.gen(function* () {
           const play = yield* menu;
           yield* how(play);
-          return play.root.emitted.map((e) => e.id);
+          return play.root.emitted.map(({ _tag, ...answer }) => answer);
         }),
       ).run;
-    expect(await closed((p) => p.click(item('open')))).toEqual(['open']);
-    expect(await closed((p) => p.click(item('remove')))).toEqual(['remove']);
-    for (const how of ['close', 'esc'] as const) expect(await closed((p) => p.mounted(Surface, how))).toEqual([null]);
+    expect(await closed((p) => p.click(item('open')))).toEqual([{ id: 'open' }]);
+    expect(await closed((p) => p.click(item('remove')))).toEqual([{ id: 'remove' }]);
+    expect(await closed((p) => p.mounted(Surface, 'esc'))).toEqual([{ id: null, esc: true }]);
+    expect(await closed((p) => p.mounted(Surface, 'close'))).toEqual([{ id: null }]);
     const back = Locator.className('dlg-menu-back');
-    expect(await closed((p) => p.fire(back, 'mousedown', { button: 0 }))).toEqual([null]);
-    expect(await closed((p) => p.fire(back, 'contextmenu', { button: 2 }))).toEqual([null]);
+    expect(await closed((p) => p.fire(back, 'mousedown', { button: 0 }))).toEqual([{ id: null }]);
+    expect(await closed((p) => p.fire(back, 'contextmenu', { button: 2 }))).toEqual([{ id: null }]);
   });
   it('a group label, a separator and a disabled item neither answer nor close', async () => {
     await page(
       Effect.gen(function* () {
         const play = yield* menu;
-        for (const at of [Locator.className('ghead'), Locator.className('sep'), item('off')])
+        const off = item('off');
+        for (const at of [Locator.className('ghead'), Locator.className('sep'), off])
           for (const event of ['mousedown', 'click', 'contextmenu']) {
             yield* play.fire(at, event, { button: 0 });
-            yield* play.expectIgnored();
+            expect(play.root.emitted).toEqual([]);
+            // The kit hears a press on an item that cannot be chosen too; the menu answers nothing.
+            if (at !== off || event === 'contextmenu') yield* play.expectIgnored();
           }
-        expect(play.root.emitted).toEqual([]);
       }),
     ).run;
   });
-  it('the markup the themes style: classes, the key hint, the icon', async () => {
+  it('items with one id, as a plugin gives them without any, are items of their own', async () => {
+    const twins = HtmlPlay.make(Menu, {
+      x: 10,
+      y: 20,
+      items: [
+        { id: '', label: 'One', disabled: true },
+        { id: '', label: 'Two' },
+      ],
+    });
     await page(
       Effect.gen(function* () {
-        const play = yield* menu;
-        yield* play.expect(item('open')).toHaveAttributes({ class: 'item', 'data-kbd': 'Enter' });
-        yield* play.expect(item('off')).toHaveAttribute('class', 'item off');
-        yield* play.expect(item('remove')).toHaveAttribute('class', 'item danger');
-        yield* play.expect(Locator.className('ghead')).toHaveText('Group');
-        yield* play.expect(Locator.inside(item('open'), Locator.tag('svg'))).toHaveAttribute('width', '14');
+        const play = yield* twins;
+        const drawn = Locator.elements(play.root.get(Locator.className('dlg-menu')))
+          .filter((e) => e.attrs?.['data-testid'] === TESTID.menuItem)
+          .map((e) => [Locator.textOf(e), e.attrs?.['data-id'], e.attrs?.['aria-disabled']]);
+        expect(drawn).toEqual([
+          ['One', '', 'true'],
+          ['Two', '', undefined],
+        ]);
+        yield* play.click(Locator.text('One'));
+        expect(play.root.emitted).toEqual([]);
+        yield* play.click(Locator.text('Two'));
+        expect(play.root.emitted.map((e) => e.id)).toEqual(['']);
+      }),
+    ).run;
+  });
+  it('where one item has the tick, the others leave the same room; without a tick there is none', async () => {
+    const rooms = (icon: string) =>
+      page(
+        Effect.gen(function* () {
+          const items = [
+            { id: 'a', label: 'A', icon },
+            { id: 'b', label: 'B' },
+            { head: 'Group' },
+            { id: 'c', label: 'C' },
+          ];
+          const play = yield* HtmlPlay.make(Menu, { x: 10, y: 20, items });
+          return Locator.elements(play.root.get(Locator.className('dlg-menu')))
+            .filter((e) => e.attrs?.['data-testid'] === TESTID.menuItem)
+            .map((e) => Locator.elements(e).filter((x) => x.attrs?.['class'] === 'noicon').length);
+        }),
+      ).run;
+    expect(await rooms('check')).toEqual([0, 1, 1]);
+    expect(await rooms('folder')).toEqual([0, 0, 0]);
+  });
+  it('the markup the themes, the pages and the plugins find it by', async () => {
+    const OWN = 'my-0123abcd';
+    const LOOKED_AT = 'class title data-testid data-id data-kbd aria-disabled width stroke data-own viewBox'.split(' ');
+    await page(
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        registry.set(ownAtom, acceptOwn([{ id: OWN, name: 'One', vb: '0 0 10 10', body: '<path d="M1 1h8"/>' }]));
+        const play = yield* HtmlPlay.make(Menu, {
+          x: 10,
+          y: 20,
+          items: [
+            { id: 'open', label: 'Open', icon: 'folder', kbd: 'Enter' },
+            { head: 'Group' },
+            '-',
+            { id: 'off', label: 'Not now', disabled: true, title: 'Not in this look' },
+            { id: 'more', label: 'More', sub: true, icon: OWN },
+            { id: 'remove', label: 'Remove', danger: true },
+          ],
+        });
+        const drawn = Locator.elements(play.root.get(Locator.className('dlg-menu'))).map((e) => {
+          const attrs = LOOKED_AT.filter((a) => e.attrs?.[a]).map((a) => `${a}=${e.attrs?.[a]}`);
+          const text = Locator.textOf(e);
+          return [e.tag, ...attrs, ...(text ? [`| ${text}`] : [])].join(' ');
+        });
+        expect(drawn).toEqual([
+          'div class=dlg-menu pop | OpenGroupNot nowMoreRemove',
+          'div class=item data-testid=menu.item data-id=open data-kbd=Enter | Open',
+          'svg width=14 stroke=#8D91A5 viewBox=0 0 24 24',
+          'path',
+          'span | Open',
+          'div class=ghead | Group',
+          'div class=sep',
+          'div class=item off title=Not in this look data-testid=menu.item data-id=off aria-disabled=true | Not now',
+          'span | Not now',
+          'div class=item data-testid=menu.item data-id=more | More',
+          'svg width=14 data-own=my-0123abcd viewBox=0 0 10 10',
+          'path',
+          'span | More',
+          'svg width=9 stroke=currentColor viewBox=5 5 14 14',
+          'path',
+          'div class=item danger data-testid=menu.item data-id=remove | Remove',
+          'span | Remove',
+        ]);
       }),
     ).run;
   });
@@ -105,6 +189,43 @@ describe('renderer/next: the menu (S7)', () => {
     expect(at(0, 0)).toEqual({ left: 4, top: 4, origin: 'top left' });
     // Taller than the window: the top edge stays in it.
     expect(placeOf({ x: 5, y: 300, width: 200, height: 900, vw: 800, vh: 600, edge: 4 }).top).toBe(4);
+  });
+  it('the place under a button: below it, above it where only there is more room, and never over it', () => {
+    const at = (top: number, height: number) => placeUnder({ top, bottom: top + 40, height, vh: 600, edge: 4 });
+    expect(at(12, 300)).toEqual({ top: 58, max: 538 });
+    expect(at(12, 900)).toEqual({ top: 58, max: 538 });
+    expect(at(500, 300)).toEqual({ bottom: 106, max: 490 });
+    expect(at(280, 900)).toEqual({ top: 326, max: 270 });
+  });
+  it('an item with a menu beside it: a press opens that one, and its item is the answer', async () => {
+    const nested = HtmlPlay.make(Menu, {
+      x: 10,
+      y: 20,
+      items: [
+        {
+          id: 'more',
+          label: 'More',
+          note: 'Two of them',
+          items: [
+            { id: 'inner', label: 'Inner' },
+            { id: 'more', label: 'Twin' },
+          ],
+        },
+      ],
+    });
+    await page(
+      Effect.gen(function* () {
+        const play = yield* nested;
+        const beside = () => play.root.get(Locator.attr('aria-haspopup', 'menu')).attrs?.['aria-expanded'];
+        expect(beside()).toBe('false');
+        // By a program, as a screen reader presses it: a mouse opens it by resting on it (test/smoke/dialogs-next.cjs).
+        yield* play.fire(Locator.attr('aria-haspopup', 'menu'), 'click', { pointerType: '' });
+        expect(beside()).toBe('true');
+        expect(play.root.emitted).toEqual([]);
+        yield* play.click(Locator.text('Twin'));
+        expect(play.root.emitted.map((e) => e.id)).toEqual(['more']);
+      }),
+    ).run;
   });
 });
 
@@ -169,7 +290,7 @@ describe('renderer/next: "Rename" (S10)', () => {
           yield* p.expect(pic).toExist();
           yield* p
             .expect(Locator.className('dlg'))
-            .toHaveAttributes({ class: 'dlg rn', style: '--w:400px;--c:#3366cc' });
+            .toHaveAttributes({ class: 'dlg rn', style: '--w:400px;--c:#3366cc;--nested-dialogs:0' });
         }),
       { title: 'Size name', max: 30, icon: 'cpu', color: '#3366cc' },
     );
@@ -200,6 +321,145 @@ describe('renderer/next: "Are you sure?" (S11)', () => {
         }),
       { danger: true, note: 'Files stay' },
     );
+  });
+});
+
+describe('renderer/next: the frame of a dialog (S8)', () => {
+  const ASK = { title: 'Remove?', text: 'One', note: 'Files stay', ok: 'Remove', danger: true };
+  const NAMED = { value: 'One', title: 'Size name', max: 30, icon: 'cpu', color: '#3366cc' };
+  const WIDE = { title: 'Two', width: 520, kind: 'np', scroll: true, cross: '#8D91A5' };
+  /** A frame with something in its slots, as every dialog has. */
+  const framed = Html.component({
+    name: 'Framed',
+    model: Schema.Null,
+    message: UiSchema.TaggedEnum({ Left: {} }),
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      Modal(h, {
+        props: WIDE,
+        onEmit: { Cancelled: () => undefined, Entered: () => undefined },
+        slots: { pic: h.span.class('pic'), body: h.div.class('msg').children('Words') },
+      }),
+  });
+  const DIALOGS = {
+    ask: HtmlPlay.make(Confirm, ASK),
+    plain: HtmlPlay.make(Confirm, { title: 'Restart?', text: 'Now?', ok: 'Restart' }),
+    named: HtmlPlay.make(Rename, NAMED),
+    wide: HtmlPlay.make(framed, {}),
+  };
+  type Play = HtmlPlay.HtmlPlay<any, any, any, any>;
+  const shown = <A,>(id: keyof typeof DIALOGS, use: (play: Play) => Effect.Effect<A, unknown, Services>) =>
+    page(Effect.flatMap(DIALOGS[id] as unknown as Effect.Effect<Play, unknown, Services>, use)).run;
+  /** The elements of the dialog, its own first. */
+  const elements = (play: Play) => Locator.elements(play.root.get(Locator.className('dlg')));
+
+  it('a press beside the dialog answers nothing', async () => {
+    for (const event of ['mousedown', 'click', 'contextmenu'])
+      for (const id of ['ask', 'named'] as const)
+        await shown(id, (play) =>
+          Effect.gen(function* () {
+            yield* play.fire(Locator.className('dlg-back'), event, { button: 0 });
+            yield* play.expectIgnored();
+            expect(play.root.emitted, `${id}, ${event}`).toEqual([]);
+          }),
+        );
+  });
+  it('a screen reader hears what it is, its name, and the words of a question at once (divergence: D-102)', async () => {
+    const said = (id: keyof typeof DIALOGS) =>
+      shown(id, (play) =>
+        Effect.sync(() => {
+          const all = elements(play);
+          const own = all[0]?.attrs ?? {};
+          const words = (ids: string | undefined) =>
+            ids?.split(' ').map((one) => {
+              const at = all.find((e) => e.attrs?.['id'] === one);
+              return at ? Locator.textOf(at) : 'nothing has this id';
+            });
+          const input = all.find((e) => e.tag === 'input')?.attrs?.['aria-label'];
+          return [own['role'], own['aria-modal'], words(own['aria-labelledby']), words(own['aria-describedby']), input];
+        }),
+      );
+    expect(await said('ask')).toEqual(['alertdialog', 'true', ['Remove?'], ['OneFiles stay'], undefined]);
+    expect(await said('named')).toEqual(['dialog', 'true', ['Size name'], undefined, 'Size name']);
+    expect(await said('wide')).toEqual(['dialog', 'true', ['Two'], undefined, undefined]);
+  });
+  it('the markup the themes, the pages and the checks find it by', async () => {
+    const LOOKED_AT =
+      'class title data-testid data-focus style type value maxlength spellcheck width height viewBox stroke stroke-width d';
+    const drawn = (id: keyof typeof DIALOGS) =>
+      shown(id, (play) =>
+        Effect.sync(() => {
+          const back = play.root.get(Locator.className('dlg-back')).attrs;
+          return [
+            `${back?.['class']} ${back?.['data-testid']}`,
+            ...elements(play).map((e) => {
+              // The kit adds a variable of its own to the style of the dialog.
+              const value = (a: string) => e.attrs?.[a]?.replace(/;?--nested-dialogs:0;?/, '');
+              const attrs = LOOKED_AT.split(' ').flatMap((a) => (value(a) === undefined ? [] : [`${a}=${value(a)}`]));
+              const text = Locator.textOf(e);
+              return [e.tag, ...attrs, ...(text ? [`| ${text}`] : [])].join(' ');
+            }),
+          ];
+        }),
+      );
+    expect(await drawn('ask')).toEqual([
+      'dlg-back dialog.root',
+      'div class=dlg q style=--w:420px | Remove?OneFiles stayCancelRemove',
+      'div class=dlg-title | Remove?',
+      'div class=t | Remove?',
+      'div class=x title=Close',
+      'svg width=10 height=10 viewBox=0 0 10 10',
+      'path stroke=currentColor stroke-width=1 d=M0 0l10 10M10 0L0 10',
+      'div class=dlg-body | OneFiles stayCancelRemove',
+      'div class=msg | OneFiles stay',
+      'div | One',
+      'div class=muted | Files stay',
+      'div class=btns | CancelRemove',
+      'button class=cancel data-testid=dialog.cancel data-focus= | Cancel',
+      'button class=danger yes data-testid=dialog.ok | Remove',
+    ]);
+    expect((await drawn('plain')).slice(-6)).toEqual([
+      'div class=dlg-body | Now?CancelRestart',
+      'div class=msg | Now?',
+      'div | Now?',
+      'div class=btns | CancelRestart',
+      'button class=cancel data-testid=dialog.cancel data-focus= | Cancel',
+      'button class=ok yes data-testid=dialog.ok | Restart',
+    ]);
+    expect(await drawn('named')).toEqual([
+      'dlg-back dialog.root',
+      'div class=dlg rn style=--w:400px;--c:#3366cc | Size nameEnter — save, Esc — cancelCancelDone',
+      'div class=dlg-title | Size name',
+      'span class=pic',
+      'svg width=18 height=18 viewBox=0 0 24 24 stroke=#3366cc stroke-width=1.75',
+      'rect width=10 height=10',
+      'rect width=16 height=16',
+      'path d=M10 2v2M14 2v2M10 20v2M14 20v2M2 10h2M2 14h2M20 10h2M20 14h2',
+      'div class=t | Size name',
+      'div class=x title=Close',
+      'svg width=10 height=10 viewBox=0 0 10 10',
+      'path stroke=currentColor stroke-width=1 d=M0 0l10 10M10 0L0 10',
+      'div class=dlg-body | Enter — save, Esc — cancelCancelDone',
+      'input class=field data-testid=dialog.field data-focus= maxlength=30 spellcheck=false',
+      'div class=rn-hint | Enter — save, Esc — cancel',
+      'div class=btns | CancelDone',
+      'button class=cancel data-testid=dialog.cancel | Cancel',
+      'button class=ok data-testid=dialog.ok | Done',
+    ]);
+    expect(await drawn('wide')).toEqual([
+      'dlg-back dialog.root',
+      'div class=dlg np style=--w:520px | TwoWords',
+      'div class=dlg-title | Two',
+      'span class=pic',
+      'div class=t | Two',
+      'div class=x title=Close',
+      'svg width=12 height=12 viewBox=0 0 24 24 stroke=#8D91A5 stroke-width=1.75',
+      'path d=M6 6l12 12M18 6L6 18',
+      'div class=dlg-body scroll | Words',
+      'div class=msg | Words',
+    ]);
   });
 });
 
@@ -600,6 +860,72 @@ describe('renderer/next: the keys and the focus of a surface', () => {
   });
 });
 
+describe('renderer/next: where the focus goes after a menu or a dialog (divergence: D-099, D-102)', () => {
+  type Spot = { readonly tagName: string; readonly closest: () => unknown };
+  const spot = (tagName: string, pane: unknown = null): Spot => ({ tagName, closest: () => pane });
+  const paneOf = (...inside: readonly Spot[]) => ({ contains: (el: Spot) => inside.includes(el) });
+  const TERMINAL = spot('TEXTAREA');
+  const BODY = spot('BODY');
+  const PANEL = spot('DIV');
+  const tell = (doc: EventTarget, type: string, target: Spot) =>
+    doc.dispatchEvent(Object.defineProperty(new Event(type), 'target', { value: target }));
+  /** A page with the focus at `from`; each step is a key or a press on `on` that takes the focus to `to`. */
+  const after = (from: Spot, ...steps: readonly ('key' | { readonly on: Spot; readonly to: Spot })[]) => {
+    const doc = Object.assign(new EventTarget(), { activeElement: from, body: BODY });
+    rememberPresses(doc as unknown as Document);
+    for (const step of steps) {
+      if (step === 'key') tell(doc, 'keydown', doc.activeElement);
+      else {
+        tell(doc, 'pointerdown', step.on);
+        doc.activeElement = step.to;
+      }
+    }
+    return giveBackTo(doc as unknown as Document);
+  };
+  it('the press that opens the menu took it from a terminal or a field: back there first', () => {
+    expect(after(TERMINAL, { on: PANEL, to: BODY })).toEqual([TERMINAL, BODY]);
+    expect(after(TERMINAL, { on: PANEL, to: PANEL })).toEqual([TERMINAL, PANEL]);
+    const site = spot('WEBVIEW');
+    expect(after(site, { on: spot('BUTTON', paneOf(site)), to: spot('BUTTON') })[0]).toBe(site);
+  });
+  it('with no letters before the press, what has the focus now comes first', () => {
+    const button = spot('BUTTON');
+    expect(after(PANEL, { on: button, to: button })).toEqual([button, PANEL]);
+    expect(after(PANEL, { on: spot('DIV'), to: BODY })).toEqual([BODY, PANEL]);
+  });
+  it('with the focus nowhere the arrows and Enter are for the page: a button that was pressed does not keep them', () => {
+    const button = spot('BUTTON');
+    expect(after(BODY, { on: button, to: button })).toEqual([]);
+    // Who has come to the button by the keys is on it again.
+    expect(after(BODY, { on: button, to: button }, 'key')).toEqual([button]);
+  });
+  it('the page of a site: the focus has left it before the press is told, its blur comes after', () => {
+    const site = spot('WEBVIEW');
+    const doc = Object.assign(new EventTarget(), { activeElement: BODY, body: BODY });
+    rememberPresses(doc as unknown as Document);
+    tell(doc, 'focus', site);
+    tell(doc, 'pointerdown', PANEL);
+    tell(doc, 'blur', site);
+    expect(giveBackTo(doc as unknown as Document)).toEqual([site, BODY]);
+    tell(doc, 'pointerdown', PANEL);
+    expect(giveBackTo(doc as unknown as Document)).toEqual([BODY, BODY]);
+  });
+  it('a press into a field is a choice of the person', () => {
+    const search = spot('INPUT');
+    expect(after(TERMINAL, { on: search, to: search })).toEqual([search]);
+  });
+  it('only the last press counts, and what a key opens gives the focus back to where it was', () => {
+    expect(after(TERMINAL, { on: PANEL, to: BODY }, { on: PANEL, to: PANEL })).toEqual([PANEL, BODY]);
+    const button = spot('BUTTON');
+    expect(after(TERMINAL, { on: button, to: button }, 'key')).toEqual([button]);
+    expect(after(TERMINAL)).toEqual([TERMINAL]);
+  });
+  it('a press in another part of a layout does not bring the first one back', () => {
+    const other = spot('DIV', paneOf());
+    expect(after(TERMINAL, { on: other, to: BODY })).toEqual([BODY]);
+  });
+});
+
 describe('renderer/next: the cases of the workbench', () => {
   it('each of them mounts', async () => {
     const { ColorIconCases, ConfirmCases, MenuCases, RenameCases } = cases;
@@ -610,7 +936,7 @@ describe('renderer/next: the cases of the workbench', () => {
       ...Object.values(ConfirmCases).map((c) => HtmlPlay.fromCase(c)),
       ...Object.values(ColorIconCases).map((c) => HtmlPlay.fromCase(c)),
     ];
-    expect(mounts).toHaveLength(8);
+    expect(mounts).toHaveLength(9);
     for (const mount of mounts)
       await page(Effect.scoped(Effect.flatMap(mount, (play) => play.expect(cover).toExist()))).run;
   });

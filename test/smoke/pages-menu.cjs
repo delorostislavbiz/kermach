@@ -1,10 +1,8 @@
 // The menu of a project and the two ways to add one (docs/renderer-inventory.md W11, W12, W13; the menus of §7.2) in the
-// projects window, the new page against the one of 1.3.0. Started twice by run-pages.cjs, on two data folders: with the
-// legacy page (SMOKE_PHASE=menu-old) each step writes what is painted, what main was asked, where the focus is and what is
-// on the disk to SMOKE_LEGACY; with the new one (menu-new) the same steps are held against that file. The mouse and the keys
-// are real events of the window. No window is ever shown.
-// Usage: electron test/smoke/pages-menu.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
-// SMOKE_LEGACY, SMOKE_WORK; by hand SMOKE_SHOTS, a folder for a picture of each menu and dialog)
+// projects window. Each step is held to a record (window-record.cjs, menu.json): what a person reads, what main was asked, where
+// the focus is and what is on the disk. The mouse and the keys are real events of the window. No window is ever shown.
+// Usage: electron test/smoke/pages-menu.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_WORK; by hand
+// SMOKE_SHOTS, a folder for a picture of each menu and dialog)
 // Main is the real one: projects are added, made, copied and deleted, with git, all under SMOKE_WORK, a folder of this run. The
 // window of the system that asks for a folder is replaced, and new projects go into SMOKE_WORK too (projectsBase).
 'use strict';
@@ -45,10 +43,10 @@ process.env.KERMACH_CODEX_LIMITS = '0';
 process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
-const { paintedOf, differences } = require('./painted.cjs');
 const { watch } = require('./stuck.cjs');
 const { opening } = require('./no-window.cjs');
-const NEW = process.env.SMOKE_PHASE === 'menu-new';
+const { recordOf, linesOf, ROOM } = require('./window-record.cjs');
+const { version: VERSION } = require('../../package.json');
 const SHOTS = process.env.SMOKE_SHOTS;
 
 // Everything this file makes or deletes is in here, and here is a folder of the system's temporary one.
@@ -82,9 +80,23 @@ fs.mkdirSync(path.dirname(COPY), { recursive: true });
 git(SHOP, 'worktree', 'add', '-q', '-b', 'kermach/spare', COPY);
 for (let i = 10; i < 33; i++) write(path.join(COPY, `unsaved-${i}.txt`), 'x\n');
 fs.mkdirSync(at('new'));
+// The variants of a new project come from a file of the person's own Claude folder (main/new-project.ts). The words of the dialog
+// depend on whether it is there, so the check has one of its own, with the names and descriptions main has without it.
+process.env.CLAUDE_CONFIG_DIR = at('claude');
+write(
+  at('claude', 'agents', 'project-setup.md'),
+  [
+    ['Сайт', 'сайт для клиента — WordPress или другой движок, от ТЗ до сдачи'],
+    ['Интернет-магазин', 'интернет-магазин для клиента — WooCommerce или другой движок, товары, оплата, доставка'],
+    ['Исследование', 'исследование вопроса — источники, заметки и итог одним файлом'],
+    ['Программа', 'программа или скрипт — код, пробы, план со шагами и проверками'],
+  ]
+    .map(([name, desc]) => `## Пресет: ${name}\nОписание: ${desc}\nФайл: CLAUDE.md\n~~~~\n# made by the check\n~~~~\n`)
+    .join('\n'),
+);
 fs.writeFileSync(
   path.join(String(process.env.KERMACH_DATA), 'settings.json'),
-  JSON.stringify({ lang: 'en', ui: 'studio', appearance: 'dark', projectsBase: at('new') }),
+  JSON.stringify({ lang: 'en', ui: 'termius', appearance: 'dark', projectsBase: at('new') }),
 );
 
 const { app, BrowserWindow, ipcMain, dialog } = electron;
@@ -107,20 +119,21 @@ const until = async (fn, tries = 100) => {
   }
   return null;
 };
+/** What a person reads in these parts. */
+const readOf = (...parts) => linesOf(parts, { out: ROOM });
 /** What the window does when a wait is in vain, in one line (#216). */
 const stuck = watch(app);
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
-const PAGE = NEW ? '/renderer/dist/projects.html' : '/renderer/projects.html';
+const PAGE = '/renderer/dist/projects.html';
 const LOOKS = [
   { ui: 'kermach', appearance: 'light' },
   { ui: 'termius', appearance: 'dark' },
-  { ui: 'studio', appearance: 'light' },
 ];
 
 const run = async () => {
   try {
     const first = await until(
-      () => wins().find((w) => /(index|project)\.html$/.test(w.webContents.getURL().split(/[?#]/)[0])),
+      () => wins().find((w) => w.webContents.getURL().split(/[?#]/)[0].endsWith('/dist/project.html')),
       200,
     );
     check('the project window is open', !!first);
@@ -130,11 +143,7 @@ const run = async () => {
       open.ask(() => first.webContents.executeJavaScript('window.kermach.projects.window().then(() => true)')),
     );
     const w = await until(() => wins().find((x) => x.webContents.getURL().split(/[?#]/)[0].endsWith(PAGE)));
-    check(
-      `the projects window opens its ${NEW ? 'new' : 'legacy'} page`,
-      !!opened && !!w,
-      opened && w ? '' : open.say(wins(), PAGE),
-    );
+    check('the projects window opens its new page', !!opened && !!w, opened && w ? '' : open.say(wins(), PAGE));
     if (!w) return done();
     const wc = w.webContents;
     const js = (code) => wc.executeJavaScript(code);
@@ -186,6 +195,8 @@ const run = async () => {
     let changedAt = 0;
     let answeredAt = 0;
     const listIsFresh = () => answeredAt > changedAt;
+    /** How long main thinks about a question, ms. */
+    const slow = { canCopy: 0 };
     for (const name of ['list', 'canCopy', 'isCopy', 'canHistory']) {
       const ch = `projects:${name}`;
       const real = ipcMain._invokeHandlers.get(ch);
@@ -194,6 +205,7 @@ const run = async () => {
         note(`main is asked ${[name, ...args].join(' ')}`);
         const mine = ++turn;
         if (name === 'list') listOfMain = () => real(e);
+        if (slow[name]) await sleep(slow[name]);
         try {
           return await real(e, ...args);
         } finally {
@@ -239,21 +251,28 @@ const run = async () => {
     wc.focus();
     await wc.insertCSS('* { animation: none !important; transition: none !important }');
 
-    const before = NEW ? JSON.parse(fs.readFileSync(String(process.env.SMOKE_LEGACY), 'utf8')) : {};
-    const seen = {};
-    /** Holds a step against the same step of the legacy page: what is painted, and the facts. */
-    const hold = (name, { painted = [], ...facts }) => {
-      check(`${name}: done once`, !(name in seen));
-      seen[name] = plain({ painted, facts });
-      lines.push(`info ${name}: ${JSON.stringify(seen[name].facts)}`);
-      if (!NEW) return;
-      const was = before[name] || { painted: [], facts: null };
-      const bad = [differences(was.painted, seen[name].painted)];
-      if (JSON.stringify(was.facts) !== JSON.stringify(seen[name].facts))
-        bad.push(`was ${JSON.stringify(was.facts)}, is ${JSON.stringify(seen[name].facts)}`);
-      check(`${name}: as on the legacy page (${painted.length} elements)`, !bad.filter(Boolean).length, bad.join(' '));
+    /** The steps that were made: those of LOOKS are made in each look, and say the same. */
+    const seen = new Set();
+    const record = recordOf('menu');
+    /** The folder of the run, as the system writes it and as it was given: a project of another phase is in the list by its path. */
+    const bases = [path.dirname(WORK), path.dirname(String(process.env.SMOKE_WORK))];
+    /** A step without the folder of the run and the version of the program. */
+    const lasting = (v) => {
+      let s = JSON.stringify(v).replaceAll(`Kermach ${VERSION}`, 'Kermach <version>');
+      for (const base of bases) s = s.replaceAll(JSON.stringify(base).slice(1, -1), '<base>');
+      return JSON.parse(s);
     };
-    /** What is painted with the mouse out of the page: a hidden window lights what a mouse stood on at a time of its own. */
+    /** Holds a step against the same step of the record: what is read, and the facts. `look`: a step that is made in each look. */
+    const hold = (name, { lines: read, ...facts }, look = '') => {
+      const title = look ? `${look}, ${name}` : name;
+      check(`${title}: done once`, !seen.has(title));
+      seen.add(title);
+      const now = lasting(plain({ lines: read, facts }));
+      lines.push(`info ${title}: ${JSON.stringify(now.facts)}`);
+      const other = record.differs(name, now);
+      check(`${title}: as recorded`, !other, other);
+    };
+    /** What is read with the mouse out of the page: a hidden window takes what a mouse stood on for hovered at a time of its own. */
     const unlit = async (...parts) => {
       const lit = `document.querySelectorAll('#bar :hover, #secs :hover, #count :hover, #list :hover').length`;
       const dark = await until(async () => {
@@ -262,7 +281,7 @@ const run = async () => {
         return (await js(lit)) === 0;
       }, 30);
       check('the mouse is out of the page', !!dark);
-      return js(paintedOf(...parts));
+      return js(readOf(...parts));
     };
     const has = (sel) => until(() => js(`!!document.querySelector(${JSON.stringify(sel)})`), 60);
     const gone = (sel) => until(() => js(`!document.querySelector(${JSON.stringify(sel)})`), 60);
@@ -328,10 +347,10 @@ const run = async () => {
           .map(([t, text]) => `info ${t - began} ms: ${named(text)}`),
       );
     };
-    /** An item is found by its words, as a person does. The sign of a next menu is a character on the legacy page only (D-066). */
+    /** An item is found by its words, as a person does. */
     const itemAt = async (words) => {
       const i = await js(
-        `[...document.querySelectorAll('.dlg-menu .item')].findIndex((x) => x.textContent.replace('▸', '').trim() === ${JSON.stringify(words)})`,
+        `[...document.querySelectorAll('.dlg-menu .item')].findIndex((x) => x.textContent.trim() === ${JSON.stringify(words)})`,
       );
       if (i < 0) throw new Error(`no item ${words}`);
       return js(
@@ -366,21 +385,51 @@ const run = async () => {
     /** What was asked since the last step. */
     const asked = () => calls.splice(0);
     const focus = () =>
-      js(`(() => { const a = document.activeElement; return a.id || [a.localName, ...a.classList].join('.'); })()`);
+      // The kit gives the menu, its items and the dialog ids of its own.
+      js(`(() => { const a = document.activeElement, menu = a.closest('.dlg-menu');
+        if (menu) return a === menu ? 'the menu' : 'the item ' + a.dataset.id;
+        return (!a.matches('.dlg') && a.id) || [a.localName, ...a.classList].join('.'); })()`);
     const shot = async (name) => {
       if (!SHOTS) return;
       // The first picture of a hidden window is of the frame before.
       await wc.capturePage(undefined, { stayHidden: true });
       const image = await wc.capturePage(undefined, { stayHidden: true });
-      fs.writeFileSync(path.join(SHOTS, `${name.replace(/[ ,"+]+/g, '-')}-${NEW ? 'new' : 'old'}.png`), image.toPNG());
+      fs.writeFileSync(path.join(SHOTS, `${name.replace(/[ ,"+]+/g, '-')}.png`), image.toPNG());
     };
-    const paint = async (name, sel, facts = {}) => {
+    const tell = async (name, sel, facts = {}, look = '') => {
       // The mouse stands over the item or the row that was pressed: it goes out of the way.
       wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 });
       await sleep(120);
-      hold(name, { painted: await js(paintedOf(sel)), focus: await focus(), asked: asked(), ...facts });
-      await shot(name);
+      hold(name, { lines: await js(readOf(sel)), focus: await focus(), asked: asked(), ...facts }, look);
+      await shot(look ? `${look}, ${name}` : name);
     };
+    /**
+     * What lies over what in the dialog on the screen; nothing is right. The page is 600 high, so a tall
+     * dialog has less room than it asks for: only its list may give way. Its buttons are at hand without a scroll.
+     */
+    const crowded = () =>
+      js(`(() => {
+        const dialog = document.querySelector('.dlg');
+        const body = dialog.querySelector('.dlg-body');
+        const box = (el) => el.getBoundingClientRect();
+        const called = (el) => el.className || el.localName;
+        const rows = (el) => [...el.children].filter((x) => x.getClientRects().length);
+        const wrong = [];
+        for (const button of dialog.querySelectorAll('.btns button')) {
+          const { left, top, width, height } = box(button);
+          if (document.elementFromPoint(left + width / 2, top + height / 2) !== button) wrong.push(called(button) + ' is out of reach');
+        }
+        body.scrollTop = body.scrollHeight;
+        for (const part of [body, ...body.querySelectorAll('.sec')]) {
+          const all = rows(part);
+          all.forEach((el, i) => {
+            const over = i + 1 < all.length ? box(el).bottom - box(all[i + 1]).top : box(el).bottom - box(part).bottom;
+            if (over > 1) wrong.push(called(el) + ' is ' + Math.round(over) + ' over what is under it');
+          });
+        }
+        body.scrollTop = 0;
+        return wrong;
+      })()`);
     const type = async (text) => {
       wc.sendInputEvent({ type: 'keyDown', keyCode: 'A', modifiers: ['control'] });
       await js(`document.activeElement.select?.(), 0`);
@@ -396,7 +445,7 @@ const run = async () => {
       search: await js(`document.getElementById('q').value`),
     });
 
-    // What is drawn, in three looks. Nothing is agreed to: main must be asked for nothing but the variants of a new project.
+    // What is said, the same in two looks. Nothing is agreed to: main must be asked for nothing but the variants of a new project.
     for (const look of LOOKS) {
       await js(`window.kermach.settings.set(${JSON.stringify(look)}).then(() => 0)`);
       await need(
@@ -407,7 +456,7 @@ const run = async () => {
       const at = `${look.ui} ${look.appearance}`;
       for (const name of ['notes', 'shop', 'spare']) {
         await menuOf(name);
-        await paint(`${at}, menu of ${name}`, '.dlg-menu');
+        await tell(`menu of ${name}`, '.dlg-menu', {}, at);
         await escape();
       }
       await menuOf('notes');
@@ -416,7 +465,7 @@ const run = async () => {
         'the groups',
         until(() => js(`document.querySelector('.dlg-menu').textContent.includes('Clients')`), 60),
       );
-      await paint(`${at}, the groups`, '.dlg-menu');
+      await tell('the groups', '.dlg-menu', {}, at);
       await escape();
       for (const [name, words] of [
         ['notes', 'Color and icon'],
@@ -428,17 +477,21 @@ const run = async () => {
         ['notes', 'Remove from list'],
       ]) {
         await ask(name, words);
-        await paint(`${at}, ${name}, ${words.replace('…', '')}`, '.dlg');
+        await tell(`${name}, ${words.replace('…', '')}`, '.dlg', {}, at);
+        const wrong = await crowded();
+        check(`${at}, ${name}, ${words}: nothing lies over another in the dialog`, !wrong.length, wrong.join('; '));
+        check(
+          `${at}, ${name}, ${words}: what has the focus shows it`,
+          await js(`document.activeElement.matches(':focus-visible')`),
+        );
         await escape();
       }
-      if (look.ui !== 'studio') {
-        await press('#addMenu');
-        await need('the menu "+ Project"', has('.dlg-menu .item'));
-        await paint(`${at}, menu + Project`, '.dlg-menu');
-        await choose('New project');
-      } else await press('#newProj');
+      await press('#addMenu');
+      await need('the menu "+ Project"', has('.dlg-menu .item'));
+      await tell('menu + Project', '.dlg-menu', {}, at);
+      await choose('New project');
       await need('the dialog "New project"', has('.dlg.np'));
-      await paint(`${at}, new project`, '.dlg');
+      await tell('new project', '.dlg', {}, at);
       await escape();
     }
 
@@ -475,11 +528,184 @@ const run = async () => {
     key('Return');
     await sleep(200);
     hold('Enter under the menu', { menu: await js(`!!document.querySelector('.dlg-menu')`), asked: asked() });
-    if (await js(`!!document.querySelector('.dlg-menu')`)) await escape();
+    await need('Enter closes the menu', gone('.dlg-menu'));
+    // As it was, for the steps below.
+    await menuOf('notes');
+    await choose('Unpin');
+    await need('the menu goes', gone('.dlg-menu'));
+    await sleep(200);
+    hold('the same item by the mouse', { asked: asked() });
     await ask('notes', 'Remove from list');
     await tryKeys('a question');
     await escape();
     hold('after Esc', { search: await js(`document.getElementById('q').value`), focus: await focus(), asked: asked() });
+
+    // An open menu has the keys, and gives them back however it goes (divergence: D-099): the next arrow is the list's again.
+    /** A key as a keyboard gives it: with its letter, and `repeats` more while it is held. */
+    const typed = async (keyCode, repeats = 0) => {
+      const char = keyCode === 'Return' ? '\r' : keyCode === 'Space' ? ' ' : keyCode.length === 1 ? keyCode : '';
+      for (let i = 0; i <= repeats; i++) {
+        const modifiers = i ? ['isAutoRepeat'] : [];
+        wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+        if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
+        await sleep(40);
+      }
+      wc.sendInputEvent({ type: 'keyUp', keyCode });
+      await sleep(80);
+    };
+    const same = (name, is, want) =>
+      check(name, JSON.stringify(is) === JSON.stringify(want), `${JSON.stringify(is)} ≠ ${JSON.stringify(want)}`);
+    const shown = await js(`[...document.querySelectorAll('#list [data-id]')].map((r) => r.dataset.id)`);
+    for (const [name, how] of [
+      ['Esc', () => typed('Escape')],
+      ['Esc held down', () => typed('Escape', 3)],
+      ['Tab', () => typed('Tab')],
+      [
+        'a press outside',
+        async () => {
+          const [x, y] = await js(
+            `(() => { const r = document.querySelector('.dlg-menu').getBoundingClientRect(); return [Math.round(r.right + 30), Math.round(r.y + 5)]; })()`,
+          );
+          for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
+        },
+      ],
+      [
+        'letters and arrows in it, then Esc',
+        async () => {
+          for (const k of ['z', 'Down', 'q', 'Up']) await typed(k);
+          await typed('Escape');
+        },
+      ],
+    ]) {
+      await menuOf('notes');
+      const from = await chosen();
+      await how();
+      const closed = !!(await gone('.dlg-menu'));
+      const rested = (await chosen()) === from;
+      await typed('Down');
+      const next = await chosen();
+      await typed('Up');
+      same(
+        `the menu goes by ${name}: main is asked nothing, the next arrow chooses the next project`,
+        [closed, rested, shown.indexOf(next) - shown.indexOf(from), (await chosen()) === from, asked()],
+        [true, true, 1, true, []],
+      );
+    }
+    await menuOf('notes');
+    await typed('Down');
+    await typed('Return', 3);
+    await until(() => calls.length);
+    await sleep(200);
+    // On the page Enter opens the chosen project.
+    same('Enter held down chooses the item once, and the page does not take it', plain(asked()), [
+      ['update', '<notes>', { pinned: true }],
+    ]);
+    await menuOf('notes');
+    await typed('Down');
+    await typed('Space');
+    await until(() => calls.length);
+    await sleep(200);
+    same('the space bar chooses the item', plain(asked()), [['update', '<notes>', { pinned: false }]]);
+
+    // The menu comes late, when the person is in the search already: the field gets the focus back with what is selected in it.
+    slow.canCopy = 1500;
+    const [mx, my] = await press(row('notes'), 'right');
+    // The press puts the cursor into the field, so the letter is selected when the page has heard all of it.
+    await js(
+      `document.addEventListener('click', (e) => (window.smokeClicked = e.target.id), { capture: true, once: true })`,
+    );
+    await press('#q');
+    await need(
+      'the press comes to the search',
+      until(() => js(`window.smokeClicked === 'q'`), 60),
+    );
+    await js(`document.getElementById('q').setSelectionRange(0, 1)`);
+    await need(`a menu that comes late (${mx},${my})`, has('.dlg-menu .item'));
+    slow.canCopy = 0;
+    await sleep(100);
+    await typed('z');
+    const field = () =>
+      js(`(() => { const q = document.activeElement; return [q.id, q.value, q.selectionStart, q.selectionEnd]; })()`);
+    const under = await js(`document.getElementById('q').value`);
+    await typed('Escape');
+    await gone('.dlg-menu');
+    same(
+      'a menu that comes late over the search takes the keys, and gives the field back as it was',
+      [under, await field()],
+      ['o', ['q', 'o', 0, 1]],
+    );
+    await typed('o');
+    same('… and the next letter goes into the field', await field(), ['q', 'o', 1, 1]);
+    // A letter in the search takes the choice off: it is made again, for the steps below.
+    await typed('Down');
+    check('the same project is chosen again', (await chosen()) === stood);
+
+    // A menu of a button: the press has taken the focus from the search, and the menu gives it back there.
+    await press('#addMenu');
+    await need('the menu "+ Project"', has('.dlg-menu .item'));
+    await typed('Escape');
+    await gone('.dlg-menu');
+    await typed('x');
+    same('the menu of a button closed by Esc: the next letter goes into the search again', await field(), [
+      'q',
+      'ox',
+      2,
+      2,
+    ]);
+    await typed('Backspace');
+    await typed('Down');
+    check('the same project is chosen once more', (await chosen()) === stood);
+
+    // A dialog has the keys, and gives them back however it goes (divergence: D-102): the next letter goes into the search again.
+    const adding = async () => {
+      await press('#addMenu');
+      await need('the menu "+ Project"', has('.dlg-menu .item'));
+      await choose('New project');
+      await need('the dialog "New project"', has('.dlg.np'));
+    };
+    const removing = () => ask('notes', 'Remove from list');
+    for (const [name, open, by, how] of [
+      ['a question', removing, 'Esc held down', () => typed('Escape', 3)],
+      ['a question', removing, '"Cancel"', () => press('.dlg .cancel')],
+      ['a question', removing, 'the cross', () => press('.dlg .x')],
+      ['a question', removing, 'Enter held down on "Cancel"', () => typed('Return', 3)],
+      ['"New project"', adding, 'Esc', () => typed('Escape')],
+      ['"New project"', adding, '"Cancel"', () => press('.dlg .cancel')],
+      ['"New project"', adding, 'the cross', () => press('.dlg .x')],
+      ['the name of a new group', () => ask('notes', 'New group…'), 'Esc held down', () => typed('Escape', 3)],
+    ]) {
+      await open();
+      await how();
+      const closed = !!(await gone('.dlg'));
+      await sleep(100);
+      await typed('x');
+      same(
+        `${name} closed by ${by}: main is asked to change nothing, the next letter goes into the search`,
+        [closed, await field(), asked().filter(([what]) => what !== 'presets')],
+        [true, ['q', 'ox', 2, 2], []],
+      );
+      // As it was, also when the letter went elsewhere.
+      await js(`document.getElementById('q').focus(), document.getElementById('q').select()`);
+      await typed('o');
+    }
+    await typed('Down');
+    check('the same project is chosen after the dialogs', (await chosen()) === stood);
+
+    // The same menu, all by the keys. Enter that opens the menu does not choose in it, held down or not.
+    await js(`document.getElementById('addMenu').focus()`);
+    const button = await focus();
+    await typed('Return', 3);
+    same(
+      'Enter on the button opens its menu; held down it chooses nothing',
+      [button, !!(await has('.dlg-menu .item')), await focus(), asked()],
+      ['addMenu', true, 'the menu', []],
+    );
+    await typed('Down');
+    await typed('Return', 3);
+    await need('the dialog "New project"', has('.dlg.np'));
+    await sleep(300);
+    same('Enter on its item opens the dialog; held down it does not send the dialog', plain(asked()), [['presets']]);
+    await escape();
 
     // "New project". Enter after a click on a variant creates nothing; an empty name, a folder with files, then a project.
     await press('#addMenu');
@@ -489,16 +715,16 @@ const run = async () => {
     await press('.dlg .tl[data-i="1"]');
     key('Return');
     await sleep(300);
-    await paint('new project, a variant is chosen, Enter', '.dlg');
+    await tell('new project, a variant is chosen, Enter', '.dlg');
     await press('.dlg .nm');
     key('Return');
     await need(
       'an error at the name',
       until(() => js(`!!document.querySelector('.dlg .e-name').textContent`), 60),
     );
-    await paint('new project, no name', '.dlg');
+    await tell('new project, no name', '.dlg');
     await type('made');
-    await paint('new project, the folder follows the name', '.dlg');
+    await tell('new project, the folder follows the name', '.dlg');
     await press('.dlg .dir');
     await type(NOTES);
     key('Return');
@@ -506,7 +732,7 @@ const run = async () => {
       'an error at the folder',
       until(() => js(`!!document.querySelector('.dlg .e-dir').textContent`), 60),
     );
-    await paint('new project, the folder has files', '.dlg');
+    await tell('new project, the folder has files', '.dlg');
     picks.push(at('new', 'made'));
     await press('.dlg .pick');
     await need(
@@ -520,7 +746,7 @@ const run = async () => {
     await sleep(400);
     await learn();
     hold('new project, made', {
-      painted: await unlit('#list'),
+      lines: await unlit('#list'),
       ...(await fresh()),
       notice: await notice(),
       focus: await focus(),
@@ -539,7 +765,7 @@ const run = async () => {
     await need('the dialog of the colour', has('.dlg.ci'));
     await sleep(400);
     await learn();
-    await paint('add folder, its colour, icon and name', '.dlg', await fresh());
+    await tell('add folder, its colour, icon and name', '.dlg', await fresh());
     await type('Late one');
     key('Return');
     await need('the dialog closes', gone('.dlg'));
@@ -548,7 +774,7 @@ const run = async () => {
       until(() => js(`document.querySelector('#list .fresh .n')?.textContent === 'Late one'`), 60),
     );
     hold('add folder, named', {
-      painted: await unlit('#list'),
+      lines: await unlit('#list'),
       ...(await fresh()),
       focus: await focus(),
       asked: asked(),
@@ -588,7 +814,7 @@ const run = async () => {
     await until(() => js(`document.getElementById('list').scrollTop > 0`), 20);
     await sleep(400);
     hold('add folder, its block was collapsed', {
-      painted: await unlit('#secs', '#count', '#list'),
+      lines: await unlit('#secs', '#count', '#list'),
       ...(await fresh()),
       scrolled: await js(`document.getElementById('list').scrollTop > 0`),
       asked: asked(),
@@ -605,7 +831,7 @@ const run = async () => {
       );
     };
     await toDirty();
-    await paint('delete copy, unsaved files', '.dlg', { disk: disk() });
+    await tell('delete copy, unsaved files', '.dlg', { disk: disk() });
     await press('.dlg .btns button:first-child');
     await need('"Cancel" closes', gone('.dlg'));
     await sleep(300);
@@ -657,7 +883,7 @@ const run = async () => {
     await choose('Clients');
     await need('the group is open', has(`${clients}:not(.shut)`));
     await sleep(400);
-    hold('move to a collapsed group', { painted: await unlit('#secs', '#list'), asked: asked() });
+    hold('move to a collapsed group', { lines: await unlit('#secs', '#list'), asked: asked() });
 
     // "Turn on change history" and the pin.
     await ask('filler-10', 'Turn on change history');
@@ -682,25 +908,21 @@ const run = async () => {
     hold('pin', { asked: asked(), notice: await notice() });
     await sleep(500);
 
-    // "Settings" of the header (S25, PR 13): the window opens, Esc closes it, and the focus is where the legacy page leaves it.
+    // "Settings" of the header (S25, PR 13): the window opens, Esc closes it. The focus was nowhere, so
+    // the arrows and Enter are for the list: they are again.
     // Main is the real one over the data folder of this run: no key, no token, no network (the update is asked only by a click).
     await press('#settings');
     await need('the window "Settings"', has('.dlg.set .set-nav'));
     await need('its first section is drawn', has('.dlg.set .set-pane:not([hidden])'));
     await sleep(300);
-    await paint('settings: opened by the button of the header', '.dlg');
+    await tell('settings: opened by the button of the header', '.dlg');
     await escape();
     await sleep(200);
     hold('settings: closed by Esc', { focus: await focus(), asked: asked() });
 
-    if (!NEW) fs.writeFileSync(String(process.env.SMOKE_LEGACY), JSON.stringify(seen));
-    check(
-      `${Object.keys(seen).length} steps are made`,
-      Object.keys(seen).join() === Object.keys(NEW ? before : seen).join() && Object.keys(seen).length > 50,
-      `not made: ${Object.keys(before)
-        .filter((x) => !seen[x])
-        .join('; ')}`,
-    );
+    check(`${seen.size} steps are made`, seen.size > 45);
+    const left = record.left();
+    check('every step of the record is made', !left.length, `not made: ${left.join('; ')}`);
     check('the page wrote no error', !errors.length, errors.join('; '));
     check(
       'no window is visible',
@@ -714,5 +936,5 @@ const run = async () => {
 };
 
 app.whenReady().then(run);
-process.argv.push(NEW ? '--pages=next' : '--pages=legacy', '--project', String(process.env.SMOKE_PROJECT));
+process.argv.push('--project', String(process.env.SMOKE_PROJECT));
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

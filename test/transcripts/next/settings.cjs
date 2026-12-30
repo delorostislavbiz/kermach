@@ -1,4 +1,4 @@
-// The twin of sessions/settings.cjs on the new projects page (docs/renderer-design.md §7.2): the window "Settings" opened by
+// The twin of sessions/settings.cjs on the new pages (docs/renderer-design.md §7.2): the window "Settings" opened by
 // the button of the header; the language, the zoom, the font, the theme, the sound, the folder of new projects, the API
 // key. Every change goes through the window's own controls.
 'use strict';
@@ -18,13 +18,13 @@ async function section(h, w, p) {
 }
 /** The element of a selector, for an expression in the page. The testid stays in `h.next.sel`: the test of the testids finds it there. */
 const el = (sel) => `document.querySelector(${JSON.stringify(sel)})`;
-/** Sets a list of the window the way a person does. */
-async function choose(h, w, sel, value) {
-  await h.until(w, `[...(${el(sel)}?.options ?? [])].some((o) => o.value === ${JSON.stringify(value)})`, 10000);
-  await h.js(
-    w,
-    `(() => { const s = ${el(sel)}; s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
-  );
+/** Chooses from a list of the window the way a person does: a press on it, then on the option. */
+async function choose(h, w, id, value) {
+  const at = `[data-id="${value}"]`;
+  await h.next.wait(w, id);
+  await h.next.click(w, id);
+  await h.next.wait(w, 'menu.item', at);
+  await h.next.click(w, 'menu.item', at);
 }
 
 /** @type {Record<string, (h: any, ctx: any) => Promise<void>>} */
@@ -36,13 +36,13 @@ const run = {
   },
   'language-uk': async (h) => {
     const w = await projects(h);
-    await section(h, w, 'plg');
-    await choose(h, w, h.next.sel('settings.lang'), 'uk');
+    await section(h, w, 'gen');
+    await choose(h, w, 'settings.lang', 'uk');
     await h.until(w, "document.documentElement.lang === 'uk'", 10000);
   },
   'language-back': async (h) => {
     const w = await projects(h);
-    await choose(h, w, h.next.sel('settings.lang'), '');
+    await choose(h, w, 'settings.lang', '');
     await h.until(w, `${el(h.next.sel('projects.settings'))}.textContent.includes('Настройки')`, 10000);
   },
   zoom: async (h) => {
@@ -59,14 +59,14 @@ const run = {
   },
   theme: async (h) => {
     const w = await projects(h);
-    await choose(h, w, h.next.sel('settings.theme'), 'kermach:dark');
+    await choose(h, w, 'settings.theme', 'kermach:dark');
   },
   sound: async (h) => {
     const w = await projects(h);
     await section(h, w, 'gen');
-    const was = await h.js(w, `${el(h.next.sel('settings.sound'))}.checked`);
+    const was = await h.js(w, `${el(h.next.sel('settings.sound'))}.ariaChecked === 'true'`);
     await h.next.click(w, 'settings.sound');
-    await h.until(w, `${el(h.next.sel('settings.sound'))}.checked === ${!was}`, 5000);
+    await h.until(w, `${el(h.next.sel('settings.sound'))}.ariaChecked === '${!was}'`, 5000);
   },
   'projects-folder': async (h, ctx) => {
     const w = await projects(h);

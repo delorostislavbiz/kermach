@@ -53,7 +53,7 @@ function register(c: Ctx) {
   ctx = { dataDir: c.dataDir, log: c.log };
   windowState.init(c.dataDir, c.log);
   settings.register(c);
-  // Custom svg icons (t2117, t2124): preload.cjs calls tabIcons:list synchronously, and without a handler the window hangs after a reload.
+  // Custom svg icons (t2117, t2124): the file of the icons, which settings:first reads, and the channels that change it.
   require('./tab-look').initIcons(c);
   windowButtons.register();
   browser.register(c, projectOf);
@@ -70,7 +70,9 @@ function register(c: Ctx) {
   serveProjects('project:info', (e) => {
     if (!sender.allowed(e, 'project:info')) return sender.refused();
     const p = byContents.get(e.sender.id);
-    return p ? { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon, image: p.image } : null;
+    if (!p) return null;
+    const { id, name, path: dir, color, icon, image, bypass } = p;
+    return { id, name, path: dir, color, icon, image, ...(bypass === true && { bypass }) };
   });
   serveWindows('win:icon', (e, dataUrl) => {
     if (!sender.allowed(e, 'win:icon')) return;
@@ -115,7 +117,7 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
     ...pl.bounds,
     minWidth: 640,
     minHeight: 400,
-    // The 36 px title bar with the project's colour and icon is drawn by the page (renderer\index.html), as in the Projects window.
+    // The 36 px title bar with the project's colour and icon is drawn by the page (renderer/next/project.html), as in the Projects window.
     // macOS (t233): the native three buttons sit on the left over the page's title bar, and the page hides its own buttons.
     ...(MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 11 } } : { frame: false }),
     show: false,
@@ -125,7 +127,7 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
     // webviewTag is for site tabs. The page does not choose the guest's settings: plugins\browser\main.js overwrites them.
     webPreferences: { preload: TARGETS.preload, contextIsolation: true, sandbox: true, webviewTag: true },
   });
-  // The "Sklo" (glass) theme is translucency, macOS only (main\settings.js dress, t506).
+  // macOS only (main/settings.ts dress).
   settings.dress(win);
   // Windows and Linux only: on macOS the window has no such methods, and there is one menu for the whole program (main.js).
   if (!MAC) {
@@ -156,12 +158,11 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
   if (opt.show !== false) win.once('ready-to-show', () => (pl.maximized ? win.maximize() : win.show()));
   // From its own scheme, not from disk (t1404): under the window's CSP a user plugin cannot load a file from disk (main\app-scheme.js).
   // First the localStorage snapshot from file:// (t1409): a window on a new origin would otherwise start with an empty storage.
-  // The page is the legacy one or the new one of renderer/dist/ (Migration 05, main/pages.ts), read when the window opens.
-  const kind = pages.choose('project', c.log);
-  // The new page has its project in the address: its first picture needs it (main/first-look.ts).
-  const page = kind === 'next' ? `${pages.NEXT_PAGE.project}?id=${encodeURIComponent(p.id)}` : 'index.html';
+  pages.tellWayBack(c.log);
+  // The page has its project in the address: its first picture needs it (main/first-look.ts).
+  const page = `${pages.NEXT_PAGE.project}?id=${encodeURIComponent(p.id)}`;
   // No ready-to-show for long: the journal says why (D-063).
-  const step = startWatch.watch(win, { name: `окно проекта ${p.id}`, page: kind, disk: false, log: c.log, app });
+  const step = startWatch.watch(win, { name: `окно проекта ${p.id}`, log: c.log, app });
   void legacyStorage.take().then(() => {
     step('перенос localStorage пройден');
     if (!win.isDestroyed()) void win.loadURL(appScheme.pageUrl(page));

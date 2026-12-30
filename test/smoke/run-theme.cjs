@@ -3,6 +3,8 @@
 'use strict';
 const path = require('path');
 const { spawnSync } = require('child_process');
+// Everything of this run goes into one temporary folder, removed when this process ends.
+require('../own-temp.cjs').ownTemp();
 
 const electron = String(require('electron'));
 const env = { ...process.env };

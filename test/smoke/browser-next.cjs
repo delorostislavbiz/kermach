@@ -1,11 +1,9 @@
 // The browser in the project window, live (Migration 05 S8): a site tab with real pages of 127.0.0.1, the links that
 // open a new window, the tab keys from inside a page, the "Browser" item and button, the language and the switch in the
-// settings. The same checks run on the legacy page (`browser-old`) and on the new one (`browser-new`), and each start
-// prints what it saw ("info seen"), for the two to be compared.
+// settings. What was seen is printed too ("info seen").
 // Usage: electron test/smoke/browser-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_NODE, SMOKE_PHASE)
 'use strict';
 const {
-  OLD,
   check,
   info,
   sleep,
@@ -19,6 +17,7 @@ const {
   run,
   PROJECT,
 } = require('./browser-common.cjs');
+const newTabMenu = require('./new-tab.cjs');
 const fs = require('fs');
 const path = require('path');
 
@@ -26,7 +25,7 @@ const path = require('path');
 const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
 
 const steps = async (p, d) => {
-  const { js, wc, press } = p;
+  const { js, wc, press, pick } = p;
   const hits = [];
   const server = require('http').createServer((q, res) => {
     hits.push(q.url);
@@ -40,8 +39,8 @@ const steps = async (p, d) => {
   const host = `127.0.0.1:${server.address().port}`;
   const url = (path) => `http://${host}/${path}`;
 
-  const strip = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
-  const current = () => js("(document.querySelector('#tabs .tab.on') || {}).dataset?.sid || ''");
+  const strip = () => js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
+  const current = () => js("(document.querySelector('#list .term.on') || {}).dataset?.sid || ''");
   const pane = (sid) => `#panes > .pane[data-sid="${sid}"]`;
   const bar = (sid) =>
     js(`(() => {
@@ -75,9 +74,9 @@ const steps = async (p, d) => {
     if (keyCode) key(wc, keyCode);
   };
   /** Opens the item "Browser" of "+" and waits for the tab; its sid. */
-  const newTab = async (selector = '#addBrowser') => {
+  const newTab = async () => {
     const before = await strip();
-    await press(selector);
+    await pick('addBrowser');
     const now = await settled(strip, (o) => o.length === before.length + 1);
     return now.find((sid) => !before.includes(sid)) || '';
   };
@@ -98,25 +97,21 @@ const steps = async (p, d) => {
   // B12, the two places of "Browser": the item, read with the menu of "+" open, and the button of the strip (its `hidden`,
   // which the looks Kermach and Termius show by).
   const places = async () => {
-    await press('#plus');
-    await sleep(200);
+    const menu = await js(newTabMenu.items);
     const got = await js(`(() => {
-      const items = [...document.querySelectorAll('#adds > *')].filter((x) => !x.hidden).map((x) => x.id);
       const button = document.getElementById('tbBrowser');
-      return { items, button: !!button && !button.hidden, title: button ? button.title : '',
-        label: (document.getElementById('addBrowser') || {}).textContent || '' };
+      return { button: !!button && !button.hidden, title: button ? button.title : '' };
     })()`);
-    await press('#plus');
-    return got;
+    const items = menu.filter((x) => !x.in).map((x) => x.id);
+    return { items, ...got, label: menu.find((x) => x.id === 'addBrowser')?.name || '' };
   };
-  /** The first item after the divider of "+", past "Agents" of the machine, which may be there or not. */
-  const afterDivider = (items) =>
-    items.slice(items.indexOf('addsSep') + 1).find((id) => id !== 'addAgents' && id !== 'addsAgents');
+  /** The item after "Terminal", before "Another page" of the other plugins. */
+  const afterShell = (items) => items.slice(items.indexOf('addShell') + 1, items.indexOf('addPages')).join();
   const first = await places();
   seen('plus', first);
   check(
-    'B12: "Browser" stands first after the divider of "+"',
-    afterDivider(first.items) === 'addBrowser',
+    'B12: "Browser" stands after "Terminal", before "Another page"',
+    afterShell(first.items) === 'addBrowser',
     JSON.stringify(first),
   );
 
@@ -144,7 +139,7 @@ const steps = async (p, d) => {
     bad.message !== '' && bad.message !== emptyBar.message && !bad.view && hits.length === 0,
     JSON.stringify(bad),
   );
-  await press('#addBrowser');
+  await pick('addBrowser');
   const site = (await settled(strip, (o) => o.length === 3)).find((sid) => sid !== shell && sid !== empty) || '';
   await typeAddress(site, `${host}/a`, 'Return');
   const guest = await guestOf(site);
@@ -268,7 +263,7 @@ const steps = async (p, d) => {
   );
   seen('marks of a plain tab', await marksOf('by-open'));
   // Ctrl and a press of the mouse on the link, as the system gives them to the site: a tab in the background.
-  await press(`#tabs .tab[data-sid="${site}"]`);
+  await press(`#list .term[data-sid="${site}"]`);
   await settled(current, (s) => s === site);
   const linkAt = await guest.executeJavaScript(
     "(() => { const r = document.getElementById('blank').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()",
@@ -288,7 +283,7 @@ const steps = async (p, d) => {
     JSON.stringify({ behind, stayed, site }),
   );
   // The parent "For the agent" that the person opened gives the child nothing.
-  await press(`#tabs .tab[data-sid="${site}"]`);
+  await press(`#list .term[data-sid="${site}"]`);
   await press2(site, 'agent');
   await guest.executeJavaScript("window.open('/child-of-person'); 0", true);
   const ofPerson = await until(() => marksOf('child-of-person'));
@@ -313,7 +308,7 @@ const steps = async (p, d) => {
     JSON.stringify(ofAgent),
   );
   // The parent "Only for me".
-  await press(`#tabs .tab[data-sid="${byOpen}"]`);
+  await press(`#list .term[data-sid="${byOpen}"]`);
   await press2(byOpen, 'human');
   await sleep(300);
   const mineGuest = await guestOf(byOpen);
@@ -344,9 +339,9 @@ const steps = async (p, d) => {
   );
 
   // B11. The keys of the window pressed inside a site.
-  await press(`#tabs .tab[data-sid="${site}"]`);
-  await press(`#tabs .tab[data-sid="${shell}"]`);
-  await press(`#tabs .tab[data-sid="${site}"]`);
+  await press(`#list .term[data-sid="${site}"]`);
+  await press(`#list .term[data-sid="${shell}"]`);
+  await press(`#list .term[data-sid="${site}"]`);
   await settled(current, (s) => s === site);
   guest.focus();
   guest.sendInputEvent({ type: 'keyDown', keyCode: 'Control', modifiers: ['control'] });
@@ -359,14 +354,14 @@ const steps = async (p, d) => {
     recent === shell,
     JSON.stringify({ recent, shell, site }),
   );
-  await press(`#tabs .tab[data-sid="${site}"]`);
+  await press(`#list .term[data-sid="${site}"]`);
   await settled(current, (s) => s === site);
   const all = await strip();
   const at = all.indexOf(site);
   guest.focus();
   key(guest, 'PageDown', ['control']);
   const next = await settled(current, (s) => s === all[at + 1]);
-  await press(`#tabs .tab[data-sid="${site}"]`);
+  await press(`#list .term[data-sid="${site}"]`);
   await settled(current, (s) => s === site);
   guest.focus();
   key(guest, 'PageUp', ['control']);
@@ -379,8 +374,8 @@ const steps = async (p, d) => {
   );
   // The person leaves the window with Ctrl held, and the walk has come to a site (t154, #374). The window is hidden, so the
   // system does not say it: the window's own `blur` is emitted here, and main and the page do the rest.
-  await press(`#tabs .tab[data-sid="${site}"]`);
-  await press(`#tabs .tab[data-sid="${shell}"]`);
+  await press(`#list .term[data-sid="${site}"]`);
+  await press(`#list .term[data-sid="${shell}"]`);
   await settled(current, (s) => s === shell);
   const walking = () =>
     js(
@@ -404,7 +399,7 @@ const steps = async (p, d) => {
     reached === site && inSite && listed && returned === shell && !stays,
     JSON.stringify({ reached: reached === site, inSite, open: listed, returned: returned === shell, stays }),
   );
-  await press(`#tabs .tab[data-sid="${fromTerminal}"]`);
+  await press(`#list .term[data-sid="${fromTerminal}"]`);
   await settled(current, (s) => s === fromTerminal);
   const lastGuest = await guestOf(fromTerminal);
   await loaded(lastGuest, url('from-terminal'));
@@ -421,7 +416,7 @@ const steps = async (p, d) => {
   await js(
     `window.kermach.plugin.call('browser', 'browser:marks-set', { marks: [{ url: '${url('a')}', title: 'a', folder: 'f1' }], folders: [{ id: 'f1', name: 'folder' }] }).then(() => 0)`,
   );
-  await press(`#tabs .tab[data-sid="${site}"]`);
+  await press(`#list .term[data-sid="${site}"]`);
   // The window that wrote is not told of its own bookmarks; the other windows are. So the window is opened again below.
   await until(async () => siteTabs().length === (await strip()).length - 2);
   const keptOrder = await strip();
@@ -429,9 +424,7 @@ const steps = async (p, d) => {
   wc.reload();
   await sleep(500);
   const again = await until(() =>
-    js(
-      `(${OLD} || document.documentElement.hasAttribute('data-ready')) && !!document.getElementById('addBrowser') && document.querySelectorAll('#tabs .tab').length > 1`,
-    ),
+    js(`${newTabMenu.ready} && document.querySelectorAll('#list .term[data-sid]').length > 1`),
   );
   const restored = await settled(strip, (o) => o.length === keptOrder.length - 1);
   seen('after the window opens again', { saved: keptTabs, order: restored.map((s) => keptOrder.indexOf(s)) });
@@ -440,7 +433,7 @@ const steps = async (p, d) => {
     !!again && restored.join() === keptOrder.filter((s) => s !== empty).join() && restored.indexOf(site) === 1,
     JSON.stringify({ keptOrder, restored, keptTabs }),
   );
-  await press(`#tabs .tab[data-sid="${site}"]`);
+  await press(`#list .term[data-sid="${site}"]`);
   await until(() => press(`${pane(site)} .bmarks .bfold`));
   const folder = () =>
     js(`(() => { const b = document.querySelector('${pane(site)} .bfoldbox'); return !!b && !b.hidden; })()`);
@@ -455,9 +448,10 @@ const steps = async (p, d) => {
   await loaded(siteGuest, url('b'));
   await siteGuest.executeJavaScript("document.getElementById('i').value = 'kept'");
   const words = () =>
-    js(`(() => {
+    js(`(async () => {
       const p = document.querySelector('${pane(site)}');
-      return { item: document.getElementById('addBrowser').textContent, button: document.getElementById('tbBrowser').title,
+      const menu = await ${newTabMenu.items};
+      return { item: menu.find((x) => x.id === 'addBrowser').name, button: document.getElementById('tbBrowser').title,
         address: p.querySelector('input').placeholder, back: p.querySelector('[data-b="back"]').title };
     })()`);
   // Russian is set, not taken from the system: a runner of CI has an English one.
@@ -508,31 +502,26 @@ const steps = async (p, d) => {
   seen('on again', { places: back2, tabs: left.length });
   check(
     'B12: turned on again, "Browser" is back in "+", with no site tab',
-    afterDivider(back2.items) === 'addBrowser' && left.join() === shell,
+    afterShell(back2.items) === 'addBrowser' && left.join() === shell,
     JSON.stringify({ back2, left }),
   );
-  // The button of the strip is drawn by the looks Kermach and Termius only: its size, and its place beside "+" and "Layout".
+  // The button of the strip, between the name of the tab and "Layout": it is there, and it lies on neither.
   const place = () =>
     js(`(() => {
       const box = (id) => document.getElementById(id).getBoundingClientRect();
-      const plus = box('plus'), b = box('tbBrowser'), layout = box('layoutBtn');
-      return { size: [b.width, b.height].map(Math.round), freeBefore: Math.round(b.left - plus.right),
+      const name = box('curTab'), b = box('tbBrowser'), layout = box('layoutBtn');
+      return { shown: b.width > 0 && b.height > 0, freeBefore: Math.round(b.left - name.right),
         toLayout: Math.round(layout.left - b.right), sameRow: Math.abs(layout.top + layout.height / 2 - b.top - b.height / 2) < 2 };
     })()`);
   for (const ui of ['termius', 'kermach']) {
     await js(`window.kermach.settings.set({ ui: '${ui}' }).then(() => 0)`);
     await until(() => js(`document.documentElement.dataset.ui === '${ui}'`));
     const button = await until(() => p.middle('#tbBrowser'), 20);
-    const where = button && (await settled(place, (x) => x.size[0] === 30));
+    const where = button && (await settled(place, (x) => x.shown));
     seen(`the button in the look ${ui}`, where);
     check(
-      `B12: in the look ${ui} the button "Browser" stands at the right of the strip, right before "Layout"`,
-      !!where &&
-        where.size.join() === '30,30' &&
-        where.freeBefore > 40 &&
-        where.toLayout >= 0 &&
-        where.toLayout <= 8 &&
-        where.sameRow,
+      `B12: in the look ${ui} the button "Browser" stands after the name of the tab, before "Layout", and lies on neither`,
+      !!where && where.shown && where.freeBefore >= 0 && where.toLayout >= 0 && where.sameRow,
       JSON.stringify(where),
     );
   }
@@ -545,15 +534,14 @@ const steps = async (p, d) => {
     !!button && byButton.length === 2,
     JSON.stringify({ button, byButton }),
   );
-  await js("window.kermach.settings.set({ ui: 'studio' }).then(() => 0)");
   // B2. A click with the mouse on an address in a terminal: the menu asks where, and "in the browser of the program" opens
   // a site tab. The address is the first line of the screen.
   const linked = await d.tab('links', 'shell', {
     args: ['-e', `console.log(${JSON.stringify(url('clicked'))});console.log('ready');setInterval(()=>{},1e6)`],
   });
   const screen = `${pane(linked)} .xterm-screen`;
-  await until(() => js(`!!document.querySelector('#tabs .tab[data-sid="${linked}"]')`));
-  await press(`#tabs .tab[data-sid="${linked}"]`);
+  await until(() => js(`!!document.querySelector('#list .term[data-sid="${linked}"]')`));
+  await press(`#list .term[data-sid="${linked}"]`);
   await until(() => p.middle(screen));
   await sleep(500);
   const corner = await js(
@@ -586,10 +574,10 @@ const steps = async (p, d) => {
     args: ['-e', `console.log(${JSON.stringify(names.join('\n'))});console.log('ready');setInterval(()=>{},1e6)`],
   });
   const docScreen = `${pane(docs)} .xterm-screen`;
-  await until(() => js(`!!document.querySelector('#tabs .tab[data-sid="${docs}"]')`));
+  await until(() => js(`!!document.querySelector('#list .term[data-sid="${docs}"]')`));
   /** The mouse on the second cell of the row that reads `name`, as a hand: there, and whether the row is a link. */
   const hover = async (name) => {
-    await press(`#tabs .tab[data-sid="${docs}"]`);
+    await press(`#list .term[data-sid="${docs}"]`);
     await until(() => p.middle(docScreen));
     const screen = await until(() =>
       js(`window.KermachTermBuffer(${JSON.stringify(docs)}).then((r) => {

@@ -5,7 +5,7 @@ framework). Describes what *is*, not what should be. Since the cutover (ADR 0005
 Effect daemon: sections 3 and 4 describe it, section 13 lists what migrations 02 and 03 added around the app, and
 section 14 is the map of the daemon (S11 of plan 03, 12.12.2026). Section 15 is the map of main after Migration 04
 (14.12.2026, `main` after #77), and sections 3, 5 and 7 point at it. Section 16 is the map of the new pages of Migration 05
-(23.12.2026). The other sections are the baseline of v1.0.9; they still hold for the legacy pages and the plugins' own code.
+(23.12.2026; the legacy pages went in its step S10). The other sections are the baseline of v1.0.9; they still hold for the plugins' own code.
 
 ## 1. What the product actually is
 
@@ -96,8 +96,8 @@ flowchart LR
 ## 4. Daemon protocol (`daemon/protocol.js`)
 
 The wire of v1.0.9, unchanged by the cutover: every scenario talks to the daemon through the client of the app,
-`daemon/client.js`, on both daemons, and `test/golden/scenarios/cross-version.test.mts` lets the two daemons replace
-each other on one data folder.
+`daemon/client.js`, and the installer smoke (`build/smoke-install.cjs`) updates the published 1.0.9 while its legacy daemon
+runs with a tab open.
 
 - Transport: Windows named pipe `\\.\pipe\kermach-<user>`, in channel `next` `kermach-next-<user>` (Unix socket on
   macOS), JSON object per line.
@@ -134,8 +134,8 @@ The modules of v1.0.9, now `.ts` files of the same names; `terminals` is split (
 
 ## 6. Renderer
 
-This section is the legacy pages (`renderer/index.html`, `renderer/projects.html`), which stable loads and which are still in
-the tree. Channel `next` loads the new pages of section 16.
+This section is the legacy pages (`renderer/index.html`, `renderer/projects.html`) as they were. Migration 05 removed them in
+S10; the pages of the program are those of section 16.
 
 - No framework. Each page is an IIFE that reads `window.kermach`, builds DOM with
   `createElement`/`innerHTML` template strings (manual `esc()` escaping) and `onclick`/`addEventListener`.
@@ -147,7 +147,7 @@ the tree. Channel `next` loads the new pages of section 16.
 
 ## 7. Plugin system
 
-On the new project page the same plugin interface is hosted by `renderer/next/src/plugins/` (section 16).
+Since Migration 05 the project window hosts the plugins in `renderer/next/src/plugins/` (section 16).
 
 A plugin is a folder with `plugin.json` (`name`, `window`, optional `main`, `enabled`, `lang`).
 
@@ -169,7 +169,8 @@ A plugin is a folder with `plugin.json` (`name`, `window`, optional `main`, `ena
 
 All in `%APPDATA%\Kermach` (or portable `data\` beside the exe), JSON files written ad hoc:
 `settings.json`, `projects.json`, `sessions.json` (daemon), `tabs/<id>.json`, `tabs/<id>.layout.json`,
-`windows.json`, `telegram.json`, `hooks-settings.json`, `claude-rate-limits.json`, `credits/journal.jsonl`,
+`windows.json`, `telegram.json`, `hooks-settings.json`, `claude-rate-limits.json`, `credits/journal.jsonl`, `credits/projects/<sha1>.json`,
+`credits/sent/<sha1>/cN.json`,
 `plugins-data/<id>/…`, logs in `logs/`. Per-project data in `<project>/.kermach/` — notably
 `.kermach/roadmap/` (markdown cards with a header format, `FORMAT.md`), which agents edit directly and
 Kermach **polls** for changes.
@@ -232,7 +233,9 @@ removed `daemon/daemon.js` from the app.
   runs beside the stable app and shares nothing with it (`docs/channel-next.md`).
 - **Tests** (`test/`): scenarios on a real daemon and pty (`golden/scenarios`, harness `golden/harness.ts`), the
   maintainer's checks (`golden/ported`), unit tests (`unit`), app smoke (`smoke`; CI runs it in parallel legs, `smoke/legs.cjs`, and `pnpm run test:smoke` in
-  one row). The scenarios run against both daemons.
+  one row). The scenarios run in Node and in Electron-as-Node.
+  `pnpm run test` runs the scenarios, `unit`, `domain` and `main-domain` in one row; CI runs the same files in parts
+  (`test/parts.cjs`) and checks them together (`test/suite.mts`, the job `suite`).
 - **The daemon** (`daemon/next/`, bundled to `dist/daemon-next.cjs`), the only one since the cutover (ADR 0005);
   `daemonEntry()` in `daemon/client.js` names the file. It was built beside legacy as a second daemon and chosen per
   channel until 11.12:
@@ -242,7 +245,7 @@ removed `daemon/daemon.js` from the app.
   | `main.ts`, `Daemon.ts` | entry and wiring; the daemon program: pipe, channel key, hello, hook receiver, one queue of signals applied by one fiber, shutdown |
   | `core/` | pure code: a tab as data (`tab.ts`) and as one function (`update.ts`: a tab, a message and the facts of the turn give a new tab and commands), the rules of a tab by group (life, sleep, wake, warm, agent state, Codex turn line, input, title, redraw), hook parsers, input field, tab environment, pty arguments, meta merge, constants of states |
   | `domain/` | `Tab.ts` — a tab at work: holds the record, runs the commands of `update` (the one interpreter); `TabShell.ts` — what of a tab is not data: the process, the copy of the screen, the subscribers; `TabRuntime.ts` — the Scope of a tab with its timers; hook handling |
-  | `infra/` | `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig`, `HookFiles`, `Pty`, `Screen` and `keep-cursor` (xterm is touched here only), `TabFiles`, `PipeServer`, `HookServer` — what touches the system, with fakes in unit and domain tests |
+  | `infra/` | `Log`, `ProcessTree`, `Rename`, `SessionStore`, `DaemonConfig`, `HookFiles`, `Pty`, `Screen` and `keep-cursor` (xterm is touched here only), `TabFiles`, `PipeServer`, `HookServer` — what touches the system, with fakes in unit and domain tests |
 
   Of the weak spots in section 12 the daemon addresses 1 and, in part, 3 and 4 for the daemon only: the
   process tree kill and the sessions file have one owner each and tests; outside `infra/` there is no empty catch,
@@ -313,8 +316,8 @@ requires the same helpers built one file each into `daemon/<name>.js` (`build/pa
 `claude-statusline.js` and `codex-hook.js` in `daemon/` as the scripts the agents run; both are built from
 `daemon/src/*.ts` too.
 The wire — the pipe protocol, the hook bodies, `sessions.json`, the files of the data folder — is the one of
-section 4 and section 8, unchanged; `test/golden/scenarios/cross-version.test.mts` runs both daemons on one data
-folder.
+section 4 and section 8, unchanged; the installer smoke (`build/smoke-install.cjs`) lets it take over the data folder of
+a running 1.0.9.
 
 **Where it differs from legacy on purpose**: `docs/divergence-register.md`, D-001…D-013. **What is known and
 left**: `docs/port-gaps.md`; one value for the whole model (`docs/daemon-core-design.md` §2) is not built; a quiet
@@ -430,16 +433,12 @@ lines. The build output is `renderer/dist/`, ignored by git.
 | `terminal/` | the terminal island |
 | `plugins/` | the host of the plugins |
 
-**Which page a window loads** (`main/pages.ts`). The choice is per window: the switch `--pages` of the launch, then `pages`
-in `settings.json`, then the default of the channel. No environment variable selects it. Today:
+**Which page a window loads** (`main/pages.ts`). Each window has one page, the same in channel `next` and in stable: the
+projects window `dist/projects.html`, the project window `dist/project.html`. The key `pages` of `settings.json` and the switch
+`--pages` chose between these and the legacy pages until S10; they do nothing now, and main says so in one line of the
+journal (D-069).
 
-| Window | Channel `next` | Stable |
-|---|---|---|
-| projects | new (`dist/projects.html`) | legacy (`projects.html`) |
-| project | new (`dist/project.html`) | legacy (`index.html`) |
-
-The new pages load from the scheme `kermach-app://app` only. `main/sender.ts` answers them from there and the two legacy
-pages, and no other file.
+The pages load from the scheme `kermach-app://app` only. `main/sender.ts` answers them from there, and no other file.
 
 **The start of a new page** (`mount.ts`). The body stays hidden until the root is mounted: the adapter's services, then the
 shared layer (one `settings:first` read: the look, the language, the icons, the settings), the root, `data-ready`. A failed
@@ -451,7 +450,7 @@ first read mounts with the defaults.
   `{ error }` from the success onto the error channel (`Denied | IpcError`); `lift.typecheck.ts` proves the types.
 - `call.ts`: one call. A read whose invoke was rejected is tried twice more, 100 ms apart; a write never.
 - `events.ts`: one subscription per event channel, removed with its scope. A coarse «ask again» event invalidates by key.
-- `term-stream.ts`: `term:data` split by tab. The event `term:attached`, sent by main only to a new page, says where the
+- `term-stream.ts`: `term:data` split by tab. The event `term:attached`, sent by main only to these pages, says where the
   old output ends before a snapshot.
 - `raw.ts`: what the plugin host sees, with main's answers as they come.
 
@@ -467,10 +466,11 @@ Hidden tabs keep streaming. `webgl.ts` gives a WebGL context to tabs on the scre
 of `plugins:list`; `host.ts` and `caps.ts` are the host and the capabilities; `places.ts` mounts the places at the bottom,
 on the right and at the foot of the left panel; `pages.ts` the page tabs; `browser-host.ts` the richer host of the
 browser's window part, whose own code did not change; `own.ts` runs a user plugin in its Worker
-(`renderer/plugin-worker.js`, the same for both pages).
+(`renderer/plugin-worker.js`).
 
-**CSS.** The new pages link the same sheets as the legacy ones (`renderer/theme.css`, `renderer/ui.css`);
-the rules that lived in the legacy HTML and JavaScript are copies in `renderer/next/src/`.
+**CSS.** The pages link the sheets of `renderer/` (`renderer/theme.css`, `renderer/ui.css`), which the plugins' own windows
+use too. The rules that lived in the HTML and the JavaScript of the legacy pages are in `renderer/next/src/`; since S10 that is
+their only copy.
 
 **The build.** `pnpm run build` is `vp pack` (main) and then `vp build -c renderer/next/vite.config.ts` (the two pages, ES
 modules, no source maps). `build/stage.mts` ships `renderer/dist/` and not `renderer/next/` (`build/app-files.mts`). In a
@@ -478,12 +478,21 @@ working tree `build/stale-build.cjs` says when `renderer/dist/` is missing or ol
 the installed app has no such check.
 
 **The workbench.** `pnpm run workbench` (`renderer/next/vite.dev.config.ts`) serves the screens over the fake bridge on
-loopback, with Effect UI's devtools and their MCP server. It is never built, and the app's windows never load it.
+loopback, with Effect UI's devtools and their MCP server. It is never built, and the app's windows never load it. Every `Case`
+(`/__workbench/<Component>/<key>`) and both pages are drawn in a theme of the program, Termius Dark unless the address says
+otherwise: `?theme=light` or `?theme=dark`, or the switch at the top of the page, which stays above an open menu or dialog.
+`?bare` takes away the switch and the inspector, for a picture. A section of "Settings" is drawn inside the dialog it has in
+the program, with the title and the list of the sections left empty (`vite.dev.sheets.ts`). The theme is that of
+`main/ui-themes.ts`, put on `<html>` by `renderer/next/src/workbench-setup.ts` and into the registry of a `Case` by `casePage`
+of `workbench-theme.ts`: a `Case` with a component that reads atoms takes its layer from there.
 
 **Checks.**
 - Unit and component tests `test/unit/renderer-*.test.mts`; `renderer-adapter-only.test.mts` holds the one reader of the
   bridge.
-- The transcript sessions with a twin in `test/transcripts/next/` run a second time on the new pages (the step after the
-  legacy run in the job `transcripts`).
-- The window checks of the new pages are in `test/smoke/` (`run-pages.cjs` and its phases).
+- The transcript sessions run by their twins in `test/transcripts/next/` (the job `transcripts`). The baselines are the
+  records of 1.1.1 on the legacy pages.
+- The window checks of the pages are in `test/smoke/` (`run-pages.cjs` and its phases).
+- What the legacy pages answered is kept as data in `test/fixtures/legacy-pages/`; the unit tests hold the pages to it. What a
+  person reads in a window at each step, and what the step asks of main, is in `test/fixtures/window-smoke/`; the window checks
+  hold the pages to it. Nothing of the look is there.
 - `renderer/next` is type-checked as strict by `scripts/typecheck.cjs`.

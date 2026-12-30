@@ -3,10 +3,10 @@
 // autostart or the Task Scheduler. One build per reboot, alternating: 1.1.1, 1.2.0, 1.1.1, 1.2.0, 1.1.1, 1.2.0 — both
 // use the same Electron binary, so only the first build started after a reboot finds Electron cold.
 //
-//   node scripts/perf-reboot.cjs [--dir <folder>] [--any-boot]
+//   node scripts/perf-reboot.cjs --dir <folder> [--any-boot]
 //
-// <folder> (default D:\AI-PROJECTS\Kermach\s10-proof\reboot) holds apps\v111 and apps\main (two staged apps of
-// channel next, copies of out/stage/app) and gets one sample-N.json per run. Each run:
+// <folder> has to be named. It holds apps/v111 and apps/main (two staged apps of channel next, copies of out/stage/app)
+// and gets one sample-N.json per run. Each run:
 //   1. refuses when a sample of this boot is there already (a second run after one reboot would be warm; --any-boot
 //      turns that off, for a test of the script) or when six samples are there;
 //   2. waits until the machine has been up 120 s and its processor is idle (≤ 25 % twice, 5 s apart; at most 3 min);
@@ -15,28 +15,34 @@
 //      Kermach and its data are never touched;
 //   4. writes sample-N.json; at the sixth prints the medians and the limit (1.2.0 ≤ 1.1.1 × 1.10) and writes
 //      summary.txt.
-// KERMACH_PERF_STOP=<file> (default D:\TERMINALUS\СТОП-НАГРУЗКА.txt): when that file exists nothing is run.
+// KERMACH_PERF_STOP=<file>: when that file exists nothing is run (a load flag).
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+// Everything of this run goes into one temporary folder, removed when this process ends.
+require('../test/own-temp.cjs').ownTemp();
 
 const argv = process.argv.slice(2);
-const opt = (name, fallback) => {
-  const i = argv.indexOf(`--${name}`);
-  return i < 0 ? fallback : argv[i + 1];
-};
-const DIR = path.resolve(opt('dir', 'D:\\AI-PROJECTS\\Kermach\\s10-proof\\reboot'));
-const ANY_BOOT = argv.includes('--any-boot');
-const STOP = process.env.KERMACH_PERF_STOP || 'D:\\TERMINALUS\\СТОП-НАГРУЗКА.txt';
-const TURNS = ['v111', 'main', 'v111', 'main', 'v111', 'main'];
-const LIMIT = 1.1;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fail = (m) => {
   console.error(`perf-reboot: ${m}`);
   process.exit(2);
 };
+const at = argv.indexOf('--dir');
+const dir = at < 0 ? '' : argv[at + 1];
+if (!dir || dir.startsWith('--'))
+  fail(
+    'name the folder of the samples: node scripts/perf-reboot.cjs --dir <folder> [--any-boot]\n' +
+      '  <folder> holds the two staged apps, apps/v111 and apps/main, and gets a sample-N.json per run.\n' +
+      '  KERMACH_PERF_STOP=<file>: when that file exists nothing is run (not set: no such file is looked for).',
+  );
+const DIR = path.resolve(dir);
+const ANY_BOOT = argv.includes('--any-boot');
+const STOP = process.env.KERMACH_PERF_STOP || '';
+const TURNS = ['v111', 'main', 'v111', 'main', 'v111', 'main'];
+const LIMIT = 1.1;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const ps = (cmd) =>
   spawnSync('powershell.exe', ['-NoProfile', '-Command', cmd], { encoding: 'utf8', windowsHide: true }).stdout.trim();

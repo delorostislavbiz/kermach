@@ -1,5 +1,5 @@
 // The Electron edge of the settings (main/settings.ts, Migration 04 part B, item 14): the system language, the pages
-// and windows the zoom and the theme go to, the system look and the macOS accent, and the folder picker. Electron is
+// and windows the zoom and the theme go to, the system look, and the folder picker. Electron is
 // taken at the call, as settings.ts took it from its import: the probes that load settings.js under Node with an
 // Electron of their own (Module._load) give it to this file the same way, and the transcript recorder's replaced
 // dialog methods are the ones called.
@@ -24,10 +24,6 @@ export const host: SettingsHost = {
   },
   onSystemLook: (fn) => {
     electron().nativeTheme.on('updated', fn);
-  },
-  accentColor: () => electron().systemPreferences.getAccentColor(),
-  onAccent: (fn) => {
-    electron().systemPreferences.on('accent-color-changed', fn);
   },
   pickFolder: (from, ask) => {
     const { BrowserWindow, dialog } = electron();

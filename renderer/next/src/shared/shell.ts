@@ -11,6 +11,7 @@ import { Bridge } from '../adapter/bridge.ts';
 import { call } from '../adapter/call.ts';
 import { EventHub } from '../adapter/events.ts';
 import { firstReadOf, type Page } from '../first-read.ts';
+import { rememberPresses } from './give-back.ts';
 import { installGlobals } from './globals.ts';
 import { isMac } from './keys.ts';
 import { langAtom, translator, type LangValue } from './i18n.ts';
@@ -56,6 +57,7 @@ export const startShell = (page: Page) =>
     const hidden = (): void => void root.classList.toggle('k-hidden', document.hidden);
     hidden();
     document.addEventListener('visibilitychange', hidden);
+    rememberPresses(document);
 
     const first = yield* firstReadOf(page);
     // The writer runs once even without a look: data-ui and data-mode are always there.

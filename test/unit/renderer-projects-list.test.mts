@@ -10,7 +10,7 @@ import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { EMPTY, FULL, OLD, ProjectsFrameCases } from '../../renderer/next/src/projects/frame.cases.ts';
 import { QUIET_MS, resorts } from '../../renderer/next/src/projects/order.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
-import { fakeRoot, langOf, LOOKS } from './legacy-page.mts';
+import { fakeRoot, langOf, OLD_LOOK } from './legacy-page.mts';
 
 const PICTURE = `data:image/png;base64,${'A'.repeat(40)}=`;
 const project = (id: string, more: Record<string, unknown> = {}) => ({
@@ -36,7 +36,9 @@ const listOf = (projects: readonly unknown[], more: Record<string, unknown> = {}
   ...more,
 });
 
-const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
+/** `ms` of real time, or of the time of the test where it holds the clock itself (`vi.useFakeTimers`). */
+const sleep = (ms: number) =>
+  Effect.promise(() => (vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(ms) : new Promise((r) => setTimeout(r, ms))));
 type Page = {
   readonly fake: Fake;
   readonly all: (locator: Locator.Locator) => readonly TestHost.TestElement[];
@@ -45,7 +47,7 @@ type Page = {
   readonly click: (id: string) => Effect.Effect<void>;
   /** What each commit since the last call changed on the page. A commit that changed nothing is not a redraw. */
   readonly redraws: () => readonly (readonly string[])[];
-  /** Lets the page work for `ms` of real time, then until nothing is left to do. */
+  /** Lets the page work for `ms` (see `sleep`), then until nothing is left to do. */
   readonly wait: (ms?: number) => Effect.Effect<void>;
 };
 const args = (page: Page, ch: string) => page.fake.calls.filter((c) => c.ch === ch).map((c) => c.args);
@@ -70,7 +72,10 @@ describe('renderer/next: the list of the projects window', () => {
     vi.stubGlobal('document', doc);
     vi.stubGlobal('window', win);
   });
-  afterEach(() => void vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   /** Opens the projects page on the fake bridge. */
   const open = <A,>(handlers: Record<string, FakeHandler>, use: (page: Page) => Effect.Effect<A>) => {
@@ -129,6 +134,8 @@ describe('renderer/next: the list of the projects window', () => {
   });
 
   it('W2: a burst of projects:changed is one question and one redraw (t63)', async () => {
+    // The pause is 250 ms. By the clock of the computer, 100 ms of a busy one can be longer than that.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
     let n = 0;
     await open({ 'projects:list': () => listOf([project('a', { name: `Name ${n++}` })]) }, (page) =>
       Effect.gen(function* () {
@@ -178,6 +185,8 @@ describe('renderer/next: the list of the projects window', () => {
   it('W3: the table: the states in their columns, who runs, what is hidden (t2164)', async () => {
     await open({ 'projects:list': () => FULL }, (page) =>
       Effect.sync(() => {
+        // The column of the folders is there only when there is room, so its word is in no record of the smoke checks.
+        expect(['nc', 'p'].map((c) => page.text(Locator.className(c))[0])).toEqual(['Project', 'Folder']);
         expect(page.text(Locator.className('hw'))).toEqual(['Waiting', 'Working', 'Done', 'Background', 'Agents']);
         expect(classes(page.all(Locator.testId('projects.row')))).toEqual([
           'row trow need',
@@ -217,6 +226,7 @@ describe('renderer/next: the list of the projects window', () => {
           'D:/work/',
           'shop',
         ]);
+        expect(page.all(Locator.className('p')).map((p) => p.attrs['title'])[1]).toBe('D:/work/shop');
         expect(page.one('projects.list').attrs['class']).toBe('tbl');
       }),
     );
@@ -258,6 +268,8 @@ describe('renderer/next: the list of the projects window', () => {
         expect(args(page, 'projects:mode')).toEqual([['tiles']]);
         expect(args(page, 'projects:list')).toHaveLength(1);
         expect(classes(page.all(Locator.testId('projects.row')))[0]).toBe('tile ktile need');
+        const hidden = page.all(Locator.className('bg'))[0]!;
+        expect([Locator.textOf(hidden), hidden.attrs['title']]).toEqual([' · 2 in background', '2 in background']);
         expect([page.one('projects.list').attrs['class'], page.one('projects.view-tiles').attrs['class']]).toEqual([
           'tl',
           'on',
@@ -406,7 +418,7 @@ describe('renderer/next: the list of the projects window', () => {
         const own = () => page.all(Locator.attr('data-own', icon.id)).length;
         expect([page.text(Locator.testId('projects.total')), own()]).toEqual([['2 projects'], 0]);
         expect(page.all(Locator.className('trow'))).toHaveLength(2);
-        now = { look: LOOKS.find(([name]) => name.startsWith('studio'))?.[1], dict: langOf('uk'), tabIcons: [] };
+        now = { look: OLD_LOOK, dict: langOf('uk'), tabIcons: [] };
         page.fake.fire('settings:changed', { uiZoom: 100, plugins: {}, agents: {} });
         yield* page.wait();
         expect(page.text(Locator.testId('projects.total'))).toEqual(['2 проєкти']);

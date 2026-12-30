@@ -20,6 +20,8 @@ note('запуск');
 app.on('quit', () => note('quit'));
 app.on('browser-window-created', (_e, w) => {
   w.webContents.once('did-finish-load', () => note(`окно: ${w.getTitle()}`));
+  // [kermach-next] The new page sets its Russian title after it has loaded.
+  w.on('page-title-updated', (_e2, title) => note(`окно: ${title}`));
   w.on('closed', () => note('окно закрыто'));
 });
 setTimeout(() => { note('не уложилась в 60 с'); app.exit(1); }, 60000);
@@ -29,7 +31,9 @@ let held = 0;
 app.whenReady().then(async () => {
   for (let i = 0; i < 200; i++) {
     const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && x.getTitle() === 'Kermach — Проекты');
-    if (w && !w.webContents.isLoading()) {
+    // [kermach-next] The window of the new page has its title before its page: main first takes the snapshot of the old
+    // localStorage in a hidden window (t1409). Closed then, it would leave that window to open after it.
+    if (w && w.webContents.getURL() && !w.webContents.isLoading()) {
       note('окно «Проекты» открыто');
       try { fs.unlinkSync(CLOSE); mine = true; } catch {}
       if (!mine) return;

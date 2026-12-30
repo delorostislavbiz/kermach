@@ -1,0 +1,110 @@
+{
+  "hideCmdSecrets: curl -H \"Authorization: Bearer abc123def\" https://x.y/v1": "curl -H \"Authorization: Bearer [REDACTED:заголовок]\" https://x.y/v1",
+  "hideCmdSecrets: curl -u admin:hunter2 https://x.y": "curl -u admin:[REDACTED:пароль] https://x.y",
+  "hideCmdSecrets: docker run -u 1000:1000 image": "docker run -u 1000:1000 image",
+  "hideCmdSecrets: tool --token none --password через": "tool --token none --password через",
+  "hideCmdSecrets: MY_TOKEN=s3cr3tvalue node app.js": "MY_TOKEN=[REDACTED:заголовок] node app.js",
+  "hideCmdSecrets: curl \"https://x.y/v1?key=zzz999&page=2\"": "curl \"https://x.y/v1?key=[REDACTED:адрес]&page=2\"",
+  "hideCmdSecrets: {\"api-key\": \"k-12345 with space\"}": "{\"api-key\": \"[REDACTED:заголовок]\"}",
+  "hideCmdSecrets: mysql --password=p4ss -h host": "mysql --password=[REDACTED:заголовок] -h host",
+  "hideCmdSecrets: echo secret: string": "echo secret: string",
+  "hideCmdSecrets: обычная команда без секретов": "обычная команда без секретов",
+  "cmdSecretValues: curl -H \"Authorization: Bearer abc123def\" https://x.y/v1": [
+    "abc123def"
+  ],
+  "cmdSecretValues: curl -u admin:hunter2 https://x.y": [
+    "hunter2"
+  ],
+  "cmdSecretValues: docker run -u 1000:1000 image": [],
+  "cmdSecretValues: tool --token none --password через": [],
+  "cmdSecretValues: MY_TOKEN=s3cr3tvalue node app.js": [
+    "s3cr3tvalue"
+  ],
+  "cmdSecretValues: curl \"https://x.y/v1?key=zzz999&page=2\"": [
+    "zzz999"
+  ],
+  "cmdSecretValues: {\"api-key\": \"k-12345 with space\"}": [
+    "k-12345withspace"
+  ],
+  "cmdSecretValues: mysql --password=p4ss -h host": [
+    "p4ss"
+  ],
+  "cmdSecretValues: echo secret: string": [],
+  "cmdSecretValues: обычная команда без секретов": [],
+  "askOf: Готово. Так оставить или взять": "Готово. Так оставить или взять другой вариант?",
+  "askOf: Первый абзац.\n\nВторой абзац: в": "Второй абзац: всё сделано. Продолжать?",
+  "askOf: Вопросов нет.": "",
+  "askOf: Что дальше? Ничего.": "",
+  "askOf: Сделал **так**. Подходит?**": "Сделал **так**. Подходит?**",
+  "talkOf Stop: Готово. Так оставить или взять": {
+    "key": "reply",
+    "text": "Готово. Так оставить или взять другой вариант?",
+    "ask": "Готово. Так оставить или взять другой вариант?"
+  },
+  "talkOf Stop: Первый абзац.\n\nВторой абзац: в": {
+    "key": "reply",
+    "text": "Первый абзац. Второй абзац: всё сделано. Продолжать?",
+    "ask": "Второй абзац: всё сделано. Продолжать?"
+  },
+  "talkOf Stop: Вопросов нет.": {
+    "key": "reply",
+    "text": "Вопросов нет."
+  },
+  "talkOf Stop: Что дальше? Ничего.": {
+    "key": "reply",
+    "text": "Что дальше? Ничего."
+  },
+  "talkOf Stop: Сделал **так**. Подходит?**": {
+    "key": "reply",
+    "text": "Сделал **так**. Подходит?**",
+    "ask": "Сделал **так**. Подходит?**"
+  },
+  "talkOf prompt": {
+    "key": "prompt",
+    "text": "привет мир"
+  },
+  "talkOf prompt with a secret": {
+    "key": "prompt",
+    "text": "curl -H \"Authorization: Bearer [REDACTED:заголовок]\" https://x.y/v1"
+  },
+  "talkOf prompt longer than 300": {
+    "key": "prompt",
+    "text": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя"
+  },
+  "talkOf empty prompt": null,
+  "talkOf not a string": null,
+  "talkOf another event": null,
+  "talkOf Stop from the transcript": {
+    "key": "reply",
+    "text": "ответ из журнала"
+  },
+  "talkOf with a known value": {
+    "key": "reply",
+    "text": "ключ [REDACTED:из_команды] принят"
+  },
+  "lastReply": "ответ из журнала",
+  "lastReply: not jsonl": "",
+  "lastReply: missing file": "",
+  "lastReply: the last turn has no reply yet": "",
+  "permOf command": {
+    "tool": "Bash",
+    "what": "curl -u admin:[REDACTED:пароль] https://x.y"
+  },
+  "permOf question": {
+    "tool": "AskUserQuestion",
+    "what": "Какой вариант?"
+  },
+  "permOf path": {
+    "tool": "Read",
+    "what": "C:\\x\\y.txt"
+  },
+  "permOf long": {
+    "tool": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+    "what": "a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a "
+  },
+  "permOf known": {
+    "tool": "",
+    "what": "echo [REDACTED:из_команды]"
+  },
+  "permOf another event": {}
+}

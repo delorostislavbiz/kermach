@@ -1,6 +1,6 @@
 {
   "name": "kermach",
-  "version": "1.3.0",
+  "version": "1.5.0",
   "private": true,
   "main": "dist/main/main.js",
   "scripts": {
@@ -16,7 +16,7 @@
     "check:env": "node scripts/check-env.cjs",
     "test": "vp test run",
     "build:daemon": "vp pack && vp build -c renderer/next/vite.config.ts",
-    "test:smoke": "node test/smoke/run.cjs && node test/smoke/run.cjs --pages=projects:next,project:legacy && node test/smoke/run.cjs --pages=projects:next,project:next && node test/smoke/run-update.cjs && node test/smoke/run-theme.cjs && node test/smoke/run-first-picture.cjs && node test/smoke/run-fallback-font.cjs && node test/smoke/run-plugins-pre04.cjs && node test/smoke/run-plugins-pre04.cjs --pages=projects:next,project:next && node test/smoke/run-pages.cjs",
+    "test:smoke": "node test/smoke/run.cjs && node test/smoke/run-update.cjs && node test/smoke/run-theme.cjs && node test/smoke/run-first-picture.cjs && node test/smoke/run-fallback-font.cjs && node test/smoke/run-plugins-pre04.cjs && node test/smoke/run-pages.cjs",
     "test:updater": "node test/smoke/run-updater.mts",
     "dist:win": "node build/stage.mts",
     "dist:stable": "node build/stage.mts --channel stable",
@@ -25,24 +25,24 @@
     "prepare": "effect-tsgo patch --typescript --oxlint --tsrs"
   },
   "dependencies": {
-    "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/addon-unicode11": "0.9.0",
-    "@xterm/addon-webgl": "0.19.0",
     "@xterm/headless": "6.0.0",
-    "@xterm/xterm": "6.0.0",
-    "effect": "^4.2.1",
+    "effect": "^4.2.2",
     "node-pty": "1.2.0-beta.19"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.2.1",
-    "@effect/tsgo": "0.79.0",
-    "@effect/ui-devtools": "4.2.1",
+    "@effect/platform-node": "4.2.2",
+    "@effect/tsgo": "0.80.0",
+    "@effect/ui-devtools": "4.2.2",
     "@types/node": "^24.19.4",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-webgl": "0.19.0",
+    "@xterm/xterm": "6.0.0",
     "electron": "45.8.2",
     "typescript": "7.1.2",
-    "vite-plus": "1.11.1"
+    "vite-plus": "1.12.0"
   },
-  "packageManager": "pnpm@12.30.1",
+  "packageManager": "pnpm@12.31.0",
   "productName": "Kermach"
 }

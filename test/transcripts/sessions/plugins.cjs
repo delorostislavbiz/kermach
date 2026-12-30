@@ -72,6 +72,8 @@ module.exports = {
                 `(() => { const i = document.querySelector('${sel}'); return i ? i.checked : null; })()`,
               );
               if (was === null) throw new Error(`no checkbox for the plugin ${id}`);
+              // On a slow machine git may still be at work here, and main would end it by the list of processes.
+              if (!on) await h.threadsIdle();
               if (was !== on) await h.click(w, sel);
               await h.until(w, `document.querySelector('${sel}').checked === ${on}`, 5000);
             },

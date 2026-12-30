@@ -22,6 +22,7 @@ const { notifyDir, STOP_FILE, LIVE_FILE, jobName, killJob, BATCH_CAP, batchCap, 
 /** How long to wait for a run to exit by itself after "Stop" (t1903): after that the window kills its process tree. */
 const STOP_WAIT_MS = 15000;
 const notify = require('../../dist/main/notify');
+const dirAlive = require('../../dist/main/dir-alive');
 const { execWorker } = require('../../dist/main/exec-worker');
 
 const PAGE = path.join(__dirname, 'window.html');
@@ -176,8 +177,8 @@ function batchFull(i) {
     x.recipeName = recHere ? recHere.name : '';
     x.instruction = String((typeof b.prompt === 'string' && b.prompt.trim()) || (rec && rec.instruction) || '').trim();
     if (b.web === undefined) x.web = !!(rec && rec.web);
-    x.cap = batchCap(i.project);
-    const est = batchEstimate(i.project, cfg, i18n.t);
+    x.cap = batchCap(i.project, c.dataDir);
+    const est = batchEstimate(i.project, c.dataDir, cfg, i18n.t);
     const input = est.input;
     x.instruction = input.instruction;
     x.web = input.web;
@@ -370,7 +371,7 @@ function pollDir(dir, onChange) {
 function watch() {
   const c = /** @type {Ctx} */ (ctx);
   const own = [path.join(c.dataDir, store.RUNS), store.commonRoot(c.dataDir)];
-  const projects = Object.values(store.registry(c.dataDir)).map((r) => r.project).filter(Boolean).map((p) => store.home(p)); // home migrates the old .terminalus folder (t1305)
+  const projects = Object.values(store.registry(c.dataDir)).map((r) => r.project).filter((p) => p && dirAlive.ok(p)).map((p) => store.home(p)); // home migrates the old .terminalus folder (t1305); a silent server: again from onChange
   for (const dir of [...own, ...new Set(projects)]) {
     if (watchers.has(dir)) continue;
     try {
@@ -527,7 +528,9 @@ const CATCH_MS = 60000;
  */
 async function catchUpNow() {
   const c = /** @type {Ctx} */ (ctx);
-  const items = store.list(c.dataDir, projectsOf(c.dataDir).map((p) => p.path));
+  const paths = projectsOf(c.dataDir).map((p) => p.path);
+  await dirAlive.refresh([...paths, ...Object.values(store.registry(c.dataDir)).map((r) => String(r.project || ''))]); // the lines below read the folders
+  const items = store.list(c.dataDir, paths);
   await Promise.all(items.filter((i) => !i.foreign && !i.error && i.cfg && i.on && conditions.pending(c.dataDir, i.id)).map((i) => store.lockStateAsync(c.dataDir, i.id)));
   const done = conditions.catchUp(c.dataDir, items, runNow);
   for (const d of done) if (d.did !== 'wait') log(`догон ${d.id}: ${d.did === 'run' ? 'условия сняты — один прогон' : 'пропуск старше следующего планового — не догоняю'} (${d.why})`);
@@ -627,8 +630,8 @@ function register(c) {
   store.mainProcess(changed);
   // The first description hash for records enabled before t1973: the version on disk now is approved (the card's decision, store.adopt).
   try { const got = store.adopt(c.dataDir); if (got.length) log(`первый хэш описания (записи до t1973): ${got.join(', ')}`); } catch (e) { log(`первый хэш описания не записан: ${e instanceof Error ? e.message : e}`); }
-  // A project's network folder answered differently (t1300): store.list skipped its automations, so tell the windows "changed".
-  require('../../dist/main/dir-alive').onChange(() => changed());
+  // A project's network folder answered differently (t1300): store.list skipped its automations, so tell the windows "changed", and watch() skipped its runs.
+  dirAlive.onChange(() => { watch(); changed(); });
   watch();
   toastsSoon(); // requests left from the previous start are deleted without showing
   inQueue(moveTasks).catch((e) => log(`перенос задач Планировщика: ${e instanceof Error ? e.message : e}`));
@@ -1031,7 +1034,6 @@ function register(c) {
     const hit = want ? projectsOf(c.dataDir).find((p) => key(p.path) === key(want)) : null;
     if (want && !hit) return { error: i18n.t('auto.compose.noProject', 'This project is not in the app’s list') };
     const own = hit ? hit.path : '';
-    const dirAlive = require('../../dist/main/dir-alive');
     const at = own || filter;
     if (!own && (!filter || !dirAlive.ok(filter))) return { error: i18n.t('auto.compose.noWindow', 'The agent creates a shared automation in a tab of a project window. Open Automations from any project window, or pick a project in the “Where it works” field') };
     const say = store.sayOf(c.dataDir);

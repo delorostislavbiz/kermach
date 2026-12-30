@@ -1,6 +1,6 @@
 // The agent in the browser of the project window, live (Migration 05 S8, request 6): the real command `kermach browser` in a
-// process of its own, against the tabs, the marks and the permissions of the window. The same checks run on the legacy page
-// (`agent-old`) and on the new one (`agent-new`), and each start prints what it saw ("info seen"), for the two to be compared.
+// process of its own, against the tabs, the marks and the permissions of the window. What was seen is
+// printed too ("info seen").
 // No agent is started: the command is what an agent would call.
 // Usage: electron test/smoke/browser-agent.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_NODE, SMOKE_PHASE,
 // SMOKE_TEMP: the temporary folder of the run; SMOKE_REAL_MINUTE=1: by hand, the limit of 60 s of a command without an end is waited for)
@@ -11,7 +11,8 @@ const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const common = require('./browser-common.cjs');
-const { app, webContents, DATA, PROJECT, OLD, check, info, sleep, until, settled, opened, openWindow, run } = common;
+const { prompted } = require('./shell-answer.cjs');
+const { app, webContents, DATA, PROJECT, check, info, sleep, until, settled, opened, openWindow, run } = common;
 const guard = require('../guard.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -22,7 +23,7 @@ const same = (a, b) => fs.realpathSync.native(a).toLowerCase() === fs.realpathSy
 if (!same(app.getPath('temp'), TEMP) || !same(os.tmpdir(), TEMP))
   throw new Error('browser-agent: the temporary folder is not the one of this run');
 // The words are read in Russian: a runner of CI has an English system.
-fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ ui: 'studio', lang: 'ru' }));
+fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ lang: 'ru' }));
 // A second site: another address of this computer, and still no name.
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE 127.0.0.2');
 
@@ -31,7 +32,7 @@ const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
 const SECOND = path.join(path.dirname(PROJECT), 'project-second');
 
 const steps = async (p, d) => {
-  const { js, wc, press, hit, w } = p;
+  const { js, press, pick, hit, w } = p;
 
   // --- The command, aimed at this run only. The first thing of all: a wrong channel ends the run before any command.
   const cli = require(path.join(ROOT, 'plugins', 'browser', 'cli.js'));
@@ -85,10 +86,11 @@ const steps = async (p, d) => {
 
   // --- The strip and the panel of a tab, in any window.
   const pane = (sid) => `#panes > .pane[data-sid="${sid}"]`;
-  const tabAt = (sid) => `#tabs .tab[data-sid="${sid}"]`;
-  const stripOf = (page) => page.js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
+  const tabAt = (sid) => `#list .term[data-sid="${sid}"]`;
+  const stripOf = (page) =>
+    page.js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
   const strip = () => stripOf(p);
-  const current = () => js("(document.querySelector('#tabs .tab.on') || {}).dataset?.sid || ''");
+  const current = () => js("(document.querySelector('#list .term.on') || {}).dataset?.sid || ''");
   const show = async (sid) => {
     await press(tabAt(sid));
     return settled(current, (s) => s === sid);
@@ -106,7 +108,7 @@ const steps = async (p, d) => {
   /** A tab of the person with a page: "+", the address, Enter. */
   const personTab = async (page, address) => {
     const before = await stripOf(page);
-    await page.press('#addBrowser');
+    await page.pick('addBrowser');
     const sid = (
       await settled(
         () => stripOf(page),
@@ -579,13 +581,13 @@ const steps = async (p, d) => {
     JSON.stringify(wiped),
   );
 
-  // --- B9: the icon of the tab blinks.
+  // --- B9: the row of the tab has the ring of "working", which turns; it stands still where the system asks for less motion.
   const blink = () =>
     js(`(() => {
       const t = document.querySelector('${tabAt(mine)}');
-      const svg = t.querySelector('.tt svg');
-      const cs = svg && getComputedStyle(svg);
-      return { busy: t.classList.contains('busy'), drawn: !!cs && (cs.animationName !== 'none' || cs.outlineStyle !== 'none') };
+      const ring = t.querySelector('.who .k-turn');
+      const turns = !!ring && (getComputedStyle(ring).animationName !== 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches);
+      return { busy: t.classList.contains('busy'), drawn: turns && ring.getClientRects().length > 0 };
     })()`);
   await settled(blink, (b) => !b.busy);
   const idle = await blink();
@@ -621,7 +623,7 @@ const steps = async (p, d) => {
   const offAfter = offAt - ends[1];
   seen('the icon', { idle, began, between, codes: codes(waited), end: await blink() });
   check(
-    'B9: the icon blinks while a command runs, the end of the first of two does not stop it',
+    'B9: the ring turns while a command runs, the end of the first of two does not stop it',
     !idle.busy && !idle.drawn && began.busy && began.drawn && between.busy && between.drawn && between.ends === 1,
     JSON.stringify({ idle, began, between }),
   );
@@ -829,16 +831,13 @@ const steps = async (p, d) => {
 
   // --- The command from a real tab "Terminal" of the page: what main puts into its environment.
   if (WIN) {
-    const out = path.join(PROJECT, `from-tab-${OLD ? 'old' : 'new'}.txt`);
+    const out = path.join(PROJECT, 'from-tab.txt');
     const were = await strip();
     const from = Date.now();
-    await press('#addShell');
+    await pick('addShell');
     const terminal = (await settled(strip, (o) => o.length === were.length + 1)).find((sid) => !were.includes(sid));
     await d.own(terminal, from);
-    await until(
-      async () => /PS .*>\s*$/.test(String((await d.c.request('read', { sid: terminal })).text).trimEnd()),
-      300,
-    );
+    await until(async () => prompted(String((await d.c.request('read', { sid: terminal })).text)), 300);
     // The channel first: with another one in the environment nothing is run.
     const line1 = `if ($env:KERMACH_BROWSER_PIPE -eq '${pipe}') { kermach browser tabs --json | Out-File -Encoding utf8 '${out}'; "code $LASTEXITCODE" | Out-File -Append -Encoding utf8 '${out}' } else { 'another channel' | Out-File -Encoding utf8 '${out}' }`;
     await d.c.request('write', { sid: terminal, data: `${line1}\r` });

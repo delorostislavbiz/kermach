@@ -5,6 +5,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+// Before test/guard.cjs is loaded: everything of this run goes into one temporary folder, removed when this process ends.
+require('../own-temp.cjs').ownTemp();
 
 const ROOT = path.join(__dirname, '..', '..');
 const electron = String(require('electron'));
@@ -12,18 +14,18 @@ const guard = require('../guard.cjs');
 /**
  * One start of a probe. Whether every check of it passed.
  * @param {string} probe the name of the file of the probe, without .cjs
- * @param {string} look kermach, termius, studio or deck; light or dark; off
+ * @param {string} look kermach, termius, or the name of an older theme; light or dark; off
  * @param {'project' | 'projects'} [window] the window of the probe, SMOKE_WINDOW; `projects` has one project in its list
  */
 function start(probe, look, window = 'project') {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), `kermach-${probe}-`));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-smoke-'));
   const data = path.join(base, 'data');
   const project = path.join(base, 'project');
   fs.mkdirSync(data);
   fs.mkdirSync(project);
   const pipe = guard.mintPipe('smoke');
   guard.assertIsolated({ pipe, data }, probe);
-  // kermach, termius, studio or deck, in light or dark.
+  // The theme, light or dark, and whether the panel is hidden.
   const [ui, appearance, off] = look.split('-');
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ ui, appearance }));
   if (off) {

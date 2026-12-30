@@ -1,6 +1,10 @@
 # ADR 0005 — Cutover: the Effect daemon is the daemon
 
 Status: **Accepted, 11.12.2026**, by the verdict of the owners on the soak (`docs/answers-03-r37.md` §1).
+**Changed on 29.12.2026** (`docs/plan-1.5.0.md` §6.3): CI does not run the scenarios and the ported checks on the frozen copy any
+more, and the scenario `cross-version` is gone. That ends point 6 below, and the parts of points 2 and 4 that name these runs. The
+update from 1.0.9 over its running daemon stays checked by the installer smoke. That a window of one build works with a daemon of
+another (point 4) is still the rule for the wire, but no run in CI holds it now: only a run by hand (`GOLDEN_IMPL=legacy`).
 
 - date of the verdict: 11.12.2026
 - build: `next-v1.0.9-5`, 47.9 hours of one daemon. Two exceptions: the full day on `-6` is waived (`-6` was never
@@ -74,7 +78,8 @@ What stood against the cutover was confidence. It rests on:
 - One daemon to change. A change of behaviour is a change of a scenario, or a registered divergence against the
   frozen copy.
 - The unit tests that guarded copies against the text of `daemon.js` compare with a file that no longer
-  changes: a record. They stay: a red one says that a rule of the daemon was changed.
+  changes: a record. They stay: a red one says that a rule of the daemon was changed. (Since 29.12.2026 they hold its answers
+  as data, `test/fixtures/legacy-daemon-answers/`, and read no text of it.)
 - The stable channel gets the Effect daemon with the first stable release made after the cutover. A stable user meets
   it through an update over a running legacy daemon: the install smoke test has that case, from `next-v1.0.9-6`; the
   same from the stable 1.0.9 is a step of `release-stable.yml` on every tag `vX.Y.Z` (pull request 6), and was done

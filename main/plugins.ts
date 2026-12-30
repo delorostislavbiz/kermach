@@ -9,7 +9,7 @@
 // Until the person turns it on, the code runs neither in the window nor in the main process.
 // A folder name equal to a bundled plugin's is skipped for a user plugin with a journal line: it does not replace the bundled one (t855).
 // The folders are read on every window opening: if a plugin was added or removed, a new window already sees it.
-// The code of a bundled plugin is attached by the window page with a <script> tag (renderer\project-page.js). It runs in the page itself,
+// The code of a bundled plugin is attached by the window page with a <script> tag (renderer/next/src/plugins/loader.ts). It runs in the page itself,
 // with the same window.kermach bridge as the page: it can write to any terminal of the project. For the program's own plugins this is by design.
 // "main": "main.js" is a part of its own in the main process (t256, main\plugin-bridge.js): it is attached at the first plugin.call
 // and only for an enabled plugin. This is a require in the main process: the main part has all of Node (child_process, fs), and the bridge checks do not limit it (t855).
@@ -21,6 +21,11 @@ import path from 'node:path';
 import { TARGETS } from './paths.ts';
 import * as appScheme from './app-scheme.ts';
 import { langs } from './i18n.ts';
+/**
+ * The folder of the plugin "Themes", which went with its schemes (D-090). A person may have one of their own, with schemes: it stays on
+ * the disk and is not read. Nor is it a plugin: the switch that turned the schemes on would run its code.
+ */
+const GONE = 'themes';
 /** The plugin folder name, which is the switch key in settings.js and ID_RE in plugin-bridge.js. */
 const PLUGIN_ID = /^[\w.-]{1,64}$/;
 
@@ -87,7 +92,7 @@ export function full(dirs: string[], log: (m: string) => void): PluginFull[] {
       continue;
     }
     for (const it of items) {
-      if (!it.isDirectory()) continue;
+      if (!it.isDirectory() || it.name === GONE) continue;
       const dir = path.join(root, it.name);
       // The name is reserved for the program by the folder, not by plugin.json: the page attaches the Browser (plugins\browser) itself and it has no plugin.json,
       // while the plugins.browser switch is shared, so a user's own browser would be turned on by the bundled one's switch.

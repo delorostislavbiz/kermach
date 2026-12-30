@@ -45,6 +45,8 @@ if (process.argv[2] === 'child') {
   const make = require(path.join(SRC, 'plugins', 'roadmap', 'main.js'));
 
   fs.mkdirSync(RM, { recursive: true });
+  // The job was sent from this computer. The folder is there by now: the name of a project is its real path, and on GitHub the temporary folder is written with a short name.
+  require(path.join(SRC, 'plugins', 'credits', 'origin.js')).accept(PROJ, root, job, 0);
   const dataDir = path.join(root, 'plugins-data', 'roadmap');
   fs.mkdirSync(dataDir, { recursive: true });
   const git = (...a) => cp.execFileSync('git', a, { cwd: PROJ, encoding: 'utf8', windowsHide: true });
@@ -62,7 +64,7 @@ if (process.argv[2] === 'child') {
   git('add', '-A');
   git('commit', '-q', '-m', 'начало');
 
-  const key = path.resolve(PROJ).toLowerCase();
+  const key = fs.realpathSync.native(PROJ).toLowerCase();
   const tabs = new Map([['src', { sid: 'src', kind: 'claude', state: 'done', hidden: false, ownTitle: 'оркестратор' }]]);
   /** @type {any} */
   let settings = { runs: {} };

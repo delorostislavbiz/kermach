@@ -26,6 +26,10 @@
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
+const projectKey = require('../roadmap/project-key');
+const dirAlive = require('../../dist/main/dir-alive');
+/** The project is on a server that does not answer now. @param {string} p */
+const silent = (p) => !!p && dirAlive.isNet(p) && !dirAlive.ok(p);
 
 /** The quiet time after "finished" before a turn counts as finished: done arrives several times (the title, the Stop hook). */
 const PAUSE_MS = 5000;
@@ -282,7 +286,7 @@ function createHub(c) {
     for (const p of projects()) {
       const key = path.resolve(p).toLowerCase();
       seen.add(key);
-      const file = headLog(p);
+      const file = silent(p) ? '' : headLog(p); // when the server answers again, the journal is remembered anew
       let size = -1;
       try { size = file ? fs.statSync(file).size : -1; } catch {}
       const was = heads.get(key);
@@ -324,6 +328,8 @@ function createHub(c) {
     /** @type {{ kind: string, from: string, chain: string[], detail: string }[]} */
     const evs = [];
     for (const id of ids) {
+      // The server of the project is silent: its runs are unknown. Counted as "none", the old ones would look new when it answers.
+      if (silent((reg[id] || {}).project || '')) continue;
       const newest = store.runDirs(c.dataDir, id)[0] || '';
       if (!lasts.has(id)) { lasts.set(id, newest); continue; }
       if (!newest || newest === lasts.get(id)) continue;
@@ -342,8 +348,8 @@ function createHub(c) {
 
   // ——— "Roadmap" events (t1917) ———
   const active = c.pluginOn || (() => true);
-  /** The project key, as in the "Roadmap" bag (roadmap/main.js key). @param {string} p */
-  const bagKey = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  /** The name of the project, as in the "Roadmap" bag. @param {string} p */
+  const bagKey = (p) => projectKey.keyOf(p);
   /** The board events that an automation listens to. @param {import('./store').Item} i @returns {string[]} */
   const boardKinds = (i) => { const e = i.cfg && /** @type {any} */ (i.cfg).events; return e && Array.isArray(e.on) ? e.on.filter((/** @type {string} */ k) => BOARD_EVENTS.has(k)) : []; };
   /** Whether an automation listens to this board event of this project. @param {import('./store').Item} i @param {string} kind @param {string} project */
@@ -387,7 +393,7 @@ function createHub(c) {
       if (!cards || typeof cards !== 'object') continue;
       for (const [id, r] of Object.entries(/** @type {any} */ (cards))) {
         const since = Date.parse(String(r && r.since));
-        if (/^t\d{1,6}$/.test(id) && since) (waits[k] = waits[k] || {})[id] = { since, fired: Array.isArray(r.fired) ? r.fired.filter((/** @type {any} */ x) => typeof x === 'string' && store.ID_RE.test(x)) : [], title: String(r.title || '').slice(0, 200) };
+        if (/^t\d{1,6}$/.test(id) && since) (waits[bagKey(k)] = waits[bagKey(k)] || {})[id] = { since, fired: Array.isArray(r.fired) ? r.fired.filter((/** @type {any} */ x) => typeof x === 'string' && store.ID_RE.test(x)) : [], title: String(r.title || '').slice(0, 200) };
       }
     }
   } catch { waits = {}; }
@@ -564,7 +570,7 @@ function createHub(c) {
     /** @type {{ kind: string, project: string, detail: string }[]} */
     const evs = [];
     for (const [k, b] of boards) {
-      const mine = st[k] && typeof st[k] === 'object' ? st[k] : {};
+      const mine = projectKey.recsIn(st, b.project);
       /** @type {Set<string>} */
       const ids = new Set();
       for (const [id, r] of Object.entries(mine)) if (r && typeof r.key === 'string' && r.key.startsWith('err:')) ids.add(`${id}|${r.key}|${r.at}`);
@@ -586,7 +592,7 @@ function createHub(c) {
   /** The card of tab sid from the project's "Roadmap" launches: '' means the tab is not a card launch. @param {string} project @param {string} sid */
   const cardOfTab = (project, sid) => {
     const runs = (bag() || {}).runs || {};
-    const mine = runs[bagKey(project)] || {};
+    const mine = projectKey.recsIn(runs, project);
     for (const [id, r] of Object.entries(mine)) if (r && /** @type {any} */ (r).sid === sid) return id;
     return '';
   };
@@ -597,7 +603,7 @@ function createHub(c) {
    */
   const tabError = (project, sid) => {
     const k = bagKey(project);
-    const runs = ((bag() || {}).runs || {})[k] || {};
+    const runs = projectKey.recsIn((bag() || {}).runs, project);
     const id = cardOfTab(project, sid);
     if (!id) return '';
     if (!errOnce(k, id, Number(runs[id] && runs[id].started) || 0)) { log(`${id} в ${project}: card-error по этому запуску карты уже был — не повторяю`); return ''; }
@@ -606,7 +612,8 @@ function createHub(c) {
   };
 
   /** Stops watching the boards (the program exits, probes). */
-  const close = () => { for (const b of boards.values()) { b.closed = true; b.close(); } boards.clear(); for (const s of folders.values()) unwatch(s); folders.clear(); };
+  let closed = false;
+  const close = () => { closed = true; for (const b of boards.values()) { b.closed = true; b.close(); } boards.clear(); for (const s of folders.values()) unwatch(s); folders.clear(); };
 
   // ——— Watching a folder (t1918, item 8) ———
   const quietMs = c.folderQuietMs || FOLDER_QUIET_MS;
@@ -838,7 +845,7 @@ function createHub(c) {
   };
 
   /** One watching round: git, the chain, the "Roadmap" boards and the folders. An error becomes a journal line and the watching goes on. */
-  const tick = () => {
+  const round = () => {
     try { pollGit(); } catch (e) { log(`журналы git: ${e instanceof Error ? e.message : e}`); }
     try { pollChain(); } catch (e) { log(`итоги прогонов: ${e instanceof Error ? e.message : e}`); }
     // Building the automation list reads files: the boards and the folders are reviewed from a single read.
@@ -850,6 +857,25 @@ function createHub(c) {
     try { pollWait(); } catch (e) { log(`ожидание ответа карт: ${e instanceof Error ? e.message : e}`); }
     try { pollStalls(); } catch (e) { log(`вставшие карты: ${e instanceof Error ? e.message : e}`); }
     try { pollFolders(); } catch (e) { log(`папки: ${e instanceof Error ? e.message : e}`); }
+  };
+
+  /** The question to the servers that has no answer yet. @type {Promise<void> | null} */
+  let asking = null;
+  /**
+   * A round reads the project folders and the watched folders in the main process, so the network ones are asked first, with a limit of time.
+   * Without a network folder the round goes at once, as before.
+   */
+  const tick = () => {
+    if (asking) return asking;
+    /** @type {string[]} */
+    let net = [];
+    try {
+      const reg = Object.values(store.registry(c.dataDir)).map((r) => String((r && r.project) || ''));
+      net = [...projects(), ...reg, ...[...folders.values()].map((s) => s.dir)].filter((p) => dirAlive.isNet(p));
+    } catch (e) { log(`папки проектов: ${e instanceof Error ? e.message : e}`); }
+    if (!net.length) return round();
+    asking = dirAlive.refresh(net).then(() => { if (!closed) round(); }).finally(() => { asking = null; });
+    return asking;
   };
 
   /** A tab: the turn is finished or waiting for an answer. @param {{ kind: string, project: string, detail: string }} ev */

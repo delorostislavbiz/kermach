@@ -1,8 +1,8 @@
 // A person's own plugin in the project window (docs/renderer-inventory.md H1, H2), in a live window: its lines in the three
-// places, what its code can reach, and the plugin that is off. The same steps on both pages: the legacy page writes what it
-// shows to SMOKE_LEGACY (SMOKE_PHASE=own-old), the new one is held against it (own-new). No window is ever shown.
-// Usage: electron test/smoke/user-plugin.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_PHASE,
-// SMOKE_LEGACY; by hand SMOKE_SHOTS, a folder for a picture of each look)
+// places, what its code can reach, and the plugin that is off. What the page says and what the journal says are held to a
+// record (window-record.cjs, own.json). No window is ever shown.
+// Usage: electron test/smoke/user-plugin.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; by hand SMOKE_SHOTS,
+// a folder for a picture of each look)
 // - The plugins are those of test/fixtures/user-plugins, in the `plugins\` folder of this data dir.
 // - "The code is not loaded" is what the scheme of the app is asked for: the address of the code is not among it.
 // - "The network is closed" is what a server of this process on 127.0.0.1 is asked for: nothing.
@@ -12,11 +12,10 @@ electron.dialog.showErrorBox = () => {};
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { recordOf } = require('./window-record.cjs');
 const OUT = String(process.env.SMOKE_OUT);
 const DATA = String(process.env.SMOKE_DATA);
-const LEGACY = String(process.env.SMOKE_LEGACY);
 const SHOTS = process.env.SMOKE_SHOTS;
-const NEW = process.env.SMOKE_PHASE === 'own-new';
 const lines = [];
 let ok = true;
 const check = (name, cond, extra = '') => {
@@ -80,7 +79,8 @@ fs.writeFileSync(
   path.join(DATA, 'settings.json'),
   JSON.stringify({
     lang: 'ru',
-    ui: 'studio',
+    ui: 'termius',
+    appearance: 'dark',
     plugins: Object.fromEntries(IDS.map((id) => [id, id !== 'own-late'])),
     pluginMain: { 'own-probe': true },
   }),
@@ -101,7 +101,7 @@ const serving = new Promise((resolve) =>
   }),
 );
 
-const PAGE = `kermach-app://app/renderer/${NEW ? 'dist/project.html' : 'index.html'}`;
+const PAGE = 'kermach-app://app/renderer/dist/project.html';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Asks until the answer is true, 20 s at most; the last answer. */
 const until = async (ask) => {
@@ -130,37 +130,46 @@ const journalOf = (id) =>
 
 /** What a person sees of the lines of the test's plugins, and what the page keeps of each. */
 const SEEN = `(() => {
-  const one = (el) => {
-    const cs = getComputedStyle(el);
-    const box = el.getBoundingClientRect();
-    return {
-      html: el.outerHTML,
-      shown: box.width > 0 && box.height > 0,
-      height: box.height,
-      style: [cs.display, cs.padding, cs.margin, cs.borderTopWidth, cs.color, cs.fontSize, cs.fontWeight, cs.cursor, cs.whiteSpace, cs.backgroundColor, cs.textAlign].join(' | '),
-    };
-  };
+  const shows = (el) => { const box = el.getBoundingClientRect(); return box.width > 0 && box.height > 0; };
+  const one = (el) => \`\${el.dataset.plugin} \${el.dataset.key}: \${el.innerHTML}\${shows(el) ? '' : ' (not shown)'}\`;
   const place = (id) => {
     const el = document.getElementById(id);
-    const box = el.getBoundingClientRect();
-    return {
-      hidden: el.hidden,
-      size: id === 'right' ? [box.width, box.height > 0] : [box.width > 0, box.height],
-      lines: [...el.children].filter((c) => String(c.dataset.plugin).startsWith('own-')).map(one),
-    };
+    return [
+      id + (shows(el) ? '' : ' is not shown'),
+      ...[...el.children].filter((c) => String(c.dataset.plugin).startsWith('own-')).map(one),
+    ];
   };
   const strip = document.getElementById('rtabs');
-  // divergence: D-066. The new page draws "more", the legacy one writes its character: the drawing is told as the character.
+  // divergence: D-066. The page draws "more", the legacy one wrote its character: the drawing is told as the character of the record.
   const wordOf = (el) => (el.querySelector(':scope > svg[data-sign="more"]') ? '⋯' : el.innerText);
   return {
-    bottom: place('bottom'),
-    right: place('right'),
-    sideFoot: place('sideFoot'),
+    lines: ['bottom', 'right', 'sideFoot'].flatMap(place),
     strip: strip.offsetWidth ? [...strip.children].map(wordOf).filter(Boolean) : [],
     foreign: document.querySelectorAll('#own-html, [data-key="by-hand"], [data-key="elsewhere"]').length,
     title: document.title === '1',
   };
 })()`;
+
+/** Holds what the page said and what the journal says to the record. The page says the same after a change of the look. */
+const holdRecord = (seen, journal) => {
+  const record = recordOf('own');
+  const project = String(process.env.SMOKE_PROJECT);
+  const hold = (name, title, now) => {
+    const bad = record.differs(name, now);
+    check(`${title}: as recorded`, !bad, bad);
+  };
+  for (const [name, { lines: read, ...facts }] of Object.entries(seen))
+    hold(/^(kermach|termius)$/.test(name) ? 'pressed' : name, name, { lines: read, facts });
+  for (const [id, list] of Object.entries(journal)) {
+    const facts = [fs.realpathSync.native(project), project].reduce(
+      (all, dir) => all.map((l) => l.replaceAll(dir, '<project>')),
+      list,
+    );
+    hold(`the journal of ${id}`, `the journal of ${id}`, { facts });
+  }
+  const left = record.left();
+  check('every state of the record is held', !left.length, left.join('; '));
+};
 
 const run = async () => {
   const w = await until(() =>
@@ -186,12 +195,15 @@ const run = async () => {
       return false;
     });
     seen[name] = JSON.parse(before);
+    await shot(name);
+  };
+  const shot = async (name) => {
     if (!SHOTS) return;
     fs.mkdirSync(SHOTS, { recursive: true });
     await w.webContents.capturePage(undefined, { stayHidden: true });
     await sleep(200);
     const image = await w.webContents.capturePage(undefined, { stayHidden: true });
-    fs.writeFileSync(path.join(SHOTS, `${name.replace(/\W+/g, '-')}-${NEW ? 'new' : 'old'}.png`), image.toPNG());
+    fs.writeFileSync(path.join(SHOTS, `${name.replace(/\W+/g, '-')}.png`), image.toPNG());
   };
 
   const on = !!(await journal('own-probe', 'включён'));
@@ -202,7 +214,7 @@ const run = async () => {
   await until(async () => (await js("document.getElementById('bottom').textContent")).includes('event 43'));
   check('own-broken: is not on', !!(await journal('own-broken', 'не включён')));
   check('own-silent: is not started', !!(await journal('own-silent', 'kermachPlugin')));
-  await look('studio');
+  await look('started');
 
   // What the code of the plugin reached.
   const said = journalOf('own-probe').find((l) => l.includes('reach ')) || '{}';
@@ -221,10 +233,10 @@ const run = async () => {
     JSON.stringify(open.length ? open : Object.keys(reach).length),
   );
   check('nobody asked the server for a module', !visits.length, visits.join());
-  const all = JSON.stringify(seen['studio']);
+  const all = JSON.stringify(seen['started']);
   check(
     'a text with tags is a text: no element of it is on the page, and nothing of it ran',
-    seen['studio'].foreign === 0 && !seen['studio'].title && all.includes('&lt;b id='),
+    seen['started'].foreign === 0 && !seen['started'].title && all.includes('&lt;b id='),
   );
 
   // The plugin that is off: its code is not even asked for.
@@ -236,14 +248,48 @@ const run = async () => {
     !journalOf('own-late').some((l) => l.includes('main part ran')),
   );
   await look('late on');
-  check(
-    'own-late has 20 lines, not 25',
-    seen['late on'].right.lines.filter((l) => l.html.includes('own-late')).length === 20,
-  );
+  check('own-late has 20 lines, not 25', seen['late on'].lines.filter((l) => l.startsWith('own-late ')).length === 20);
 
-  // A press on the button of each place. The left one is pressed by the page: some looks hide the place.
-  for (const place of ['bottom', 'right', 'side'])
-    await js(`document.querySelector('[data-key="button-${place}"]').click()`);
+  // A press on the button of each place. The bottom of the left panel is on the screen in no theme: its lines are under the
+  // "..." of the right panel, and the button is pressed there, with the mouse.
+  for (const place of ['bottom', 'right']) await js(`document.querySelector('[data-key="button-${place}"]').click()`);
+  const ITEMS = "[...document.querySelectorAll('.dlg-menu .item')]";
+  /** A press of the mouse in the middle of the element that the code gives. */
+  const hit = async (code) => {
+    const at = await until(() =>
+      js(`(() => {
+        const r = (${code})?.getBoundingClientRect();
+        return r?.width ? { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) } : null;
+      })()`),
+    );
+    if (!at) return false;
+    const zoom = w.webContents.getZoomFactor();
+    const [x, y] = [Math.round(at.x * zoom), Math.round(at.y * zoom)];
+    for (const type of ['mouseDown', 'mouseUp'])
+      w.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
+    return true;
+  };
+  check(
+    'a press of the mouse on "..." of the right panel',
+    await hit("document.querySelector('#rtabs [data-act=more]')"),
+  );
+  await until(() => js(`${ITEMS}.length > 0`));
+  const words = await js(`${ITEMS}.map((e) => e.textContent)`);
+  check(
+    'the menu under "..." has the lines of the plugin after those of the program, the tags as a text',
+    words.slice(-2).join(' | ') ===
+      'side <b id="own-html">bold</b><img src="x" onerror="document.title=1"> | press side',
+    JSON.stringify(words),
+  );
+  check(
+    'no element of the text is in the menu',
+    !(await js("document.querySelectorAll('.dlg-menu b, .dlg-menu img').length")),
+  );
+  await shot('menu');
+  check(
+    'a press of the mouse on the line of the plugin',
+    await hit(`${ITEMS}.find((e) => e.textContent === 'press side')`),
+  );
   await until(async () => (await js('document.body.textContent')).includes('pressed side 3'));
   await look('pressed');
   await set({ ui: 'kermach' });
@@ -257,7 +303,7 @@ const run = async () => {
   await journal('own-late', 'выключен');
   await journal('own-probe', 'stopped');
   await look('off');
-  check('no line is left of the plugins that are off', !JSON.stringify(seen['off']).includes('data-plugin'));
+  check('no line is left of the plugins that are off', !seen['off'].lines.some((l) => l.startsWith('own-')));
   await set({ plugins: { 'own-late': true } });
   await until(() => journalOf('own-late').filter((l) => l.includes('answer ')).length === 2);
   await look('late again');
@@ -265,31 +311,7 @@ const run = async () => {
   check('no error dialogs', !errors.length, errors.join(' | ').slice(0, 300));
   server.close();
 
-  const got = { seen, journal: Object.fromEntries(IDS.map((id) => [id, journalOf(id)])) };
-  if (!NEW) {
-    fs.writeFileSync(LEGACY, JSON.stringify(got));
-    for (const [id, list] of Object.entries(got.journal)) lines.push(`info ${id}: ${list.join(' / ').slice(0, 900)}`);
-    return;
-  }
-  const was = JSON.parse(fs.readFileSync(LEGACY, 'utf8'));
-  for (const id of IDS)
-    check(
-      `the journal of ${id} is that of the legacy page`,
-      JSON.stringify(got.journal[id]) === JSON.stringify(was.journal[id]),
-      got.journal[id].join() === was.journal[id].join()
-        ? `${got.journal[id].length} lines`
-        : `${JSON.stringify(got.journal[id])}, not ${JSON.stringify(was.journal[id])}`.slice(0, 1500),
-    );
-  for (const [name, state] of Object.entries(was.seen))
-    for (const part of Object.keys(state)) {
-      const [a, b] = [JSON.stringify(got.seen[name]?.[part]), JSON.stringify(state[part])];
-      const at = a.split('').findIndex((c, i) => c !== b[i]);
-      check(
-        `${name}: ${part} as on the legacy page`,
-        a === b,
-        a === b ? '' : `${a.slice(Math.max(0, at - 200), at + 200)}, not ${b.slice(Math.max(0, at - 200), at + 200)}`,
-      );
-    }
+  holdRecord(seen, Object.fromEntries(IDS.map((id) => [id, journalOf(id)])));
 };
 
 void app
@@ -306,10 +328,6 @@ void app
     );
     done();
   });
-process.argv.push(
-  `--pages=projects:next,project:${NEW ? 'next' : 'legacy'}`,
-  '--project',
-  String(process.env.SMOKE_PROJECT),
-);
+process.argv.push('--project', String(process.env.SMOKE_PROJECT));
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

@@ -1,18 +1,11 @@
-/* Тема Нагорняка: общий слой новых тем интерфейса (main\ui-themes.js).   Окно без data-ui (окно правки снимка, когда схемы нет) — тоже: правила только под явно заданной новой темой (t506).
+/* Общий слой тем интерфейса (main/ui-themes.ts): правила только под явно заданной темой (t506).
    Цвета — переменные theme.css, их ставит renderer\theme.js из look() главного процесса; здесь — шрифты и то, что общее у трёх тем.
-   Своё у каждой темы — ui-glass.css, ui-studio.css, ui-deck.css, ui-kermach*.css: селекторы только под html[data-ui="<тема>"].
-   Переменные новых тем (theme.js, look.vars): --font-ui, --font-label, --r-sm, --r-md, --r-lg, --surface, --chrome, --card-shadow. */
-@import url('ui-glass.css');
-@import url('ui-studio.css');
-@import url('ui-deck.css');
+   Своё у тем — ui-kermach*.css: селекторы только под html[data-ui="kermach"] (Светлая и Тёмная) и html[data-ui="termius"].
+   Переменные тем (theme.js, look.vars): --font-ui, --font-label, --r-sm, --r-md, --r-lg, --surface, --chrome, --card-shadow. */
 /* Kermach — макет Claude Design (t651): Светлая, Тёмная, Termius Dark. Свой файл у каждой пачки этапа d1: общее, окно проекта, «Проекты». */
 @import url('ui-kermach.css');
 @import url('ui-kermach-project.css');
 @import url('ui-kermach-projects.css');
-
-@font-face { font-family: 'Kermach Onest'; src: url('../fonts/Onest-Variable.ttf') format('truetype'); font-weight: 100 900; font-display: block; }
-@font-face { font-family: 'Kermach Golos'; src: url('../fonts/GolosText-Variable.ttf') format('truetype'); font-weight: 400 900; font-display: block; }
-@font-face { font-family: 'Kermach JBMono'; src: url('../fonts/JetBrainsMono-Variable.ttf') format('truetype'); font-weight: 100 800; font-display: block; }
 
 /* Стрелки «свёрнуто» и «раскрыто» для панелей плагинов (D-066): иконки chevR и chevD маской, цвет — currentColor.
    Знаков ▸ ▾ нет в Segoe UI, и каждый заставлял систему искать запасной шрифт. */
@@ -33,24 +26,24 @@ html[data-ui] button { font-family: var(--font-ui); }
 html[data-ui] :where(.xterm, .xterm *) { font-family: inherit; }
 html[data-ui] body { -webkit-font-smoothing: antialiased; }
 html[data-ui] ::-webkit-scrollbar { width: 10px; height: 10px; }
-html[data-ui] ::-webkit-scrollbar-thumb { background: rgba(var(--muted-rgb), .28); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+html[data-ui] ::-webkit-scrollbar-thumb { background: rgba(var(--muted-rgb), .28); border-radius: var(--corner, 10px); border: 3px solid transparent; background-clip: content-box; }
 html[data-ui] ::-webkit-scrollbar-track { background: transparent; }
 
 /* Раздел «Проекты» левой панели (t2073, project-page.js): заголовок сворачивает раздел, строка — плитка, имя, точка состояния, число вкладок (t2084; номеров 1…9 нет, клавиши остались).
    Высота ограничена: много проектов — свой прокрут, вкладки над ним не уезжают. */
-#sideProj { flex-shrink: 0; border-top: 1px solid var(--line, rgba(141,145,165,.14)); padding: 2px 0 4px; }
-/* t2082: низкое окно — раздел сжимается первым, до строки заголовка; его строки прокручиваются внутри. Список вкладок (#list) места не отдаёт:
+#sideProj { flex-shrink: 0; margin: 0 12px; border-top: 1px solid var(--line-strong, rgba(141,145,165,.14)); padding: 2px 0 10px; }
+/* t2082: низкое окно — раздел сжимается первым, до строки заголовка (в окне не ниже 600 px — до трёх строк, --rows); его строки прокручиваются внутри. Список вкладок (#list) места не отдаёт:
    раньше при высоте 500 он сжимался до 31 px, выбранная вкладка в нём не была видна (t1072-scroll). */
-#sideProj { flex: 0 1000 auto; min-height: 28px; display: flex; flex-direction: column; overflow: hidden; }
+#sideProj { --cap: calc(1.25rem + 32px); flex: 0 1000 auto; min-height: var(--cap); display: flex; flex-direction: column; overflow: clip; overflow-clip-margin: 2px; }
+@media (min-height: 600px) {
+  #sideProj:not(.off) { min-height: min(var(--own, 100vh), var(--cap) + min(var(--rows), 3) * (1.5rem + 14px)); }
+}
 #sideProj .cap { flex-shrink: 0; }
 #sideProjList { flex: 0 1 auto; min-height: 0; }
 #side:has(#sideProj) #list { min-height: 72px; }
-#sideProj .cap { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
 #sideProj .cap:hover { color: var(--text, inherit); }
-#sideProj .ch { display: inline-block; width: 10px; font-size: 10px; transition: transform .12s; }
-#sideProj.off .ch { transform: rotate(-90deg); }
 #sideProj.off #sideProjList { display: none; }
-#sideProjList { max-height: 216px; overflow-y: auto; padding: 0 6px; }
+#sideProjList { display: flex; flex-direction: column; gap: 2px; max-height: 216px; overflow-y: auto; }
 /* t2084: настройки раздела (меню «⋯» на заголовке, project-page.js). Раздел внизу колонки, под строками плагинов.
    h-half — по числу проектов, не больше половины окна; h-full — всё свободное место, вкладкам 72 px (минимум t2082);
    h-px — ручная высота перетаскиванием метки (inline height); h-cap — свёрнут до заголовка (класс off). Во всех режимах раздел сжимается первым. */
@@ -58,21 +51,32 @@ html[data-ui] ::-webkit-scrollbar-track { background: transparent; }
 #sideProj:is(.h-full, .h-px) #sideProjList { max-height: none; flex: 1 1 auto; }
 #sideProj.h-full { flex: 1 1000 auto; }
 #side:has(#sideProj.h-full) #list { flex: 0 0 72px; height: 72px; }
-#sideProj .grip { flex-shrink: 0; height: 7px; margin-top: -2px; display: flex; align-items: center; justify-content: center; cursor: row-resize; }
-#sideProj .grip i { width: 28px; height: 3px; border-radius: 2px; background: var(--muted, #8D91A5); opacity: .35; }
-#sideProj .grip:hover i, #sideProj.drag .grip i { opacity: .8; }
+/* The handle stands on the line of the section, as in docs/design/README.md "Sizes"; the clip margin above leaves it whole. */
+#sideProj .grip { flex-shrink: 0; height: 7px; margin: -4px 0 2px; display: flex; align-items: flex-start; justify-content: center; cursor: row-resize; }
+#sideProj .grip i { width: 28px; height: 3px; border-radius: var(--corner, 2px); background: var(--muted, #8D91A5); opacity: .6; }
+#sideProj .grip:hover i, #sideProj.drag .grip i { opacity: 1; }
 #sideProj.drag { user-select: none; }
-#sideProj .cap .tx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
-#sideProj .cap .w { flex-shrink: 0; color: var(--warn, #F2A93B); font-weight: 600; text-transform: none; }
-#sideProj .cap .more { flex-shrink: 0; width: 20px; height: 18px; display: flex; align-items: center; justify-content: center; border-radius: 4px; font-size: 14px; line-height: 1; }
 #sideProj .cap .more:hover { background: var(--selected, rgba(141,145,165,.16)); color: var(--text, inherit); }
-#sideProj .prow:not(.open):not(.on) { opacity: .75; }
-#sideProj .prow { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
-#sideProj .prow:hover { background: var(--selected, rgba(141,145,165,.12)); }
-#sideProj .prow.on { background: var(--selected, rgba(141,145,165,.16)); cursor: default; font-weight: 600; }
-#sideProj .prow .tile { position: relative; width: 20px; height: 20px; border-radius: 5px; overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-#sideProj .prow .tile i { position: absolute; inset: 0; background: var(--pc); opacity: var(--tint-a, .18); }
+/* The look of 1.5.0 (docs/design/README.md "Sizes"): the heading is that of a group of tabs; a row is the tile, the name, and what the tabs need in words. */
+#sideProj .cap { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; padding: 4px 8px; border-radius: var(--corner, 6px); font-size: 0.8125rem; font-weight: 600; line-height: 1.25rem; color: var(--muted); cursor: pointer; user-select: none; }
+#sideProj .cap .tx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sideProj .cap .w { flex-shrink: 0; color: var(--warn, #F2A93B); }
+#sideProj .cap .more { flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 2px 4px; border-radius: var(--corner, 4px); }
+#sideProj .prow { display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding: 6px 8px; border-radius: var(--corner, 8px); cursor: pointer; font-size: 0.875rem; line-height: 1.25rem; }
+#sideProj .prow:hover, #sideProj .prow.on { background: var(--selected, rgba(141,145,165,.16)); }
+#sideProj .prow.on { cursor: default; }
+#sideProj .prow .ptile { width: 1.5rem; height: 1.5rem; border-radius: var(--corner, 6px); }
+#sideProj .prow .ptile > :is(svg, img) { width: 1rem; height: 1rem; }
+#sideProj .prow .k { flex-shrink: 0; font-size: 0.8125rem; color: var(--muted); }
+#sideProj .prow[data-st="waiting"] .k { font-weight: 600; color: var(--warn, #F2A93B); }
+#sideProj .prow[data-st="working"] .k { color: var(--ok, #41D68A); }
+/* Where the panel narrows to 140 (project/page.css), the words go under the name. */
+@media (max-width: 760px) {
+  #sideProj .prow { flex-wrap: wrap; row-gap: 0; }
+  #sideProj .prow .n { flex-basis: 40px; }
+  #sideProj .prow .k:not(:empty) { flex-basis: 100%; }
+}
+/* In Light the colours of the states are too pale for words. */
+html[data-mode="light"] #sideProj :is(.cap .w, .prow[data-st]:not([data-st="quiet"]) .k) { color: var(--text); }
 #sideProj .prow .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #sideProj .prow:not(.open):not(.on) .n { color: var(--muted); }
-#sideProj .prow .d { width: 12px; height: 12px; flex-shrink: 0; display: flex; }
-#sideProj .prow .k { min-width: 12px; flex-shrink: 0; text-align: right; font-size: 10.5px; color: var(--muted); opacity: .7; }

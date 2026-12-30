@@ -1,13 +1,12 @@
 // What only a live window shows of the new project page (Migration 05 S7): a site tab with a real page in it, an agent
-// that a plugin shows beside its page, a plugin whose item of "+" throws, a first list that main refuses. Started with
-// `--pages=next` as project-next.cjs, on its own data dir and daemon pipe; no window is ever shown.
+// that a plugin shows beside its page, a plugin whose item of "+" throws, a first list that main refuses. Started
+// as project-next.cjs, on its own data dir and daemon pipe; no window is ever shown.
 // Usage: electron test/smoke/live-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_NODE, SMOKE_PHASE)
 // - No real agent is started: the tab "agent" is made through the daemon of this run with the kind `claude` and a script of
 //   node as its program, which keeps what it gets in a file. Main knows an agent that takes pictures by the kind.
 // - The site is a page of this process on 127.0.0.1. The presses in it and the keys go to its own webContents, as the
 //   system gives them to a page that has the focus; the page of the window sees only that the focus came into the site.
-// - `live-site` has the look "Studio": Kermach and Termius hide the strip of the tabs, and a tab is carried and closed in it
-//   here. `live-refused` has the default look, the one with the header of a terminal in a part.
+// - A tab is carried and closed in the list on the left.
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
@@ -43,6 +42,7 @@ const ROOT = path.join(__dirname, '..', '..');
 process.env.KERMACH_DATA = DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 // The shared guard of every entry point (docs/answers-03-r30.md §2), before anything of daemon/ is required.
+const newTabMenu = require('./new-tab.cjs');
 const guard = require('../guard.cjs');
 const { taken, stillRunning } = require('./tab-ends.cjs');
 guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: DATA }, 'live-next');
@@ -52,7 +52,6 @@ process.env.KERMACH_CODEX_LIMITS = '0';
 process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
-if (PHASE === 'live-site') fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ ui: 'studio' }));
 
 const { app, BrowserWindow, ipcMain, webContents } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
@@ -120,13 +119,7 @@ const openWindow = async () => {
       (one) => !one.isDestroyed() && one.webContents.getURL().split(/[?#]/)[0] === PAGE && !one.webContents.isLoading(),
     );
     // The browser puts its item in "+" once main gave it its tabs: the last thing the checks below need.
-    return (
-      x &&
-      (await x.webContents.executeJavaScript(
-        "document.documentElement.hasAttribute('data-ready') && !!document.getElementById('addBrowser') && !!document.getElementById('addPrompts')",
-      )) &&
-      x
-    );
+    return x && (await x.webContents.executeJavaScript(newTabMenu.ready)) && x;
   }, 300);
   if (!w) return null;
   const wc = w.webContents;
@@ -139,16 +132,18 @@ const openWindow = async () => {
     js(
       `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (el) el.click(); return !!el; })()`,
     );
+  /** An item of the menu "New tab". */
+  const pick = (id) => js(newTabMenu.choose(id));
   /** The middle of an element in the points of the input events; null when it has no size. */
   const middle = async (selector) => {
     const r = await js(`(() => {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) return null;
       const b = el.getBoundingClientRect();
-      return b.width && b.height ? { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width } : null;
+      return b.width && b.height ? { x: b.left + b.width / 2, y: b.top + b.height / 2, h: b.height } : null;
     })()`);
     const zoom = wc.getZoomFactor();
-    return r && { x: Math.round(r.x * zoom), y: Math.round(r.y * zoom), w: Math.round(r.w * zoom) };
+    return r && { x: Math.round(r.x * zoom), y: Math.round(r.y * zoom), h: Math.round(r.h * zoom) };
   };
   const mouse = (type, { x, y }) =>
     wc.sendInputEvent({
@@ -173,7 +168,7 @@ const openWindow = async () => {
     await until(() => press('.dlg-menu .item[data-id="k:cols2"]'));
     return until(() => js("document.getElementById('panes').classList.contains('split')"));
   };
-  return { w, wc, js, press, middle, mouse, hit, layout, columns };
+  return { w, wc, js, press, pick, middle, mouse, hit, layout, columns };
 };
 
 /** The daemon of this run, and tabs made through it: `name` is the title, `kind` the kind main knows it by. */
@@ -223,12 +218,12 @@ const daemon = async () => {
 
 const site = async () => {
   const p = await openWindow();
-  check('the project window is open, with the items of Browser and Prompts in "+"', !!p);
+  check('the project window is open, with the item of Browser in "New tab"', !!p);
   if (!p) return;
   const d = await daemon();
   check('the daemon answers on the pipe of this run', !!d);
   if (!d) return;
-  const { js, press, hit, layout } = p;
+  const { js, press, pick, hit, layout } = p;
   const shell = await d.tab('shell', 'shell');
   await until(() => js(`!!document.querySelector('#panes > .pane.on[data-sid="${shell}"] .xterm')`));
   check('"2 columns" with the shell in the first part', await p.columns());
@@ -239,7 +234,7 @@ const site = async () => {
   const server = require('http').createServer((_q, res) => res.end(html));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}/`;
-  await press('#addBrowser');
+  await pick('addBrowser');
   await until(() => js("!!document.querySelector('#panes > .pane.page .bbar input')"));
   await js(`(() => {
     const i = document.querySelector('#panes > .pane.page .bbar input');
@@ -383,8 +378,7 @@ const site = async () => {
   const logged = mainLog().length - 1;
   const quiet = said.length;
   await js("Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true }); 0");
-  await press('#plus');
-  await press('#addPrompts');
+  await pick('addPrompts');
   const line = await until(() =>
     mainLog()
       .slice(logged)
@@ -403,58 +397,67 @@ const site = async () => {
     console1.join(' | ').slice(0, 300),
   );
 
-  // 4. The site tab carried in the strip, after the throw: Browser hears the change and writes the new place of its tab.
-  const strip = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
-  const tabOf = (sid) => `#tabs .tab[data-sid="${sid}"]`;
-  const order1 = await strip();
+  // 4. The site tab carried in the list on the left, after the throw: Browser hears the change and writes the new place of its
+  // tab. A tab is carried inside its group, so Prompts, opened now without the fault, is the other page.
+  const strip = () => js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
+  const rowOf = (sid) => `#list > [data-sid="${sid}"]`;
+  const order0 = await strip();
+  await pick('addPrompts');
+  const order1 = await settled(strip, (o) => o.length === order0.length + 1);
+  const prompts = order1.find((sid) => !order0.includes(sid)) ?? '';
   const pos1 = siteTabs()[0]?.pos;
-  const from = await p.middle(tabOf(page));
-  const to = await p.middle(tabOf(order1[0]));
+  const from = await p.middle(rowOf(page));
+  const to = await p.middle(rowOf(prompts));
   let marks = null;
   if (from && to) {
-    const goal = { x: Math.round(to.x - to.w / 4), y: to.y };
+    const goal = { x: from.x, y: Math.round(to.y + to.h / 4) };
     p.mouse('mouseDown', from);
     for (let i = 1; i <= 6; i++) {
       await sleep(40);
-      p.mouse('mouseMove', { x: Math.round(from.x + ((goal.x - from.x) * i) / 6), y: from.y });
+      p.mouse('mouseMove', { x: from.x, y: Math.round(from.y + ((goal.y - from.y) * i) / 6) });
     }
     marks = await settled(
       () =>
         js(`({
-          src: document.querySelector('${tabOf(page)}').classList.contains('drag-src'),
-          before: document.querySelector('${tabOf(order1[0])}').classList.contains('ins-before'),
+          src: document.querySelector('${rowOf(page)}').classList.contains('drag-src'),
+          after: document.querySelector('${rowOf(prompts)}').classList.contains('ins-after'),
         })`),
-      (m) => m.src && m.before,
+      (m) => m.src && m.after,
     );
     p.mouse('mouseUp', goal);
   }
-  const order2 = await settled(strip, (o) => o[0] === page);
+  const order2 = await settled(strip, (o) => o.at(-1) === page);
   check(
-    'the site tab is carried in the strip with the mouse: it is taken and its place is marked, then it is the first one; the site is the same page',
-    order1.length === 3 &&
-      order1[0] !== page &&
+    'the site tab is carried in the list with the mouse: it is taken and its place is marked, then it is the last page; the site is the same page',
+    order0.length === 3 &&
+      order1.join() === [...order0, prompts].join() &&
+      order0.at(-1) === page &&
       !!marks &&
       marks.src &&
-      marks.before &&
-      order2.join() === [page, ...order1.filter((sid) => sid !== page)].join() &&
+      marks.after &&
+      order2.join() === [...order0.slice(0, -1), prompts, page].join() &&
       !guest.isDestroyed() &&
       (await guest.executeJavaScript("document.querySelector('input').value")) === inField,
-    JSON.stringify({ from, to, marks, order1, order2 }),
+    JSON.stringify({ from, to, marks, order0, order1, order2 }),
   );
-  await until(() => siteTabs()[0]?.pos === 0);
+  // The place of a page is its place among all the tabs, as the person put them.
+  const place = (await js('window.KermachTermTabs()')).findIndex((t) => t.sid === page);
+  await until(() => siteTabs()[0]?.pos === place);
   check(
     'after the throw another plugin still hears the changes: Browser has written the new place of its tab',
-    pos1 > 0 && siteTabs().length === 1 && siteTabs()[0].pos === 0,
-    JSON.stringify({ pos1, pos: siteTabs().map((t) => t.pos) }),
+    place > pos1 && siteTabs().length === 1 && siteTabs()[0].pos === place,
+    JSON.stringify({ pos1, place, pos: siteTabs().map((t) => t.pos) }),
   );
+  await hit(`${rowOf(prompts)} [data-close]`);
+  await settled(strip, (o) => !o.includes(prompts));
 
   // 5. The cross of the site tab, with the mouse.
-  const crossed = await hit(`${tabOf(page)} [data-close]`);
+  const crossed = await hit(`${rowOf(page)} [data-close]`);
   const left = await settled(strip, (o) => !o.includes(page));
   await until(() => guest.isDestroyed() && !siteTabs().length);
   const after = await settled(layout, (l) => !l.parts[1]);
   check(
-    'the cross in the strip closes the site tab: no tab, no pane, its page is gone, nothing of it in the file and in the layout',
+    'the cross in the list closes the site tab: no tab, no pane, its page is gone, nothing of it in the file and in the layout',
     crossed &&
       left.length === 2 &&
       !(await js("!!document.querySelector('#panes > .pane.page, #panes webview')")) &&
@@ -537,11 +540,11 @@ const refused = async () => {
       const h = document.querySelector('#panes > .pane.on[data-sid="${agent}"] > .phead');
       return h ? { h: h.offsetHeight, name: h.querySelector('b').textContent, state: [...h.querySelectorAll('span')].map((x) => x.textContent).join(' ') } : null;
     })()`);
-  // As the plugins ask for a word: the Russian one is given with its key.
+  // As the plugins ask for a word: the text of the code is given with its key.
   const word = (key, text) => js(`window.I18n.t(${JSON.stringify(key)}, ${JSON.stringify(text)})`);
   const none = await settled(head, (h) => !!h && h.h > 0);
-  const working = `· ${await word('states.rabotaet', 'работает')}`;
-  const lost = `· ${await word('states.netSvyazi', 'нет связи')}`;
+  const working = `· ${await word('states.rabotaet', 'working')}`;
+  const lost = `· ${await word('states.netSvyazi', 'no connection')}`;
   await d.c.request('write', { sid: agent, data: '\r' });
   const busy = await settled(head, (h) => h?.state === working);
   p.wc.send('term:lost');
@@ -578,6 +581,6 @@ app.whenReady().then(async () => {
   lines.push(`info the checks took ${Math.round((Date.now() - from) / 1000)} s`);
   await done();
 });
-process.argv.push('--pages=next', '--project', PROJECT);
+process.argv.push('--project', PROJECT);
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

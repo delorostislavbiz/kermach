@@ -1,24 +1,25 @@
-// Ported checks of the legacy daemon (plan 6.2): the maintainer's own check scripts, run as child processes.
+// Ported checks (plan 6.2): the maintainer's own check scripts, run as child processes.
 // A check passes when it exits with 0 and its last line starts with the Russian "result:" marker and reports no failure.
 // Usage: node test/golden/ported.cjs [name ...]      (no names: all)      --list prints the table
-// Without --daemon the checks run on the frozen legacy daemon (test/fixtures/legacy-daemon), the oracle.
+// They run on the daemon of the app, dist/daemon-next.cjs (`pnpm run build:daemon` first). A name of no check is an error.
 'use strict';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync, execFileSync } = require('child_process');
+// Before test/guard.cjs is loaded: everything of this run goes into one temporary folder, removed when this process ends.
+const { ownTemp, dropOutput } = require('../own-temp.cjs');
+ownTemp();
 
 const DIR = path.join(__dirname, 'ported');
 // The shared guard of every entry point (docs/answers-03-r30.md §2). A ported check names its pipe and its folder
 // itself and reads nothing from here, so the guard goes into every Node process of the check: there net.connect and
 // server.listen refuse the real pipes of this user.
 const guard = require('../guard.cjs');
-const { idOf, argsOf } = require('./ported-args.cjs');
+const { idOf, argsOf, unknownOf } = require('./ported-args.cjs');
 /**
- * name, runtime, entry, needs ('ru'), screen ('wide'), pages (the app's switch `--pages`). One line per entry point; a
- * check may have several. The twin of a window check on the new pages (docs/renderer-design.md §7.4) is a line of its own,
- * with 'projects:next,project:legacy' in the last column; the first twins come with the screens they drive (S5). The twins
- * with 'projects:next,project:next' (S7) drive the new project page too: their selectors come from _lib/projects-row.js.
+ * name, runtime, entry, needs ('ru'), screen ('wide'). One line per entry point; a check may have several. The two checks
+ * that click in the pages of the app (t1315-moved, t-warm-tab) take their selectors from _lib/projects-row.js.
  */
 const CHECKS = [
   ['t85-daemon', 'node', 'check.js'],
@@ -38,13 +39,6 @@ const CHECKS = [
   // 'wide': on a GitHub runner the window is narrower, the top rule of the input field with the conversation name wraps
   // to a second row and the check cannot find the field (run 46745621187). Runs locally only.
   ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide'],
-  // The twins of the two window checks that click a row of the Projects window (S5 PR 8): the same scenes, the window on its new page,
-  // the project window on the old one. The row is found by its testid (_lib/projects-row.js), which only the new page has.
-  ['t1315-moved', 'node', 'run-ui.js', 'ru', '', 'projects:next,project:legacy'],
-  ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide', 'projects:next,project:legacy'],
-  // The twins on both new pages (S7 request 22): the project window on its new page too.
-  ['t1315-moved', 'node', 'run-ui.js', 'ru', '', 'projects:next,project:next'],
-  ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide', 'projects:next,project:next'],
   ['t2099-utf8', 'electron', 'probe.js'],
   ['t2059-safe', 'node', 'settings-probe.js'],
   ['t2059-safe', 'node', 'counter-probe.js'],
@@ -54,16 +48,17 @@ const CHECKS = [
 ];
 
 if (process.argv.includes('--list')) {
-  for (const [n, rt, e, , , pages] of CHECKS) console.log(`${n}\t${rt}\t${e}${pages ? `\t--pages=${pages}` : ''}`);
+  for (const [n, rt, e] of CHECKS) console.log(`${n}\t${rt}\t${e}`);
   process.exit(0);
 }
-// --daemon <file>: run on another daemon file. Only the checks that start the daemon file themselves can do it;
-// the rest either read the daemon source as text or start the daemon through the app (daemon/client.js).
+// --daemon <file>: another daemon file. Then only the checks that depend on it run: those that start it themselves
+// (TAKES_DAEMON) and those that start it through the app (VIA_APP). The rest check other code
+// or, three of them, read the text of the frozen legacy daemon (test/golden/README.md).
 const di = process.argv.indexOf('--daemon');
 const OTHER = di > 0 ? path.resolve(process.argv[di + 1]) : '';
-const DAEMON = OTHER || path.join(__dirname, '..', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js');
+const DAEMON = OTHER || path.join(__dirname, '..', '..', 'dist', 'daemon-next.cjs');
 if (!fs.existsSync(DAEMON)) {
-  console.error(`no daemon file: ${DAEMON}`);
+  console.error(`no daemon file: ${DAEMON}${OTHER ? '' : ' (run "pnpm run build:daemon")'}`);
   process.exit(2);
 }
 const TAKES_DAEMON = [
@@ -77,16 +72,22 @@ const TAKES_DAEMON = [
   't1316-legacy',
 ];
 // These start the daemon through the app: daemon/client.js takes the file from KERMACH_DAEMON_ENTRY (not in an installed app).
-// t1216-launch is not here: it stays green on a daemon file that throws — it checks how the app quits, not the daemon.
+// t1216-launch is not here: quit.js stays green on a daemon file that throws — it checks how the app quits, not the
+// daemon — and pdaemon.js always takes a copy of dist/daemon-next.cjs.
 const VIA_APP = ['t1315-moved', 't-warm-tab', 't2099-utf8'];
 const only = process.argv.slice(2).filter((a, i) => !a.startsWith('--') && i + 2 !== di + 1);
-// A twin has its own name, `name/entry --pages=…` (the line of the log), so one twin can be run alone; `name` runs the check and its twins.
 const todo = CHECKS.filter(
   (row) =>
     (!only.length || only.includes(row[0]) || only.includes(`${row[0]}/${row[2]}`) || only.includes(idOf(row))) &&
     (!OTHER || TAKES_DAEMON.includes(row[0]) || VIA_APP.includes(row[0])),
 );
-console.log(`daemon: ${DAEMON} (${todo.length} checks can run on it)`);
+// A run of nothing would be green.
+const unknown = unknownOf(CHECKS, only);
+if (unknown.length || !todo.length) {
+  console.error(unknown.length ? `no such check: ${unknown.join(', ')}` : 'no check to run on this daemon file');
+  process.exit(2);
+}
+console.log(`daemon: ${DAEMON} (${todo.length} checks)`);
 const electron = String(require('electron'));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-ported-'));
 
@@ -171,13 +172,15 @@ for (const row of todo) {
     if (guard.aims(k) || /^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_|TAB_KEY)/.test(k))
       delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
-  // Every check that opens the app gets the daemon of this run, t1216-launch too: the app starts the bundle by
-  // itself, and a run on the oracle must not start another daemon (nor need the bundle to be built).
+  // Every check that opens the app gets the daemon of this run, t1216-launch too: by itself the app would start the bundle
+  // even with --daemon.
   env.KERMACH_DAEMON_ENTRY = DAEMON;
   // electron-node: the Electron binary as Node (node-pty built for Electron), no window.
   if (runtime === 'electron-node') env.ELECTRON_RUN_AS_NODE = '1';
   Object.assign(env, guard.childOptions(env));
   fs.mkdirSync(env.KERMACH_CHECK_DIR, { recursive: true });
+  // The data of a run that failed is kept for the reader until here.
+  dropOutput(path.join(DIR, name));
   const t0 = Date.now();
   console.log(`start ${id}`);
   const watcher = watch(id);
@@ -227,7 +230,8 @@ for (const row of todo) {
   console.log(
     `${ok ? 'ok  ' : 'FAIL'} ${id}  ${Math.round((Date.now() - t0) / 1000)} s  exit ${r.status}${r.signal ? ` ${r.signal}` : ''}${timedOut ? ` (timeout after ${CHECK_MS / 1000} s)` : ''}  ${last.slice(0, 160)}${left.length ? `  [left and killed: ${left.join(', ')}]` : ''}`,
   );
-  if (!ok) {
+  if (ok) dropOutput(path.join(DIR, name));
+  else {
     // Flake policy (plan 03 §4): a check listed in test/quarantine.json gets one more run; the second run must pass.
     if (QUARANTINE.has(id) && !retried.has(id)) {
       retried.add(id);

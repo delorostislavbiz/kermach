@@ -14,8 +14,9 @@ import { pageLayer } from '../../renderer/next/src/mount.ts';
 import { ProjectFrameCases } from '../../renderer/next/src/project/frame.cases.ts';
 import { mainOf, PLUGINS, SETTINGS } from '../../renderer/next/src/shared/settings/fixtures.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
-import { legacyLines, russianTexts } from './journal-lines.mts';
+import { russianTexts } from './journal-lines.mts';
 import { ROOT } from './legacy-page.mts';
+import { recorded } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
 
 /** A tab as main gives it: the fields the page reads, and one it does not. */
@@ -336,12 +337,12 @@ describe('renderer/next: the minimal project page', () => {
       Effect.gen(function* () {
         yield* page.measured();
         expect(page.args('project:info')).toHaveLength(1);
-        expect(page.textOf('pName')).toBe('Shop');
+        expect(page.textOf('sideName')).toBe('Shop');
         project = { ...PROJECT, name: 'Store' };
         page.fake.fire('project:changed');
         yield* page.wait(60);
         expect(page.args('project:info')).toHaveLength(2);
-        expect(page.textOf('pName')).toBe('Store');
+        expect(page.textOf('sideName')).toBe('Store');
       }),
     );
   });
@@ -834,66 +835,74 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
-  /** The ids of the markup of the legacy page, in the order of the document (renderer/index.html, before its scripts). */
-  const LEGACY_IDS = (() => {
-    const html = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
-    const from = html.indexOf('<body>');
-    const body = html.slice(from, html.indexOf('<script', from));
-    const ids = [...body.replace(/<!--[\s\S]*?-->/g, '').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
-    // And the items of the menu "+" that renderer/project-page.js makes as it starts, each where it puts it: after an
-    // item, or at the end of #adds.
-    const legacy = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8');
-    const made = [
-      ...legacy.matchAll(/el\.id = '(add\w+)';[^]*?(?:\$\('(\w+)'\)\.after\(el\)|menu\.appendChild\(el\))/g),
-    ];
-    if (made.map((m) => m[1]).join() !== 'addClaudeBypass,addCredits,addCompanion,addHistory')
-      throw new Error('the items that renderer/project-page.js makes are not the four the test knows');
-    for (const [, id, after] of made) ids.splice(ids.indexOf(after ?? 'addAgentsDlg') + 1, 0, id);
-    // And the sections of the header that its `navItem` appends to #hdrNav (P8), in their order.
-    const nav = [...legacy.matchAll(/navItem\('(hdr\w+)'/g)].map((m) => m[1] as string);
-    if (nav.join() !== 'hdrProjects,hdrDash,hdrTasks,hdrAuto,hdrSet')
-      throw new Error('the sections that renderer/project-page.js makes are not the five the test knows');
-    ids.splice(ids.indexOf('hdrNav') + 1, 0, ...nav);
-    // And "in background: N" after "Layout", its list at the end of the body (P23, `paintBg`).
-    if (!legacy.includes("$('layoutBtn').after(bgBtn);") || !legacy.includes('document.body.append(bgList);'))
-      throw new Error('renderer/project-page.js does not put #bgBtn and #bgList where the test knows');
-    ids.splice(ids.indexOf('layoutBtn') + 1, 0, 'bgBtn');
-    ids.push('bgList');
-    // And the section "Projects" before "Settings" of the panel (P7, `box.id = 'sideProj'`), with the ids of its markup.
-    const rail =
-      /box\.id = 'sideProj';\n\s*box\.innerHTML = ([^;]+);\n\s*\$\('side'\)\.insertBefore\(box, \$\('sideSet'\)\);/.exec(
-        legacy.replaceAll('\r\n', '\n'),
-      );
-    if (!rail) throw new Error('renderer/project-page.js does not put #sideProj where the test knows');
-    ids.splice(ids.indexOf('sideSet'), 0, 'sideProj', ...[...rail[1]!.matchAll(/id="(\w+)"/g)].map((m) => m[1]!));
-    return ids;
-  })();
   const sleep = (ms: number) => Effect.promise(() => new Promise((r) => setTimeout(r, ms)));
+  /** The ids of the page, in the order of the document, as the legacy page had them; test/smoke/ reads them too. */
+  const idsRecord = recorded('project-ids');
+  /** divergence: D-100. The parts that went in 1.5.0: the strip of tabs, the old head and buttons of the list, the plain name, the strip of colour in the head. */
+  const GONE = [
+    'termCount',
+    'sideAdds',
+    'sideSet',
+    'tabs',
+    'plus',
+    'bgBtn',
+    'sideTint',
+    'pColor',
+    'pIcon',
+    'pName',
+    'bgList',
+  ];
+  /** divergence: D-103. The items of the menu "New tab": in the page only while it is open, as `data-id` (renderer-project-plus.test.mts). */
+  const IN_MENU = [
+    'addClaude',
+    'addClaudeBypass',
+    'addCredits',
+    'addCodex',
+    'addShell',
+    'addCompanion',
+    'addsSep',
+    'addAgents',
+    'addsAgents',
+    'addsDlgSep',
+    'addAgentsDlg',
+    'addHistory',
+  ];
 
-  it('P25, P1, P2, P5, P11: the case "three tabs" draws every id of renderer/index.html, in its order', async () => {
-    expect(LEGACY_IDS).toContain('sideFoot');
-    expect(LEGACY_IDS.length).toBeGreaterThan(40);
+  it('P25, P1, P2, P5, P7, P8, P11, P23, P28: the cases "three tabs" and "empty" draw every recorded id but those of D-100 and D-103, in its order', async () => {
+    for (const drawn of [ProjectFrameCases.threeTabs, ProjectFrameCases.empty])
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const page = yield* HtmlPlay.fromCase(drawn);
+          yield* sleep(30);
+          yield* TestHost.settle;
+          const legacy = idsRecord.get<string[]>('ids');
+          expect(legacy.filter((id) => GONE.includes(id))).toEqual(GONE);
+          expect(legacy.filter((id) => IN_MENU.includes(id))).toEqual(IN_MENU);
+          expect(page.root.all(Locator.attr('id')).map((el) => el.attrs['id'])).toEqual(
+            legacy.filter((id) => !GONE.includes(id) && !IN_MENU.includes(id)),
+          );
+        }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
+      );
+  });
+
+  it('P25: the case "three tabs" has the terminals of its three tabs in #panes', async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
         const page = yield* HtmlPlay.fromCase(ProjectFrameCases.threeTabs);
         yield* sleep(30);
         yield* TestHost.settle;
-        const ids = page.root.all(Locator.attr('id')).map((el) => el.attrs['id']);
-        expect(ids).toEqual(LEGACY_IDS);
-        // The terminals of the three tabs are in #panes.
         const panes = page.root.all(Locator.inside(Locator.attr('id', 'panes'), Locator.testId('project.pane')));
         expect(panes.map((p) => p.attrs['data-sid'])).toEqual(['s1', 's2', 's3']);
       }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
     );
   });
 
-  it('P25: the case "empty" draws the same frame, with no terminal', async () => {
+  it('P25: the case "empty" has no terminal', async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
         const page = yield* HtmlPlay.fromCase(ProjectFrameCases.empty);
         yield* sleep(30);
         yield* TestHost.settle;
-        expect(page.root.all(Locator.attr('id')).map((el) => el.attrs['id'])).toEqual(LEGACY_IDS);
         expect(page.root.all(Locator.testId('project.pane'))).toHaveLength(0);
       }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
     );
@@ -926,23 +935,13 @@ describe('renderer/next: the minimal project page', () => {
     );
   });
 
-  it('P2: the title and the head of the side panel have the colour, the icon, the name and the path of the project', async () => {
+  it('P2: the head of the window has the colour, the icon, the name and the path of the project', async () => {
     await open({ [LIST]: () => ({ sessions: [] }) }, (page) =>
       Effect.sync(() => {
-        expect([page.textOf('pName'), page.textOf('sideName'), page.textOf('sidePath')]).toEqual([
-          'Shop',
-          'Shop',
-          'D:/work/shop',
-        ]);
+        expect([page.textOf('sideName'), page.textOf('sidePath')]).toEqual(['Shop', 'D:/work/shop']);
         expect(page.byId('sidePath')?.attrs['title']).toBe('D:/work/shop');
-        for (const id of ['pColor', 'sideTint']) expect(page.byId(id)?.attrs['style'], id).toMatch(/#3366cc/i);
-        // The icon of the project, drawn in its colour, in both places.
-        for (const id of ['pIcon', 'sideIcon'])
-          expect(
-            page.byId(id)?.children.some((c) => (c as TestHost.TestElement).tag === 'svg'),
-            id,
-          ).toBe(true);
-        expect(page.textOf('title')).toContain('— Kermach');
+        expect(page.byId('sideIcon')?.attrs['style']).toMatch(/--p: ?#3366cc/i);
+        expect(page.byId('sideIcon')?.children.some((c) => (c as TestHost.TestElement).tag === 'svg')).toBe(true);
       }),
     );
   });
@@ -951,12 +950,12 @@ describe('renderer/next: the minimal project page', () => {
     let project = PROJECT;
     await open({ [LIST]: () => ({ sessions: [] }), 'project:info': () => project }, (page) =>
       Effect.gen(function* () {
-        expect(page.textOf('pName')).toBe('Shop');
+        expect(page.textOf('sideName')).toBe('Shop');
         project = { ...PROJECT, name: 'Bakery', color: '#e0883a' };
         page.fake.fire('project:changed');
         yield* page.wait(50);
-        expect([page.textOf('pName'), page.textOf('sideName')]).toEqual(['Bakery', 'Bakery']);
-        expect(page.byId('pColor')?.attrs['style']).toMatch(/#e0883a/i);
+        expect(page.textOf('sideName')).toBe('Bakery');
+        expect(page.byId('sideIcon')?.attrs['style']).toMatch(/--p: ?#e0883a/i);
       }),
     );
   });
@@ -987,13 +986,13 @@ describe('renderer/next: the minimal project page', () => {
     await open({ [LIST]: () => ({ sessions: [] }), 'project:info': () => null }, (page) =>
       Effect.gen(function* () {
         yield* page.wait(50);
-        expect([page.textOf('pName'), page.textOf('sideName')]).toEqual(['', '']);
+        expect(page.textOf('sideName')).toBe('');
         expect(page.args('win:icon')).toEqual([]);
       }),
     );
   });
 
-  it('P5: "Settings" at the bottom of the left panel opens the dialog of the settings', async () => {
+  it('P5: "Settings" of the header opens the dialog of the settings', async () => {
     const main = {
       ...mainOf(),
       'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
@@ -1004,14 +1003,14 @@ describe('renderer/next: the minimal project page', () => {
     await open(main, (page) =>
       Effect.gen(function* () {
         expect(page.questions()).toEqual([]);
-        expect(page.textOf('sideSet')).toBe('Settings');
-        yield* page.press('sideSet');
+        expect(page.textOf('hdrSet')).toBe('Settings');
+        yield* page.press('hdrSet');
         expect(page.questions()).toHaveLength(1);
       }),
     );
   });
 
-  it('P11: the line above the terminal: the colour, the name and the state of the open tab, and the layout', async () => {
+  it('P11: the line above the terminal: the sign, the name and the state of the open tab, as its row has them, and the layout', async () => {
     const sessions = [
       tab('a', { title: 'Claude', kind: 'claude', color: '#2091F6', state: 'working' }),
       tab('b', { title: 'Codex', kind: 'codex', color: '#ECA855', state: 'waiting' }),
@@ -1019,28 +1018,30 @@ describe('renderer/next: the minimal project page', () => {
     ];
     await open({ [LIST]: () => ({ sessions }) }, (page) =>
       Effect.gen(function* () {
-        const dot = () => (page.byId('curTab')?.children[0] as TestHost.TestElement | undefined)?.attrs['style'];
+        const parts = () => (page.byId('curTab')?.children ?? []) as readonly TestHost.TestElement[];
+        const words = () => parts().map(Locator.textOf);
+        const state = () => parts()[2]?.attrs['data-state'];
         expect(page.textOf('curTab')).toBe('');
         yield* page.measured();
-        expect(page.textOf('curTab')).toBe('Claude· working');
-        expect(page.byId('curTab')?.children.map((c) => (c as TestHost.TestElement).tag)).toEqual(['i', 'b', 'span']);
-        expect(dot()).toMatch(/#2091F6/i);
-        // Codex with the colour of its kind is drawn in its own (project-page.js tabColor).
+        expect(words()).toEqual(['', 'Claude', 'Working']);
+        expect(parts()[0]?.attrs['class']).toBe('sign');
+        expect(state()).toBe('working');
         page.fake.fire('term:show', 'b');
         yield* page.wait();
-        expect(page.textOf('curTab')).toBe('Codex· needs a reply');
-        expect(dot()).toMatch(/#9B7BEA/i);
+        expect(words()).toEqual(['', 'Codex', 'Waits for your answer']);
+        expect(state()).toBe('waiting');
         page.fake.fire('term:show', 'c');
         yield* page.wait();
-        expect(page.textOf('curTab')).toBe('Old· failed to start');
+        expect(words()).toEqual(['', 'Old', 'Did not start: no such file']);
+        expect(state()).toBe('failed');
         expect(page.textOf('layoutBtn')).toBe('Layout: single');
       }),
     );
   });
 
-  it('P39, t2117: an own icon that comes later is drawn on its tab, in the strip and in the list', async () => {
+  it('P39, t2117: an own icon that comes later is drawn on the row of its tab', async () => {
     const icon = { id: 'my-0bac85e62bad', name: 'dot', vb: '0 0 9 9', body: '<circle r="4"/>' };
-    await open({ [LIST]: () => ({ sessions: [tab('a', { icon: icon.id }), tab('b')] }) }, (page) =>
+    await open({ [LIST]: () => ({ sessions: [tab('a', { icon: icon.id, ownLook: true }), tab('b')] }) }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
         const own = (id: string) => {
@@ -1050,10 +1051,10 @@ describe('renderer/next: the minimal project page', () => {
           const at = page.byId(id);
           return at ? inside(at) : -1;
         };
-        expect([own('tabs'), own('list')]).toEqual([0, 0]);
+        expect(own('list')).toBe(0);
         page.fake.fire('tabIcons:changed', [icon]);
         yield* page.wait();
-        expect([own('tabs'), own('list')]).toEqual([1, 1]);
+        expect(own('list')).toBe(1);
       }),
     );
   });
@@ -1086,12 +1087,13 @@ describe('renderer/next: the minimal project page', () => {
 });
 
 // The journal lines of the project window (docs/renderer-inventory.md P40).
-// Every `t.log(...)` of renderer/project-page.js against every Russian text of the code of the new page
-// (test/unit/journal-lines.mts). A text of the new page is the legacy text word for word, or it stands in one of the tables
+// Every line the legacy page could write (test/fixtures/legacy-pages/journal-lines.json) against every Russian text of the
+// code of the page (test/unit/journal-lines.mts). A text of the page is the legacy text word for word, or it stands in one of the tables
 // below with its reason; anything else is red. A legacy line that the new page has not got names the request that brings
 // it. The tables are checked both ways: an entry that no longer matches the code is red too.
-describe('renderer/next: the journal lines of the project window against the legacy texts (P40)', () => {
-  const legacy = legacyLines(ROOT);
+const journal = recorded('journal-lines');
+describe('renderer/next: the journal lines of the project window (P40)', () => {
+  const legacy = journal.get<(string | null)[]>('lines');
   const texts = russianTexts(
     ROOT,
     'renderer/next/src',
@@ -1100,7 +1102,7 @@ describe('renderer/next: the journal lines of the project window against the leg
     (f) =>
       f.endsWith('.cases.ts') || f.endsWith('/settings/fixtures.ts') || f.startsWith('renderer/next/src/terminal/'),
   );
-  const said = new Set(legacy.map((l) => l.text).filter((t): t is string => t !== null));
+  const said = new Set(legacy.filter((t): t is string => t !== null));
   /** A text of the new page with words of the legacy line in a substitution -> the legacy lines it writes. */
   const BY_WORDS: Record<string, string[]> = {
     '{} вызван не из кода плагина при загрузке — пропущен': [
@@ -1111,10 +1113,6 @@ describe('renderer/next: the journal lines of the project window against the leg
       'kermachPlugin: тег {} вставлен не окном — пропущен',
       'kermachPluginCore: тег {} вставлен не окном — пропущен',
     ],
-    'вкладка {} из «{}» не показана: {}': [
-      'вкладка {} из «в фоне» не показана: {}',
-      'вкладка {} из «В фоне» не показана: {}',
-    ],
   };
   /** A journal line of the new page that the legacy page has not got -> its record: a D of the register, or an answer of the owners. */
   const OWN: Record<string, string> = {
@@ -1123,6 +1121,8 @@ describe('renderer/next: the journal lines of the project window against the leg
   };
   /** A legacy line the new page writes in other words -> those words and their record. */
   const OTHER_WORDS: Record<string, [string, string]> = {
+    // The button "in background: N" went with its list; the group "In background" has the other line.
+    'вкладка {} из «в фоне» не показана: {}': ['вкладка {} из «В фоне» не показана: {}', 'D-100'],
     // The dialog «Агенты» is a part of the page (shared/agents-dialog.ts, the part 'agents' of the frame): it has no
     // promise of `Dialogs.agents` to fail, and its failure is the line of a failed part.
     'окошко «Агенты» не открылось: {}': ['часть окна {} не нарисована: {}', 'docs/answers-05-s7.md §4'],
@@ -1161,9 +1161,9 @@ describe('renderer/next: the journal lines of the project window against the leg
 
   it("reads every call of the legacy page: one passes the terminal's own lines, the rest have their text", () => {
     expect(legacy.length).toBe(51);
-    expect(legacy.filter((l) => l.text === null).map((l) => l.line)).toEqual([441]);
+    expect(legacy.filter((t) => t === null)).toHaveLength(1);
   });
-  it('every journal line of the new page is a legacy text, or has its record', () => {
+  it('P40: every journal line of the new page is a legacy text, or has its record', () => {
     const odd = texts
       .filter(({ text }) => !said.has(text) && !(text in BY_WORDS) && !(text in FOR_NOW) && !(text in NOT_A_LINE))
       .filter(({ text }) => !(text in OWN && recorded(OWN[text]!)))

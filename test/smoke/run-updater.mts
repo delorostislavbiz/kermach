@@ -13,6 +13,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+// Before test/guard.cjs is loaded: everything of this run goes into one temporary folder, removed when this process ends.
+require('../own-temp.cjs').ownTemp();
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const guard = require('../guard.cjs');
 const electron = String(require('electron'));

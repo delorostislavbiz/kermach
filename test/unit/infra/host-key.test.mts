@@ -6,14 +6,9 @@ import { afterAll, describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  KEY_PAUSE_MAX_MS,
-  KEY_PAUSE_MS,
-  KEY_RETRY_MS,
-  liveKeyFs,
-  writeKeyWith,
-  type KeyFs,
-} from '../../../daemon/next/infra/Host.ts';
+import { KEY_RETRY_MS, liveKeyFs, writeKeyWith, type KeyFs } from '../../../daemon/next/infra/Host.ts';
+import { PAUSE_MAX_MS as KEY_PAUSE_MAX_MS, PAUSE_MS as KEY_PAUSE_MS } from '../../../daemon/next/infra/Rename.ts';
+import { removeFolder } from '../../remove-folder.ts';
 
 const err = (code: string): NodeJS.ErrnoException => Object.assign(new Error(code), { code });
 
@@ -121,7 +116,7 @@ describe('writeKeyWith: temporary files of other daemons', () => {
 describe('writeKeyWith on the real file system', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-key-test-'));
   afterAll(() => {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeFolder(dir);
   });
 
   it('writes the key over an old one and leaves only the key file; a leftover of a dead pid is removed', () => {

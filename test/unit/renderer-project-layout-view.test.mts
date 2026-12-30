@@ -129,7 +129,12 @@ describe('renderer/next: the layouts of the project page', () => {
             if (el) fire(el, 'mousedown', { button: 0 });
             return wait();
           }),
-        press: (id) => click(page.all(Locator.attr('id', id))[0] as TestHost.TestElement | undefined),
+        press: (id) =>
+          click(
+            [...page.all(Locator.attr('id', id)), ...page.all(Locator.attr('data-id', id))][0] as
+              | TestHost.TestElement
+              | undefined,
+          ),
         items: () => all('menu.item').map((i) => i.attrs['data-id']),
         item: (id) => all('menu.item').find((i) => i.attrs['data-id'] === id),
         byClass: (name) => page.all(Locator.className(name)) as readonly TestHost.TestElement[],
@@ -404,6 +409,7 @@ describe('renderer/next: the layouts of the project page', () => {
     await open({ [GET]: () => saved, [LIST]: () => ({ sessions }), 'term:create': create }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
+        yield* page.press('newTab');
         yield* page.press('addShell');
         sessions = [tab('a2'), tab('b', { kind: 'claude' })];
         page.fake.fire('term:changed');
@@ -555,7 +561,7 @@ describe('renderer/next: the layouts of the project page', () => {
         const takes = () => ['a', 'b', 'c'].map((sid) => page.given(sid).focus > 0);
         expect(page.panes().map((p) => p[1])).toEqual([true, true, false]);
         expect(takes()).toEqual([true, false, false]);
-        yield* page.click(page.byTestId('project.tab')[1]);
+        yield* page.click(page.byTestId('project.row')[1]);
         expect(takes()).toEqual([false, true, false]);
       }),
     );
@@ -569,38 +575,38 @@ describe('renderer/next: the layouts of the project page', () => {
     );
   });
 
-  it('P34: a click on a tab moves the focus to its part; a tab not in view takes the place in the focused part, in the strip and in the list (project-page.js:596, :605)', async () => {
+  it('P34: a click on a tab moves the focus to its part; a tab not in view takes the place in the focused part (project-page.js:596, :605)', async () => {
     const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 };
-    for (const id of ['project.tab', 'project.row'])
-      await open({ [GET]: () => saved }, (page) =>
-        Effect.gen(function* () {
-          yield* page.measured();
-          const click = (sid: string) => page.click(page.byTestId(id).find((e) => e.attrs['data-sid'] === sid));
-          const takes = () => ['a', 'b', 'c'].filter((sid) => page.given(sid).focus > 0);
-          yield* click('b');
-          expect([page.panes(), takes()], id).toEqual([
-            [
-              ['a', true, false],
-              ['b', true, true],
-              ['c', false, false],
-            ],
-            ['b'],
-          ]);
-          yield* click('c');
-          expect([page.panes(), takes()], id).toEqual([
-            [
-              ['a', true, false],
-              ['b', false, false],
-              ['c', true, true],
-            ],
-            ['c'],
-          ]);
-          yield* page.wait(450);
-          expect(page.args(SET).at(-1), id).toEqual([
-            { ...saved, parts: [key('a', 'shell', 0), key('c', 'shell', 1)], focus: 1 },
-          ]);
-        }),
-      );
+    await open({ [GET]: () => saved }, (page) =>
+      Effect.gen(function* () {
+        yield* page.measured();
+        const click = (sid: string) =>
+          page.click(page.byTestId('project.row').find((e) => e.attrs['data-sid'] === sid));
+        const takes = () => ['a', 'b', 'c'].filter((sid) => page.given(sid).focus > 0);
+        yield* click('b');
+        expect([page.panes(), takes()]).toEqual([
+          [
+            ['a', true, false],
+            ['b', true, true],
+            ['c', false, false],
+          ],
+          ['b'],
+        ]);
+        yield* click('c');
+        expect([page.panes(), takes()]).toEqual([
+          [
+            ['a', true, false],
+            ['b', false, false],
+            ['c', true, true],
+          ],
+          ['c'],
+        ]);
+        yield* page.wait(450);
+        expect(page.args(SET).at(-1)).toEqual([
+          { ...saved, parts: [key('a', 'shell', 0), key('c', 'shell', 1)], focus: 1 },
+        ]);
+      }),
+    );
   });
 
   it('P34, P29: a new tab, or the tab of an error, takes the focused part at once, before any list (project-page.js:596, :605)', async () => {
@@ -613,6 +619,7 @@ describe('renderer/next: the layouts of the project page', () => {
         Effect.gen(function* () {
           yield* page.measured();
           const lists = page.args(LIST).length;
+          yield* page.press('newTab');
           yield* page.press('addShell');
           expect(page.args(LIST), name).toHaveLength(lists);
           expect(
@@ -630,9 +637,24 @@ describe('renderer/next: the layouts of the project page', () => {
 
   /** A tab as main gives it to a plugin that opened it. */
   const openedTab = (sid: string, kind: string) => ({
-    ...{ sid, kind, title: sid, color: '', runs: '', icon: '', bypass: false, warm: false, warmLast: null },
-    ...{ ctxWin: '', ctxRun: '', card: false, state: '', alive: true, hidden: false, connecting: false },
-    ...{ failed: false, notice: '' },
+    sid,
+    kind,
+    title: sid,
+    color: '',
+    runs: '',
+    icon: '',
+    bypass: false,
+    warm: false,
+    warmLast: null,
+    ctxWin: '',
+    ctxRun: '',
+    card: false,
+    state: '',
+    alive: true,
+    hidden: false,
+    connecting: false,
+    failed: false,
+    notice: '',
   });
 
   it('P35: a part that waits for its tab takes one that a plugin opened and does not show, at once; the keys stay (project-page.js:759)', async () => {
@@ -703,18 +725,18 @@ describe('renderer/next: the layouts of the project page', () => {
     );
   });
 
-  it('P14, P34: a tab in view in another part is marked `vis` in the list and in the strip (project-page.js:871)', async () => {
+  it('P14, P34: a tab in view in another part is marked `vis` in the list (project-page.js:871)', async () => {
     const saved = { v: 1, kind: 'cols2', fr: [0.5], parts: [key('a', 'shell', 0), key('b', 'claude', 0)], focus: 0 };
     await open({ [GET]: () => saved }, (page) =>
       Effect.gen(function* () {
         yield* page.measured();
-        const marks = (id: string) =>
-          page.byTestId(id).map((e) => (e.attrs['class'] ?? '').split(' ').filter((c) => c === 'on' || c === 'vis'));
-        const want = { a: ['on'], b: ['vis'], c: [] };
-        for (const id of ['project.row', 'project.tab'])
-          expect(Object.fromEntries(page.byTestId(id).map((e, i) => [e.attrs['data-sid'], marks(id)[i]]))).toEqual(
-            want,
-          );
+        const marks = page
+          .byTestId('project.row')
+          .map((e) => [
+            e.attrs['data-sid'],
+            (e.attrs['class'] ?? '').split(' ').filter((c) => c === 'on' || c === 'vis'),
+          ]);
+        expect(Object.fromEntries(marks)).toEqual({ a: ['on'], b: ['vis'], c: [] });
       }),
     );
   });

@@ -12,12 +12,13 @@ import {
   liveDirProbeWith,
   type DirProbe,
 } from '../../../daemon/next/infra/Host.ts';
+import { removeFolder } from '../../remove-folder.ts';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-host-test-'));
 const file = path.join(dir, 'a-file.txt');
 fs.writeFileSync(file, 'x');
 afterAll(() => {
-  fs.rmSync(dir, { recursive: true, force: true });
+  removeFolder(dir);
 });
 
 /** A probe that records which way was taken. */

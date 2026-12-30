@@ -10,6 +10,8 @@
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
+// Before test/guard.cjs is loaded: everything of this run goes into one temporary folder, removed when this process ends.
+require('../test/own-temp.cjs').ownTemp();
 // The shared guard of every entry point that starts a daemon (docs/answers-03-r30.md §2).
 const guard = require('../test/guard.cjs');
 const path = require('node:path');

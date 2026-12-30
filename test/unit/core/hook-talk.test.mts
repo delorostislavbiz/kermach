@@ -1,18 +1,14 @@
 // Unit tests of the pure core (plan 7.1): hook parsers and secret masking in commands.
-// The same cases run on two providers: legacy — the functions cut out of daemon/daemon.js as text (the reference),
-// next — daemon/next/core/hook-talk.ts. The expected values are what legacy returns: each case is asserted on legacy
-// first, so a wrong expectation fails there, not on the port.
+// daemon/next/core/hook-talk.ts is held to what the same functions of the legacy daemon answered
+// (test/fixtures/legacy-daemon-answers/hook-talk.json).
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import * as next from '../../../daemon/next/core/hook-talk.ts';
 import { liveTabFiles } from '../../../daemon/next/infra/TabFiles.ts';
+import { recorded } from '../legacy-record.mts';
 
-const require = createRequire(import.meta.url);
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 type Api = Pick<typeof next, 'permOf' | 'askOf' | 'cmdSecretValues' | 'hideCmdSecrets'> & {
   talkOf: (event: string, e: any, known?: Set<string> | null) => ReturnType<typeof next.talkOf>;
   /** The last reply in the transcript file. */
@@ -34,26 +30,6 @@ const N: Api = {
       event === 'Stop' && !e.last_assistant_message ? next.lastReply(tail(e.transcript_path)) : undefined,
     ),
 };
-
-const legacy = (): Api => {
-  const src = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
-  const fn = (name: string): string => {
-    const a = src.indexOf(`function ${name}(`);
-    if (a < 0) throw new Error(`no function ${name} in daemon/daemon.js`);
-    return src.slice(a, src.indexOf('\n}\n', a) + 2);
-  };
-  const names = ['permOf', 'talkOf', 'askOf', 'lastReply', 'cmdSecretValues', 'hideCmdSecrets'];
-  const { hideSecrets, hideKnown } = require(
-    path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'secrets.js'),
-  );
-  return new Function(
-    'fs',
-    'hideSecrets',
-    'hideKnown',
-    `const TALK_MAX = 300; const TRANSCRIPT_TAIL = 64 * 1024;\n${names.map(fn).join('\n')}\nreturn { ${names.join(', ')} };`,
-  )(fs, hideSecrets, hideKnown);
-};
-const L = legacy();
 
 const transcript = path.join(os.tmpdir(), `kermach-hook-talk-${process.pid}.jsonl`);
 fs.writeFileSync(
@@ -146,29 +122,34 @@ const calls: Array<[string, (a: Api) => unknown]> = [
   ['permOf another event', (a) => a.permOf('Stop', { tool_name: 'Bash' })],
 ];
 
-describe('the reference: what legacy returns', () => {
+describe('secrets, questions and replies', () => {
   it('hides the values it should and keeps the words it should', () => {
-    expect(L.hideCmdSecrets(cmds[0] ?? '')).toContain('[REDACTED:заголовок]');
-    expect(L.hideCmdSecrets(cmds[0] ?? '')).not.toContain('abc123def');
-    expect(L.hideCmdSecrets(cmds[1] ?? '')).not.toContain('hunter2');
-    expect(L.hideCmdSecrets(cmds[2] ?? '')).toBe(cmds[2]);
-    expect(L.hideCmdSecrets(cmds[3] ?? '')).toBe(cmds[3]);
-    expect(L.cmdSecretValues(cmds[5] ?? '')).toEqual(['zzz999']);
-    // The whole paragraph: the pattern matches from the start of the line first (measured on legacy).
-    expect(L.askOf(replies[0] ?? '')).toBe('Готово. Так оставить или взять другой вариант?');
-    expect(L.askOf(replies[1] ?? '')).toBe('Второй абзац: всё сделано. Продолжать?');
-    expect(L.askOf(replies[2] ?? '')).toBe('');
-    expect(L.lastReply(transcript)).toBe('ответ из журнала');
-    expect(L.lastReply(asked)).toBe('');
-    expect((L.talkOf('UserPromptSubmit', { prompt: 'я'.repeat(500) }) as any).text.length).toBe(300);
+    expect(N.hideCmdSecrets(cmds[0] ?? '')).toContain('[REDACTED:заголовок]');
+    expect(N.hideCmdSecrets(cmds[0] ?? '')).not.toContain('abc123def');
+    expect(N.hideCmdSecrets(cmds[1] ?? '')).not.toContain('hunter2');
+    expect(N.hideCmdSecrets(cmds[2] ?? '')).toBe(cmds[2]);
+    expect(N.hideCmdSecrets(cmds[3] ?? '')).toBe(cmds[3]);
+    expect(N.cmdSecretValues(cmds[5] ?? '')).toEqual(['zzz999']);
+    // The whole paragraph: the pattern matches from the start of the line first (measured on the legacy daemon).
+    expect(N.askOf(replies[0] ?? '')).toBe('Готово. Так оставить или взять другой вариант?');
+    expect(N.askOf(replies[1] ?? '')).toBe('Второй абзац: всё сделано. Продолжать?');
+    expect(N.askOf(replies[2] ?? '')).toBe('');
+    expect(N.lastReply(transcript)).toBe('ответ из журнала');
+    expect(N.lastReply(asked)).toBe('');
+    expect((N.talkOf('UserPromptSubmit', { prompt: 'я'.repeat(500) }) as any).text.length).toBe(300);
   });
 });
 
-describe('next returns the same as legacy', () => {
-  it.each(calls)('%s', (_name, call) => {
-    expect(call(N)).toEqual(call(L));
+describe('the answers are those of the legacy daemon', () => {
+  const held = recorded('hook-talk', 'legacy-daemon-answers');
+  it.each(calls)('%s', (name, call) => {
+    const now = call(N);
+    // A record cannot tell `undefined` from `null`: no answer is `undefined`.
+    expect(now).toBeDefined();
+    held.same(name, now);
   });
   it(`covers ${calls.length} calls`, () => {
     expect(calls.length).toBe(48);
+    expect(calls.map(([name]) => name)).toEqual(held.keys());
   });
 });

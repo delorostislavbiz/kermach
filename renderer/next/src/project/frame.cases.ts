@@ -4,7 +4,7 @@
 // each state and with each sign of the list and the strip (P14). `rail` has five projects in the section "Projects" (P7).
 import { Case } from 'effect/ui/testing';
 import { makeFake, PROJECT_WINDOW_ANSWERS, type FakeHandler } from '../adapter/fake.ts';
-import { pageLayer } from '../mount.ts';
+import { casePage, LOOK } from '../workbench-theme.ts';
 import { ProjectFrame, ProjectMessage } from './frame.ts';
 
 /** A tab as main lists it. */
@@ -54,7 +54,7 @@ export const EVERY_STATE = [
 ];
 
 /** A project of the section "Projects" as main lists it (main/app.ts `projects:rail`). */
-const railProject = (id: string, name: string, place: number, more: Record<string, unknown> = {}) => ({
+export const railProject = (id: string, name: string, place: number, more: Record<string, unknown> = {}) => ({
   id,
   name,
   color: '#3366cc',
@@ -100,13 +100,13 @@ export const FIVE = [
 export const projectPage = (sessions: readonly unknown[], handlers: Record<string, FakeHandler> = {}) => {
   const fake = makeFake({
     ...PROJECT_WINDOW_ANSWERS,
-    'settings:first': () => ({ look: null, dict: null, tabIcons: [], prefs: { imported: true } }),
+    'settings:first': () => ({ look: LOOK, dict: null, tabIcons: [], prefs: { imported: true } }),
     'settings:get': () => ({ uiZoom: 100, termFont: 17, plugins: {}, agents: {} }),
     'term:list': () => ({ sessions }),
     'term:attach': () => ({ ok: true }),
     ...handlers,
   });
-  return { fake, layer: pageLayer(fake.layer) };
+  return { fake, layer: casePage(fake.layer) };
 };
 
 export const measured = [ProjectMessage.Measured({ measured: { font: true, cols: 120, rows: 40 } })];

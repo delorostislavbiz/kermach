@@ -1,7 +1,6 @@
 // The window "Settings" of the new pages (docs/renderer-inventory.md S15–S18; renderer/next/src/shared/settings/) on
 // Effect's TestHost, over the fake bridge. The whole runs beside the legacy window, with real presses, in a hidden
 // window (test/smoke/settings-next.cjs).
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer, Scope } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
@@ -16,7 +15,6 @@ import {
   AGENTS,
   HOOK,
   PLUGINS,
-  SCHEMES,
   SETTINGS,
   VIEWS as OWN_VIEWS,
   mainOf,
@@ -27,6 +25,7 @@ import * as cases from '../../renderer/next/src/shared/settings/settings.cases.t
 import { themeItem, themePatch } from '../../renderer/next/src/shared/settings/theme.ts';
 import { Surface } from '../../renderer/next/src/shared/surface.ts';
 import { TESTID } from '../../renderer/next/src/shared/testids.ts';
+import { recorded } from './legacy-record.mts';
 
 type Play = HtmlPlay.HtmlPlay<any, any, any, any>;
 type Services = Layer.Success<ReturnType<typeof pageLayer>> | TestHost.TestHost | Scope.Scope;
@@ -112,6 +111,11 @@ const patches = async (
 const pane = (id: string) => Locator.and(Locator.className('set-pane'), Locator.attr('data-p', id));
 const inPane = (id: string, what: Locator.Locator) => Locator.inside(pane(id), what);
 
+/** The options of the open list to choose from, and a choice from the list at `list`. */
+const option = (value: string) => Locator.and(Locator.attr('role', 'option'), Locator.attr('data-id', value));
+const choose = (p: Play, list: Locator.Locator, value: string) =>
+  Effect.andThen(p.click(list), Effect.andThen(p.click(option(value)), settled));
+
 beforeEach(() => {
   const query = Object.assign(new EventTarget(), { matches: false });
   vi.stubGlobal('window', Object.assign(new EventTarget(), { matchMedia: () => query }));
@@ -148,7 +152,9 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
         yield* p.expect(Locator.testId(TESTID.settingsSection)).toHaveCount(7);
         yield* p.expect(section('look')).toHaveAttribute('class', 'on');
         yield* p.expect(Locator.className('set-h')).toHaveText('Appearance');
-        yield* p.expect(Locator.className('dlg')).toHaveAttributes({ class: 'dlg set', style: '--w:780px' });
+        yield* p
+          .expect(Locator.className('dlg'))
+          .toHaveAttributes({ class: 'dlg set', style: '--w:780px;--nested-dialogs:0' });
         yield* p.type(Locator.testId(TESTID.settingsFont), '2');
         for (const [id, title] of [
           ['gen', 'General'],
@@ -165,7 +171,7 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
       }),
     );
     // Once each: what the legacy window asks when it opens.
-    expect(sent('settings:first')).toEqual([[{ parts: ['schemes', 'version'] }]]);
+    expect(sent('settings:first')).toEqual([[{ parts: ['version'] }]]);
     expect(sent('plugins:list')).toEqual([[]]);
     expect(sent('settings:set')).toEqual([]);
   });
@@ -193,14 +199,14 @@ describe('renderer/next: "Settings", the frame (S15)', () => {
       { uiZoom: 100, termFont: 17, mdShift: 0, sound: true, notify: true, copySelect: true },
     ]);
   });
-  it('opens when the schemes or the plugins cannot be read', async () => {
+  it('opens when the version or the plugins cannot be read', async () => {
     const no = () => Promise.reject(new Error('no'));
     await settings(
       (p) =>
         Effect.gen(function* () {
           // A rejected read is tried twice more, 100 ms apart (adapter/call.ts).
           yield* Effect.promise(() => new Promise((r) => setTimeout(r, 600)));
-          yield* p.expect(Locator.testId(TESTID.settingsTheme)).toHaveValue('kermach:system');
+          yield* p.expect(Locator.testId(TESTID.settingsTheme)).toHaveText('Match system');
           yield* p.expect(Locator.testId(TESTID.settingsPluginSwitch)).toHaveCount(1);
         }),
       {},
@@ -214,61 +220,36 @@ describe('renderer/next: "Settings", "Appearance" (S16)', () => {
   const font = Locator.testId(TESTID.settingsFont);
 
   it('an item of the list "Theme" and the settings, there and back', () => {
-    const ids = SCHEMES.map((x) => x.id);
-    const items = [
-      'kermach:system',
-      'kermach:light',
-      'kermach:dark',
-      'termius',
-      'scheme:night',
-      'studio:light',
-      'studio:dark',
-      'deck:light',
-      'deck:dark',
-      'glass:light',
-      'glass:dark',
-    ];
-    for (const item of items) {
-      const next = { ...SETTINGS, theme: 'paper', ...themePatch(item) } as SettingsValue;
-      expect(themeItem(next, ids, true, false), item).toBe(item);
-    }
-    expect(themePatch('scheme:night')).toEqual({ ui: 'termius', theme: 'night', plugins: { themes: true } });
-    expect(themePatch('termius')).toEqual({ ui: 'termius', theme: '' });
+    for (const item of ['kermach:system', 'kermach:light', 'kermach:dark', 'termius'])
+      expect(themeItem({ ...SETTINGS, ...themePatch(item) } as SettingsValue), item).toBe(item);
+    // Only the fields of the theme: the choice between Light and Dark stays while Termius Dark is on.
+    expect(themePatch('termius')).toEqual({ ui: 'termius' });
     expect(themePatch('kermach:system')).toEqual({ ui: 'kermach', appearance: 'system' });
-    const of = (more: Partial<SettingsValue>, on = true, dark = false) =>
-      themeItem({ ...SETTINGS, ...more }, ids, on, dark);
-    // "Match system" of an older theme shows the look the system has now.
-    expect(of({ ui: 'studio' })).toBe('studio:light');
-    expect(of({ ui: 'deck' }, true, true)).toBe('deck:dark');
-    // A scheme that is gone, or whose plugin is off, is Termius Dark.
-    expect(of({ ui: 'termius', theme: 'gone' })).toBe('termius');
-    expect(of({ ui: 'termius', theme: 'night' }, false)).toBe('termius');
+    const of = (more: Partial<SettingsValue>) => themeItem({ ...SETTINGS, ...more });
+    expect(of({ ui: 'termius', appearance: 'light' })).toBe('termius');
+    expect(of({ ui: 'kermach', appearance: '' })).toBe('kermach:system');
     expect(of({ ui: '' })).toBe('termius');
   });
-  it('the list: three groups; Glass only while it is chosen; a choice goes in one call', async () => {
-    const options = inPane('look', Locator.tag('option'));
+  it('the list has the three themes and "Match system", nothing else; a choice goes in one call', async () => {
     const sent = await patches((p) =>
       Effect.gen(function* () {
-        yield* p.expect(inPane('look', Locator.tag('optgroup'))).toHaveCount(3);
-        yield* p.expect(options).toHaveCount(4 + SCHEMES.length + 4);
-        yield* p.change(theme, 'scheme:night');
+        yield* p.expect(theme).toHaveText('Match system');
+        yield* p.click(theme);
+        for (const [value, name] of [
+          ['kermach:system', 'Match system'],
+          ['kermach:light', 'Light'],
+          ['kermach:dark', 'Dark'],
+          ['termius', 'Termius Dark'],
+        ] as const)
+          yield* p.expect(option(value)).toHaveText(name);
+        yield* p.expect(Locator.attr('role', 'option')).toHaveCount(4);
+        yield* p.click(option('termius'));
         yield* settled;
-        yield* p.expect(theme).toHaveValue('scheme:night');
-        yield* p.change(theme, 'deck:light');
+        yield* p.expect(theme).toHaveText('Termius Dark');
+        yield* choose(p, theme, 'kermach:light');
       }),
     );
-    expect(sent).toEqual([
-      { ui: 'termius', theme: 'night', plugins: { themes: true } },
-      { ui: 'deck', appearance: 'light' },
-    ]);
-    await settings(
-      (p) =>
-        Effect.gen(function* () {
-          yield* p.expect(options).toHaveCount(4 + SCHEMES.length + 5);
-          yield* p.expect(theme).toHaveValue('glass:dark');
-        }),
-      { ui: 'glass', appearance: 'dark' },
-    );
+    expect(sent).toEqual([{ ui: 'termius' }, { ui: 'kermach', appearance: 'light' }]);
   });
   it('the font of the terminal: rounded, 10–28, the buttons step by one, a text that is no number changes nothing', async () => {
     const took = (text: string) => patches((p) => Effect.andThen(p.type(font, text), p.change(font, text)));
@@ -436,17 +417,18 @@ describe('renderer/next: "Settings", "General" (S17)', () => {
     const lang = Locator.testId(TESTID.settingsLang);
     const sent = await patches((p) =>
       Effect.gen(function* () {
-        yield* p.expect(inPane('gen', Locator.tag('option'))).toHaveCount(4);
-        yield* p.expect(lang).toHaveValue('');
-        yield* p.change(lang, 'uk');
+        yield* p.expect(lang).toHaveText('Русский');
+        yield* p.click(lang);
+        yield* p.expect(Locator.attr('role', 'option')).toHaveCount(4);
+        yield* p.click(option('uk'));
         yield* settled;
-        yield* p.expect(lang).toHaveValue('uk');
+        yield* p.expect(lang).toHaveText('Українська');
       }),
     );
     expect(sent).toEqual([{ lang: 'uk' }]);
     await settings((p) => p.expect(lang).toBeAbsent(), { plugins: { translate: false } });
     // A language no plugin has: the window is in Russian.
-    await settings((p) => p.expect(lang).toHaveValue(''), { lang: 'xx' });
+    await settings((p) => p.expect(lang).toHaveText('Русский'), { lang: 'xx' });
   });
 });
 
@@ -454,11 +436,10 @@ describe('renderer/next: "Settings", "Plugins" (S18)', () => {
   const plugin = (id: string) => at(TESTID.settingsPluginSwitch, 'data-plugin', id);
   const main = (id: string) => at(TESTID.settingsPluginMain, 'data-plugin', id);
 
-  it('a switch for each but "Themes", "Browser" last; its own default without a word of the settings', async () => {
+  it('a switch for each, "Browser" last; its own default without a word of the settings', async () => {
     const sent = await patches((p) =>
       Effect.gen(function* () {
-        yield* p.expect(Locator.testId(TESTID.settingsPluginSwitch)).toHaveCount(PLUGINS.length);
-        yield* p.expect(plugin('themes')).toBeAbsent();
+        yield* p.expect(Locator.testId(TESTID.settingsPluginSwitch)).toHaveCount(PLUGINS.length + 1);
         yield* p.expect(plugin('browser')).toBeChecked();
         yield* p.expect(plugin('git')).toBeChecked();
         yield* p.expect(plugin('stream')).toBeChecked(false);
@@ -803,14 +784,10 @@ describe('renderer/next: the window of the agents (S21)', () => {
     return (ch: string) => fake.calls.filter((c) => c.ch === ch).map((c) => c.args);
   };
 
-  it('S21: the table of the commands and the pages is the one of the legacy window, line for line', () => {
-    const old = readFileSync(new URL('../../renderer/dialogs.js', import.meta.url), 'utf8');
-    // The table is a literal of the legacy file: it is read as JavaScript, as the legacy window has it.
-    const from = old.indexOf('const INSTALL = {');
-    const text = old.slice(old.indexOf('{', from), old.indexOf('};', from) + 1);
-    const rows = Object.entries(new Function(`return ${text}`)() as Record<string, unknown>);
-    expect(rows.length).toBeGreaterThan(15);
-    expect(INSTALL).toEqual(Object.fromEntries(rows));
+  // The program offers these commands to be run and opens these pages: a change here is a change of the record too.
+  it('S21: the recorded command and page of every agent', () => {
+    expect(Object.keys(INSTALL).length).toBeGreaterThan(15);
+    recorded('agents-install').sameAll(INSTALL);
   });
 
   it('S21: the whole catalogue, the installed first, and a page of the agent for each one not installed', async () => {
@@ -967,9 +944,8 @@ describe('renderer/next: "Settings", "API credits" (S22) and "Telegram" (S23)', 
           const budget = Locator.testId(TESTID.settingsApiBudget);
           yield* p.type(budget, '7');
           yield* p.change(budget, '7');
-          yield* p.change(Locator.testId(TESTID.settingsApiModel), 'opus');
-          yield* settled;
-          yield* p.expect(Locator.testId(TESTID.settingsApiModel)).toHaveValue('opus');
+          yield* choose(p, Locator.testId(TESTID.settingsApiModel), 'opus');
+          yield* p.expect(Locator.testId(TESTID.settingsApiModel)).toHaveText('Opus');
           yield* p.click(Locator.testId(TESTID.settingsApiCheck));
           yield* settled;
           yield* p.expect(result).toHaveText('The key does not work: 401');

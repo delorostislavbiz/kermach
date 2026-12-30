@@ -1,15 +1,9 @@
-// The section "Projects" of the left panel of the new project page (docs/renderer-inventory.md P7, the menu §7.2
-// "Projects section "..."", m05 S7, request 14) against the legacy page. The part of renderer/project-page.js that reads
-// the settings (`loadCfg`), draws the section (`applyCfg`, `pick`, `paintRail`) and its fixed markup is cut out as text and
-// run on the same projects, with renderer/icons.js, states.js and i18n.js; its markup is read into a tree and compared with
-// the one the new page draws over the fake bridge: the same elements, classes, attributes and words, in the same order.
-// The case of five projects is `rail` of frame.cases.ts. The settings are main's (`prefs:get`, `prefs:set { rail }`,
-// `prefs:changed`, D-036), not the window's localStorage; the legacy part reads them from a localStorage made up here.
+// The section "Projects" of the left panel of the project page (docs/renderer-inventory.md P7, the menu §7.2 "Projects section
+// "..."", m05 S7, request 14; the look of 1.5.0, D-100): what each row says of its project, the heading, the order and the
+// choice of the projects, the menu, the height. The case of five projects is `rail` of frame.cases.ts. The settings are main's
+// (`prefs:get`, `prefs:set { rail }`, `prefs:changed`, D-036), not the window's localStorage.
 // Not here: the picture of a project (ProjectArt, renderer-icons.test.mts), the drag of the handle with a live mouse
-// (test/smoke/project-next.cjs).
-import fs from 'node:fs';
-import path from 'node:path';
-import vm from 'node:vm';
+// (test/smoke/project-next.cjs), the sizes and the colours.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, Layer } from 'effect';
 import { HtmlPlay, TestGlobalEvents, TestHtmlHost } from 'effect/ui/html/testing';
@@ -17,186 +11,53 @@ import { Locator, TestHost } from 'effect/ui/testing';
 import { makeFake, PROJECT_WINDOW_ANSWERS, type Fake, type FakeHandler } from '../../renderer/next/src/adapter/fake.ts';
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
-import { FIVE, ProjectFrameCases } from '../../renderer/next/src/project/frame.cases.ts';
+import { FIVE, ProjectFrameCases, railProject } from '../../renderer/next/src/project/frame.cases.ts';
 import { ProjectMessage } from '../../renderer/next/src/project/frame.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { cleanRail } from '../../main/window-prefs.ts';
-import { langOf, legacyPage, ROOT } from './legacy-page.mts';
 import { stubPage } from './projects-page.mts';
 
-const SRC = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8').replaceAll('\r\n', '\n');
-/** The text of renderer/project-page.js from `from` up to (not with) `to`, the first one after it. */
-function cut(from: string, to: string): string {
-  const a = SRC.indexOf(from);
-  const b = SRC.indexOf(to, a + from.length);
-  if (a < 0 || b < 0) throw new Error(`${from} ... ${to} is not where it was in renderer/project-page.js`);
-  return SRC.slice(a, b);
-}
-
-type Node = { readonly tag: string; readonly attrs: Record<string, string>; readonly kids: readonly Node[] } | string;
-
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-const decode = (s: string) =>
-  s.replace(/&(#\d+|[a-z]+);/g, (all, e: string) =>
-    e.startsWith('#') ? String.fromCharCode(Number(e.slice(1))) : (ENTITIES[e] ?? all),
-  );
-/** The markup the legacy page writes, as a tree: it is written by the page itself, so it is well formed. */
-function treeOf(html: string): Node[] {
-  const top: { tag: string; attrs: Record<string, string>; kids: Node[] } = { tag: '', attrs: {}, kids: [] };
-  const stack = [top];
-  for (const m of html.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/g)) {
-    const parent = stack.at(-1)!;
-    if (m[5] !== undefined) {
-      parent.kids.push(decode(m[5]));
-      continue;
-    }
-    if (m[1]) {
-      if (stack.length === 1 || parent.tag !== m[2]) throw new Error(`</${m[2]}> closes <${parent.tag}>`);
-      stack.pop();
-      continue;
-    }
-    const attrs: Record<string, string> = {};
-    for (const a of (m[3] ?? '').matchAll(/([\w:-]+)(?:="([^"]*)")?/g)) attrs[a[1]!] = decode(a[2] ?? '');
-    const el = { tag: m[2]!, attrs, kids: [] as Node[] };
-    parent.kids.push(el);
-    if (!m[4]) stack.push(el);
+type Root = { readonly all: (l: Locator.Locator) => readonly unknown[] };
+const find = (root: Root, l: Locator.Locator) => root.all(l) as readonly TestHost.TestElement[];
+/** The first element inside `el` that is so. */
+const inside = (
+  el: TestHost.TestElement,
+  is: (attrs: Readonly<Record<string, string>>) => boolean,
+): TestHost.TestElement | undefined => {
+  for (const n of el.children) {
+    if (n._tag === 'Text') continue;
+    const hit = is(n.attrs) ? n : inside(n, is);
+    if (hit) return hit;
   }
-  if (stack.length !== 1) throw new Error(`<${stack.at(-1)!.tag}> is not closed`);
-  return top.kids;
-}
-/** divergence: D-066. The character of the legacy page that a drawing of the new one stands for. */
-const SIGNS: Record<string, string> = { more: '⋯', chevD: '▾', chevR: '▸' };
-const signOf = (n: TestHost.TestElement): string | undefined => SIGNS[n.attrs['data-sign'] ?? ''];
-/** An element of the test host as the same tree. */
-const hostTree = (n: TestHost.TestNode): Node =>
-  n._tag === 'Text'
-    ? n.text
-    : signOf(n)
-      ? String(signOf(n))
-      : { tag: n.tag, attrs: { ...n.attrs }, kids: n.children.map(hostTree) };
-/** What is compared: the classes in any order, a style without spaces, no testids, the text joined, no empty text. */
-function plain(nodes: readonly Node[]): unknown[] {
-  const out: unknown[] = [];
-  for (const n of nodes) {
-    if (typeof n === 'string') {
-      if (typeof out.at(-1) === 'string') out[out.length - 1] += n;
-      else out.push(n);
-      continue;
-    }
-    const attrs: Record<string, string> = {};
-    for (const [k, v] of Object.entries(n.attrs)) {
-      if (k === 'data-testid' || k === 'xmlns') continue;
-      attrs[k] =
-        k === 'class'
-          ? v
-              .split(/\s+/)
-              .filter(Boolean)
-              .sort((a, b) => a.localeCompare(b))
-              .join(' ')
-          : k === 'style'
-            ? v.replace(/\s*([:;])\s*/g, '$1').replace(/;$/, '')
-            : v;
-    }
-    if (attrs['class'] === '') delete attrs['class'];
-    if (attrs['style'] === '') delete attrs['style'];
-    out.push({
-      tag: n.tag,
-      attrs: Object.fromEntries(Object.entries(attrs).sort(([a], [b]) => a.localeCompare(b))),
-      kids: plain(n.kids),
-    });
-  }
-  return out.filter((n) => typeof n !== 'string' || n.trim() !== '');
-}
-
-/** The legacy section: #sideProj as the legacy page draws it for these projects and this `kermach.rail`, and its menu. */
-function legacyRail(
-  projects: readonly unknown[],
-  current: string,
-  rail: unknown = null,
-  more: Record<string, string> = {},
-) {
-  const old = legacyPage();
-  old.set({ dict: langOf('en') });
-  const store: Record<string, string> = { ...more, ...(rail === null ? {} : { 'kermach.rail': JSON.stringify(rail) }) };
-  const el = () => ({ textContent: '', title: '', innerHTML: '' });
-  const classes = new Set<string>();
-  const context = vm.createContext({
-    I18n: old.I18n,
-    w: { States: old.States, Keys: { mac: false } },
-    projectArt: old.Icons.projectArt,
-    DEFAULT_COLOR: old.Icons.DEFAULT_COLOR,
-    localStorage: {
-      getItem: (k: string) => store[k] ?? null,
-      setItem: (k: string, v: string) => void (store[k] = v),
-      removeItem: (k: string) => void delete store[k],
-    },
-    box: {
-      innerHTML: '',
-      style: { height: '' },
-      classList: { toggle: (c: string, on: boolean) => void (on ? classes.add(c) : classes.delete(c)) },
-    },
-    cap: el(),
-    waitCap: el(),
-    more: el(),
-    grip: el(),
-    list: el(),
-    given: { projects, current },
-  });
-  const body = [
-    cut('  const colorOf = ', '\n'),
-    cut('  const esc = ', '\n') + ';',
-    "    const RAIL_KEY = 'kermach.rail';",
-    "    const OLD_KEY = 'kermach.railOff';",
-    cut("    let cfg = { show: 'all'", '    const box = '),
-    cut('    box.innerHTML = \'<div class="grip"', "    $('side').insertBefore"),
-    cut('    const applyCfg = () => {', '    const setHeight = '),
-    cut('    /** @type {{ id: string, name: string, color: string', '    loadCfg();\n    applyCfg();'),
-    'loadCfg(); applyCfg();',
-    'all = given.projects; me = given.current;',
-    'paintRail();',
-    '({ cfg, html: box.innerHTML, height: box.style.height });',
-  ].join('\n');
-  const got = vm.runInContext(body, context, { filename: 'project-page.js (rail)' }) as {
-    html: string;
-    height: string;
+  return undefined;
+};
+/** The words of the element of a class inside a row or the heading; '' none. */
+const said = (el: TestHost.TestElement, cls: string): string => {
+  const hit = inside(el, (a) => a['class']?.split(' ').includes(cls) ?? false);
+  return hit ? Locator.textOf(hit) : '';
+};
+/** The section as a person sees it: the words of the heading, which way its chevron looks, and each row. */
+const seen = (root: Root) => {
+  const [box] = find(root, Locator.attr('id', 'sideProj'));
+  const [cap] = find(root, Locator.attr('id', 'sideProjCap'));
+  if (!box || !cap) return null;
+  return {
+    heading: said(cap, 'tx'),
+    waits: said(cap, 'w'),
+    chevron: inside(cap, (a) => a['data-sign']?.startsWith('chev') ?? false)?.attrs['data-sign'],
+    folded: String(box.attrs['class']).split(' ').includes('off'),
+    rows: find(root, Locator.className('prow')).map((r) =>
+      [r.attrs['data-id'], said(r, 'n'), said(r, 'k')].join(' | '),
+    ),
   };
-  const c = context as unknown as Record<string, { textContent: string; title: string; innerHTML: string }>;
-  const html = got.html
-    .replace('<span class="tx"></span>', `<span class="tx">${c['cap']!.textContent}</span>`)
-    .replace('<span class="w"></span>', `<span class="w">${c['waitCap']!.textContent}</span>`)
-    .replace('id="sideProjMore"', `id="sideProjMore" title="${c['more']!.title}"`)
-    .replace('id="sideProjGrip"', `id="sideProjGrip" title="${c['grip']!.title}"`)
-    .replace('<div id="sideProjList"></div>', `<div id="sideProjList">${c['list']!.innerHTML}</div>`);
-  const style = got.height ? ` style="height: ${got.height}"` : '';
-  return plain(treeOf(`<div id="sideProj" class="${[...classes].join(' ')}"${style}>${html}</div>`));
-}
-
-/** The legacy "..." menu for these settings (project-page.js `more.onclick`): its items as the new Menu has them. */
-function legacyMenu(rail: Record<string, string>) {
-  const items: unknown[] = [];
-  const text = cut('      const v = await SD.menu(r.left, r.bottom, [', '      ]);')
-    .replace('      const v = await SD.menu(r.left, r.bottom, [', 'items.push(')
-    .concat(');');
-  const old = legacyPage();
-  old.set({ dict: langOf('en') });
-  const context = vm.createContext({
-    items,
-    I18n: old.I18n,
-    cfg: rail,
-    it: (id: string, label: string, on: boolean) => (on ? { id, label, icon: 'check' } : { id, label }),
-    head: (id: string, label: string) => ({ id, label, disabled: true }),
-  });
-  vm.runInContext(text, context, { filename: 'project-page.js (rail menu)' });
-  return JSON.parse(JSON.stringify(items));
-}
+};
+const boxOf = (root: Root) => find(root, Locator.attr('id', 'sideProj'))[0]?.attrs;
 
 const DEFAULT_RAIL = { show: 'all', height: 'half', px: 0, order: 'wait', back: 'half' };
 
 type Page = {
   readonly fake: Fake;
   readonly root: TestHost.Root<any, typeof ProjectMessage.Type, any, any>;
-  /** #sideProj as the new page draws it. */
-  readonly drawn: () => unknown[];
   readonly byId: (id: string) => TestHost.TestElement | undefined;
   readonly click: (el: TestHost.TestElement | undefined) => Effect.Effect<void>;
   readonly args: (ch: string) => unknown[][];
@@ -242,10 +103,6 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
       return yield* use({
         fake,
         root: root as never,
-        drawn: () => {
-          const box = byId('sideProj');
-          return box ? plain([hostTree(box)]) : [];
-        },
         byId,
         click: (el) =>
           Effect.suspend(() => {
@@ -278,42 +135,72 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
   const rows = (page: Page) =>
     (page.byId('sideProjList')?.children ?? []).map((n) => (n as TestHost.TestElement).attrs['data-id']);
 
-  it('P7: the case of five projects is the legacy section: rows, dots, numbers, the heading and its "waiting"', async () => {
+  it('P7: each project says in words how many of its tabs need the person, or else work; the hint has the rest', async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
         const page = yield* HtmlPlay.fromCase(ProjectFrameCases.rail);
         yield* Effect.promise(() => new Promise((r) => setTimeout(r, 30)));
         yield* TestHost.settle;
-        const box = page.root.all(Locator.attr('id', 'sideProj'))[0] as TestHost.TestElement | undefined;
-        expect(box && plain([hostTree(box)])).toEqual(legacyRail(FIVE, 'p1'));
-        const list = page.root.all(Locator.attr('id', 'sideProjList'))[0] as TestHost.TestElement | undefined;
-        expect(list?.children.map((n) => (n as TestHost.TestElement).attrs['data-id'])).toEqual([
-          'p2',
-          'p5',
-          'p3',
-          'p1',
-          'p4',
+        // The one that waits first, then the ones last used.
+        expect(seen(page.root)).toEqual({
+          heading: 'Projects, 5',
+          waits: '',
+          chevron: 'chevD',
+          folded: false,
+          rows: [
+            'p2 | Blog | 1 needs you',
+            'p5 | Site | 2 working',
+            'p3 | Docs <a & "b"> | ',
+            'p1 | Shop | 1 working',
+            'p4 | Old | ',
+          ],
+        });
+        const rows = find(page.root, Locator.className('prow'));
+        expect(rows.map((r) => r.attrs['title'])).toEqual([
+          'Blog — agent is waiting for your reply, window not open (Ctrl+1)',
+          'Site — agent is working, tabs: 3 (Ctrl+2)',
+          'Docs <a & "b"> — quiet, tabs: 0 (Ctrl+3)',
+          'Shop — agent is working, tabs: 2 (Ctrl+4)',
+          'Old — quiet, window not open (Ctrl+5)',
         ]);
+        // The tile has the colour of the project; one that is no colour gets the usual one.
+        const colours = rows.map((r) => inside(r, (x) => x['class'] === 'ptile')?.attrs['style']);
+        expect(colours).toEqual(['--p:#ECA855', '--p:#2091F6', '--p:#3366cc', '--p:#3366cc', '--p:#737373']);
+        expect(rows.map((r) => r.attrs['class'])).toEqual(['prow', 'prow open', 'prow open', 'prow on open', 'prow']);
       }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
     );
   });
 
-  it('P7: with main\'s settings (pinned only, as in "Projects", a height of its own) it is the legacy section too', async () => {
+  it('P7: main\'s settings hold: pinned only, as in "Projects", a height of its own', async () => {
     const rail = { show: 'pinned', height: 'px', px: 180, order: 'list', back: 'full' };
     await open({ 'prefs:get': () => ({ imported: true, sideOff: {}, grpOff: {}, rail }) }, (page) =>
       Effect.sync(() => {
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', rail));
+        expect(boxOf(page.root)).toMatchObject({ class: 'h-px', style: '--rows: 3; --own: 180px; height: 180px' });
         // The pinned ones, the window's own project and the one that waits, in the order of the list of projects.
         expect(rows(page)).toEqual(['p2', 'p5', 'p1']);
       }),
     );
   });
 
-  it('P7, N6: "..." is the legacy menu; "Pinned only" sends one prefs:set with the whole rail', async () => {
+  it('P7, N6: "..." opens the menu of the section; "Pinned only" sends one prefs:set with the whole rail', async () => {
     await open({}, (page) =>
       Effect.gen(function* () {
         yield* page.click(page.byId('sideProjMore'));
-        expect(page.menu()).toEqual(legacyMenu(DEFAULT_RAIL));
+        expect(page.menu()).toEqual([
+          { id: 'h-show', label: 'Show', disabled: true },
+          { id: 'show:all', label: 'All projects', icon: 'check' },
+          { id: 'show:pinned', label: 'Pinned only' },
+          { id: 'show:open', label: 'Only with an open window' },
+          '-',
+          { id: 'h-height', label: 'Height', disabled: true },
+          { id: 'height:half', label: 'Fit projects, at most half', icon: 'check' },
+          { id: 'height:full', label: 'Full height (collapse tabs)' },
+          { id: 'height:cap', label: 'Collapse to header' },
+          '-',
+          { id: 'h-order', label: 'Order', disabled: true },
+          { id: 'order:wait', label: 'Waiting for reply first, then recent', icon: 'check' },
+          { id: 'order:list', label: 'As in the Projects window' },
+        ]);
         // A click on "..." does not fold the section.
         expect(page.args('prefs:set')).toEqual([]);
         const pinned = page.root.all(Locator.attr('data-id', 'show:pinned'))[0] as TestHost.TestElement;
@@ -325,18 +212,24 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
     );
   });
 
-  it('P7: a click on the heading folds the section to it and opens it again at the height before', async () => {
+  it('P7: a click on the heading folds the section, which then says how many tabs need the person, and opens it at the height before', async () => {
     const rail = { ...DEFAULT_RAIL, height: 'full' };
     await open({ 'prefs:get': () => ({ imported: true, sideOff: {}, grpOff: {}, rail }) }, (page) =>
       Effect.gen(function* () {
         yield* page.click(page.byId('sideProjCap'));
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', { ...rail, height: 'cap', back: 'full' }));
+        expect(seen(page.root)).toMatchObject({
+          heading: 'Projects, 5',
+          waits: '1 needs you',
+          chevron: 'chevR',
+          folded: true,
+        });
         yield* page.click(page.byId('sideProjCap'));
         expect(page.args('prefs:set')).toEqual([
           [{ rail: { ...rail, height: 'cap', back: 'full' } }],
           [{ rail: { ...rail, height: 'full', back: 'full' } }],
         ]);
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', { ...rail, back: 'full' }));
+        expect(seen(page.root)).toMatchObject({ waits: '', chevron: 'chevD', folded: false });
+        expect(boxOf(page.root)?.['class']).toBe('h-full');
       }),
     );
   });
@@ -377,22 +270,25 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
         page.fake.fire('projects:railChanged');
         yield* page.wait();
         expect(page.args('projects:rail').length).toBe(asked + 1);
-        expect(page.drawn()).toEqual(legacyRail(answer, 'p1'));
+        expect(seen(page.root)).toMatchObject({
+          heading: 'Projects, 2',
+          rows: ['p2 | Blog | 1 needs you', 'p1 | Shop | 1 working'],
+        });
         answer = FIVE;
         page.fake.fire('win:focus');
         yield* page.wait();
         expect(page.args('projects:rail').length).toBe(asked + 2);
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1'));
+        expect(rows(page)).toHaveLength(5);
       }),
     );
   });
 
-  it('L5: the old kermach.railOff comes by the import (main cleanRail): the section is folded as on the legacy page', async () => {
+  it('L5: the old kermach.railOff comes by the import (main cleanRail): the section is folded', async () => {
     const rail = cleanRail(null, true);
     await open({ 'prefs:get': () => ({ imported: true, sideOff: {}, grpOff: {}, rail }) }, (page) =>
       Effect.sync(() => {
         expect(rail.height).toBe('cap');
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', null, { 'kermach.railOff': '1' }));
+        expect(seen(page.root)).toMatchObject({ folded: true, waits: '1 needs you' });
       }),
     );
   });
@@ -403,7 +299,9 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
         const rail = { ...DEFAULT_RAIL, order: 'list', height: 'cap' };
         page.fake.fire('prefs:changed', { imported: true, sideOff: {}, grpOff: {}, rail });
         yield* page.wait();
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', rail));
+        expect(seen(page.root)?.folded).toBe(true);
+        // As in "Projects": the pinned ones first.
+        expect(rows(page)).toEqual(['p2', 'p5', 'p1', 'p3', 'p4']);
         expect(page.args('prefs:set')).toEqual([]);
       }),
     );
@@ -423,7 +321,22 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
         yield* page.wait();
         const rail = { ...DEFAULT_RAIL, height: 'px', px: 164 };
         expect(page.args('prefs:set')).toEqual([[{ rail }]]);
-        expect(page.drawn()).toEqual(legacyRail(FIVE, 'p1', rail));
+        expect(boxOf(page.root)?.['style']).toContain('height: 164px');
+      }),
+    );
+  });
+
+  it('P7: the words have the number: tabs of one project, and folded, those of all of them', async () => {
+    const projects = [
+      railProject('p1', 'Shop', 0, { open: true, tabs: 9, waiting: 2, working: 3 }),
+      railProject('p2', 'Blog', 1, { open: true, tabs: 5, waiting: 5 }),
+      railProject('p3', 'Site', 2, { open: true, tabs: 1, working: 1 }),
+    ];
+    await open({ 'projects:rail': () => ({ current: 'p1', projects }) }, (page) =>
+      Effect.gen(function* () {
+        expect(seen(page.root)?.rows.map((r) => r.split(' | ')[2])).toEqual(['2 need you', '5 need you', '1 working']);
+        yield* page.click(page.byId('sideProjCap'));
+        expect(seen(page.root)?.waits).toBe('7 need you');
       }),
     );
   });

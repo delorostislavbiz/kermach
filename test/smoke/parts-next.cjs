@@ -1,7 +1,6 @@
-// The places where the new project page differs from the legacy one (Migration 05 S8, the second search for lost
-// parts). The same steps run on the legacy page (`...-old`) and on the new one (`...-new`); each check asks for what the
-// legacy page does.
-// Usage: electron test/smoke/parts-next.cjs     (env as in browser-views.cjs; SMOKE_PHASE: the first word names the steps, the last one the page)
+// The places where the new project page differed from the legacy one (Migration 05 S8, the second search for lost
+// parts). Each check asks for what the legacy page of 1.3.0 did.
+// Usage: electron test/smoke/parts-next.cjs     (env as in browser-views.cjs; SMOKE_PHASE: its first word names the steps)
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -31,15 +30,18 @@ if (!TEMP || fs.realpathSync.native(os.tmpdir()).toLowerCase() !== fs.realpathSy
 /** What the page told the daemon it looked at (`term:seen`), in order. */
 const looked = [];
 ipcMain.on('term:seen', (_e, a) => looked.push(a && a.sid));
+/** What the page sent to the programs of the tabs. */
+const typed = [];
+ipcMain.on('term:write', (_e, a) => typed.push(a));
 const REFUSAL = 'the list is refused by the check';
 const seen = (name, value) => info(`seen ${name}: ${JSON.stringify(value)}`);
 
 const tools = (p) => {
   const { js } = p;
   const pane = (sid) => `#panes > .pane[data-sid="${sid}"]`;
-  const active = () => js("document.querySelector('#tabs .tab.on')?.dataset.sid || ''");
+  const active = () => js("document.querySelector('#list .term.on')?.dataset.sid || ''");
   const show = async (sid) => {
-    await until(() => p.press(`#tabs .tab[data-sid="${sid}"]`));
+    await until(() => p.press(`#list .term[data-sid="${sid}"]`));
     await until(async () => (await active()) === sid);
     await sleep(300);
   };
@@ -62,7 +64,7 @@ const openSite = async (p) => {
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}/`;
-  await p.press('#addBrowser');
+  await p.pick('addBrowser');
   await until(() => p.js("!!document.querySelector('#panes > .pane.page .bbar input')"));
   await p.js(`(() => {
     const i = document.querySelector('#panes > .pane.page .bbar input');
@@ -173,12 +175,12 @@ const layoutFile = () => {
   const name = fs.readdirSync(dir).find((n) => n.endsWith('.layout.json'));
   return name ? path.join(dir, name) : '';
 };
-/** A tab dragged in the strip with the mouse, to the far side of the tab `to`. */
+/** A tab dragged in the list on the left with the mouse, to the far side of the tab `to`. */
 const dragged = async (p, sid, to) => {
-  const at = (x) => p.middle(`#tabs .tab[data-sid="${x}"]`);
+  const at = (x) => p.middle(`#list > [data-sid="${x}"]`);
   const from = await at(sid);
   const goal = await at(to);
-  const end = { x: goal.x + Math.round((goal.w / 2 - 4) * Math.sign(goal.x - from.x)), y: goal.y };
+  const end = { x: from.x, y: goal.y + Math.round((goal.h / 2 - 4) * Math.sign(goal.y - from.y)) };
   const mouse = (type, { x, y }) =>
     p.wc.sendInputEvent({
       type,
@@ -190,13 +192,13 @@ const dragged = async (p, sid, to) => {
     });
   mouse('mouseDown', from);
   for (let i = 1; i <= 6; i++) {
-    mouse('mouseMove', { x: Math.round(from.x + ((end.x - from.x) * i) / 6), y: from.y });
+    mouse('mouseMove', { x: from.x, y: Math.round(from.y + ((end.y - from.y) * i) / 6) });
     await sleep(30);
   }
   mouse('mouseUp', end);
 };
 
-// P35: a tab moved in the strip. The number of a terminal in the strip is its key in the file of the layout, and a part
+// P35: a tab moved in the list. The number of a terminal in the order of the person is its key in the file of the layout, and a part
 // that waits for its tab may find it by the new order.
 const order = async (p, d) => {
   const { js } = p;
@@ -212,7 +214,7 @@ const order = async (p, d) => {
     (await js('window.kermach.layout.get()')) &&
     js(`[...document.querySelectorAll('#panes > .pane.on')].map((x) => x.dataset.sid)`);
 
-  // The second part waits for the first terminal of the strip, which stands in the first part; with "two" before it, it is "two".
+  // The second part waits for the first terminal, which stands in the first part; with "two" before it, it is "two".
   const file = JSON.parse(fs.readFileSync(layoutFile(), 'utf8'));
   file.parts = [
     { sid: one, kind: 'shell', n: 0 },
@@ -231,7 +233,7 @@ const order = async (p, d) => {
   const taken = { moved: !!moved, parts: await inParts(), ms: await js('performance.now()') };
   seen('P35, a part that waits', { waits, taken });
   check(
-    'P35: a part that waits for its tab takes it when a tab is moved in the strip',
+    'P35: a part that waits for its tab takes it when a tab is moved',
     waits.parts.length === 1 && taken.moved && taken.parts.length === 2,
     JSON.stringify({ waits, taken }),
   );
@@ -253,13 +255,13 @@ const order = async (p, d) => {
   seen('P35, the file after a move', { before, after });
   const wanted = (x) => ['one', 'two'].map((n) => `${n} ${x.strip.indexOf(n)}`).join();
   check(
-    'P35: a tab moved in the strip is written to the file of the layout',
+    'P35: a tab moved is written to the file of the layout',
     before.strip.join() !== after.strip.join() &&
       before.file.join() === wanted(before) &&
       after.file.join() === wanted(after),
     JSON.stringify({ before, after }),
   );
-  await begunAgain(p, d, one, two, 'after a move in the strip and the restart of the daemon');
+  await begunAgain(p, d, one, two, 'after a move and the restart of the daemon');
 };
 
 /** A key of the tabs pressed with the focus outside a terminal and outside a site. */
@@ -271,14 +273,16 @@ const pressKey = async (p, key, ctrl = false) => {
   })()`);
   await sleep(500);
 };
-/** The strip as names: the titles given to the daemon, "page" for the site tab. */
+/** The list on the left as names: the titles given to the daemon, "page" for the site tab, which stands in the last group. */
 const stripNames = async (p, names) =>
-  (await p.js("[...document.querySelectorAll('#tabs .tab')].map((x) => x.dataset.sid)")).map((s) => names[s] || s);
-/** A tab made through the daemon once it stands in the strip. */
+  (await p.js("[...document.querySelectorAll('#list .term[data-sid]')].map((x) => x.dataset.sid)")).map(
+    (s) => names[s] || s,
+  );
+/** A tab made through the daemon once it stands in the list. */
 const arrived = async (p, d, name) => {
   const sid = await d.tab(name, 'shell');
   p.wc.send('term:changed');
-  await until(() => p.js(`!!document.querySelector('#tabs .tab[data-sid="${sid}"]')`));
+  await until(() => p.js(`!!document.querySelector('#list .term[data-sid="${sid}"]')`));
   await sleep(500);
   return sid;
 };
@@ -354,8 +358,8 @@ const step = async (p, d) => {
   const got = { ui: await p.js('document.documentElement.dataset.ui'), strip, down, up };
   seen('P36', got);
   check(
-    'P36: from "a" in the strip a, page, b Ctrl+PgDn goes to "b" and Ctrl+PgUp to the page, as the list on the left',
-    strip.join() === 'a,page,b' && down === 'b' && up === 'page',
+    'P36: from "a" in the list a, b, page Ctrl+PgDn goes to "b" and Ctrl+PgUp to the page',
+    strip.join() === 'a,b,page' && down === 'b' && up === 'page',
     JSON.stringify(got),
   );
 };
@@ -371,7 +375,7 @@ const hide = async (p, d) => {
   const names = { [a]: 'a', [page]: 'page', [b]: 'b', [c]: 'c' };
   const strip = await stripNames(p, names);
   await t.show(a);
-  await p.js(`document.querySelector('#tabs .tab[data-sid="${a}"]')
+  await p.js(`document.querySelector('#list .term[data-sid="${a}"]')
     .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
   const pressed = await until(() => p.press('.dlg-menu .item[data-id="hide"]'));
   await until(async () => !(await stripNames(p, names)).includes('a'));
@@ -379,8 +383,8 @@ const hide = async (p, d) => {
   const got = { strip, pressed: !!pressed, after: await stripNames(p, names), active: names[await t.active()] };
   seen('P19', got);
   check(
-    'P19: after "a" of a, page, b, c went to the background the strip is page, b, c and the page is open',
-    strip.join() === 'a,page,b,c' && got.after.join() === 'page,b,c' && got.active === 'page',
+    'P19: after "a" of a, b, c, page went to the background the list is b, c, page and the page, the next one of the person, is open',
+    strip.join() === 'a,b,c,page' && got.after.join() === 'b,c,page' && got.active === 'page',
     JSON.stringify(got),
   );
   // The choice of Ctrl+Tab is open when a tab goes to the background.
@@ -421,6 +425,145 @@ const rename = async (p, d) => {
   const got = { onTerminal, onPage, active: (await t.active()) === page };
   seen('K4', got);
   check('K4: F2 on a site tab opens no dialog', !!onTerminal && got.active && onPage === '', JSON.stringify(got));
+  await dialogs(p, d, t, a);
+};
+
+/**
+ * The dialogs of the project window, however they are closed: the next letter goes to the program of the tab on the screen, and
+ * nothing of the keys of the dialog does (divergence: D-102). The presses and the keys are those of the window.
+ */
+const dialogs = async (p, d, t, a) => {
+  const { js, hit, wc } = p;
+  const b = await arrived(p, d, 'b');
+  await t.show(b);
+  await t.show(a);
+  /** A key as a keyboard gives it, `repeats` more while it is held. */
+  const key = async (keyCode, repeats = 0, held = []) => {
+    const char = keyCode === 'Return' ? '\r' : keyCode.length === 1 ? keyCode : '';
+    for (let i = 0; i <= repeats; i++) {
+      const modifiers = i ? [...held, 'isAutoRepeat'] : held;
+      wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+      if (char) wc.sendInputEvent({ type: 'char', keyCode: char, modifiers });
+      await sleep(40);
+    }
+    wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers: held });
+    await sleep(40);
+  };
+  const title = () => js("document.querySelector('.dlg .dlg-title .t')?.textContent ?? ''");
+  const there = async (sel) => {
+    if (!(await until(() => js(`!!document.querySelector(${JSON.stringify(sel)})?.offsetParent`), 40)))
+      throw new Error(`waited in vain: ${sel}`);
+  };
+  const byMenu = async (id) => {
+    const at = await p.middle(`.term[data-sid="${a}"]`);
+    for (const type of ['mouseDown', 'mouseUp'])
+      wc.sendInputEvent({ type, x: at.x, y: at.y, button: 'right', clickCount: 1 });
+    await there(`.dlg-menu .item[data-id="${id}"]`);
+    await hit(`.dlg-menu .item[data-id="${id}"]`);
+  };
+  /** In a terminal F2 is a key of the program. */
+  const byKey = async () => {
+    await js('document.activeElement.blur()');
+    await key('F2');
+  };
+  const settings = () => hit('#hdrSet');
+  /** "Settings", then the window of the agents in its place. */
+  const agents = async () => {
+    await settings();
+    await there('.dlg.set .set-nav [data-id="agt"]');
+    await hit('.dlg.set .set-nav [data-id="agt"]');
+    // The button moves down when the agents that were found come above it, and may be under the edge of the section.
+    await there('.dlg.set .alist > :not(.wait)');
+    await js("document.querySelector('.dlg.set button.open').scrollIntoView({ block: 'center' })");
+    await hit('.dlg.set button.open');
+    await there('.dlg:not(.set) .sec.agt');
+  };
+  /** The same window by "Add an agent…" of the menu "New tab": a dialog in the place of a menu. */
+  const agentsByMenu = async () => {
+    await hit('#newTab');
+    await there('#adds [data-id="addAgentsDlg"]');
+    await hit('#adds [data-id="addAgentsDlg"]');
+    await there('.dlg:not(.set) .sec.agt');
+  };
+  const walked = new Set();
+  for (const [name, open, by, how] of [
+    ['the name of a tab by F2', byKey, 'Esc held down', () => key('Escape', 3)],
+    ['the name of a tab by F2', byKey, 'Enter held down', () => key('Return', 3)],
+    ['the name of a tab by F2', byKey, '"Cancel"', () => hit('.dlg .cancel')],
+    ['the name of a tab by its menu', () => byMenu('rename'), 'the cross', () => hit('.dlg .x')],
+    [
+      'the name of a tab by its menu',
+      () => byMenu('rename'),
+      'Enter after Ctrl+Tab',
+      async () => {
+        await key('Tab', 0, ['control']);
+        await key('Tab', 0, ['control', 'shift']);
+        // The window walks its tabs there and back until Ctrl is let go. It hears that when the list of the walk is drawn.
+        const walks = (on) => until(async () => (await js("!!document.querySelector('#tabSwitcher')")) === on, 40);
+        const walked = await walks(true);
+        wc.sendInputEvent({ type: 'keyUp', keyCode: 'Control' });
+        check('Ctrl+Tab over a dialog: the list of the walk comes, and goes with Ctrl', walked && (await walks(false)));
+        await key('Return');
+      },
+    ],
+    ['the colour of a tab', () => byMenu('look'), 'Esc', () => key('Escape')],
+    ['"Settings"', settings, 'Esc', () => key('Escape')],
+    ['"Settings"', settings, 'the cross', () => hit('.dlg .x')],
+    ['the agents in the place of "Settings"', agents, 'Esc held down', () => key('Escape', 3)],
+    ['the agents in the place of "Settings"', agents, 'the cross', () => hit('.dlg .x')],
+    ['the agents by the menu "New tab"', agentsByMenu, 'Esc', () => key('Escape')],
+    ['the agents by the menu "New tab"', agentsByMenu, 'the cross', () => hit('.dlg .x')],
+  ]) {
+    await hit(`${t.pane(a)} .xterm-screen`);
+    await sleep(300);
+    const before = await t.focused();
+    typed.length = 0;
+    await open();
+    const opened = !!(await until(title, 40));
+    await sleep(200);
+    // Tab stays inside: one back over its beginning, and forward again; once for each dialog, the whole way round.
+    const inside = () => js("!!document.activeElement.closest('.dlg')");
+    await key('Tab', 0, ['shift']);
+    const round = [await inside()];
+    await key('Tab');
+    round.push(await inside());
+    if (!walked.has(name)) {
+      walked.add(name);
+      await js('window.smokeStart = document.activeElement');
+      let stops = 0;
+      let out = '';
+      for (let back = false; !back && !out && stops < 150; stops++) {
+        await key('Tab');
+        const at = await js(`(() => { const at = document.activeElement;
+          return { back: at === window.smokeStart, in: !!at.closest('.dlg') && at.getClientRects().length > 0, name: at.outerHTML.slice(0, 120) }; })()`);
+        back = at.back;
+        if (!at.in) out = at.name;
+      }
+      check(`${name}: Tab goes all the way round inside it (${stops} stops)`, !out && stops < 150, out);
+    }
+    if (by.startsWith('Enter')) await js("document.querySelector('.dlg [data-focus]')?.focus()");
+    await how();
+    const gone = !!(await until(async () => !(await title()), 40));
+    await sleep(300);
+    const after = await t.focused();
+    await key('x');
+    await sleep(200);
+    const heard = typed.filter(({ data }) => data !== '\x1b[I' && data !== '\x1b[O');
+    const now = {
+      opened,
+      round,
+      gone,
+      back: after === before && after.includes(a),
+      active: (await t.active()) === a,
+      got: heard.map(({ sid, data }) => [sid === a, data]),
+    };
+    const want = { opened: true, round: [true, true], gone: true, back: true, active: true, got: [[true, 'x']] };
+    check(
+      `${name}, closed by ${by}: Tab stays inside it, and the next letter goes to the program of the tab (D-102)`,
+      JSON.stringify(now) === JSON.stringify(want),
+      JSON.stringify({ ...now, before, after }),
+    );
+  }
 };
 
 /** A program that keeps what it gets; Enter makes its title say "works", the letter `d` says "done", as Claude. */
@@ -484,7 +627,7 @@ const outside = async (p, t, sid) => {
     await hit(`${t.pane(sid)} .xterm-screen`);
     await sleep(300);
     const before = await t.focused();
-    await js(`document.querySelector('#tabs .tab[data-sid="${sid}"]')
+    await js(`document.querySelector('#list .term[data-sid="${sid}"]')
       .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
     const open = await until(menu);
     await sleep(200);
@@ -511,7 +654,7 @@ const outside = async (p, t, sid) => {
  */
 const unsaved = async (p, t) => {
   const { js, wc } = p;
-  await p.press('#addMarkdownNew');
+  await p.pick('addMarkdownNew');
   await until(() => js("!!document.querySelector('input.field')"));
   await js(`(() => {
     const f = document.querySelector('input.field');
@@ -537,7 +680,7 @@ const unsaved = async (p, t) => {
   const text = `TEXTAREA.mded in ${sid}`;
   const by = {
     menu: async () => {
-      await js(`document.querySelector('#tabs .tab[data-sid="${sid}"]')
+      await js(`document.querySelector('#list .term[data-sid="${sid}"]')
         .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`);
       await until(() => p.press('.dlg-menu .item[data-id="close"]'));
     },
@@ -570,7 +713,7 @@ const unsaved = async (p, t) => {
   await by.menu();
   await until(asked);
   await js("document.querySelector('.dlg-back button.drop').click()");
-  const left = await until(() => js(`!document.querySelector('#tabs .tab[data-sid="${sid}"]')`));
+  const left = await until(() => js(`!document.querySelector('#list .term[data-sid="${sid}"]')`));
   await sleep(500);
   const last = { left: !!left, active: await t.active(), focus: await t.focused() };
   seen('P18, not saved', last);
@@ -581,7 +724,9 @@ const unsaved = async (p, t) => {
   );
 };
 
-// N7, in the look with the new frame: the menu "⋯" of the right panel closed without a choice.
+// N7, in the look with the new frame: a menu of the right panel closed without a choice. The press that opens it takes the
+// focus from the terminal, and nobody but the menu gives it back (divergence: D-099). The presses and the keys are those of
+// the window: a click by script leaves the focus where it is, and shows nothing.
 const more = async (p, d) => {
   const { js, hit, wc } = p;
   const t = tools(p);
@@ -592,65 +737,146 @@ const more = async (p, d) => {
   const button = '[data-act="more"]';
   const there = await until(() => js(`!!document.querySelector('${button}')?.offsetParent`));
   const menu = () => js("[...document.querySelectorAll('.dlg-menu .item')].map((x) => x.textContent.trim())");
-  const closed = async (how) => {
-    // The focus is in the terminal before the press, as after work in it.
-    await hit(`${t.pane(one)} .xterm-screen`);
+  const key = (keyCode) => {
+    wc.sendInputEvent({ type: 'keyDown', keyCode });
+    if (keyCode.length === 1) wc.sendInputEvent({ type: 'char', keyCode });
+    wc.sendInputEvent({ type: 'keyUp', keyCode });
+  };
+  const click = ({ x, y }, side = 'left') => {
+    for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x, y, button: side, clickCount: 1 });
+  };
+  const terminal = `${t.pane(one)} .xterm-screen`;
+  const WAYS = {
+    Esc: () => key('Escape'),
+    Tab: () => key('Tab'),
+    'a press outside': () => click({ x: 4, y: 4 }),
+    'a press on the terminal': async () => click(await p.middle(terminal)),
+  };
+  /** The menu at `sel`, opened by the button `side` after work at `from` and closed by `how`; then a letter is typed. */
+  const closed = async (from, sel, side, how) => {
+    if (from) await hit(from);
     await sleep(300);
     const before = await t.focused();
-    await hit(button);
+    click(await p.middle(sel), side);
     const items = await until(async () => {
       const x = await menu();
       return x.length && x;
     });
     await sleep(200);
     const during = await t.focused();
-    if (how === 'Esc') {
-      wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
-      wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
-    } else {
-      wc.sendInputEvent({ type: 'mouseDown', x: 4, y: 4, button: 'left', clickCount: 1 });
-      wc.sendInputEvent({ type: 'mouseUp', x: 4, y: 4, button: 'left', clickCount: 1 });
-    }
+    await WAYS[how]();
     const gone = await until(async () => !(await menu()).length);
-    await sleep(500);
-    return { items, before, during, after: await t.focused(), gone: !!gone };
+    await sleep(300);
+    const after = await t.focused();
+    typed.length = 0;
+    key('x');
+    await sleep(200);
+    // A program may ask to hear of the focus: that is not a key.
+    const got = typed.filter(({ data }) => data !== '\x1b[I' && data !== '\x1b[O');
+    return { items, before, during, after, gone: !!gone, got: got.map(({ sid, data }) => [sid === one, data]) };
   };
+  const back = async (name, sel, side, how) => {
+    const got = await closed(terminal, sel, side, how);
+    seen(`N7, ${name}, ${how}`, got);
+    check(
+      `N7: ${name} closed by ${how} gives the focus back to the terminal, and its program gets the next letter (D-099)`,
+      !!got.items &&
+        got.gone &&
+        got.during === 'DIV.dlg-menu' &&
+        got.before.includes(one) &&
+        got.after === got.before &&
+        JSON.stringify(got.got) === '[[true,"x"]]',
+      JSON.stringify(got),
+    );
+  };
+  for (const how of ['Esc', 'a press outside']) await back('the menu "New tab"', '#newTab', 'left', how);
+  {
+    // The next letters after "Terminal" are for the new tab, not for the one before.
+    const from = Date.now();
+    await hit(terminal);
+    await hit('#newTab');
+    const item = '#adds [data-id="addShell"]';
+    await until(() => js(`!!document.querySelector('${item}')`));
+    await sleep(300);
+    await hit(item);
+    const sid = await until(async () => {
+      const now = await t.active();
+      return now !== one && now;
+    });
+    if (sid) await d.own(sid, from);
+    const focus = await until(async () => {
+      const now = await t.focused();
+      return now.endsWith(` in ${String(sid)}`) && now;
+    });
+    check('"Terminal" of the menu "New tab" gives the focus to the new tab', !!sid && !!focus, await t.focused());
+    if (sid) await js(`window.KermachTermClose(${JSON.stringify(sid)}, true)`);
+    await until(() => js(`!document.querySelector('#list .term[data-sid="${String(sid)}"]')`));
+    await t.show(one);
+  }
   if (there) {
-    for (const how of ['Esc', 'a press outside']) {
-      const got = await closed(how);
-      seen(`N7, ${how}`, got);
-      // A press outside leaves the focus on the body in the legacy page too: it is printed only.
-      if (how !== 'Esc') continue;
+    for (const how of Object.keys(WAYS)) await back('the menu "⋯"', button, 'left', how);
+    const panel = async (op, sel) => {
+      await hit(`#rtabs [data-op="${op}"]`);
+      return until(() => js(`!!document.querySelector('${sel}')?.offsetParent`));
+    };
+    // A press on a row of "Files" leaves the focus on nothing; the panel of "History" takes it itself.
+    const row = '.ftree .frow';
+    if (await panel('plugin-files', row)) {
+      for (const how of ['Esc', 'a press outside']) await back('the menu of a row of "Files"', row, 'right', how);
+      await back('the menu "⋯" of "Files"', '.fmore', 'left', 'Esc');
+    } else check('N7: the panel "Files" has rows', false);
+    if (await panel('plugin-history', '.hmore')) {
+      for (const how of ['Esc', 'a press outside']) await back('the menu "⋯" of "History"', '.hmore', 'left', how);
+      const talk = '#plugin-history-panel .it [data-do="menu"]';
+      if (await until(() => js(`!!document.querySelector('${talk}')`)))
+        await back('the menu of a conversation of "History"', talk, 'left', 'Esc');
+      else check('N7: "History" has the conversation of this run', false);
+      const field = '#plugin-history-panel input[type="text"]';
+      const got = await closed(field, '.hmore', 'left', 'Esc');
+      const value = await js(`document.querySelector('${field}').value`);
+      seen('N7, after work in the search of "History"', { ...got, value });
       check(
-        `N7: the menu "⋯" closed by ${how} gives the focus back to the terminal`,
-        !!got.items && got.gone && got.before.includes(one) && got.after === got.before,
-        JSON.stringify(got),
+        'N7: a menu opened after work in the search of "History" gives the focus back to the search (D-099)',
+        got.gone && got.before.startsWith('INPUT') && got.after === got.before && !got.got.length && value === 'x',
+        JSON.stringify({ ...got, value }),
       );
-    }
+    } else check('N7: the panel "History" has "⋯"', false);
   } else
     check('N7: the right panel has "⋯"', false, await js("document.getElementById('right')?.outerHTML.slice(0, 200)"));
   await outside(p, t, one);
   await unsaved(p, t);
+  // A site is a page of its own. When it was the page here that gave it the focus, the focus has left it before the press is told.
+  const site = `${t.pane(await openSite(p))} webview`;
+  for (const who of ['a press in it', 'the page']) {
+    if (who === 'the page') await js(`document.activeElement.blur(); document.querySelector('${site}').focus()`);
+    const got = await closed(who === 'the page' ? '' : site, button, 'left', 'a press outside');
+    seen(`N7, after work in a site, the focus from ${who}`, got);
+    check(
+      `N7: the menu "⋯" opened after work in a site, the focus from ${who}, gives the focus back to the site (D-099)`,
+      got.gone && got.before.startsWith('WEBVIEW') && got.after === got.before,
+      JSON.stringify(got),
+    );
+  }
 };
 
-// P14: the tooltip of the tab "Error" says why.
+// P14: the row of the tab "Error" says why, in its words.
 const error = async (p) => {
-  await until(() => p.js("!!document.querySelector('#tabs .tab')"));
+  await until(() => p.js("!!document.querySelector('#list .term[data-sid]')"));
   await sleep(1000);
   const got = await p.js(`({
-    tabs: [...document.querySelectorAll('#tabs .tab')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()),
-    tips: [...document.querySelectorAll('[title]')].map((x) => x.title).filter((x) => x.includes(${JSON.stringify(REFUSAL)})),
+    tabs: [...document.querySelectorAll('#list .term[data-sid]')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()),
+    seen: [...document.querySelectorAll('#list .term .st')].filter((x) => x.getClientRects().length > 0).map((x) => x.textContent),
   })`);
   seen('P14', got);
   check(
-    'P14: a tooltip of the tab "Error" holds the reason',
-    got.tabs.length === 1 && got.tips.length > 0,
+    'P14: the row of the tab "Error" says the reason',
+    got.tabs.length === 1 && got.seen.length === 1 && got.seen[0].includes(REFUSAL),
     JSON.stringify(got),
   );
 };
 
 // browser-common.cjs chose a look without the new frame. No look at all is Termius Dark.
-const theme = /^step-(kermach)-/.exec(PHASE)?.[1];
+const theme = /^step-(kermach)$/.exec(PHASE)?.[1];
 if (PHASE.startsWith('step') || PHASE.startsWith('more'))
   fs.writeFileSync(
     path.join(DATA, 'settings.json'),
@@ -671,6 +897,22 @@ if (PHASE.startsWith('ends')) {
   fs.mkdirSync(bin, { recursive: true });
   for (const n of ['claude', 'codex']) fs.writeFileSync(path.join(bin, `${n}.cmd`), '@exit /b 0\r\n');
   process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+}
+// "History" is opened: it reads the one conversation made here, never those of the person.
+if (PHASE.startsWith('more')) {
+  const claude = path.join(DATA, 'claude');
+  const dir = path.join(claude, 'projects', 'one');
+  const id = '00000000-0000-4000-8000-000000000001';
+  const line = {
+    type: 'user',
+    sessionId: id,
+    cwd: String(process.env.SMOKE_PROJECT),
+    timestamp: new Date().toISOString(),
+    message: { role: 'user', content: 'A made-up conversation' },
+  };
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${id}.jsonl`), `${JSON.stringify(line)}\n`);
+  process.env.KERMACH_HISTORY_ROOTS = `claude=${claude};codex=${path.join(DATA, 'codex')}`;
 }
 const STEPS = { restart, order, empty, step, hide, rename, ends, more, error };
 run(STEPS[PHASE.split('-')[0]]);

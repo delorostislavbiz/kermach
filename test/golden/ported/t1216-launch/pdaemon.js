@@ -1,5 +1,5 @@
 // Probe t1216: the daemon - a quoted argument with a space (d137) and the error after the node-pty folder is swapped (d276).
-// A copy of the daemon (src or the old code) with its own copy of node-pty in app-<new|old>, its own channel and data folder; the working daemon is not touched.
+// A copy of the daemon (the build of the tree or the old code) with its own copy of node-pty in app-<new|old>, its own channel and data folder; the working daemon is not touched.
 // 1) node -e writes its arguments to a file: "a b" (quoted, with a space) and the neighbours each arrive as one argument, unchanged.
 // 2) node-pty is renamed while the daemon is alive - a new terminal: the reply says to stop the program completely, the daemon is alive.
 // Run: node spikes\t1216-launch\pdaemon.js [old]
@@ -26,9 +26,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.rmSync(APP, { recursive: true, force: true });
 fs.mkdirSync(path.join(APP, 'node_modules'), { recursive: true });
 fs.cpSync(path.join(SRC, 'daemon'), path.join(APP, 'daemon'), { recursive: true });
-// [kermach-next] the legacy daemon is the frozen copy in test/fixtures (docs/adr/0005): it goes over the living files,
-// the client beside it stays the living one.
-if (!OLD) fs.cpSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon'), path.join(APP, 'daemon'), { recursive: true });
+// [kermach-next] The daemon is the one bundle dist/daemon-next.cjs. It takes node-pty from the node_modules above it: the copy here.
+const FILE = OLD ? path.join(APP, 'daemon', 'daemon.js') : path.join(APP, 'dist', 'daemon-next.cjs');
+if (!OLD) fs.cpSync(path.join(ROOT, 'dist', 'daemon-next.cjs'), FILE);
 // [kermach-next] D-012: the daemon tells its channel by the package.json one level above it, and a file that cannot
 // be read is an error, not "stable". The copy gets the file of the tree it was copied from.
 if (!OLD) fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(APP, 'package.json'));
@@ -46,8 +46,8 @@ const NP = path.join(APP, 'node_modules', 'node-pty');
 let daemon = null;
 let c = null;
 async function main() {
-  lines.push(`Проба t1216 демона, код: ${OLD ? 'старый (копия до правки)' : 'src'}, ${new Date().toISOString()}`);
-  daemon = spawn(ELECTRON, [path.join(APP, 'daemon', 'daemon.js')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore', windowsHide: true });
+  lines.push(`Проба t1216 демона, код: ${OLD ? 'старый (копия до правки)' : 'dist/daemon-next.cjs'}, ${new Date().toISOString()}`);
+  daemon = spawn(ELECTRON, [FILE], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore', windowsHide: true });
   for (let i = 0; i < 100 && !c; i++) { c = await connect({ role: 'check', name: 't1216' }).catch(() => null); if (!c) await sleep(100); }
   if (!ok(!!c, `демон копии отвечает (pid ${daemon.pid})`)) return;
 

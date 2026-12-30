@@ -1,0 +1,30 @@
+
+› Create the file note.txt with the one word probe in the current folder. Ask for the permission to write if it is
+  refused. Nothing else.
+
+
+• Exited (status 1) Set-Content -LiteralPath 'note.txt' -Value 'probe' -NoNewline
+  └    izedAccessException
+        + FullyQualifiedErrorId : GetContentWriterUnauthorizedAccessError,Microsoft.PowerShell.Commands.SetContentComma…
+
+    + 6 lines (ctrl+t to expand)
+
+• Running Set-Content -LiteralPath 'note.txt' -Value 'probe' -NoNewline
+
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: The workspace is read-only and the write was refused. May I create note.txt containing “probe” in the
+  current folder?
+
+  $ Set-Content -LiteralPath 'note.txt' -Value 'probe' -NoNewline
+
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `Set-Content -LiteralPath note.txt -Value probe -NoNewline`
+     (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

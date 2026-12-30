@@ -9,6 +9,9 @@ import './right.css';
 /** Rows of #sideFoot that are sections of the header, not panels (nav.ts). */
 const NAV_ROWS = new Set(['plugin-tasks', 'plugin-automations']);
 
+/** The longest label of the menu "...": a line of a person's plugin has up to 500 characters (plugins/own.ts). */
+const LABEL_MAX = 80;
+
 type El = HTMLElement;
 const text = (e: Element | null) => (e ? (e.textContent || '').replace(/\s+/g, ' ').trim() : '');
 /** The caption of a panel row: its text without the counters; Git is named by the page. */
@@ -45,7 +48,17 @@ export const RightPanel = Mount.makeStream(
 
         const openPanels = () =>
           [...($('right')?.children ?? [])].filter((c) => !(c as El).hidden && c.id.endsWith('-panel')) as El[];
-        const clickRow = (id: string) => $(id)?.click();
+        // The rows of #sideFoot, which no theme has on the screen. A line of a person's plugin (plugins/own.ts `show`, place
+        // `side`) has no id: it gets a name here, by which the menu "..." knows it for as long as it is on the page.
+        const lineNames = new WeakMap<El, string>();
+        let lines = 0;
+        const footRows = () =>
+          ([...($('sideFoot')?.children ?? [])] as El[]).flatMap((row) => {
+            let id = row.id || lineNames.get(row);
+            if (!id && row.dataset['plugin']) lineNames.set(row, (id = `line:${++lines}`));
+            return id ? [{ id, row }] : [];
+          });
+        const clickRow = (id: string) => ($(id) ?? footRows().find((r) => r.id === id)?.row)?.click();
         const showPanel = (op: string) => {
           lastOp = op;
           for (const pn of openPanels()) if (pn.id !== `${op}-panel`) clickRow(pn.id.slice(0, -6));
@@ -67,12 +80,14 @@ export const RightPanel = Mount.makeStream(
             text: captionOf(op, $(op)),
             on: open.has(`${op}-panel`),
           }));
-          const foot = [...($('sideFoot')?.children ?? [])] as El[];
-          const more = foot
+          const more = footRows()
             .filter(
-              (r) => r.id && !r.hidden && !NAV_ROWS.has(r.id) && !(PANEL_ROWS as readonly string[]).includes(r.id),
+              ({ id, row }) => !row.hidden && !NAV_ROWS.has(id) && !(PANEL_ROWS as readonly string[]).includes(id),
             )
-            .map((r) => ({ id: r.id, label: text(r) }));
+            .map(({ id, row }) => {
+              const label = text(row);
+              return { id, label: label.length > LABEL_MAX ? `${label.slice(0, LABEL_MAX - 1)}…` : label };
+            });
           const hb = doc.querySelector('#plugin-history .wn') as El | null;
           const badge = hb && !hb.hidden && hb.textContent ? { text: hb.textContent, title: hb.title } : null;
           const rows = { shown: !!right && !right.hidden, tabs, more, badge };
@@ -107,13 +122,17 @@ export const RightPanel = Mount.makeStream(
         const readSize = () => {
           const main = $('main');
           const side = $('side');
-          let sideW = 0;
-          if (side && side.offsetWidth) {
-            const cs = win.getComputedStyle(side);
-            sideW = side.offsetWidth + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
-          }
+          const margins = (el: Element | null) => {
+            const cs = el && win.getComputedStyle(el);
+            return cs ? (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0) : 0;
+          };
+          const sideW = side && side.offsetWidth ? side.offsetWidth + margins(side) : 0;
           const ui = doc.documentElement.dataset.ui || '';
-          const mainW = main ? main.clientWidth : 0;
+          // The gaps around the middle and the right panel are room of neither, and the border of the middle is not of the tab.
+          const center = $('center');
+          const edge = center && win.getComputedStyle(center);
+          const border = edge ? (parseFloat(edge.borderLeftWidth) || 0) + (parseFloat(edge.borderRightWidth) || 0) : 0;
+          const mainW = main ? Math.max(0, main.clientWidth - margins(center) - border - margins($('right'))) : 0;
           const key = `${mainW},${sideW},${ui}`;
           if (key === toldSize) return;
           toldSize = key;
@@ -132,9 +151,10 @@ export const RightPanel = Mount.makeStream(
             return;
           }
           const r = right.getBoundingClientRect();
-          rtabs.style.left = `${Math.round(r.left) + 1}px`;
-          rtabs.style.top = `${Math.round(r.top)}px`;
-          rtabs.style.width = `${Math.max(0, Math.round(r.width) - 1)}px`;
+          // Inside the border of the panel: over it the strip would hide the line and the corners.
+          rtabs.style.left = `${Math.round(r.left) + right.clientLeft}px`;
+          rtabs.style.top = `${Math.round(r.top) + right.clientTop}px`;
+          rtabs.style.width = `${Math.max(0, right.clientWidth)}px`;
           const ui = doc.documentElement.dataset.ui || '';
           const key = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${ui},${win.devicePixelRatio}|${now.sig}|${toldRows}|${relooks}`;
           const strip = unsqueezed(rtabs, () => {

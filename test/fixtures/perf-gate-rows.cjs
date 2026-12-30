@@ -20,6 +20,8 @@ function block(f) {
         before_js_ms: 500,
         ...f(kind, round),
       };
+      // The page's first paint, 20 ms after the window.
+      if (row.fp_ms === undefined) row.fp_ms = row.window_ms + 20;
       if (kind === 'tabs') {
         row.tabs_attached = 3;
         row.three_tabs_ms = row.three_tabs_ms ?? 900;

@@ -24,17 +24,19 @@ Three things were missing at the same time:
 
 | Layer | What | Where | When |
 |---|---|---|---|
-| Static | `typecheck` (the projects `daemon`, `daemon/next`, `test/domain` at 0 errors; `main` and `bin` a recorded baseline), `vp check` (format and lint, 0 errors), the layout check, node-pty under both runtimes | `ci.yml`, job `checks` | every push |
+| Static | `typecheck` (the projects `daemon`, `daemon/next`, `test/domain` at 0 errors; `main` and `bin` a recorded baseline), `vp check` (format and lint, 0 errors), the layout check, node-pty under both runtimes | `ci.yml`, job `static`, a part of the gate `checks` | every push |
 | Pure core | unit tests of `daemon/next/core` — `update` is a pure function of a tab, a message and the facts of the turn | `test/unit` | every push |
 | Domain | the daemon core on test layers: a fake pty, the real headless screen, the **test clock** — hours of warm, sleep and idle pass in milliseconds | `test/domain` | every push |
-| Golden scenarios | a real daemon process, a real pty, a real pipe; the Effect daemon in Node and in Electron-as-Node, and the frozen legacy copy (`GOLDEN_IMPL=legacy`, the oracle) | `test/golden/scenarios`, harness `test/golden/harness.ts` | every push |
-| Ported checks | the maintainer's own check scripts, on legacy (the oracle) and on the Effect daemon | `test/golden/ported.cjs`, job `golden` | every push |
+| Golden scenarios | a real daemon process, a real pty, a real pipe; the Effect daemon in Node and in Electron-as-Node (until 29.12.2026 also the frozen legacy copy) | `test/golden/scenarios`, harness `test/golden/harness.ts` | every push |
+| The parts together | in CI the test files run in parts: the quick ones in the job `static`, the ones that start programs, the scenarios on Node among them, in the three jobs `tests`. Every test file ran in exactly one part, and the life edges hold over all of them | `test/parts.cjs`, `test/suite.mts`; `ci.yml`, job `suite`, a part of the gate `checks` | every push |
+| Ported checks | the maintainer's own check scripts, on the Effect daemon (until 29.12.2026 also on legacy) | `test/golden/ported.cjs`, job `ported`, the part of the gate `golden` | every push |
 | Smoke | the app from the source tree in both channels; the installer: install, run, update over a running daemon, uninstall, side by side with stable | `test/smoke`: in `ci.yml` the job `smoke`, four legs in parallel (`test/smoke/legs.cjs`: the scripts of `test:smoke`, the run in channel `next`, the updater end to end), a part of the gate `checks`; `build/smoke-install.cjs` | every push / a tag |
 | Repeat | the scenarios twice in a row in both runtimes | `release-win.yml`, job `repeat` | a tag `next-v*` or `repeat-*`, **not a push gate** |
 | Stable release | the stable installer: the number of the tag against `package.json` and the last release, install, the update of the published 1.0.9 on its legacy daemon, a draft release | `release-stable.yml`, only on a runner | a tag `vX.Y.Z` (the whole name) |
-| Isolation | one shared guard (`test/guard.cjs`) for every entry point that starts a daemon or opens a pipe: a test pipe only by its name, a data folder only in the temporary folder, the real pipes of the user refused. `scripts/guard-proof.cjs` takes the isolation away from a scenario on purpose and shows that it stops before a daemon starts | every entry point; the proof in `ci.yml`, job `checks`, only on a runner | every push |
+| Isolation | one shared guard (`test/guard.cjs`) for every entry point that starts a daemon or opens a pipe: a test pipe only by its name, a data folder only in the temporary folder, the real pipes of the user refused. `scripts/guard-proof.cjs` takes the isolation away from a scenario on purpose and shows that it stops before a daemon starts | every entry point; the proof in `ci.yml`, job `static`, only on a runner | every push |
 | Real names | the installed app gets no pipe and no data folder from the test and must find its own, with and without a stable side on the machine | `build/smoke-install.cjs`, only on a runner | a tag `next-v*`, a push that touches the installer or the daemon |
 | Leftover guard | no process started by the tests is alive and no `kermach-golden-*` folder stayed in the temp dir | `scripts/leftover-guard.cjs`, last step of every test job | every push |
+| Own temp folder | everything a run writes to the temp dir is in one folder, `kermach-t<pid>`, removed when the run ends; the folder of a run that was killed is removed by the next one. A `kermach-golden-*` folder left in it fails the run of the tests | `test/own-temp.cjs`, `test/own-temp.global.ts` | every run |
 
 "Every push" means every push to `main` or `kermach-next` that touches more than documents, and every pull request to
 them: `ci.yml`, `release-win.yml` and `release-stable.yml` name these two branches (since 11.12.2026), and nothing else
@@ -52,13 +54,14 @@ Three ratchets keep the gates from wearing thin. Each can only tighten:
 - **The layers** (`test/unit/layers.test.mts`): outside `daemon/next/infra` there is no timer of the platform, no
   promise made by hand and no empty `catch`.
 - **The life edges** (`test/life-edges.global.ts`): every legal transition of the life of a tab that no unit or domain
-  test takes must be in a list with a reason; an edge of the list that a test starts to take must leave the list.
+  test takes must be in a list with a reason; an edge of the list that a test starts to take must leave the list. In CI
+  the job `suite` checks it over all the parts, and is red when a part left no data.
 - **The mutation runner** (`scripts/mutate.cjs`): a list of deliberate breaks; each must turn a test red. A break
   that makes fewer tests run is "broken", never "green". It is run by hand on a change of the core, not in CI.
 
 A change of observable behaviour is allowed only as a registered divergence (`docs/divergence-register.md`) with a
-test marked `divergence: <id>` that pins it: a scenario on both daemons where a real process can make the case on demand,
-a unit or domain test of the Effect daemon where it cannot (D-003 … D-007, D-009).
+test marked `divergence: <id>` that pins it: a scenario where a real process can make the case on demand, a unit or domain
+test of the Effect daemon where it cannot (D-003 … D-007, D-009).
 
 ### The flake policy
 
@@ -102,8 +105,8 @@ An entry is a debt with a way out, not a place to stay: it says what will remove
 - The time-based rules are tested on the test clock on every push; the scenarios keep a few real-time cases as the
   proof that the wiring is the same.
 - The cost of a quarantine entry is visible: one file, reviewed with the code.
-- Since the cutover (ADR 0005) the legacy side of the scenarios and of the ported checks runs on the frozen copy, still
-  on every push, and the scenarios run on the Effect daemon by default.
+- Since the cutover (ADR 0005) the scenarios run on the Effect daemon by default. Their legacy side and that of the ported
+  checks ran on the frozen copy on every push until 29.12.2026 (`docs/plan-1.5.0.md` §6.3).
 - On 12.12.2026 the quarantine holds one ported check (`t1210-hooks/probe.js`), one scenario (the first test of
   `restart-race.test.mts`: one slow first start on a loaded runner, report §42), and one entry of `infrastructure`
   (a vitest worker that exited with code 1, no test failed).

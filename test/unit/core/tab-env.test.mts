@@ -1,13 +1,10 @@
 // Unit tests of the pure core (plan 7.1, contract "Tab environment"): the environment of a terminal.
-// Two providers: legacy — `terminalEnv` and `FOREIGN_ENV` cut out of daemon/daemon.js as text (the reference),
-// next — daemon/next/core/tab-env.ts. Legacy reads globals; here they are passed in the same way for both.
+// daemon/next/core/tab-env.ts is held to what `terminalEnv` of the legacy daemon answered
+// (test/fixtures/legacy-daemon-answers/tab-env.json).
 import { describe, expect, it } from 'vite-plus/test';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { tabEnv } from '../../../daemon/next/core/tab-env.ts';
+import { recorded } from '../legacy-record.mts';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const TOKEN = 'token-of-this-daemon';
 
 interface Case {
@@ -17,19 +14,6 @@ interface Case {
   readonly port: string;
 }
 
-const legacy = (o: Case, tabKey: string): Record<string, string> => {
-  const src = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
-  const a = src.indexOf('function terminalEnv(');
-  const body = src.slice(a, src.indexOf('\n}\n', a) + 2);
-  const rx = /^const FOREIGN_ENV = .*$/m.exec(src);
-  if (a < 0 || !rx) throw new Error('terminalEnv or FOREIGN_ENV not found in daemon/daemon.js');
-  const hookServer = { listening: o.port !== '', address: () => ({ port: Number(o.port) }) };
-  return new Function('process', 'hookServer', 'HOOK_TOKEN', `${rx[0]}\n${body}\nreturn terminalEnv;`)(
-    { env: o.env, platform: o.platform },
-    hookServer,
-    TOKEN,
-  )(o.extra, tabKey);
-};
 const next = (o: Case, tabKey: string): Record<string, string> =>
   tabEnv({ env: o.env, extra: o.extra, platform: o.platform, hookToken: TOKEN, tabKey, hookPort: o.port });
 
@@ -69,9 +53,9 @@ const cases: Array<[string, Case]> = [
   ],
 ];
 
-describe('the reference: what legacy returns', () => {
+describe('the environment of a terminal', () => {
   it('drops foreign variables, keeps CLAUDE_CONFIG_DIR, sets its own hook variables', () => {
-    const e = legacy(cases[0]![1], 'tab-1');
+    const e = next(cases[0]![1], 'tab-1');
     expect(e).toMatchObject({
       PATH: 'C:\\bin',
       CLAUDE_CONFIG_DIR: 'C:\\cfg',
@@ -94,16 +78,20 @@ describe('the reference: what legacy returns', () => {
       expect(e).not.toHaveProperty(k);
     expect(e).not.toHaveProperty('TERMINALUS_HOOK_TOKEN');
     expect(e).not.toHaveProperty('terminalus_tab_key');
-    expect(legacy(cases[1]![1], 't')).not.toHaveProperty('grok_config');
-    expect(legacy(cases[2]![1], 't')).toHaveProperty('grok_config', 'lower');
-    expect(legacy(cases[2]![1], 't')).not.toHaveProperty('NoDefaultCurrentDirectoryInExePath');
-    expect(legacy(cases[3]![1], 't').KERMACH_HOOK_PORT).toBe('');
-    expect(legacy(cases[4]![1], 't').KERMACH_HOOK_TOKEN).toBe(TOKEN);
+    expect(next(cases[1]![1], 't')).not.toHaveProperty('grok_config');
+    expect(next(cases[2]![1], 't')).toHaveProperty('grok_config', 'lower');
+    expect(next(cases[2]![1], 't')).not.toHaveProperty('NoDefaultCurrentDirectoryInExePath');
+    expect(next(cases[3]![1], 't').KERMACH_HOOK_PORT).toBe('');
+    expect(next(cases[4]![1], 't').KERMACH_HOOK_TOKEN).toBe(TOKEN);
   });
 });
 
-describe('next returns the same as legacy', () => {
-  it.each(cases)('%s', (_name, o) => {
-    expect(next(o, 'tab-1')).toEqual(legacy(o, 'tab-1'));
+describe('the answers are those of the legacy daemon', () => {
+  const held = recorded('tab-env', 'legacy-daemon-answers');
+  it.each(cases)('%s', (name, o) => {
+    held.same(name, next(o, 'tab-1'));
+  });
+  it('every case of the record is here', () => {
+    expect(cases.map(([name]) => name)).toEqual(held.keys());
   });
 });

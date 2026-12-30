@@ -126,7 +126,7 @@ const markerLines = (s) =>
  * Calls a page makes on its own timer. When the timer fires falls into one step or the next by wall-clock time, so
  * these are compared per launch and window as a set of distinct calls with their answers, not by step, count or order.
  *   plugin:call git status     plugins/git/window.js:1241 (GIT_TICK_MS 2 s; loads by its own age)
- *   plugin:call limits get     plugins/limits/window.js:514 (LIMITS_POLL_MS 30 s)
+ *   plugin:call limits get     plugins/limits/window.js (LIMITS_POLL_MS 30 s)
  *   plugin:call tasks summary  plugins/tasks/side.js:29 (30 s)
  *   tasks:summary (projects)   renderer/projects-page.js:712 (30 s)
  *   plugin:call credits list   plugins/credits/window.js:793 (3 s while the panel is seen, 15 s while not; added for
@@ -195,7 +195,7 @@ const ASK_AGAIN = new Set([
 ]);
 /**
  * The same of a window on its new page only (docs/renderer-design.md §7.3): there `settings:get` and `prefs:get` are
- * queries asked again by an event. On the legacy pages their count is compared, as before.
+ * queries asked again by an event. In a window that is not a new page their count is compared.
  */
 const ASK_AGAIN_NEXT = new Set(['settings:get', 'prefs:get']);
 /**
@@ -465,7 +465,7 @@ const isLimits = (r) => r.ch === 'plugin:call' && r.args[0] === 'limits' && r.ar
 const noSessions = (reply) => !!reply && Array.isArray(reply.sessions) && reply.sessions.length === 0;
 
 /**
- * The plugin Limits asks its main part on a timer of 30 s (plugins/limits/window.js:514), and for each `limits get` main
+ * The plugin Limits asks its main part on a timer of 30 s (plugins/limits/window.js), and for each `limits get` main
  * asks the daemon for the `list` twice. The clock says into which step that falls; `limits get` itself is compared per
  * launch (timerCall above). So in the session `plugins` on the new project page these `list` calls are taken out of a step
  * when all of this holds: that side has a `limits get` in the step, every `list` of the step on main's connection says

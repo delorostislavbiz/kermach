@@ -16,7 +16,7 @@ import type { Raw } from '../../renderer/next/src/adapter/raw.ts';
 import { ProjectFrame } from '../../renderer/next/src/frame.ts';
 import { pageLayer } from '../../renderer/next/src/mount.ts';
 import type { HostPage } from '../../renderer/next/src/plugins/host.ts';
-import { PLUGINS_WAIT_MS, settled, startPlugins } from '../../renderer/next/src/plugins/loader.ts';
+import { PLUGINS_WAIT_MS, startPlugins } from '../../renderer/next/src/plugins/loader.ts';
 import { makePages } from '../../renderer/next/src/plugins/pages.ts';
 import { startShell } from '../../renderer/next/src/shared/shell.ts';
 import { tabOf } from '../../renderer/next/src/adapter/terminals.ts';
@@ -24,10 +24,10 @@ import { bottomArgs, cacheLabel, paintBottom } from '../../renderer/next/src/pro
 import { navRows } from '../../renderer/next/src/project/nav.ts';
 import { listed, NO_TABS } from '../../renderer/next/src/project/tabs.ts';
 import { ROOT } from './legacy-page.mts';
+import { recorded } from './legacy-record.mts';
 import { stubPage } from './projects-page.mts';
 
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
-const LEGACY = read('renderer/project-page.js');
 const PROJECT = { id: 'p1', name: 'Shop', path: 'D:/work/shop', color: '#3366cc', icon: 'folder' };
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const session = (sid: string) => ({ sid, kind: 'claude', title: sid, color: '', icon: 'bot', alive: true });
@@ -215,7 +215,18 @@ describe('renderer/next: the plugins of the project window, request 16 of S7', (
     expect(w.win['terminalusPlugin']).toBe(w.win['kermachPlugin']);
   });
 
-  it('§6.1: the host has the members of BuiltInHost, and the caps those of the legacy makeCaps', async () => {
+  it('§6.1: a built-in plugin gets the recorded caps, each a function', async () => {
+    const w = world(LIST);
+    await tick();
+    let host: BuiltInHost | null = null;
+    w.run('roadmap', () => w.plugin((h) => void (host = h)));
+    const caps = Object.entries(host!.caps as unknown as Record<string, Record<string, unknown>>);
+    recorded('plugin-caps').sameAll(Object.fromEntries(caps.map(([g, members]) => [g, Object.keys(members)])));
+    for (const [g, members] of caps)
+      for (const [name, member] of Object.entries(members)) expect(typeof member, `${g}.${name}`).toBe('function');
+  });
+
+  it('§6.1: the host has the members of BuiltInHost, and the seven members of the pages', async () => {
     const w = world(LIST);
     await tick();
     let host: BuiltInHost | null = null;
@@ -228,16 +239,6 @@ describe('renderer/next: the plugins of the project window, request 16 of S7', (
     );
     const want = sorted([...block.matchAll(/^ {2}readonly (\w+)/gm)].map((m) => m[1] ?? ''));
     expect(sorted(Object.keys(host ?? {}))).toEqual(want);
-    const legacy = LEGACY.slice(LEGACY.indexOf('const makeCaps = '), LEGACY.indexOf('w.kermachPluginCore = '));
-    const groups = [...legacy.matchAll(/^ {6}(\w+): \{/gm)].map((m) => m[1]);
-    const members = (g: string) => {
-      const from = legacy.indexOf(`      ${g}: {`);
-      const to = legacy.indexOf('\n      },', from);
-      return [...legacy.slice(from, to).matchAll(/^ {8}(\w+): /gm)].map((m) => m[1]);
-    };
-    const caps = host!.caps as unknown as Record<string, Record<string, unknown>>;
-    expect(Object.keys(caps)).toEqual(groups);
-    for (const g of groups) expect([g, Object.keys(caps[g] ?? {})]).toEqual([g, members(g)]);
     expect(sorted(Object.keys(host!.pages))).toEqual(
       sorted(['addButton', 'addTab', 'isActive', 'removeButton', 'removeTab', 'setTab', 'show']),
     );
@@ -1010,7 +1011,10 @@ describe('renderer/next: the bottom line of the project window (P12), request 16
     textContent: string;
     title: string;
     dataset: Record<string, string>;
-    style: Record<string, string>;
+    attrs: Record<string, string>;
+    setAttribute: (name: string, value: string) => void;
+    lastElementChild: { textContent: string };
+    onclick: (() => void) | null;
     children: Node[];
     prepend: (c: Node) => void;
     append: (c: Node) => void;
@@ -1022,7 +1026,10 @@ describe('renderer/next: the bottom line of the project window (P12), request 16
       textContent: '',
       title: '',
       dataset: {},
-      style: {},
+      attrs: {},
+      setAttribute: (name, value) => void (n.attrs[name] = value),
+      lastElementChild: { textContent: '' },
+      onclick: null,
       children: [],
       prepend: (c) => void n.children.unshift(c),
       append: (c) => void n.children.push(c),
@@ -1040,8 +1047,8 @@ describe('renderer/next: the bottom line of the project window (P12), request 16
     };
   };
   const args = (more: Record<string, unknown> = {}) => ({
-    count: '2 terminals',
-    terms: 2,
+    need: '',
+    needHint: '',
     waiting: false,
     tab: claude(),
     words,
@@ -1049,82 +1056,89 @@ describe('renderer/next: the bottom line of the project window (P12), request 16
     ...more,
   });
 
-  it('P12, d235: the cache label first, the counter last with margin-left auto, the items of the plugins kept between', () => {
+  const NONE = () => {};
+
+  it('P12, plan 1.5.0 §4.4: "N need you" and the cache are the parts of the page, and those of the plugins are kept', () => {
     const bottom = node('bottom');
     const limits = node('limits');
     bottom.append(limits);
     const { doc: d, body } = doc();
-    paintBottom(bottom as never, d as never, args({ waiting: true }), NOW);
-    expect(bottom.children.map((c) => c.id)).toEqual(['cacheLeft', 'limits', 'tabCount']);
-    const [cache, , count] = bottom.children;
-    expect([cache?.textContent, cache?.dataset['kind'], cache?.title, cache?.hidden]).toEqual([
+    let asked = 0;
+    paintBottom(
+      bottom as never,
+      d as never,
+      args({ waiting: true, need: '2 need you', needHint: '2 tabs need you.' }),
+      NOW,
+      () => void asked++,
+    );
+    expect(bottom.children.map((c) => c.id)).toEqual(['needYou', 'cacheLeft', 'limits']);
+    const [need, cache] = bottom.children;
+    expect([cache?.textContent, cache?.dataset['kind'], cache?.dataset['tip'], cache?.hidden]).toEqual([
       'cache ≈ 50 min',
       'live',
       'alive',
       false,
     ]);
-    expect([count?.textContent, count?.style['marginLeft'], count?.hidden]).toEqual(['2 terminals', 'auto', false]);
+    // The hint and the name say the same; the name of the cache has its words too, for they are not in the hint.
+    expect(cache?.attrs).toMatchObject({ role: 'note', 'aria-label': 'cache ≈ 50 min. alive' });
+    expect([need?.lastElementChild.textContent, need?.dataset['tip'], need?.attrs['aria-label'], need?.hidden]).toEqual(
+      ['2 need you', '2 tabs need you.', '2 tabs need you.', false],
+    );
+    need?.onclick?.();
+    expect(asked).toBe(1);
     expect(bottom.hidden).toBe(false);
     expect(body.has('waiting')).toBe(true);
-    // A second paint makes nothing again; the warn colour of the last minutes.
+    // A second paint makes nothing again; the last minutes of the cache are marked, and the colour is of the sheet.
     paintBottom(
       bottom as never,
       d as never,
       args({ tab: claude({ stateAt: new Date(NOW - 57 * MIN).toISOString() }) }),
       NOW,
+      NONE,
     );
-    expect(bottom.children.map((c) => c.id)).toEqual(['cacheLeft', 'limits', 'tabCount']);
-    expect([bottom.children[0]?.dataset['kind'], bottom.children[0]?.style['color']]).toEqual(['warn', '#E0A040']);
+    expect(bottom.children.map((c) => c.id)).toEqual(['needYou', 'cacheLeft', 'limits']);
+    expect([bottom.children[1]?.dataset['kind'], bottom.children[0]?.hidden]).toEqual(['warn', true]);
     expect(body.has('waiting')).toBe(false);
   });
 
-  it('P12, d235: nothing is put in before the first list, so the plugins that came first stand between the two items', () => {
+  it('P12, d235: nothing is put in before the first list, and plugins that come later take nothing away', () => {
     const bottom = node('bottom');
     bottom.hidden = true;
     const { doc: d, body } = doc();
-    paintBottom(bottom as never, d as never, args({ drawn: false, count: '0 terminals', terms: 0, tab: null }), NOW);
+    paintBottom(bottom as never, d as never, args({ drawn: false, tab: null }), NOW, NONE);
     expect([bottom.children.length, bottom.hidden, body.size]).toEqual([0, true, 0]);
-    // Git puts its item first, Limits adds its own at the end (plugins/git/window.js, plugins/limits/window.js).
+    paintBottom(bottom as never, d as never, args(), NOW, NONE);
+    // Git puts its part first, Limits adds its own at the end; where they stand on the screen is said by the sheet.
     bottom.append(node('limits'));
     bottom.prepend(node('git'));
-    paintBottom(bottom as never, d as never, args(), NOW);
-    expect(bottom.children.map((c) => c.id)).toEqual(['cacheLeft', 'git', 'limits', 'tabCount']);
-  });
-
-  it('P12, d235: plugins that come after the first list stand around the two items, as on the legacy page', () => {
-    const bottom = node('bottom');
-    const { doc: d } = doc();
-    paintBottom(bottom as never, d as never, args(), NOW);
-    bottom.append(node('limits'));
-    bottom.prepend(node('git'));
-    paintBottom(bottom as never, d as never, args(), NOW);
-    expect(bottom.children.map((c) => c.id)).toEqual(['git', 'cacheLeft', 'tabCount', 'limits']);
+    paintBottom(bottom as never, d as never, args(), NOW, NONE);
+    expect(bottom.children.map((c) => c.id)).toEqual(['git', 'needYou', 'cacheLeft', 'limits']);
   });
 
   it('P12: the line is drawn from the first list on, or from the first terminal when the list was refused', () => {
     const tr = { t: (_k: string, text: string) => text, form: () => 0 } as never;
     const pane = (more: object) => ({ sid: 'a', kind: 'shell', alive: true, state: '', runs: '', ...more });
-    const drawn = (strip: object[], ready: boolean) => bottomArgs(strip as never, '', tr, ready).drawn;
+    const drawn = (strip: object[], ready: boolean) => bottomArgs(strip as never, '', tr, ready, 0).drawn;
     expect([drawn([], false), drawn([], true)]).toEqual([false, true]);
     expect([drawn([pane({ page: { kind: 'browser' } })], false), drawn([pane({})], false)]).toEqual([false, true]);
   });
 
-  it('P12, t1274: no live terminal hides the counter, no label hides the cache, and the line is hidden with no visible child', () => {
+  it('P12, t1274: with nobody to say and no label both are hidden, and the line is hidden with no visible child', () => {
     const bottom = node('bottom');
     const limits = node('limits');
     limits.hidden = true;
     bottom.append(limits);
     const { doc: d } = doc();
-    paintBottom(bottom as never, d as never, args({ count: '0 terminals', terms: 0, tab: null }), NOW);
+    paintBottom(bottom as never, d as never, args({ tab: null }), NOW, NONE);
     expect(bottom.children.map((c) => [c.id, c.hidden])).toEqual([
+      ['needYou', true],
       ['cacheLeft', true],
       ['limits', true],
-      ['tabCount', true],
     ]);
     expect(bottom.hidden).toBe(true);
     // A plugin shows its item: the next paint shows the line.
     limits.hidden = false;
-    paintBottom(bottom as never, d as never, args({ count: '0 terminals', terms: 0, tab: null }), NOW);
+    paintBottom(bottom as never, d as never, args({ tab: null }), NOW, NONE);
     expect(bottom.hidden).toBe(false);
   });
 });

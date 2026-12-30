@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vite-
 import { ruT } from './ru-texts.mts';
 import * as fallback from '../../main/stop-fallback.ts';
 import { lastListening, ownDaemon, readTail } from '../../main/stop-fallback.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const ENTRY = 'C:\\Kermach\\resources\\app\\dist\\daemon-next.cjs';
 const AT = Date.parse('2026-12-13T10:00:05.000Z');
@@ -70,7 +71,7 @@ describe('ownDaemon', () => {
 });
 
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-test-unit-stopfb-'));
-afterAll(() => fs.rmSync(DATA, { recursive: true, force: true }));
+afterAll(() => removeFolder(DATA));
 
 describe('readTail', () => {
   it('reads only the end of a large journal', () => {

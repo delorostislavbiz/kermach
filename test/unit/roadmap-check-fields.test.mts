@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
@@ -43,7 +44,7 @@ const YES_OR_NO: Record<Lang, string> = {
 const COMMAND = `node  tools/run.js --only "a: b",c-d — [x] #1 'y'`;
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-fields-'));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+afterAll(() => removeFolder(work));
 
 let count = 0;
 /** A new project with an empty board of one language. */
@@ -246,6 +247,10 @@ const roadmap = (project: string, ...args: string[]): SpawnSyncReturns<string> =
     timeout: 30000,
   });
 
+let helped = '';
+/** The help of the command: the same for every question about it, so it is started once. */
+const helpOf = () => (helped ||= roadmap(newBoard('ru').project, '--help').stdout);
+
 const newCard = (project: string, ...args: string[]): SpawnSyncReturns<string> => roadmap(project, 'new', 't', ...args);
 
 describe('kermach roadmap new t', { timeout: 120000 }, () => {
@@ -284,8 +289,16 @@ describe('kermach roadmap new t', { timeout: 120000 }, () => {
     for (const args of [['--check-run'], ['--check-run', ' '], ['--check-by', '']])
       expect(newCard(project, 'New', ...args).status).toBe(1);
     expect(fs.readdirSync(folder)).toEqual([]);
-    const help = roadmap(project, '--help').stdout;
+    const help = helpOf();
     for (const f of ['--check-run "', '--check-by ', '--check-heavy']) expect(help).toContain(f);
+  });
+
+  it('the help says who runs the command, and when', { timeout: 60000 }, () => {
+    const help = helpOf().replace(/\s+/g, ' ');
+    expect(help).toContain('Программа запускает команду сама, когда карту закрывают');
+    expect(help).toContain('Карту на кредитах программа проверяет так же, сразу после агента');
+    expect(help).toContain('Команду сперва утверждает человек');
+    expect(help).not.toContain('программа её не запускает');
   });
 });
 
@@ -593,12 +606,12 @@ const NO_BARE_CARD: Record<Lang, string> = {
   en: `${IF_ASKED.en}do not create a card with no command and no reason;`,
   de: `${IF_ASKED.de}lege keine Karte ohne Befehl und ohne Grund an;`,
 };
-/** A job of the "Credits" plugin has run a check after its agent since before the key: there the program runs the command. */
-const ON_CREDITS: Record<Lang, string> = {
-  ru: 'Карта на кредитах — исключение: там программа запускает команду сама, после агента',
-  uk: 'Картка на кредитах — виняток: там програма запускає команду сама, після агента',
-  en: 'A card on credits is the exception: there the program runs the command itself, after the agent',
-  de: 'Eine Karte auf Guthaben ist die Ausnahme: dort startet das Programm den Befehl selbst, nach dem Agenten',
+/** Who runs the command, and when: a card on credits is checked after its agent, any other card when it is closed. */
+const WHO_RUNS: Record<Lang, string> = {
+  ru: 'Она запускает команду сама: на кредитах — после агента, у остальных карт — когда карту закрывают.',
+  uk: 'Вона запускає команду сама: на кредитах — після агента, у решті карток — коли картку закривають.',
+  en: 'It runs the command itself: on credits after the agent, for other cards when the card is closed.',
+  de: 'Es startet den Befehl selbst: auf Guthaben nach dem Agenten, bei den übrigen Karten beim Abschließen.',
 };
 
 describe('the tasks and the format ask for a check', () => {
@@ -671,11 +684,11 @@ describe('the tasks and the format ask for a check', () => {
     expect(textOf('FORMAT', lang)).toContain(IF_ASKED[lang]);
   });
 
-  it.each(LANGS)('%s: the format says that on credits the program runs the command itself', (lang) => {
+  it.each(LANGS)('%s: the format says that the program runs the command itself, and when', (lang) => {
     const row = textOf('FORMAT', lang)
       .split('\n')
       .find((l) => l.startsWith('| `check_run` |'));
-    expect(row).toContain(ON_CREDITS[lang]);
+    expect(row).toContain(WHO_RUNS[lang]);
   });
 
   it.each(LANGS)('%s: the format names the key of the passport', (lang) => {
@@ -727,7 +740,7 @@ describe('the words about a card without a check', () => {
   });
 
   it('the help of roadmap check names it', { timeout: 60000 }, () => {
-    const help = roadmap(newBoard('ru').project, '--help').stdout.replace(/\s+/g, ' ');
+    const help = helpOf().replace(/\s+/g, ' ');
     expect(help).toContain('при «checks: да» в паспорте — карта без команды (check_run) и без причины (check_by)');
   });
 });

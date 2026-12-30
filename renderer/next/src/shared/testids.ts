@@ -18,8 +18,7 @@ export const TESTID = {
    */
   projectNewTab: 'project.new-tab',
   projectClose: 'project.close',
-  /** A tab of the strip (#tabs .tab), a row of the list on the left (#list > [data-sid]), both with data-sid; a tab's "×" ([data-close]). */
-  projectTab: 'project.tab',
+  /** A row of the list on the left (#list > [data-sid]), with data-sid; its "×" ([data-close]). */
   projectRow: 'project.row',
   projectTabClose: 'project.tab-close',
   /** The "+" menu (#adds): it is there while it is open; its items Claude, Codex and Terminal (#addClaude, #addCodex, #addShell). */
@@ -27,10 +26,7 @@ export const TESTID = {
   projectPlusClaude: 'project.plus.claude',
   projectPlusCodex: 'project.plus.codex',
   projectPlusShell: 'project.plus.shell',
-  /** "In background: N" after "Layout" (#bgBtn), and a tab of its list, with data-sid (#bgList button[data-sid]). */
-  projectBg: 'project.bg',
-  projectBgItem: 'project.bg.item',
-  /** "Settings" at the foot of the left panel (#sideSet), for the steps of the session plugins. */
+  /** "Settings" of the header (#hdrSet), for the steps of the session plugins. */
   projectSettings: 'project.settings',
   /** An item of the menu, with its `data-id` (menu.ts). */
   menuItem: 'menu.item',
@@ -137,7 +133,7 @@ export const TESTID = {
   projectsSettings: 'projects.settings',
   projectsMore: 'projects.more',
   projectsStopAll: 'projects.stop-all',
-  /** "+ Project" of the looks Kermach and Termius Dark, and the two buttons of the other themes. */
+  /** "+ Project" of the looks Kermach and Termius Dark, and the two buttons of the themes that went (D-090). */
   projectsAddMenu: 'projects.add-menu',
   projectsNewProject: 'projects.new-project',
   projectsAdd: 'projects.add',

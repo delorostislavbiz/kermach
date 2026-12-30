@@ -157,6 +157,8 @@ export const projects = RpcGroup.make(
           icon: Schema.String,
           // As in a rail row: the key is there with undefined when the project has no picture.
           image: Schema.optional(Schema.String),
+          // Its new Claude tabs start without permission prompts (t851); the key is there only then.
+          bypass: Schema.optionalKey(Schema.Boolean),
         }),
       ),
     ),

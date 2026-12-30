@@ -1,0 +1,14 @@
+{
+"tab, Mac": {"Ctrl+Tab":"recent","Ctrl+PageUp":"prev","Ctrl+PageDown":"next","Ctrl+Shift+Tab":"recent","Meta+Shift+[":"prev","Meta+Shift+х":"prev","Meta+Shift+]":"next","Meta+Shift+ъ":"next"},
+"tab, Windows": {"Ctrl+Tab":"recent","Ctrl+PageUp":"prev","Ctrl+PageDown":"next","Ctrl+Shift+Tab":"recent"},
+"tabCmd, Mac": {"F2":"rename","Meta+Shift+w":"close","Meta+Shift+ц":"close","Meta+Shift+W":"close"},
+"tabCmd, Windows": {"F2":"rename","Ctrl+Shift+w":"close","Ctrl+Shift+ц":"close","Ctrl+Shift+W":"close"},
+"clip, Mac": {"Meta+c":"copy","Meta+с":"copy","Meta+v":"paste","Meta+м":"paste","Shift+Insert":"paste","Meta+Shift+c":"copy","Meta+Shift+с":"copy","Meta+Shift+v":"paste","Meta+Shift+м":"paste"},
+"clip, Windows": {"Ctrl+v":"paste","Ctrl+м":"paste","Shift+Insert":"paste","Ctrl+Shift+c":"copy","Ctrl+Shift+с":"copy","Ctrl+Shift+v":"paste","Ctrl+Shift+м":"paste"},
+"clip of a selection, Mac": {"Meta+c":"copy","Meta+с":"copy","Meta+v":"paste","Meta+м":"paste","Shift+Insert":"paste","Meta+Shift+c":"copy","Meta+Shift+с":"copy","Meta+Shift+v":"paste","Meta+Shift+м":"paste"},
+"clip of a selection, Windows": {"Ctrl+c":"copy","Ctrl+с":"copy","Ctrl+v":"paste","Ctrl+м":"paste","Shift+Insert":"paste","Ctrl+Shift+c":"copy","Ctrl+Shift+с":"copy","Ctrl+Shift+v":"paste","Ctrl+Shift+м":"paste"},
+"mod, Mac": {"Meta+Equal":true,"Meta+NumpadAdd":true,"Meta+Minus":true,"Meta+NumpadSubtract":true,"Meta+Digit0":true,"Meta+Numpad0":true,"Meta+Digit1":true,"Meta+KeyC":true,"Meta+Shift+Equal":true,"Meta+Shift+NumpadAdd":true,"Meta+Shift+Minus":true,"Meta+Shift+NumpadSubtract":true,"Meta+Shift+Digit0":true,"Meta+Shift+Numpad0":true,"Meta+Shift+Digit1":true,"Meta+Shift+KeyC":true},
+"mod, Windows": {"Ctrl+Equal":true,"Ctrl+NumpadAdd":true,"Ctrl+Minus":true,"Ctrl+NumpadSubtract":true,"Ctrl+Digit0":true,"Ctrl+Numpad0":true,"Ctrl+Digit1":true,"Ctrl+KeyC":true,"Ctrl+Shift+Equal":true,"Ctrl+Shift+NumpadAdd":true,"Ctrl+Shift+Minus":true,"Ctrl+Shift+NumpadSubtract":true,"Ctrl+Shift+Digit0":true,"Ctrl+Shift+Numpad0":true,"Ctrl+Shift+Digit1":true,"Ctrl+Shift+KeyC":true},
+"zoom, Mac": {"Meta+Equal":1,"Meta+NumpadAdd":1,"Meta+Minus":-1,"Meta+NumpadSubtract":-1,"Meta+Digit0":0,"Meta+Numpad0":0,"Meta+Shift+Equal":1,"Meta+Shift+NumpadAdd":1,"Meta+Shift+Minus":-1,"Meta+Shift+NumpadSubtract":-1,"Meta+Shift+Digit0":0,"Meta+Shift+Numpad0":0},
+"zoom, Windows": {"Ctrl+Equal":1,"Ctrl+NumpadAdd":1,"Ctrl+Minus":-1,"Ctrl+NumpadSubtract":-1,"Ctrl+Digit0":0,"Ctrl+Numpad0":0,"Ctrl+Shift+Equal":1,"Ctrl+Shift+NumpadAdd":1,"Ctrl+Shift+Minus":-1,"Ctrl+Shift+NumpadSubtract":-1,"Ctrl+Shift+Digit0":0,"Ctrl+Shift+Numpad0":0}
+}

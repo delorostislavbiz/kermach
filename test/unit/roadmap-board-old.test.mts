@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const board = require('../../plugins/roadmap/board.js');
@@ -26,7 +27,7 @@ const ORCHESTRATOR: Record<Lang, string> = {
 };
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-board-old-'));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+afterAll(() => removeFolder(work));
 
 /** A new project with a copy of the old board of one language. */
 function copy(lang: Lang, name: string): { project: string; folder: string } {

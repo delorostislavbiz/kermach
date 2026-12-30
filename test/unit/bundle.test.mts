@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { CLI_OUT, DAEMON_OUT } from '../../build/pack-scripts.mjs';
+import { removeFolder } from '../remove-folder.ts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const MAIN_OUT = path.join(ROOT, 'dist', 'main');
@@ -28,7 +29,7 @@ const codeFiles = (dir: string): string[] =>
 describe('the bundles in dist/', { timeout: 120000 }, () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-bundle-'));
   let files: string[] = [];
-  afterAll(() => fs.rmSync(out, { recursive: true, force: true }));
+  afterAll(() => removeFolder(out));
 
   beforeAll(() => {
     const vp = `"${path.join(ROOT, 'node_modules', '.bin', 'vp')}"`;

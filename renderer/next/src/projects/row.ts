@@ -1,5 +1,5 @@
 // A project in the view "List" (docs/renderer-inventory.md W3): a row of the table (t2164) in the looks Kermach and Termius
-// Dark, the older row of two lines in the other themes (t27). The classes are those of the style sheets.
+// Dark, the older row of two lines of the themes that went (t27, D-090). The classes are those of the style sheets.
 import type { Html } from 'effect/ui/html';
 import type { View } from 'effect/ui';
 import { ProjectArt, safeColor } from '../shared/icons.ts';
@@ -24,13 +24,15 @@ import {
 
 /** The project's colour and its icon or picture. */
 const picture = <M>(h: Html.H<M>, p: Project, size: number) =>
-  h.div.class('pic').children(
-    h.div.class('strip').style({ background: safeColor(p.color) }),
-    ProjectArt(h, {
-      key: p.id,
-      props: { icon: p.icon, image: p.image, color: p.color, size },
-    }),
-  );
+  h.div
+    .class('pic', 'ptile')
+    .style({ '--p': safeColor(p.color) })
+    .children(
+      ProjectArt(h, {
+        key: p.id,
+        props: { icon: p.icon, image: p.image, color: p.color, size },
+      }),
+    );
 
 /** The names of the columns. In a narrow list the sign stands for the word, which stays in the tooltip (t2171). */
 export const tableHead = <M>(h: Html.H<M>, d: Draw) => {

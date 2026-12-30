@@ -25,6 +25,7 @@ The full description of every feature is in [FUNCTIONS.md](FUNCTIONS.md) (Ukrain
 - Restore points: a snapshot of the project files after every agent reply, rollback with one button.
 - Project copies (git worktree) for large or risky changes.
 - The `kermach` command for agents: an agent can read the browser, start cards, search the code and see other tabs.
+- Three themes: Termius Dark, Light and Dark. Light and Dark can follow the system.
 - Plugins:
   - Roadmap — a board of project cards: a card can be handed to an agent, and a separate checker verifies that it is done. A stalled card does not sit silently: the app reports it to the main tab;
   - Tasks — a to-do list for the human: due dates, repeats, labels, reminders;
@@ -38,7 +39,6 @@ The full description of every feature is in [FUNCTIONS.md](FUNCTIONS.md) (Ukrain
   - Markdown editor;
   - remaining Claude and Codex limits;
   - Prompts — which instruction files the agent will receive;
-  - colour themes;
   - interface in Ukrainian, English and German;
   - a coloured frame for the project window.
 

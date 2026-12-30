@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
@@ -53,7 +54,7 @@ const COMPLEXITIES: Record<Lang, string> = {
 const WHY = `it blocks "a: b" — [x] #1, 'y' - z`;
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-order-'));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+afterAll(() => removeFolder(work));
 
 let count = 0;
 /** A new project with an empty board of one language. */

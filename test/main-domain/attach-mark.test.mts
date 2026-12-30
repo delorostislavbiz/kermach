@@ -1,7 +1,7 @@
 // The attach mark (Migration 05 S6, D-047, docs/renderer-design.md §5.3): main/terminals/dispatch.ts attachTo tells a
 // window on a new page `term:attached { sid }` right after it drops the window's old subscription, before the line
 // "a new conversation started" and the screen snapshot. Whatever of this tab came to the page before the mark is old,
-// and the snapshot that follows holds it. A window on a legacy page gets the same events as before.
+// and the snapshot that follows holds it. A page that is not one of the two gets no mark.
 // The built module is run with a fake window and a fake daemon, as in window-scope.test.mts. Run `vp pack -F main` first.
 import '../unit/test-names.ts';
 import { EventEmitter } from 'node:events';
@@ -21,10 +21,9 @@ const state = req('../../dist/main/terminals/state.js') as typeof import('../../
 const renderer = (req('../../dist/main/paths.js') as typeof import('../../main/paths.ts')).TARGETS.renderer;
 
 const NEW = 'kermach-app://app/renderer/dist/project.html?id=p1';
-/** A legacy project page, from the scheme and from the disk, and a page that is not the program's. */
-const OLD = [
+/** Not one of the two pages: the address the legacy one had, the new one from the disk, a page that is not the program's. */
+const OTHER = [
   'kermach-app://app/renderer/index.html?id=p1',
-  pathToFileURL(path.join(renderer, 'index.html')).href,
   pathToFileURL(path.join(renderer, 'dist', 'project.html')).href,
   'https://example.com/renderer/dist/project.html',
   '',
@@ -109,9 +108,9 @@ describe('the attach mark term:attached of main/terminals/dispatch.ts (D-047)', 
     state.subs.delete(wc.id);
   });
 
-  it('a legacy page, and any page that is not a new one, gets the events of before and no mark', async () => {
+  it('a page that is not one of the two gets the events and no mark', async () => {
     let id = 3100;
-    for (const url of OLD) {
+    for (const url of OTHER) {
       const { wc, client, log } = setup(url, ++id);
       await dispatch.attachTo(client, wc, 's1', 80, 24);
       state.fresh.set('s1', 'новый разговор');

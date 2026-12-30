@@ -653,18 +653,18 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
     }),
   };
   const sids = (els: readonly unknown[]) => (els as TestHost.TestElement[]).map((e) => e.attrs['data-sid']);
-  /** The attributes of the tab of md:1 in the strip and of all in it: its colour is in their styles. */
+  /** The attributes of the row of md:1 in the list and of all in it: its colour is in their styles. */
   const pageColour = (root: TestHost.TestElement): string => {
     const attrs = (el: TestHost.TestElement): string =>
       [
         ...Object.values(el.attrs ?? {}),
         ...((el.children ?? []) as TestHost.TestElement[]).map((c) => (c.attrs ? attrs(c) : '')),
       ].join(' ');
-    return (root.all(inId('tabs', Locator.attr('data-sid', 'md:1'))) as TestHost.TestElement[]).map(attrs).join(' ');
+    return (root.all(inId('list', Locator.attr('data-sid', 'md:1'))) as TestHost.TestElement[]).map(attrs).join(' ');
   };
   const inId = (id: string, what: Locator.Locator) => Locator.inside(Locator.attr('id', id), what);
 
-  it('P13: a page tab is in the strip and in the group "Pages" of the list, without a terminal; host.terminals() has it not', async () => {
+  it('P13: a page tab is in the group "Pages" of the list, without a terminal; host.terminals() has it not', async () => {
     await open(LIST, (page) =>
       Effect.gen(function* () {
         page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
@@ -697,11 +697,10 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         yield* page.wait();
         plugins()?.answer({ what: 'pageSet', sid: 'md:1', url: 'docs/a.md' });
         yield* page.wait();
-        expect(sids(page.root.all(inId('tabs', Locator.className('tab'))))).toEqual(['a', 'md:1', 'b']);
         const rows = page.root.all(inId('list', Locator.className('term'))) as TestHost.TestElement[];
         expect(rows.map((r) => [r.attrs['data-sid'], r.attrs['data-g']])).toEqual([
-          ['a', 'agents'],
-          ['b', 'agents'],
+          ['a', 'quiet'],
+          ['b', 'quiet'],
           ['md:1', 'pages'],
         ]);
         expect(page.root.all(inId('list', Locator.attr('data-grp', 'pages')))).toHaveLength(1);
@@ -723,7 +722,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         expect(args()['active']).toBe('md:1');
         plugins()?.answer({ what: 'dropped', sid: 'md:1' });
         yield* page.wait();
-        expect(sids(page.root.all(inId('tabs', Locator.className('tab'))))).toEqual(['a', 'b']);
+        expect(sids(page.root.all(inId('list', Locator.className('term'))))).toEqual(['a', 'b']);
         expect(args()['active']).not.toBe('md:1');
       }),
     );
@@ -736,7 +735,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         yield* page.wait();
         const args = () => page.mounts('Plugins').at(-1)?.mount.args as Record<string, unknown>;
         const testIds = (id: string) => page.root.all(Locator.testId(id)) as TestHost.TestElement[];
-        const md = () => testIds('project.tab').find((r) => r.attrs['data-sid'] === 'md:1');
+        const md = () => testIds('project.row').find((r) => r.attrs['data-sid'] === 'md:1');
         const click = (el: TestHost.TestElement | undefined) => {
           if (el) Locator.fire(el, 'click', {});
           return page.wait();
@@ -786,7 +785,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
     );
   });
 
-  it('P14, t1961: a page tab at work is `busy` in the strip and in the list, and is not when the work ends', async () => {
+  it('P14, t1961: a page tab at work is `busy` in the list, and is not when the work ends', async () => {
     await open(LIST, (page) =>
       Effect.gen(function* () {
         page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
@@ -800,10 +799,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         plugins()?.answer({ what: 'page', sid: 'w:1', kind: 'web', title: 'w', color: '', icon: 'globe', pos: 1 });
         plugins()?.answer({ what: 'pageSet', sid: 'w:1', busy: true });
         yield* page.wait();
-        expect(busy().toSorted()).toEqual([
-          ['project.row', 'w:1'],
-          ['project.tab', 'w:1'],
-        ]);
+        expect(busy()).toEqual([['project.row', 'w:1']]);
         plugins()?.answer({ what: 'pageSet', sid: 'w:1', busy: false });
         yield* page.wait();
         expect(busy()).toEqual([]);
@@ -811,7 +807,7 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
     );
   });
 
-  it('P28, t199, t1121: the items of the plugins stand in "+", "Browser" first after the divider; a press reaches the plugin', async () => {
+  it('P28, t199, t1121: the items of the plugins stand in "New tab", "Browser" by itself, the others beside "Another page"; a press reaches the plugin', async () => {
     await open(LIST, (page) =>
       Effect.gen(function* () {
         page.mounts('TermArea').at(-1)?.answer({ font: true, cols: 80, rows: 24 });
@@ -820,27 +816,44 @@ describe('renderer/next: the page tabs and the plugin items on the project page,
         plugins()?.answer({ what: 'button', id: 'addMarkdownNew', label: 'New .md', icon: 'file', color: '#20A98C' });
         plugins()?.answer({ what: 'button', id: 'addBrowser', label: 'Browser', icon: 'globe', color: '#2091F6' });
         plugins()?.answer({ what: 'button', id: 'addPrompts', label: 'Prompts', icon: 'plus', color: '#8D91A5' });
-        plugins()?.answer({ what: 'button', id: 'addMarkdownNew', label: 'New .md document', icon: 'file', color: '' });
+        plugins()?.answer({
+          what: 'button',
+          id: 'addMarkdownNew',
+          label: 'New .md document',
+          icon: 'file',
+          color: '',
+          note: 'An empty one',
+          sign: 'file-plus',
+        });
         yield* page.wait();
-        const adds = page.byId('adds');
-        const ids = ((adds?.children ?? []) as TestHost.TestElement[]).map((e) => e.attrs?.['id'] ?? '');
-        const at = (id: string) => ids.indexOf(id);
-        expect(at('addBrowser')).toBeGreaterThan(at('addsSep'));
-        expect(at('addBrowser')).toBeLessThan(at('addMarkdownNew'));
-        expect(at('addMarkdownNew')).toBeLessThan(at('addPrompts'));
-        expect(at('addPrompts')).toBeLessThan(at('addsDlgSep'));
-        const md = page.byId('addMarkdownNew');
-        expect([md?.attrs['data-icon'], md && Locator.textOf(md as never)]).toEqual(['file', 'New .md document']);
-        expect(page.byId('addsSep')?.attrs['hidden']).toBeUndefined();
+        const newTab = page.byId('newTab');
+        if (newTab) Locator.fire(newTab, 'click', { clickCount: 1 });
+        yield* page.wait();
+        const item = (id: string) => page.root.all(Locator.attr('data-id', id))[0] as TestHost.TestElement | undefined;
+        const beside = (page.root.all(Locator.className('dlg-menu')) as TestHost.TestElement[])[1];
+        expect(beside && Locator.elements(beside as never).flatMap((e) => e.attrs['data-id'] ?? [])).toEqual([
+          'addMarkdownNew',
+          'addPrompts',
+        ]);
+        expect(item('addBrowser')).toBeDefined();
+        const md = item('addMarkdownNew');
+        expect(md && Locator.textOf(md as never)).toBe('New .md documentAn empty one');
+        const pages = item('addPages');
+        if (pages) Locator.fire(pages, 'click', { pointerType: '' });
+        yield* page.wait();
         if (md) Locator.fire(md, 'click', {});
         yield* page.wait();
         expect((plugins()?.mount.args as { pressed?: unknown } | undefined)?.pressed).toEqual({
           id: 'addMarkdownNew',
           n: 1,
         });
+        expect(item('addBrowser')).toBeUndefined();
         plugins()?.answer({ what: 'unbutton', id: 'addMarkdownNew' });
         yield* page.wait();
-        expect(page.byId('addMarkdownNew')).toBeUndefined();
+        if (newTab) Locator.fire(page.byId('newTab')!, 'click', { clickCount: 1 });
+        yield* page.wait();
+        expect(item('addPrompts')).toBeDefined();
+        expect(item('addMarkdownNew')).toBeUndefined();
       }),
     );
   });

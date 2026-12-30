@@ -107,7 +107,13 @@ const ALIASES = {
   'в очереди': ['queue', 'todo', 'to do'], 'в работе': ['in work', 'working'], 'ждёт ответа': ['waiting', 'wartet'],
   'на ревью': ['reviewing'], 'пауза': ['pause'],
   'агент': ['агенту'], 'программа': ['программе', 'оркестратор', 'оркестратору', 'orchestrator'],
+  // The effort is written in Russian on every board (FORMAT.md), but an agent of a Ukrainian board writes it in its own language.
+  'минимальное': ['мінімальне', 'minimal'], 'низкое': ['низьке', 'low', 'niedrig'], 'среднее': ['середнє', 'medium', 'mittel'],
+  'высокое': ['високе', 'high', 'hoch'], 'очень высокое': ['дуже високе', 'very high', 'xhigh', 'sehr hoch'],
+  'максимальное': ['максимальне', 'maximum', 'max', 'maximal'],
 };
+/** The words of the effort, as agents.js reads them. */
+const EFFORTS = ['минимальное', 'низкое', 'среднее', 'высокое', 'очень высокое', 'максимальное'];
 /** The board language by the lang: value of the passport header: ru, empty and unknown mean '' (Russian). @param {unknown} v */
 const langCode = (v) => { const s = String(v || '').trim().toLowerCase(); return LANGS.includes(s) && s !== 'ru' ? s : ''; };
 /** A format word in the board language: the Russian word from WORDS → the translation; with no translation or on a Russian board, as is. @param {string} v @param {string} [lang] */
@@ -242,7 +248,7 @@ const HEAD_KEYS = {
 /** Own header keys of a card from FORMAT.md (t830): update writes them, and they are read like other foreign keys in extra. */
 // t1753: mcp is the MCP servers a card asks for (agents.cardMcp).
 // t2182: mode and mode-since of the passport are written by kermach roadmap mode (the project mode and the time it was switched on).
-const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'tries', 'mcp'], f: [], d: [], passport: ['lang', 'mode', 'mode-since'] };
+const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'check_result', 'tries', 'mcp'], f: ['check_result'], d: [], passport: ['lang', 'mode', 'mode-since', 'check_all'] };
 
 /**
  * @typedef {{ file: string, reason: string }} Problem
@@ -786,6 +792,11 @@ function boardLang(project) {
   try { return langOfText(readCached(path.join(root(project), 'passport.md'))); } catch { return ''; }
 }
 
+/** The command that checks the whole project, check_all in the passport.md header; none means ''. @param {string} project */
+function checkAll(project) {
+  try { const p = parse(readCached(path.join(root(project), 'passport.md'))); return p.error ? '' : String(headObj(p).check_all || '').trim(); } catch { return ''; }
+}
+
 /**
  * Roadmap modes (t2174, step 1): files modes\<id>.md next to the plugin code: a header with switches (launch, worker, task-…).
  * Only built-in ones: they are not read from the project folder and the data folder (a foreign mode is a foreign task for the main session with the person's rights).
@@ -1075,7 +1086,7 @@ function item(kind, num, file, text, lang = '') {
     for (const k of Object.keys(CARD_FIELDS)) fields[k] = sp[k] ? fieldValue(sp[k].value) : '';
     // body (t1105) is the whole text after the heading in file order: fields, free lines, the sections "## Orchestrator answer". Part 4 of the prompt gives it.
     const body = (tl < 0 ? [] : p.lines.slice(tl + 1)).map((l) => l.replace(/\s+$/, '')).join('\n').trim();
-    return { item: { id, num, file, title, phase, status, kind: kindOf, agent: blank(h.agent || ''), model: blank(h.model || ''), effort: blank(h.effort || ''),
+    return { item: { id, num, file, title, phase, status, kind: kindOf, agent: blank(h.agent || ''), model: blank(h.model || ''), effort: canon(EFFORTS, h.effort || '') || blank(h.effort || ''),
       depends, human, created: h.created || '', closed: blank(h.closed || ''), source: blank(h.source || ''), used, served, fields, body, draft: isYes(h.draft), from: /^k\d{1,6}$/.test(from) ? from : '', bug_phase: /^f\d{1,6}$/.test(bugPhase) ? bugPhase : '', bug_by: bugBy, tested: tst.words, .../** @type {any} */ (own.fields), extra }, warn };
   }
   if (kind === 'f') {
@@ -2867,6 +2878,13 @@ function oneCard(project, ref) {
   return 'error' in got ? null : got.item;
 }
 
+/** A card from the text of its file that is already read; null if it has an error. @param {string} name the file @param {string} text @param {string} lang of the board */
+function cardOf(name, text, lang) {
+  const m = NAME_RE.exec(name);
+  const got = m && m[1] === 't' ? item('t', Number(m[2]), name, text, lang) : null;
+  return !got || 'error' in got ? null : got.item;
+}
+
 /** How many words in a row to try as one path with spaces in --proof (t1638). */
 const PROOF_SPAN = 8;
 /** How many --proof words to parse: longer is a retelling, and paths are named at the start. */
@@ -3357,6 +3375,6 @@ function proofChecklist(card, bases, start, say = sayRu) {
   return { ok: true, why: '', text };
 }
 
-module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, headList, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, lacksCheck, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofNotEvidence, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist,
+module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, badHeadKey, noHeadReason, headList, yesNo, isYes, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, cardOf, boardLang, checkAll, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, ALIKE, titleOf, usedWarn, checkBoard, lacksCheck, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofNotEvidence, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist,
   // What goal.js builds the file of a goal with: the same parsing, words and write as the files of the board.
   alive, ensureRoot, readSmall, parse, put, joined, replace, withLock, secText, titleLine, warnSay, isDay, blank, word: HEAD_WORDS.canon };

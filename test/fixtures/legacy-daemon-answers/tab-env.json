@@ -1,0 +1,54 @@
+{
+  "windows, no extra": {
+    "PATH": "C:\\bin",
+    "CLAUDE_CONFIG_DIR": "C:\\cfg",
+    "KERMACH_HOOK_TOKEN": "token-of-this-daemon",
+    "KERMACH_TAB_KEY": "tab-1",
+    "KERMACH_HOOK_PORT": "5000",
+    "TERMINALUS_OTHER": "kept",
+    "grok_config": "lower",
+    "COLORTERM": "truecolor",
+    "NoDefaultCurrentDirectoryInExePath": "1"
+  },
+  "windows, extra replaces a name in another case": {
+    "PATH": "C:\\bin",
+    "CLAUDE_CONFIG_DIR": "C:\\cfg",
+    "KERMACH_HOOK_TOKEN": "token-of-this-daemon",
+    "KERMACH_TAB_KEY": "tab-1",
+    "KERMACH_HOOK_PORT": "5000",
+    "TERMINALUS_OTHER": "kept",
+    "COLORTERM": "truecolor",
+    "NoDefaultCurrentDirectoryInExePath": "1",
+    "GROK_CONFIG": "x",
+    "A": "1"
+  },
+  "linux, extra does not replace another case": {
+    "PATH": "C:\\bin",
+    "CLAUDE_CONFIG_DIR": "C:\\cfg",
+    "KERMACH_HOOK_TOKEN": "token-of-this-daemon",
+    "KERMACH_TAB_KEY": "tab-1",
+    "KERMACH_HOOK_PORT": "5000",
+    "TERMINALUS_OTHER": "kept",
+    "grok_config": "lower",
+    "COLORTERM": "truecolor",
+    "GROK_CONFIG": "x"
+  },
+  "no hook receiver": {
+    "PATH": "C:\\bin",
+    "CLAUDE_CONFIG_DIR": "C:\\cfg",
+    "KERMACH_HOOK_TOKEN": "token-of-this-daemon",
+    "KERMACH_TAB_KEY": "tab-1",
+    "KERMACH_HOOK_PORT": "",
+    "TERMINALUS_OTHER": "kept",
+    "grok_config": "lower",
+    "COLORTERM": "truecolor",
+    "NoDefaultCurrentDirectoryInExePath": "1"
+  },
+  "extra cannot set the hook variables": {
+    "COLORTERM": "truecolor",
+    "NoDefaultCurrentDirectoryInExePath": "1",
+    "KERMACH_HOOK_TOKEN": "token-of-this-daemon",
+    "KERMACH_TAB_KEY": "tab-1",
+    "KERMACH_HOOK_PORT": "7"
+  }
+}

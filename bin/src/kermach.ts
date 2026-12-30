@@ -242,7 +242,10 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
                                        Карта в фазе без --check — замечание в выводе: волна фазы не стартует, пока поле пусто.
                                        --check-run — команда проверки одной строкой; --check-by — кто решает, что работа верна:
                                        программа, проверяющий или человек, после тире — причина; --check-heavy — проверка
-                                       нагружает компьютер. Команда только записывается в карту, программа её не запускает
+                                       нагружает компьютер. Программа запускает команду сама, когда карту закрывают: готова карта
+                                       только после зелёной проверки. Команду сперва утверждает человек в окне «Роадмап».
+                                       Карту на кредитах программа проверяет так же, сразу после агента.
+                                       Команду, в которой есть знаки &, ;, <, >, %, ^, $, обратная кавычка или вертикальная черта, программа не запускает
                                        --priority — высокая, обычная или низкая; --complexity — простая или сложная;
                                        --priority-why и --complexity-why — причина одной строкой. --complexity без
                                        --complexity-why и неверное слово — отказ, код 1
@@ -344,7 +347,12 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
   kermach roadmap status [fN]          короткий итог доски, до 40 строк: по фазам сколько карт готово, карты «ждёт ответа»
                                        с первой строкой вопроса, «в работе», находки карты-ревью. fN — одна фаза
   kermach roadmap accept fN            «Прими фазу» для главной сессии: признаки фазы, ревью, записи, не начатые карты
-                                       других фаз и инструкция — проверить признаки, сверить черновики, спросить «да»
+                                       других фаз и инструкция — проверить признаки, сверить черновики, спросить «да».
+                                       В паспорте есть check_all — сначала общая проверка проекта, до 10 минут: не прошла,
+                                       не утверждена человеком или работают агенты — код 4 и причина, без инструкции
+  kermach roadmap accept fN --without-check
+                                       то же без общей проверки: только если так решил человек.
+                                       Из вкладки агента карты — отказ, код 5
   kermach roadmap human [--all]        что проверить человеку: открытые части строк «Не проверено человеком» из файлов фаз,
                                        по всем фазам. --all — и закрытые, с отметкой. Только главная и сопутствующая:
                                        из вкладки агента карты — отказ, код 5
@@ -1164,12 +1172,19 @@ function roadmapArgs(rest: string[]): RoadmapArgs {
     );
   }
   if (rest[0] === 'accept') {
-    if (rest.length !== 2 || !/^f\d{1,6}$/.test(rest[1]))
+    const without = rest[2] === '--without-check';
+    if (rest.length !== (without ? 3 : 2) || !/^f\d{1,6}$/.test(rest[1]))
       die(
         'roadmap accept: нужен один номер фазы, например kermach roadmap accept f1. Справка — kermach roadmap --help',
         1,
       );
-    return { accept: rest[1] };
+    // As with human and answer: a batch of cards and the builder are refused too.
+    if (without && ENV('CARD'))
+      die(
+        'roadmap accept --without-check: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Принять фазу без общей проверки может только человек: в окне «Роадмап» или через главную сессию',
+        5,
+      );
+    return { accept: rest[1], without };
   }
   // t1328: status [fN] — a short summary of the board: by phase, cards waiting for an answer, in progress, review findings.
   if (rest[0] === 'status') {
@@ -1613,9 +1628,45 @@ function review(b: any, f: any) {
     : `  ревью ${rv.id}: ${rv.status}`;
 }
 
-/** t1328: a short summary of the board. @param b the result of board.read @param [only] fN — one phase, without folding
+/** "Done" whose check command has not passed yet is not done: the counts take such a card as one being checked. Its file does not change. */
+function withoutHeld(b: any, project: string) {
+  const rule = require('../../plugins/roadmap/check-close.js');
+  const home = copyMain(project) || project;
+  for (const c of b.cards) if (rule.held(roadmapDataDir(), home, c)) c.status = 'на проверке';
+  return b;
+}
+
+/** The tabs of a project at the daemon; none if it is not running: the check of the project then goes by the board and the launch records. null: it runs, but has not told them. */
+async function tabsNow(project: string): Promise<any[] | null> {
+  let c: any = null;
+  try {
+    c = await daemonClient().connect({ role: 'cli', name: 'kermach roadmap accept' });
+    if (!c) return [];
+    const r = await c.request('list', {}, undefined, 15000);
+    return (r.sessions || [])
+      .filter((s: any) => s.project && projectKey().same(String(s.project), project))
+      .map((s: any) => ({
+        sid: s.sid,
+        kind: String((s.meta && s.meta.kind) || 'shell'),
+        state: String(s.state || ''),
+        ownTitle: String(s.title || ''),
+      }));
+  } catch {
+    return null;
+  } finally {
+    if (c) c.close();
+  }
+}
+
+/** How the check of the whole project stands of a phase whose cards are all done; null — there is nothing to check. */
+function phaseView(b: any, f: any, project: string): any {
+  const phase = require('../../plugins/roadmap/check-phase.js');
+  return phase.standing(roadmapDataDir(), project, copyMain(project), b, f.id);
+}
+
+/** t1328: a short summary of the board. @param b the result of board.read @param project its folder @param [only] fN — one phase, without folding
  */
-function statusLines(b: any, only?: string): string[] {
+function statusLines(b: any, project: string, only?: string): string[] {
   const cards = b.cards;
   const count = (s: string) => cards.filter((c: any) => c.status === s).length;
   const phases = only ? b.phases.filter((f: any) => f.id === only) : b.phases;
@@ -1641,8 +1692,11 @@ function statusLines(b: any, only?: string): string[] {
   const closed = only ? [] : phases.filter((f: any) => done(f) && f.status === 'готова');
   for (const f of phases.filter((x: any) => !closed.includes(x))) {
     const own = f.cards.map((id: string) => cards.find((c: any) => c.id === id)).filter(Boolean);
+    const view = phaseView(b, f, project);
+    const why =
+      view && view.st !== 'passed' ? `, ${require('../../plugins/roadmap/check-phase.js').whyOf(view, '')}` : '';
     out.push(
-      `${f.id} ${cut(f.title, 40)} [${f.status}]: ${own.filter((c: any) => c.status === 'готово').length}/${own.length} готово`,
+      `${f.id} ${cut(f.title, 40)} [${f.status}]: ${own.filter((c: any) => c.status === 'готово').length}/${own.length} готово${why}`,
     );
     const rv = review(b, f);
     if (rv && (only || !done(f))) out.push(rv);
@@ -1786,21 +1840,14 @@ function copyStale(copy: string, main: string): (file: string) => boolean {
 }
 
 /**
- * The main project folder, when the command is called from a copy (t1638): the copy's .git is a file with the line "gitdir: <project>/.git/worktrees/<name>".
- * The launch record and the reviewer's grades lie under the main project, a copy has none. Not a copy: ''.
+ * The main project folder, when the command is called from a copy (t1638); not a copy: ''.
+ * The launch record and the reviewer's grades lie under the main project, a copy has none.
  * In the tab of a card in a copy (cardCopy) it is the project of its board, which may be a linked working folder itself.
  */
-function copyMain(project: string) {
+function copyMain(project: string): string {
   const at = cardCopy();
   if (at) return project === at.copy ? at.home : '';
-  try {
-    const m = /^gitdir:\s*(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$/m.exec(
-      fs.readFileSync(path.join(project, '.git'), 'utf8'),
-    );
-    return m ? path.resolve(project, m[1]) : '';
-  } catch {
-    return ''; /* .git is a folder, or there is none: not a copy */
-  }
+  return projectKey().mainOf(project);
 }
 
 /**
@@ -1809,9 +1856,13 @@ function copyMain(project: string) {
  * As with answers.json, this guards against an agent's mistake, not against deceit: the same Windows user can write the file by hand.
  */
 const NOTES_ALLOW = 'notes-allow.json';
-function notesAllowSha(project: string, ref: string) {
-  const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
-  return crypto.createHash('sha1').update(`${key}|${ref}|notes: да`).digest('hex');
+/** One folder can be written in more than one way: under which name the Roadmap plugin keeps a project (project-key.js). */
+const projectKey = () => require('../../plugins/roadmap/project-key.js');
+/** The fingerprints this permission may have: the present one first, then those made when the project was named by its path as it was written. */
+function notesAllowShas(project: string, ref: string, items: Record<string, { at: string; where: string }>): string[] {
+  return projectKey()
+    .namesBeside(items, project)
+    .map((name: string) => crypto.createHash('sha1').update(`${name}|${ref}|notes: да`).digest('hex'));
 }
 function notesAllowFile(): string {
   const { DATA_DIR } = protocol();
@@ -1856,7 +1907,7 @@ function notesGuard(project: string, what: string) {
       } catch {
         return false;
       }
-      return notesHead(text) === 'да' && Object.hasOwn(items, notesAllowSha(home, ref));
+      return notesHead(text) === 'да' && notesAllowShas(home, ref, items).some((sha) => Object.hasOwn(items, sha));
     });
   if (!ok)
     die(
@@ -1912,9 +1963,9 @@ function notesAllow(project: string, ref: string, off: boolean) {
   const next = `---${eol}${head.join(eol)}${eol}---${text.slice(m[0].length)}`;
   const f = notesAllowFile();
   const items = notesAllowRead();
-  const sha = notesAllowSha(project, ref);
-  if (off) delete items[sha];
-  else items[sha] = { at: new Date().toISOString(), where: `${project}|${ref}` };
+  const shas = notesAllowShas(project, ref, items);
+  if (off) for (const sha of shas) delete items[sha];
+  else items[shas[0]] = { at: new Date().toISOString(), where: `${project}|${ref}` };
   fs.mkdirSync(path.dirname(f), { recursive: true });
   const ftmp = `${f}.${process.pid}.tmp`;
   fs.writeFileSync(ftmp, JSON.stringify({ items }, null, 1) + '\n', 'utf8');
@@ -1948,13 +1999,8 @@ function runStarted(project: string, id: string) {
       bagOf(path.join(DATA_DIR, 'plugins-data', 'roadmap', 'run-state.json'), (j) => j),
       bagOf(path.join(DATA_DIR, 'settings.json'), (j) => j.pluginSettings.roadmap),
     ];
-    const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
-    return Math.max(
-      0,
-      ...bags.flatMap((bag) =>
-        ['runs', 'solo'].map((n) => Number(bag[n] && bag[n][key] && bag[n][key][id] && bag[n][key][id].started) || 0),
-      ),
-    );
+    const started = (all: any) => Number((projectKey().recsIn(all, project)[id] || {}).started) || 0;
+    return Math.max(0, ...bags.flatMap((bag) => [started(bag.runs), started(bag.solo)]));
   } catch {
     return 0;
   }
@@ -2239,7 +2285,7 @@ async function roadmap(o: any) {
   if (o.start) return roadmapWindow('start', project, o);
   if (o.wave) return roadmapWindow('wave', project, o);
   if (o.status) {
-    const lines = statusLines(board.read(project), o.phase);
+    const lines = statusLines(withoutHeld(board.read(project), project), project, o.phase);
     // t1682: the load flag goes on the second line so that it is not lost when the output is folded to MAX_LINES: without it the "in progress: none" line explains nothing while the flag is up.
     const flag = flagNote(project, 'status');
     if (flag) lines.splice(1, 0, flag);
@@ -2262,7 +2308,7 @@ async function roadmap(o: any) {
     return;
   }
   if (o.stats) {
-    const b = board.read(project);
+    const b = withoutHeld(board.read(project), project);
     if (o.phase && !b.phases.some((f: any) => f.id === o.phase))
       return die(`roadmap stats: фазы ${o.phase} на доске нет`, 4);
     const size = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'size.js'));
@@ -2317,7 +2363,30 @@ async function roadmap(o: any) {
     return;
   }
   if (o.accept) {
-    const b = board.read(project);
+    let b = board.read(project);
+    const home = copyMain(project) || project;
+    let check = '';
+    if (b.phases.some((f: any) => f.id === o.accept)) {
+      const phase = require('../../plugins/roadmap/check-phase.js');
+      const lang = board.boardLang(project);
+      const r = await phase.forAccept({
+        dataDir: roadmapDataDir(),
+        project,
+        main: copyMain(project),
+        id: o.accept,
+        without: !!o.without,
+        tabs: () => tabsNow(project),
+        print: (s: string) => process.stderr.write(`kermach: ${clean(s)}\n`),
+      });
+      if (r.view && r.view.st !== 'passed' && !o.without) {
+        process.stderr.write(`${clean(phase.refusal(r.view, o.accept, lang, { ...r, agent: !!ENV('CARD') }))}\n`);
+        process.exitCode = 4;
+        return;
+      }
+      if (r.view) check = phase.factOf(r.view, lang, r.busy);
+      // The result has been written into the file of the phase.
+      b = board.read(project);
+    }
     // accept.js reads the data folder only for a phase that is on the board: without one its error comes first, as before.
     const r = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'accept.js')).accept(
       b,
@@ -2325,6 +2394,8 @@ async function roadmap(o: any) {
       project,
       {
         dataDir: b.phases.some((f: any) => f.id === o.accept) ? roadmapDataDir() : '',
+        home,
+        check,
       },
     );
     if ('error' in r) return die(`roadmap accept: ${r.error}`, 4);
@@ -2573,25 +2644,77 @@ async function roadmap(o: any) {
         }
       }
     }
+    // The check command of the card. The window may be closed, so it is run here; the consent and the results are those of the main project, the files are the ones of this folder.
+    // With the board of the project (at) the card is that of the project alone.
+    const main = copyMain(project);
+    const home = at || (main && board.oneCard(main, o.close)) ? main : project;
+    const checked = board.oneCard(home, o.close);
+    const rule = require('../../plugins/roadmap/check-close.js');
+    const results = path.join(protocol().DATA_DIR, 'plugins-data', 'roadmap');
+    let note = '';
+    let checkHead: Record<string, string> = {};
+    let verdict: any = null;
+    const report = () => ({
+      done: o.done,
+      proof: o.nofile === undefined ? o.proof : `Без файла, причина: ${o.nofile}`,
+      ...(o.tested ? { tested: o.tested } : {}),
+      ...(o.used ? { used: o.used } : {}),
+    });
+    if (checked) {
+      try {
+        verdict = await rule.close({
+          dataDir: results,
+          project: home,
+          root: project,
+          card: checked,
+          launched: runStarted(home, o.close),
+          lang: closeLang(),
+          print: (m: string) => process.stdout.write(`${clean(m)}\n`),
+        });
+      } catch (e) {
+        return die(closeSay('карта не закрыта: {why}', { why: String(e instanceof Error ? e.message : e) }), 4);
+      }
+      const v = verdict;
+      if (v.head) checkHead = { check_result: v.head };
+      if (!v.ok) {
+        // The person may let the card go on without this folder: what the report names goes to the project now.
+        if (at) project = v.keep ? proofsHome(at, board, o) : at.home;
+        const keys = { ...(v.status ? { status: v.status } : {}), ...checkHead, ...(v.keep ? report() : {}) };
+        try {
+          for (const p of new Set([home, project]))
+            if (Object.keys(keys).length && board.oneCard(p, o.close)) board.update(p, o.close, keys);
+        } catch (e) {
+          v.text += `\n${String(e instanceof Error ? e.message : e)}`;
+        }
+        return die(v.text, 4);
+      }
+      note = v.note;
+    }
+    const accept = (closed: string) => {
+      if (verdict) for (const p of new Set([home, project])) rule.accept(results, p, checked, closed, verdict.by);
+    };
+    // After the check, which goes in the copy: the folder is the project from here on.
     if (at) project = proofsHome(at, board, o);
     try {
       const fields = {
+        ...checkHead,
         status: 'готово',
-        closed: board.stamp(),
-        done: o.done,
-        proof: o.nofile === undefined ? o.proof : `Без файла, причина: ${o.nofile}`,
-        ...(o.tested ? { tested: o.tested } : {}),
-        ...(o.used ? { used: o.used } : {}),
+        closed: (verdict && verdict.closed) || board.stamp(),
+        ...report(),
       };
       // t1669 (d687): from a copy the card is also closed on the main project's board: the window, the wave and the reviewer see that one. The same record on the copy's board
       // equals the main project's file on a merge and does not trigger the "unsaved edits" refusal.
-      const main = copyMain(project);
-      if (main && board.oneCard(main, o.close)) c = board.update(main, o.close, fields);
+      // The result is there before "done": the window does not make the check once more. And after it: the window may have seen the card not done in between.
+      accept(fields.closed);
+      if (main && main !== project && board.oneCard(main, o.close)) c = board.update(main, o.close, fields);
       if (board.oneCard(project, o.close) || !c) c = board.update(project, o.close, fields);
+      accept(fields.closed);
     } catch (e) {
       return die(closeSay('карта не закрыта: {why}', { why: String(e instanceof Error ? e.message : e) }), 4);
     }
-    process.stdout.write(`${clean(`закрыта ${o.close}: status: ${c.status}, closed: ${c.closed}`)}\n`);
+    process.stdout.write(
+      `${clean(`закрыта ${o.close}: status: ${c.status}, closed: ${c.closed}${note ? `\n${note}` : ''}`)}\n`,
+    );
     return;
   }
   if (o.kind === 'f') {
@@ -2997,10 +3120,15 @@ function roadmapSolo(board: any, project: string, ph: string, off: boolean) {
   // t2174: a phase with solo: yes runs in the compatibility mode (board.phaseSoloMode); its task is the task-phase section.
   if ('error' in r) return die(`roadmap solo: ${r.error}`, 4);
   const byId = new Map<string, any>(b.cards.map((c: any) => [c.id, c]));
+  // "Done" whose check command has not passed yet is not done.
+  const rule = require('../../plugins/roadmap/check-close.js');
+  const home = copyMain(project) || project;
+  const isDone = (c: any) =>
+    c.status === 'готово' && !rule.held(path.join(DATA_DIR, 'plugins-data', 'roadmap'), home, c);
   const ready = (c: any) =>
     c.depends.every((d: string) => {
       const x = byId.get(d);
-      return x && x.status === 'готово';
+      return x && isDone(x);
     });
   // The next one: first a card already started (in progress — that is where we stopped), then the first queued card whose dependencies are done.
   const cur = order.find((c) => c.status === 'в работе') || order.find((c) => c.status === 'в очереди' && ready(c));
@@ -3019,8 +3147,12 @@ function roadmapSolo(board: any, project: string, ph: string, off: boolean) {
     ),
     cur
       ? `Следующая: ${cur.id}${cur.status === 'в работе' ? ' (уже «в работе» — продолжай её)' : ''}.`
-      : order.every((c) => c.status === 'готово')
-        ? 'Все карты фазы готовы: предложи человеку принять фазу (kermach roadmap accept ' + ph + ').'
+      : order.every(isDone)
+        ? ((phaseView(b, f, project) || { st: 'passed' }).st === 'passed'
+            ? 'Все карты фазы готовы: предложи человеку принять фазу (kermach roadmap accept '
+            : 'Все карты фазы готовы, но общая проверка проекта ещё не пройдена. Дождись её или запусти сам — пройдёт, тогда предложи человеку приёмку (kermach roadmap accept ') +
+          ph +
+          ').'
         : 'Начать нечего: оставшиеся карты ждут ответа человека или зависимостей — напиши человеку, что от него нужно.',
   ];
   process.stdout.write(`${clean(out.join('\n'))}\n`);
@@ -3058,9 +3190,8 @@ function roadmapBags(project: string): { runs: Record<string, any>; solo: Record
       bagOf(path.join(DATA_DIR, 'settings.json'), (j) => j.pluginSettings.roadmap),
       bagOf(path.join(DATA_DIR, 'plugins-data', 'roadmap', 'run-state.json'), (j) => j),
     ];
-    const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
     for (const bag of bags)
-      for (const n of ['runs', 'solo'] as const) Object.assign(out[n], (bag[n] && bag[n][key]) || {});
+      for (const n of ['runs', 'solo'] as const) Object.assign(out[n], projectKey().recsIn(bag[n], project));
   } catch {
     /* no data folder — the bags are empty */
   }
@@ -3581,11 +3712,10 @@ async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boo
     return;
   }
   const names = all.map((c: any) => c.name).join(', ') || 'копий нет';
-  const key = (p: string) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
   const c = o.name
     ? all.find((x: any) => x.name === o.name || x.branch === o.name || x.branch === `kermach/${o.name}`)
     : at.copy
-      ? all.find((x: any) => key(x.path) === key(at.copy as string))
+      ? all.find((x: any) => projectKey().same(x.path, at.copy))
       : all.length === 1
         ? all[0]
         : undefined;
@@ -3626,6 +3756,7 @@ async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boo
     process.stdout.write(`${clean(out.join('\n'))}\n`);
     return;
   }
+  const key = projectKey().keyOf;
   const cwd = key(process.cwd());
   if (cwd === key(c.path) || cwd.startsWith(key(c.path) + path.sep))
     die(`вы в папке копии — её нельзя удалить отсюда. Сначала: cd "${at.main}"`, 4);
@@ -3897,7 +4028,7 @@ async function main() {
     else await sessionsCmd(x);
     return;
   }
-  // The general help lists all commands (t931, kermach tab t1052, kermach sessions t809); the help of kermach code comes from its cli.js, which loads only fs and path.
+  // The general help lists all commands (t931, kermach tab t1052, kermach sessions t809); the help of kermach code comes from its cli.js, which loads only fs, path and its own skip.js.
   if ('help' in o) {
     process.stdout.write(
       `${'all' in o ? `${AUTO_LINE}\n\n${HELP}\n\n${ROADMAP_HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'tasks', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'credits', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'credits', 'batch-cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'automations', 'cli.js')).HELP}\n\n${TAB_HELP}\n\n${SESSIONS_HELP}\n\n${COPY_HELP}\n\n${COMPANION_HELP}\n\n${AGENT_HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'codemap', 'cli.js')).HELP}\n\n${require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'docs.js')).HELP}` : HELP}\n`,

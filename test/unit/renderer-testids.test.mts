@@ -35,7 +35,7 @@ const NOT_RENDERED_YET: readonly string[] = [];
 
 /**
  * The entries of the table that no component renders yet, each with the request of S7 that renders it (the S7 breakdown,
- * docs/renderer-design.md §7.1). The rule is that of S6_NOT_DONE in renderer-inventory.test.mts: an entry that is here and
+ * docs/renderer-design.md §7.1). An entry that is here and
  * rendered fails, and one that is neither here nor rendered fails. A request that renders an entry takes it out of this list.
  */
 const AWAITING: Readonly<Record<string, string>> = {};
@@ -51,12 +51,11 @@ const STEPS: Readonly<Record<string, string>> = {
   '#addShell': 'project.plus.shell',
   '#addClaude': 'project.plus.claude',
   '#addCodex': 'project.plus.codex',
-  '#tabs .tab[data-sid]': 'project.tab',
+  '#tabs .tab[data-sid]': 'project.row',
   '#list > [data-sid]': 'project.row',
   '[data-close]': 'project.tab-close',
   '#panes > .pane[data-sid]': 'project.pane',
-  '#bgBtn': 'project.bg',
-  '#bgList button[data-sid]': 'project.bg.item',
+  '#bgList button[data-sid]': 'project.row',
   '#close': 'project.close',
   '#sideSet': 'project.settings',
   '.dlg-menu .item[data-id]': 'menu.item',
@@ -139,18 +138,18 @@ describe('drive.cjs: the helpers of the new project page', () => {
     const h = helpers({ BrowserWindow: { getAllWindows: () => [w] }, output: new Map(), sleep: async () => {} });
     return { w, h, sent };
   };
-  it('sids reads the data-sid of every project.tab, in their order', async () => {
+  it('sids reads the data-sid of every project.row, in their order', async () => {
     const { w, h, sent } = window();
     await h.next.sids(w);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toContain('querySelectorAll("[data-testid=\\"project.tab\\"][data-sid]")');
+    expect(sent[0]).toContain('querySelectorAll("[data-testid=\\"project.row\\"][data-sid]")');
     expect(sent[0]).toContain('e.dataset.sid');
     expect(() => new vm.Script(sent[0] as string)).not.toThrow();
   });
-  it('tabMenu right-clicks the project.tab of the sid, then the menu.item', async () => {
+  it('tabMenu right-clicks the project.row of the sid, then the menu.item', async () => {
     const { w, h, sent } = window();
     await h.next.tabMenu(w, 's2', 'rename');
-    expect(sent[0]).toContain('[data-testid=\\"project.tab\\"][data-sid=\\"s2\\"]');
+    expect(sent[0]).toContain('[data-testid=\\"project.row\\"][data-sid=\\"s2\\"]');
     expect(sent[0]).toContain("'contextmenu'");
     expect(sent.at(-1)).toContain('[data-testid=\\"menu.item\\"][data-id=\\"rename\\"]');
     expect(sent.at(-1)).toContain('el.click()');
@@ -191,29 +190,21 @@ describe('drive.cjs: the helpers of the new project page', () => {
     await h.next.drag(w, sid, before);
     return sent[0] as string;
   };
-  it('drag in the strip: from the middle of tab 3 to the left edge of tab 1, across', async () => {
-    const { run, events } = page([
-      { id: 'project.tab', sid: 's1', x: 0, y: 0 },
-      { id: 'project.tab', sid: 's3', x: 200, y: 0 },
-      { id: 'project.row', sid: 's1', x: 0, y: 100, shown: false },
-    ]);
-    expect(await run(await dragScript('s3', 's1'))).toBe(true);
-    expect(events[0]).toEqual(['mousedown', 's3', 210, 10]);
-    expect(events.at(-1)).toEqual(['mouseup', 'document', 3, 10]);
-    expect(events.filter((e) => e[0] === 'mousemove')).toHaveLength(5);
-  });
   it('drag in the list on the left: to the top edge of the row, down the list', async () => {
     const { run, events } = page([
       { id: 'project.row', sid: 's1', x: 0, y: 0 },
       { id: 'project.row', sid: 's3', x: 0, y: 40 },
-      { id: 'project.tab', sid: 's1', x: 300, y: 0, shown: false },
     ]);
     expect(await run(await dragScript('s3', 's1'))).toBe(true);
     expect(events[0]).toEqual(['mousedown', 's3', 10, 50]);
     expect(events.at(-1)).toEqual(['mouseup', 'document', 10, 3]);
+    expect(events.filter((e) => e[0] === 'mousemove')).toHaveLength(5);
   });
-  it('drag is false when a tab is not on the screen, and sends nothing', async () => {
-    const { run, events } = page([{ id: 'project.tab', sid: 's1', x: 0, y: 0 }]);
+  it('drag is false when a row is not on the screen, and sends nothing', async () => {
+    const { run, events } = page([
+      { id: 'project.row', sid: 's1', x: 0, y: 0 },
+      { id: 'project.row', sid: 's3', x: 0, y: 40, shown: false },
+    ]);
     expect(await run(await dragScript('s3', 's1'))).toBe(false);
     expect(events).toEqual([]);
   });

@@ -1,40 +1,24 @@
 // "Settings", the section "Appearance" (docs/renderer-inventory.md S16): the theme (t723), the font of the windows, the font
 // of the terminal (t181), the frame of a project (t484). From renderer/dialogs.js `themeList`, `frameRow`, `font`.
 import { Schema } from 'effect';
-import { Command, UiAtom, UiSchema } from 'effect/ui';
+import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Lang, msg, translator } from '../i18n.ts';
-import { mediaAtom } from '../media.ts';
+import { Select } from '../select.ts';
 import { FONT, Settings, SettingsChange, ZOOMS, type SettingsPatch } from '../settings.ts';
 import { TESTID, type TestId } from '../testids.ts';
-import { SELECT, SectionProps, isOn, pane } from './section.ts';
+import { SectionProps, isOn, pane } from './section.ts';
 import { themeItem, themePatch } from './theme.ts';
 
 /** The widths of the frame of a project. Any other one, 2 and 3 of the old settings too, counts as 6. */
 const FRAMES = [4, 6, 8];
-const SystemDark = UiAtom.share(mediaAtom('(prefers-color-scheme: dark)'), {
-  name: 'SystemDark',
-  schema: Schema.Boolean,
-});
 
-const KERMACH = [
+const THEMES = [
   ['kermach:system', msg('dialogs.apSystem', 'Match system')],
   ['kermach:light', msg('dialogs.uiLight', 'Light')],
   ['kermach:dark', msg('dialogs.uiDark', 'Dark')],
   ['termius', msg('dialogs.uiTermius', 'Termius Dark')],
 ] as const;
-const NAHORNIAK = [
-  ['studio:light', msg('dialogs.uiStudioLight', 'Studio Light')],
-  ['studio:dark', msg('dialogs.uiStudioDark', 'Studio Dark')],
-  ['deck:light', msg('dialogs.uiDeckLight', 'Console Light')],
-  ['deck:dark', msg('dialogs.uiDeckDark', 'Console Dark')],
-] as const;
-/** macOS only: in the list while it is the chosen one, else the list would show another theme. */
-const GLASS = [
-  ['glass:light', msg('dialogs.uiGlassLight', 'Glass Light')],
-  ['glass:dark', msg('dialogs.uiGlassDark', 'Glass Dark')],
-] as const;
-
 const Msg = UiSchema.TaggedEnum({
   ChoseTheme: { item: Schema.String },
   Put: { patch: Schema.Record(Schema.String, Schema.Unknown) },
@@ -55,7 +39,7 @@ export const LookSection = Html.component({
   /** `font`: the typed text, until the settings have it. */
   model: Schema.Struct({ font: Schema.NullOr(Schema.String) }),
   message: Msg,
-  reads: { lang: Lang, dark: SystemDark, settings: { provider: Settings, onChange: () => Msg.Came() } },
+  reads: { lang: Lang, settings: { provider: Settings, onChange: () => Msg.Came() } },
 }).make({
   init: () => ({ font: null }),
   onPropsChange: (props, previous) => (props.enters === previous.enters ? undefined : Msg.PressedEnter()),
@@ -81,15 +65,10 @@ export const LookSection = Html.component({
     });
   },
   view: (h, model) => {
-    const { shown, plugins, schemes } = h.props;
-    const { lang, dark, settings: s } = h.reads;
+    const { shown, plugins } = h.props;
+    const { lang, settings: s } = h.reads;
     if (!s) return pane(h, 'look', shown);
     const { t, say, plugin } = translator(lang);
-    const ids = schemes.map((x) => x.id);
-    const theme = themeItem(s, ids, isOn(s, plugins, 'themes'), dark);
-    const item = (id: string, name: string) => h.option.key(id).attr('value', id).children(name);
-    const named = (list: typeof KERMACH | typeof NAHORNIAK | typeof GLASS) =>
-      list.map(([id, name]) => item(id, say(name)));
     const frame = plugins?.find((p) => p.id === 'frame');
     const bag = s.pluginSettings['frame'] as { readonly width?: unknown } | undefined;
     const width = FRAMES.find((w) => w === Number(bag?.width)) ?? 6;
@@ -107,21 +86,16 @@ export const LookSection = Html.component({
       h.div.class('sec', 'thm').children(
         h.div.class('stepper').children(
           h.span.class('cap', 'tmt').attr('style', 'flex:none;margin:0').children(t('dialogs.tema', 'Theme')),
-          h.select
-            .class('tms')
-            .attrs({ 'data-testid': TESTID.settingsTheme, style: SELECT })
-            .value(theme)
-            .on('change', ({ value }) => Msg.ChoseTheme({ item: value }))
-            .children(
-              h.optgroup.attr('label', 'Kermach').children(...named(KERMACH)),
-              schemes.length > 0 &&
-                h.optgroup
-                  .attr('label', t('dialogs.temaSchemes', 'Schemes'))
-                  .children(...schemes.map((x) => item(`scheme:${x.id}`, x.name))),
-              h.optgroup
-                .attr('label', t('dialogs.temaNahorniak', 'Nahorniak themes'))
-                .children(...named(NAHORNIAK), ...named(GLASS).filter((_, i) => GLASS[i]?.[0] === theme)),
-            ),
+          Select(h, {
+            props: {
+              value: themeItem(s),
+              items: THEMES.map(([value, name]) => ({ value, label: say(name) })),
+              label: t('dialogs.tema', 'Theme'),
+              kind: 'tms',
+              testid: TESTID.settingsTheme,
+            },
+            onEmit: { Changed: ({ value }) => Msg.ChoseTheme({ item: value }) },
+          }),
         ),
       ),
       h.div

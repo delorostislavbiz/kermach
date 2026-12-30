@@ -1,6 +1,5 @@
 // The browser in the project window, live (Migration 05 S8, request 4): the views of a site tab, the developer panel,
-// downloads, "Screenshot", "Pick element" and their tooltips. The same checks run on the legacy page (`views-old`) and on
-// the new one (`views-new`). No window is shown: the editor of the screenshot is a window whose `show` is replaced
+// downloads, "Screenshot", "Pick element" and their tooltips. No window is shown: the editor of the screenshot is a window whose `show` is replaced
 // (browser-common.cjs), and the developer panel of a site is not opened.
 // Usage: electron test/smoke/browser-views.cjs     (env: SMOKE_DATA, SMOKE_TEMP, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT,
 // SMOKE_NODE, SMOKE_PHASE; TEMP and TMP are SMOKE_TEMP)
@@ -103,11 +102,11 @@ const steps = async (p, d) => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = (name) => `http://127.0.0.1:${server.address().port}/${name}`;
 
-  const strip = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
+  const strip = () => js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
   const pane = (sid) => `#panes > .pane[data-sid="${sid}"]`;
   const show = async (sid) => {
-    await press(`#tabs .tab[data-sid="${sid}"]`);
-    await until(() => js(`document.querySelector('#tabs .tab.on').dataset.sid === '${sid}'`));
+    await press(`#list .term[data-sid="${sid}"]`);
+    await until(() => js(`document.querySelector('#list .term.on').dataset.sid === '${sid}'`));
     await sleep(200);
   };
   const button = (sid, name) => `${pane(sid)} [data-b="${name}"]`;
@@ -453,9 +452,14 @@ const steps = async (p, d) => {
   begun = Date.now();
   await start(tab.guest, 'held.txt');
   await lineAs(tab.sid, /Сохранить в/);
-  const [folder] = files(TEMP, 'kermach-dl-');
-  const inFolder = await until(() => fs.existsSync(path.join(TEMP, folder, 'held.txt')));
-  const holds = !!inFolder && (await hold(path.join(TEMP, folder, 'held.txt'), 1500));
+  // The folder of the download before can come back for a moment (temp-gone.js): the one with this file is meant.
+  const inFolder = await until(() =>
+    files(TEMP, 'kermach-dl-')
+      .map((n) => path.join(TEMP, n, 'held.txt'))
+      .find((f) => fs.existsSync(f)),
+  );
+  const found = kept();
+  const holds = !!inFolder && (await hold(inFolder, 1500));
   answered = Date.now();
   await answer(tab.sid, 'no');
   await lineAs(tab.sid, /отменена/);
@@ -463,7 +467,7 @@ const steps = async (p, d) => {
   check(
     'B10: the temporary folder goes even while another program holds the file for a moment',
     holds && temps() === 0,
-    JSON.stringify({ holds, temps: temps(), kept: kept(), log: wrote() }),
+    JSON.stringify({ holds, found, temps: temps(), kept: kept(), log: wrote() }),
   );
   leftBehind(begun, answered);
   await hush(tab.sid);
@@ -565,7 +569,7 @@ const steps = async (p, d) => {
       .got(name)
       .split(String.fromCharCode(27))
       .map((x) => x.replace(/^\[20[01]~/, ''));
-  const onTab = () => js("document.querySelector('#tabs .tab.on').dataset.sid");
+  const onTab = () => js("document.querySelector('#list .term.on').dataset.sid");
 
   await from(one);
   await hush(tab.sid);

@@ -5,9 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { liveTabFiles } from '../../../daemon/next/infra/TabFiles.ts';
+import { removeFolder } from '../../remove-folder.ts';
 
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tab-files-unit-'));
-afterAll(() => fs.rmSync(DIR, { recursive: true, force: true }));
+afterAll(() => removeFolder(DIR));
 
 const DAY = 86400000;
 

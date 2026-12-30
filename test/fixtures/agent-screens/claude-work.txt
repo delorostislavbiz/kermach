@@ -1,0 +1,15 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   D:\work\shop
+
+
+❯ Create the file note.txt with the one word probe, using the Write tool. Nothing else.
+
+✶ Formatting…
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [Haiku 5.5] 📁 shop                                                                          ◐ medium · /effort
+  ░░░░░░░░░░ 0% | $0.00 | ⏱️ 0m 2s                                                                                 /rc
+  ⏸ manual mode on · esc to interrupt · ← 3 agents

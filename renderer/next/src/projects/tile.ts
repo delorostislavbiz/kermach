@@ -1,5 +1,5 @@
 // A project in the view "Tiles" (docs/renderer-inventory.md W3): the tile with a path (t2171) in the looks Kermach and
-// Termius Dark, the older one with a colour stripe in the other themes (t27). The states are icons with a number.
+// Termius Dark, the older one with a colour stripe of the themes that went (t27, D-090). The states are icons with a number.
 import type { Html } from 'effect/ui/html';
 import { ProjectArt, safeColor } from '../shared/icons.ts';
 import { isNewLook } from '../shared/look.ts';
@@ -42,11 +42,7 @@ export const tile = <M>(h: Html.H<M>, d: Draw, p: Project, act: ProjectActs<M>) 
         ? [
             h.div
               .class('top')
-              .children(
-                h.div.class('tpic').children(h.div.class('strip').style({ background: color }), art),
-                name,
-                badge,
-              ),
+              .children(h.div.class('tpic', 'ptile').style({ '--p': color }).children(art), name, badge),
             h.div.class('tpath').children(...pathParts(h, p.path)),
             h.div.class('tline').children(who, what),
           ]

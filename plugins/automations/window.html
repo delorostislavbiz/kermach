@@ -149,7 +149,7 @@
   .sw.on::after { left: 16px; }
   @media (prefers-reduced-motion: reduce) { .sw, .sw::after, .row, .segs .chip { transition: none; } }
   /* Экран 5, карта 2 (t2162): колонка отбора 232 слева и таблица без групп — только Kermach и Termius Dark (Н34).
-     Студія, Deck и Скло рисуют прежний список (page.js listScreen). Шрифт и скругления — как экран 1, не Inter и не прямые углы макета.
+     Прежний список (page.js listScreen) ни одна тема больше не рисует. Шрифт и скругления — как экран 1, не Inter и не прямые углы макета.
      Классы колонки — .ai, .ah, .anav: правила .row и .group окна «Проекты» (ui-kermach-projects.css) сюда не попадают. */
   html:is([data-ui="kermach"], [data-ui="termius"]) #screen { position: relative; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .alay { flex: 1; min-height: 0; display: flex; }
@@ -225,7 +225,7 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .abox .bt { font-size: 15px; font-weight: 600; } html:is([data-ui="kermach"], [data-ui="termius"]) .abox #spendIn { width: 140px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .abox .bb { display: flex; gap: 8px; margin-top: 6px; } html:is([data-ui="kermach"], [data-ui="termius"]) .abox .bb .sp { flex: 1; }
   /* Экран 5, карта 3 (t2165): карточка и прогон справа от той же колонки отбора — только Kermach и Termius Dark (Н34).
-     Студія, Deck и Скло рисуют прежние экраны (page.js autoScreen, runScreen). Шрифт и скругления — как экран 1. */
+     Прежние экраны (page.js autoScreen, runScreen) ни одна тема больше не рисует. Шрифт и скругления — как экран 1. */
   html:is([data-ui="kermach"], [data-ui="termius"]) .amain.acard > *, html:is([data-ui="kermach"], [data-ui="termius"]) .amain.arun > * { flex-shrink: 0; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .amain .back { padding: 10px 24px 4px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .amain .head:not(.big) { padding: 4px 24px 12px; gap: 10px; flex-wrap: wrap; row-gap: 8px; }
@@ -288,7 +288,7 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) #askBox .bt { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; user-select: text; }
   html:is([data-ui="kermach"], [data-ui="termius"]) #askBox .bb { flex-wrap: wrap; }
   /* Экран 5, карта 4 (t2170): правка разделами — колонка разделов слева (PartAutoEditNav), справа один раздел строками «название — управление»,
-     внизу полоса «Есть несохранённые изменения · Отмена · Сохранить». Только Kermach и Termius Dark (Н34); Студія, Deck и Скло — прежняя форма (page.js editScreen).
+     внизу полоса «Есть несохранённые изменения · Отмена · Сохранить». Только Kermach и Termius Dark (Н34); прежнюю форму (page.js editScreen) ни одна тема больше не рисует.
      Раздел — атрибут data-sec у ОДНОЙ формы #form: прочие части скрыты CSS, а не вынуты из формы, поэтому «Сохранить» читает все поля. */
   html:is([data-ui="kermach"], [data-ui="termius"]) .enav #toBack { display: flex; align-items: center; gap: 6px; align-self: stretch; min-width: 0; padding: 6px 8px 8px; font-size: 13px; flex-shrink: 0; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .enav #toBack .al { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -355,7 +355,7 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .aform .foot .msg:not(:empty) ~ .dirty { display: none; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .aform .foot .bbtn { border-radius: var(--r-sm, 6px); flex-shrink: 0; }
   /* Экран 5, карта 5 (t2169): экраны «да», «Новая» и шаблоны справа от колонки отбора (Н16, Н31, a53). Только Kermach и Termius Dark (Н34);
-     Студія, Deck и Скло — прежние экраны (page.js scriptScreen, reviewScreen, permScreen, tplScreen, composeScreen). Тело листается, низ прижат.
+     Без колонки эти экраны (page.js scriptScreen, reviewScreen, permScreen, tplScreen, composeScreen) ни одна тема больше не рисует. Тело листается, низ прижат.
      !important — только против отступов, вписанных в разметку прежних кусков (batchPanel, reviewOne, diffPanel): сами куски общие с прежним видом. */
   html:is([data-ui="kermach"], [data-ui="termius"]) .amain.ayes { overflow: hidden; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ayes .ybody { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding-bottom: 12px; }

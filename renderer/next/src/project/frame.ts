@@ -1,7 +1,7 @@
 // The project window (docs/renderer-inventory.md P25, P37, P38, P39): the frame of renderer/index.html and a pane with a
 // terminal for each tab, one of them shown. The parts of the frame are in their own files: the title (header.ts), the left
-// panel (side.ts) with the list of the tabs (tab-list.ts), the row above the terminals (tabrow.ts) with the strip
-// (strip.ts), the menu "+" (plus.ts) and the empty window (empty.ts). What they do comes with the requests of S7; the root
+// panel (side.ts) with the list of the tabs (tab-list.ts), the row above the terminals (tabrow.ts),
+// the menu "+" (plus.ts) and the empty window (empty.ts). What they do comes with the requests of S7; the root
 // holds the terminals, the dialogs and what the parts tell it.
 // - A new tab (P29, create.ts) is on the screen at once. One that main refuses, and a first list that main refuses, get
 //   an "Error" tab of the page (P26). A first list without tabs asks main for KERMACH_AUTOSTART, then the empty window
@@ -48,7 +48,7 @@ import { guarded } from '../shared/failed.ts';
 import { Lang, translator } from '../shared/i18n.ts';
 import { isMac } from '../shared/keys.ts';
 import { OwnIcons } from '../shared/icons.ts';
-import { isNewLook, Look } from '../shared/look.ts';
+import { Look } from '../shared/look.ts';
 import { Menu } from '../shared/menu.ts';
 import { LayoutGet } from '../adapter/layout.ts';
 import { Settings, settingsAtom, SettingsChange, SettingsRead, termFontPatch, zoomPatch } from '../shared/settings.ts';
@@ -61,7 +61,6 @@ import { TermCli } from './cli.ts';
 import { Ask } from '../shared/dialogs-host.ts';
 import { asks, PluginAnswer } from './plugin-asks.ts';
 import { Claimed, type Told, Xterm } from '../terminal/island.ts';
-import { TabKey } from '../terminal/keys.ts';
 import { Chosen, LinkMenu, linkHint, linkMenu } from '../terminal/open-link.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
 import { Answer } from '../terminal/paste.ts';
@@ -78,7 +77,7 @@ import {
   PartSize,
   pluginOpened,
 } from './create.ts';
-import { bgList, unhide, unhideRefused } from './background.ts';
+import { unhide, unhideRefused } from './background.ts';
 import { aimed, Drag, ended, ldrop, marksOf, TabDragSays, tabDrags } from './drag.ts';
 import { empty } from './empty.ts';
 import { BottomLine, bottomArgs } from './bottom.ts';
@@ -100,7 +99,7 @@ import { RightPanel } from './right-mount.ts';
 import { RightMore, rightStrip, stripSig } from './right-view.ts';
 import { ProjectHistory } from './history.ts';
 import { PlusAt, PlusButton, PlusMenu } from './plus.ts';
-import { side } from './side.ts';
+import { NewTabRef, side } from './side.ts';
 import {
   chosen,
   folded,
@@ -141,6 +140,7 @@ import {
   merged,
   NO_LAYOUT_MODEL,
   NO_LAYOUT_UI,
+  paneCorners,
   paneStyle,
   presetOf,
   presetsOf,
@@ -158,7 +158,7 @@ import {
 } from './layout-view.ts';
 import { projectKeys, switcher } from './keys.ts';
 import { Looked, WindowFocused } from './looked.ts';
-import { layoutName, PlusRef, stateOf as tabState, TabMore, tabrow } from './tabrow.ts';
+import { layoutName, stateOf as tabState, TabMore, tabrow } from './tabrow.ts';
 import {
   Companion,
   mainSidOf,
@@ -171,7 +171,9 @@ import {
   withNaming,
   withTags,
 } from './companions.ts';
-import { frameColor, paneHead } from './tab-list.ts';
+import { frameColor, ListStop, paneHead } from './tab-list.ts';
+import { headOf, inGroups, needCount, NO_PLACES, rowBy, Rows, seenRows, sidOf, stopOf, stopsOf } from './tab-places.ts';
+import { agentKind, agentOf } from './tab-words.ts';
 import {
   closed,
   closing,
@@ -196,7 +198,7 @@ import {
   worded,
 } from './tabs.ts';
 
-/** What a click on a tab of the strip or a row of the list says. */
+/** What a click on a row of the list says. */
 const acts = {
   pick: (sid: string) => Msg.ClickedTab({ sid, at: performance.now() }),
   close: (sid: string) => Msg.AskedClose({ sid }),
@@ -212,6 +214,8 @@ const Acting = Schema.Struct({
   y: Schema.Finite,
   /** It came from "…", which stays pressed until it ends. */
   more: Schema.Boolean,
+  /** It came from a row of the list by a key: the focus goes back to the list. */
+  row: Schema.Boolean,
 });
 const Fields = Schema.Struct({
   title: Schema.optionalKey(Schema.String),
@@ -228,6 +232,8 @@ const Project = Schema.Struct({
   icon: Schema.String,
   /** For the title (header.ts), which takes the project from here: the legacy page asks main once. */
   image: Schema.optional(Schema.String),
+  /** Its new Claude tabs start without permission prompts (t851). */
+  bypass: Schema.Boolean,
 });
 /** The menu of a link in the terminal `sid`, at a point of the window. */
 const MenuOf = { sid: Schema.String, id: Schema.Finite, menu: LinkMenu, x: Schema.Finite, y: Schema.Finite };
@@ -246,7 +252,7 @@ const Msg = UiSchema.TaggedEnum({
   /** What KERMACH_AUTOSTART opens in a window without tabs; '' nothing. */
   Autostarted: { kind: Schema.String },
   /** "+", "+ New tab" or "More ›" was pressed; the menu "+" is left, with Esc or not. */
-  PressedPlus: { at: Schema.Literals(['plus', 'newTab', 'more']) },
+  PressedPlus: { at: Schema.Literals(['newTab', 'more']), keys: Schema.Boolean },
   LeftPlus: { esc: Schema.Boolean },
   /** An item of the menu "+", a button of the empty window or of the left panel. */
   Picked: { id: Schema.String },
@@ -266,14 +272,15 @@ const Msg = UiSchema.TaggedEnum({
   ClosedHistory: {},
   Opened: { sid: Schema.String, told: Claimed },
   /** A key of the tabs, pressed in a terminal. */
-  PressedTab: { sid: Schema.String, key: TabKey, shift: Schema.Boolean },
+  PressedTab: { sid: Schema.String, key: Schema.Literals(['recent', 'prev', 'next', 'close']), shift: Schema.Boolean },
   /** The keys of the window (keys.ts): a step of the walk of Ctrl+Tab, its end by Ctrl or its cancel, a neighbour by PgUp and PgDn. */
   Walked: { dir: Schema.Literals([1, -1]) },
   WalkEnded: {},
   WalkCancelled: {},
   Stepped: { dir: Schema.Literals([1, -1]) },
   /** F2 and Ctrl+Shift+W, on the tab on the screen. */
-  KeyedTab: { start: Schema.Literals(['rename', 'shut']) },
+  /** `row`: the row of the list the key was pressed on, '' the tab on the screen. */
+  KeyedTab: { start: Schema.Literals(['rename', 'shut']), row: Schema.String },
   /** Ctrl+1...9: the row of "Projects" with this number (P7, rail.ts). */
   PressedProject: { n: Schema.Finite },
   /** The section "Projects" (P7, rail.ts): main's list; the heading, "..." and its place, its menu, a row, the handle. */
@@ -304,6 +311,13 @@ const Msg = UiSchema.TaggedEnum({
   AskedClose: { sid: Schema.String },
   /** A right click on a tab or a row (P17); "…" was pressed, and where it is. */
   AskedTabMenu: { sid: Schema.String, x: Schema.Finite, y: Schema.Finite },
+  /** The keys of the list: an arrow, Home or End on a row; the menu at a row; Esc; the key that leads to the list. */
+  RowWalked: { from: Schema.String, key: Schema.String },
+  RowFolded: { g: Schema.String, off: Schema.Boolean, sid: Schema.String },
+  AskedRowMenu: { sid: Schema.String },
+  RowMenuAt: { sid: Schema.String, x: Schema.Finite, y: Schema.Finite },
+  LeftList: {},
+  ToList: {},
   PressedMore: {},
   MoreAt: { x: Schema.Finite, y: Schema.Finite },
   /** A menu was left: the terminal on the screen gets the focus back. */
@@ -362,14 +376,9 @@ const Msg = UiSchema.TaggedEnum({
   /** A tab is carried with the mouse (drag.ts, P20); main answered the new order: `text` says why it is not kept. */
   Dragged: { says: TabDragSays },
   Reordered: { text: Schema.String },
-  /**
-   * "in background: N" was pressed, its list closes (P23); "show" in it or a click on a row of "In background" on the
-   * left, and main's answer: `text` says why it is not shown.
-   */
-  PressedBg: {},
-  ClosedBg: {},
-  Unhid: { sid: Schema.String, from: Schema.Literals(['list', 'group']) },
-  Unhidden: { sid: Schema.String, from: Schema.Literals(['list', 'group']), text: Schema.String },
+  /** A click on a row of a tab in the background (P23), and main's answer: `text` says why it is not shown. */
+  Unhid: { sid: Schema.String },
+  Unhidden: { sid: Schema.String, text: Schema.String },
   /** The tab on the screen changed, or the window got the focus (P24, looked.ts). */
   Glanced: { focused: Schema.Boolean, refocus: Schema.Boolean },
   /** The window has the focus: this tab is looked at, though the tab on the screen did not change. */
@@ -384,6 +393,8 @@ const Msg = UiSchema.TaggedEnum({
   /** "Hide sidebar", "Show sidebar" (P3); the head of a group (P13). */
   HidSide: { off: Schema.Boolean },
   FoldedGroup: { g: Schema.String },
+  /** The groups of the rows of the list and the time of their words (tab-places.ts). */
+  RowsTold: { rows: Rows },
   /** The window's own project, for the hosts of the plugins; a plugin opened or closed a tab (request 16). */
   GotProject: { project: Project },
   /** Which plugins are on (companions.ts); what "Roadmap" told: the main tab, the companions (its answer or its event). */
@@ -514,6 +525,14 @@ const pluginTabs = (panes: Tabs['panes']) =>
       ...(p.claudeSessionId && { claudeSessionId: p.claudeSessionId }),
       ...(p.codexSessionId && { codexSessionId: p.codexSessionId }),
     }));
+/** The agent the bottom line speaks of: of the tab on the screen, or of the one that was open last (plan 1.5.0 §4.4, point 2). */
+const openAgent = ({ panes, recent }: Tabs): { readonly kind: string; readonly name: string } => {
+  for (const sid of [...recent].reverse()) {
+    const p = panes.find((x) => x.sid === sid && !x.page);
+    if (p && agentKind(p)) return { kind: agentKind(p), name: agentOf(p) };
+  }
+  return { kind: '', name: '' };
+};
 /**
  * `draws` after a change of the background: the plugins do not see its tabs in `terminals()`, but the legacy page draws
  * again when its list changed (project-page.js:1952), and the plugins ask main then. The same list is no redraw.
@@ -609,7 +628,9 @@ const keyOf = (told: Extract<PluginTold, { what: 'key' }>) =>
 /** What the terminal of a tab tells the page. */
 const heard = (sid: string, told: Told) =>
   told.what === 'tab'
-    ? Msg.PressedTab({ sid, key: told.key, shift: told.shift })
+    ? told.key === 'list'
+      ? Msg.ToList()
+      : Msg.PressedTab({ sid, key: told.key, shift: told.shift })
     : told.what === 'ask'
       ? Msg.Asked({ sid, id: told.id, lines: told.lines })
       : told.what === 'menu'
@@ -626,12 +647,31 @@ const act = (
   x: number,
   y: number,
   more: boolean,
+  row = false,
 ) => {
   const { tabs, acting, acts: n } = $.model;
   return tabs.panes.some((p) => p.sid === sid)
-    ? { acting: [...acting, { n, sid, start, x, y, more }], acts: n + 1 }
+    ? { acting: [...acting, { n, sid, start, x, y, more, row }], acts: n + 1 }
     : null;
 };
+
+/** What the list is drawn from; the rows a person sees and the places of the arrows are counted from it (tab-places.ts). */
+type Listed = { readonly tabs: Tabs; readonly rows: Rows; readonly prefs: WindowPrefs };
+const listed = (m: Listed) => [inStrip(m.tabs), m.tabs.background, m.rows, m.prefs.grpOff, m.tabs.active] as const;
+const stopsNow = (m: Listed) => stopsOf(...listed(m));
+/** The tabs Ctrl+PgUp and Ctrl+PgDn go through. A row in the background is not one: a step does not bring a tab back. */
+const stepRows = (m: Listed): readonly string[] =>
+  seenRows(...listed(m)).flatMap((r) => ('pane' in r ? [r.pane.sid] : []));
+/** The panel hidden or shown: the class of the page, and the file. */
+const sideCmds = (path: string, off: boolean) => [
+  SideClass.make({ off }).pipe(Command.match(done)),
+  PrefsWrite.make({ patch: { sideOff: { [path]: off } } }).pipe(Command.match(done)),
+];
+/** The arrows are at this row while the tab on the screen is the one of now; or at none. */
+const rowAt = ({ tabs }: { readonly tabs: Tabs }, sid: string) => ({ sid, open: tabs.active });
+const NO_ROW = { sid: '', open: '' };
+/** The focus goes to the row Tab goes to; to the terminal when the list has none. */
+const focusList = () => HtmlCommand.focus(ListStop, ({ found }) => (found ? Msg.Done() : Msg.Refocus()));
 
 /** The plugin "Roadmap" is asked once, when the first read of the tabs is done, whatever its end (project-page.js `mainAsk`). */
 const mateAsk = (mate: Mate) =>
@@ -762,8 +802,9 @@ const ProjectNoDeps = Html.component({
     layoutUi: LayoutUi,
     /** Where the menu "+" is open from, null closed. */
     plus: PlusAt,
+    /** It was opened by a key. */
+    plusKeys: Schema.Boolean,
     /** The list of "in background: N" is open (P23). */
-    bgOpen: Schema.Boolean,
     /** The items of the plugins in "+" (`host.pages.addButton`), and the one pressed last with the count of presses. */
     buttons: Schema.Array(PlusButton),
     pressed: Schema.Struct({ id: Schema.String, n: Schema.Finite }),
@@ -807,6 +848,9 @@ const ProjectNoDeps = Html.component({
     project: Schema.NullOr(Project),
     /** The tab carried with the mouse (P20), null none. */
     drag: Schema.NullOr(Drag),
+    rows: Rows,
+    /** The row of the list the arrows were at last, for as long as the tab that was on the screen then is there. */
+    row: Schema.Struct({ sid: Schema.String, open: Schema.String }),
     /** The section "Projects" (P7): main's list, where its menu is open, the handle held. */
     rail: Rail,
     railMenu: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
@@ -837,7 +881,15 @@ const ProjectNoDeps = Html.component({
         const p = result.value;
         return p && !('error' in p)
           ? Msg.GotProject({
-              project: { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon, image: p.image },
+              project: {
+                id: p.id,
+                name: p.name,
+                path: p.path,
+                color: p.color,
+                icon: p.icon,
+                image: p.image,
+                bypass: p.bypass === true,
+              },
             })
           : undefined;
       },
@@ -873,7 +925,7 @@ const ProjectNoDeps = Html.component({
     layout: NO_LAYOUT_MODEL,
     layoutUi: NO_LAYOUT_UI,
     plus: null,
-    bgOpen: false,
+    plusKeys: false,
     buttons: [],
     pressed: { id: '', n: 0 },
     closing: { sid: '', n: 0, back: false },
@@ -901,6 +953,8 @@ const ProjectNoDeps = Html.component({
     rail: NO_RAIL,
     railMenu: null,
     railDrag: false,
+    rows: NO_PLACES,
+    row: NO_ROW,
   }),
   update: {
     // The layout of the file is read before the first tabs (P35): they take their parts at once, not across the whole window.
@@ -985,7 +1039,7 @@ const ProjectNoDeps = Html.component({
         mate: ask.mate,
       }).run(...cmds, ...ask.cmds);
     },
-    PressedPlus: ($, { at }) => $.evolve({ plus: $.model.plus === at ? null : at }),
+    PressedPlus: ($, { at, keys }) => $.evolve({ plus: $.model.plus === at ? null : at, plusKeys: keys }),
     LeftPlus: ($, { esc }) => $.evolve({ plus: null, focus: $.model.focus + (esc ? 1 : 0) }),
     Picked: ($, { id }) => {
       if ($.model.buttons.some((b) => b.id === id))
@@ -993,7 +1047,7 @@ const ProjectNoDeps = Html.component({
       const closed = $.evolve({ plus: null });
       if (id === 'addCompanion')
         return closed.run(
-          HtmlCommand.measure(PlusRef, (rect) =>
+          HtmlCommand.measure(NewTabRef, (rect) =>
             Option.isSome(rect) ? Msg.CompanionAt({ x: rect.value.left, y: rect.value.bottom + 4 }) : Msg.Done(),
           ),
         );
@@ -1032,7 +1086,7 @@ const ProjectNoDeps = Html.component({
       });
       return said ? next.run(...ask.cmds) : next.run(say(`не открыл ${kind}: ${text}`), ...ask.cmds, ...cmds);
     },
-    OpenedHistory: ($, project) => $.evolve({ plus: null, history: project }),
+    OpenedHistory: ($, project) => $.evolve({ history: project }),
     ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
     // The folder of the project tells whether the left panel is hidden for it (the preferences key by the folder).
     GotProject: ($, { project }) =>
@@ -1239,7 +1293,7 @@ const ProjectNoDeps = Html.component({
         m,
         key === 'recent'
           ? walkedIn(m.tabs, m.layout, shift ? -1 : 1)
-          : steppedIn(m.tabs, m.layout, key === 'next' ? 1 : -1, isNewLook($.reads.look)),
+          : steppedIn(m.tabs, m.layout, key === 'next' ? 1 : -1, stepRows(m)),
       );
       return k ? $.evolve(k.fields).run(...k.cmds) : m;
     },
@@ -1256,16 +1310,16 @@ const ProjectNoDeps = Html.component({
       return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
     },
     Stepped: ($, { dir }) => {
-      const k = keyed($.model, steppedIn($.model.tabs, $.model.layout, dir, isNewLook($.reads.look)));
+      const k = keyed($.model, steppedIn($.model.tabs, $.model.layout, dir, stepRows($.model)));
       return k ? $.evolve(k.fields).run(...k.cmds) : $.model;
     },
     // For a rename neither an "Error" tab nor a page tab: they have no terminal to name (`tabCommand`).
-    KeyedTab: ($, { start }) => {
-      const sid = $.model.tabs.active;
+    KeyedTab: ($, { start, row }) => {
+      const sid = row || $.model.tabs.active;
       const page = $.model.tabs.panes.some((p) => p.sid === sid && p.page);
       if (!sid || (start === 'rename' && (page || sid.startsWith('-')))) return $.model;
-      const next = act($, sid, start, 0, 0, false);
-      return next ? $.evolve(next) : $.model;
+      const next = act($, sid, start, 0, 0, false, row !== '');
+      return next ? $.evolve({ ...next, ...(row && { row: rowAt($.model, row) }) }) : $.model;
     },
     PressedProject: ($, { n }) => {
       const r = railRows($.model.rail, $.model.prefs.rail)[n - 1];
@@ -1384,8 +1438,46 @@ const ProjectNoDeps = Html.component({
       return next ? $.evolve(next) : $.model;
     },
     Refocus: ($) => $.evolve({ focus: $.model.focus + 1 }),
-    ActEnded: ($, { n, focus }) =>
-      $.evolve({ acting: $.model.acting.filter((a) => a.n !== n), focus: $.model.focus + (focus ? 1 : 0) }),
+    ActEnded: ($, { n, focus }) => {
+      const acting = $.model.acting.filter((a) => a.n !== n);
+      const row = $.model.acting.some((a) => a.n === n && a.row);
+      return focus && row
+        ? $.evolve({ acting }).run(focusList())
+        : $.evolve({ acting, focus: $.model.focus + (focus ? 1 : 0) });
+    },
+    RowWalked: ($, { from, key }) => {
+      const row = rowBy(stopsNow($.model), from, key);
+      return row ? $.evolve({ row: rowAt($.model, row) }).run(focusList()) : $.model;
+    },
+    // The focus goes to the head of the group it folded, and to a row of the one it opened.
+    RowFolded: ($, { g, off, sid }) => {
+      const { prefs, tabs, rows } = $.model;
+      const first = inGroups(inStrip(tabs), tabs.background, rows).find((x) => x.g === g)?.rows[0];
+      const row = rowAt($.model, off ? headOf(g) : sid || (first ? sidOf(first) : ''));
+      if ((prefs.grpOff[g] === true) === off) return $.evolve({ row }).run(focusList());
+      const next = withGroup(prefs, g);
+      return $.evolve({ row, prefs: next }).run(
+        PrefsWrite.make({ patch: { grpOff: next.grpOff } }).pipe(Command.match(done)),
+        focusList(),
+      );
+    },
+    AskedRowMenu: ($, { sid }) =>
+      $.evolve({ row: rowAt($.model, sid) }).run(
+        HtmlCommand.measure(ListStop, (rect) =>
+          Option.isSome(rect) ? Msg.RowMenuAt({ sid, x: rect.value.left + 16, y: rect.value.bottom }) : Msg.Done(),
+        ),
+      ),
+    RowMenuAt: ($, { sid, x, y }) => {
+      const next = act($, sid, 'menu', x, y, false, true);
+      return next ? $.evolve(next) : $.model;
+    },
+    LeftList: ($) => $.evolve({ row: NO_ROW, focus: $.model.focus + 1 }),
+    // A hidden panel is shown first.
+    ToList: ($) => {
+      const { path, prefs } = $.model;
+      if (!sideHidden(prefs, path)) return $.evolve({ row: NO_ROW }).run(focusList());
+      return $.evolve({ row: NO_ROW, prefs: withSide(prefs, path, false) }).run(...sideCmds(path, false), focusList());
+    },
     ActLooked: ($, { sid, fields }) => $.evolve({ tabs: updated($.model.tabs, sid, fields) }),
     ActWorded: ($, { sid, text }) => $.evolve({ tabs: worded($.model.tabs, sid, text) }),
     // Its output is dropped meanwhile, as the legacy `onData` drops it (project-page.js:2325).
@@ -1466,7 +1558,7 @@ const ProjectNoDeps = Html.component({
       ),
     AskedRightMore: ($, { x, y }) =>
       $.model.panel.rows.more.length ? $.evolve({ panel: { ...$.model.panel, more: { x, y } } }) : $.model,
-    // Esc gives the focus back (project-page.js:2145); a press outside takes it from the terminal itself.
+    // Esc asks the terminal to take the focus (project-page.js:2145); after a press outside the menu itself gives it back.
     ChoseRightMore: ($, { id, esc }) => {
       const p = { ...$.model.panel, more: null };
       return $.evolve({ panel: id ? asked(p, 'row', id) : p, focus: $.model.focus + (esc ? 1 : 0) });
@@ -1576,12 +1668,16 @@ const ProjectNoDeps = Html.component({
       const keys = stripKeys(tabs);
       if (says._tag === 'Began')
         return keys.includes(says.sid)
-          ? $.evolve({ drag: { sid: says.sid, at: -1, part: -1, parted: false } })
+          ? $.evolve({ drag: { sid: says.sid, at: -1, place: { before: null, after: null }, part: -1, parted: false } })
           : $.model;
       if (!drag) return $.model;
       if (says._tag === 'Aimed') {
         const next = aimed(drag, says.spot, keys, layout.lay);
-        const same = next.at === drag.at && next.part === drag.part && next.parted === drag.parted;
+        const same =
+          next.at === drag.at &&
+          next.place.before === drag.place.before &&
+          next.part === drag.part &&
+          next.parted === drag.parted;
         return same ? $.model : $.evolve({ drag: next });
       }
       const drop = says.spot && ended(drag, says.spot, keys, layout.lay);
@@ -1620,12 +1716,8 @@ const ProjectNoDeps = Html.component({
       return tell.length ? $.run(...tell) : $.model;
     },
     Saw: ($, { sid }) => $.run(TermSeen.make({ sid }).pipe(Command.match(done))),
-    PressedBg: ($) => $.evolve({ bgOpen: !$.model.bgOpen }),
-    ClosedBg: ($) => ($.model.bgOpen ? $.evolve({ bgOpen: false }) : $.model),
-    // "show" closes the list at once, before main answers (project-page.js:1969-1971).
-    Unhid: ($, { sid, from }) =>
-      $.evolve({ bgOpen: false }).run(unhide(sid, (text) => Msg.Unhidden({ sid, from, text }))),
-    Unhidden: ($, { sid, from, text }) => (text ? $.run(say(unhideRefused(sid, from, text))) : $.model),
+    Unhid: ($, { sid }) => $.run(unhide(sid, (text) => Msg.Unhidden({ sid, text }))),
+    Unhidden: ($, { sid, text }) => (text ? $.run(say(unhideRefused(sid, text))) : $.model),
     Gripped: ($, { i, v, end }) => {
       const { tabs, layout } = $.model;
       const { lay } = layout;
@@ -1655,11 +1747,9 @@ const ProjectNoDeps = Html.component({
     HidSide: ($, { off }) => {
       const { path } = $.model;
       if (path === '') return $.model;
-      return $.evolve({ prefs: withSide($.model.prefs, path, off) }).run(
-        SideClass.make({ off }).pipe(Command.match(done)),
-        PrefsWrite.make({ patch: { sideOff: { [path]: off } } }).pipe(Command.match(done)),
-      );
+      return $.evolve({ prefs: withSide($.model.prefs, path, off) }).run(...sideCmds(path, off));
     },
+    RowsTold: ($, { rows }) => $.evolve({ rows }),
     FoldedGroup: ($, { g }) => {
       const prefs = withGroup($.model.prefs, g);
       return $.evolve({ prefs }).run(PrefsWrite.make({ patch: { grpOff: prefs.grpOff } }).pipe(Command.match(done)));
@@ -1716,8 +1806,10 @@ const ProjectNoDeps = Html.component({
               return Msg.WalkCancelled();
             case 'project':
               return Msg.PressedProject({ n: press.n });
+            case 'list':
+              return Msg.ToList();
             default:
-              return Msg.KeyedTab({ start: press.what });
+              return Msg.KeyedTab({ start: press.what, row: press.what === 'rename' ? press.row : '' });
           }
         }),
       ),
@@ -1762,11 +1854,10 @@ const ProjectNoDeps = Html.component({
     const drawn = {
       ...look,
       panes: strip,
-      listed: model.ready,
       active,
       parts: lay?.parts ?? [],
       acts,
-      marks: marksOf(model.drag, stripKeys(model.tabs)),
+      marks: marksOf(model.drag),
     };
     const plugins = Plugins({
       project: model.project,
@@ -1777,6 +1868,7 @@ const ProjectNoDeps = Html.component({
       agents: strip.flatMap((p) => (!p.page && p.alive && p.pics ? [{ sid: p.sid, title: p.title }] : [])),
       recent: model.tabs.recent,
       agent: model.tabs.agent,
+      openAgent: openAgent(model.tabs),
       pages: panes.flatMap((p) => {
         if (!p.page) return [];
         const j = lay ? lay.parts.indexOf(p.sid) : -1;
@@ -1817,22 +1909,28 @@ const ProjectNoDeps = Html.component({
           .children(
             side(h, {
               tr,
-              settings: Msg.OpenedSettings(),
-              newTab: Msg.PressedPlus({ at: 'newTab' }),
+              newTab: (keys) => Msg.PressedPlus({ at: 'newTab', keys }),
               newTabOpen: plus === 'newTab',
-              add: (id) => Msg.Picked({ id }),
               hide: Msg.HidSide({ off: true }),
               tabs: {
                 ...drawn,
                 folded: model.prefs.grpOff,
                 fold: (g) => Msg.FoldedGroup({ g }),
+                rows: model.rows,
+                told: (rows) => Msg.RowsTold({ rows }),
                 bg: background,
-                unhide: (sid) => Msg.Unhid({ sid, from: 'group' }),
+                unhide: (sid) => Msg.Unhid({ sid }),
+                keys: {
+                  stop: stopOf(stopsNow(model), model.row.open === active ? model.row.sid : '', active),
+                  walk: (from, key) => Msg.RowWalked({ from, key }),
+                  fold: (g, off, sid) => Msg.RowFolded({ g, off, sid }),
+                  menu: (sid) => Msg.AskedRowMenu({ sid }),
+                  leave: Msg.LeftList(),
+                },
               },
               foot: SideRows({ press: model.navPress }).pipe(Mount.map((rows) => Msg.NavRowsGot(rows))),
               projects: railView(h, {
                 tr,
-                look: h.reads.look,
                 rail: model.rail,
                 cfg: model.prefs.rail,
                 dragging: model.railDrag,
@@ -1850,10 +1948,11 @@ const ProjectNoDeps = Html.component({
               .children(
                 tabrow(h, {
                   tr,
+                  look: h.reads.look,
+                  own: h.reads.own,
                   open: panes.find((p) => p.sid === active),
+                  now: model.rows.now,
                   layout: lay?.kind ?? 'one',
-                  plus: Msg.PressedPlus({ at: 'plus' }),
-                  plusOpen: plus === 'plus',
                   onLayout: Msg.OpenedLayout(),
                   layoutOpen: layoutUi.menu !== null,
                   more: Msg.PressedMore(),
@@ -1867,22 +1966,20 @@ const ProjectNoDeps = Html.component({
                   rightBadge: model.panel.rows.badge,
                   onRightShow: Msg.PressedRight({ what: 'last' }),
                   onBadge: Msg.PressedRight({ what: 'badge' }),
-                  tabs: drawn,
-                  bg: { rows: background, open: model.bgOpen, press: Msg.PressedBg() },
                 }),
                 PlusMenu(h, {
                   key: 'adds',
                   ...guard('adds'),
                   props: {
                     at: plus,
+                    keys: model.plusKeys,
                     roadmap: model.mate.roadmap,
+                    bypass: model.project?.bypass === true,
                     buttons: model.buttons,
-                    project: model.project,
                   },
                   onEmit: {
                     Chose: ({ id }) => Msg.Picked({ id }),
                     Left: ({ esc }) => Msg.LeftPlus({ esc }),
-                    History: (project) => Msg.OpenedHistory(project),
                     Agents: () => Msg.OpenedAgents({ focus: '' }),
                   },
                 }),
@@ -1899,7 +1996,8 @@ const ProjectNoDeps = Html.component({
                       tr,
                       shown: model.ready && panes.length === 0,
                       choose: (id) => Msg.Picked({ id }),
-                      more: Msg.PressedPlus({ at: 'more' }),
+                      more: (keys) => Msg.PressedPlus({ at: 'more', keys }),
+                      open: plus === 'more',
                     }).key('#empty'),
                     ...terms.map((pane) => {
                       const { sid, notice, link } = pane;
@@ -1912,7 +2010,7 @@ const ProjectNoDeps = Html.component({
                         .key(sid)
                         .class('pane', shownNow && 'on', lay && j >= 0 && j === lay.focus && 'focus', own && 'tinted')
                         .attrs({ 'data-sid': sid, 'data-testid': TESTID.projectPane })
-                        .style({ ...paneStyle(lay, sid), ...(own && { '--tab-c': own }) })
+                        .style({ ...paneStyle(lay, sid), ...(own && { '--tab-c': own, ...paneCorners(lay, j) }) })
                         .onMount(
                           Xterm({
                             sid,
@@ -1967,8 +2065,21 @@ const ProjectNoDeps = Html.component({
             ),
             h.div.id('right').onMount(PluginPlace()),
           ),
-        // The bottom line (P12): a place of the plugins, and its own two items put in by its mount (bottom.ts).
-        h.div.id('bottom').onMount(BottomLine(bottomArgs(strip, active, tr, model.ready))),
+        // The bottom line (P12): a place of the plugins, and two parts of its own put in by its mount (bottom.ts).
+        h.div
+          .id('bottom')
+          .attrs({ role: 'toolbar', 'aria-label': t('page.bottomLine', 'State of the project') })
+          .onMount(
+            BottomLine(
+              bottomArgs(
+                strip,
+                active,
+                tr,
+                model.ready,
+                sideHidden(model.prefs, model.path) ? needCount(strip, background, model.rows) : 0,
+              ),
+            ).pipe(Mount.map((told) => (told === 'list' ? Msg.ToList() : Msg.LeftList()))),
+          ),
         // The tabs of the right panel are outside #right: the plugins hide #right by its visible children (t2108).
         // The work of the plugins lives with the page; its element is any one that stays (#rtabs is never made again).
         h.div
@@ -2174,14 +2285,6 @@ const ProjectNoDeps = Html.component({
               },
             })
           );
-        }),
-        // The legacy page appends it to the body (project-page.js:1948): the last element of the page.
-        bgList(h, {
-          tr,
-          rows: background,
-          open: model.bgOpen,
-          show: (sid) => Msg.Unhid({ sid, from: 'list' }),
-          close: Msg.ClosedBg(),
         }),
       );
   },

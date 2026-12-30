@@ -11,6 +11,7 @@ const net = require('net');
 const { spawn, spawnSync, execFileSync } = require('child_process');
 const guard = require('../guard.cjs');
 const { appEntry } = require('../app-entry.cjs');
+const { ownTemp } = require('../own-temp.cjs');
 
 const HERE = __dirname;
 const WORKTREE = path.join(HERE, '..', '..');
@@ -87,8 +88,8 @@ const killTree = (pid) =>
 
 /**
  * @param {string} name the session (test/transcripts/sessions/<name>.cjs)
- * @param {{ appRoot: string, keep?: boolean, log?: (m: string) => void, pages?: string, twin?: boolean, start?: number }} o `pages`: the
- *   value of the app's switch `--pages` in every launch, none when empty; `twin`: the steps of test/transcripts/next/;
+ * @param {{ appRoot: string, keep?: boolean, log?: (m: string) => void, twin?: boolean, start?: number }} o `twin`: the
+ *   steps of test/transcripts/next/, on the new pages; without it the session's own, on the legacy pages of an old tree;
  *   `start`: which start of the session it is (starts.cjs)
  */
 async function runSession(name, o) {
@@ -100,6 +101,8 @@ async function runSession(name, o) {
   // The tree's own entry (its package.json `main`): main/main.js on v1.1.1, dist/main/main.js, the build, from S4 on.
   // A missing or old build of the tree under test fails here, before a daemon starts.
   const { entry } = appEntry(appRoot);
+  // Not when the file is loaded: the tests read the sessions without running one. A folder that is kept stays outside.
+  if (!o.keep) ownTemp();
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-transcript-'));
   // The run folder is this run's own for the leftover guard (scripts/leftover-guard.cjs ownFolders): replay.cjs starts
   // it with this process's environment, and a live run of another worktree then is not this run's leftover. Both
@@ -253,7 +256,8 @@ async function runSession(name, o) {
         tmp: dirs.tmp,
         home: dirs.home,
         projects: fix.projects,
-        args: [...session.launches[i].args({ projects: fix.projects }), ...(o.pages ? [`--pages=${o.pages}`] : [])],
+        // A tree with both kinds of page opens the legacy ones by the switch; an older one does not know it.
+        args: [...session.launches[i].args({ projects: fix.projects }), ...(o.twin ? [] : ['--pages=legacy'])],
         // Part 4 of S3: every powershell with an encoded or stdin script doubled too (record.cjs installProcesses).
         strict: !!session.strictProcesses,
       };

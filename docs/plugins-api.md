@@ -88,7 +88,7 @@ may go only with `apiVersion` 2. New plugins call `kermachPlugin`.
 | `onTerminals(cb)` | `cb()` runs when the terminal list changes. There is no unsubscribe; it ends when the plugin is turned off. |
 | `call(cmd, ...args)` | Calls the plugin's own main part and resolves with the answer of its `handle`, or with `{ error }`. |
 | `on(event, cb)` | `cb(payload)` runs on each event the main part sends with `ctx.send(event, payload)`. Returns the unsubscribe. |
-| `show(place, key, text, onClick?)` | A line of text in a window place: `bottom` (the bottom bar), `side` (the bottom of the left panel) or `right` (the right panel). The same `key` replaces the line; empty `text` removes it. With `onClick` the line is a button. Text only, no HTML, up to 500 characters; at most 20 lines per plugin. |
+| `show(place, key, text, onClick?)` | A line of text in a window place: `bottom` (the bottom bar), `side` (an item of the menu "…" of the right panel, there while the panel is open) or `right` (the right panel). The same `key` replaces the line; empty `text` removes it. With `onClick` the line is a button. Text only, no HTML, up to 500 characters; at most 20 lines per plugin. |
 
 ### The Worker messages
 
@@ -149,7 +149,7 @@ The journal shows the life of a main part: `плагин <id>: главная ч
 | `settings.get()` | The plugin's own settings bag, `{}` when empty. |
 | `settings.set(bag)` | Replaces the whole bag; it does not merge. To add a field: `set({ ...settings.get(), field })`. `null` deletes the bag. Answers the bag as written. A bag over 65536 characters of JSON is refused: the answer is the previous bag with a non-enumerable `refused` field, the reason. |
 | `send(event, payload)` | An event to the project window, for `host.on(event, cb)`. Answers `false` when there is no window or the instance has stopped. |
-| `terminals()` | `Promise<{ tabs, waiting } \| { error }>`: the project's live tabs (`sid`, `kind`, `title`, `ownTitle`, `state`, `alive`, `pid`, `claudeSessionId`, `codexSessionId`, …) and the sids of tabs still starting. |
+| `terminals()` | `Promise<{ tabs, waiting, moved } \| { error }>`: the project's live tabs (`sid`, `kind`, `title`, `ownTitle`, `state`, `alive`, `pid`, `claudeSessionId`, `codexSessionId`, …) the sids of tabs still starting, and in `moved` the earlier sid of each tab that came back under a new one since the program started. |
 | `onState(cb)` | `cb({ sid, state, by, at })` on each state change of a project tab. Returns the unsubscribe; the instance's subscriptions end with it. |
 | `readTab(sid, format?)` | `Promise<{ text } \| { error }>`: the output of a project tab, `'text'` (default) or `'ansi'`. |
 | `writeTab(sid, data)` | `Promise<{ ok: true } \| { error }>`: bytes into a project tab, Enter is `'\r'`, up to 65536 characters. The journal gets the length, not the text. |

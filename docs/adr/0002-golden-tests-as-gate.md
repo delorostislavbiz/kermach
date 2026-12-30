@@ -1,6 +1,8 @@
 # ADR 0002 — Golden tests are the gate for the daemon
 
 Status: accepted (branch `kermach-next`), 01.12.2026.
+**Changed on 29.12.2026** (`docs/plan-1.5.0.md` §6.3): in CI the scenarios and the ported checks run on the daemon of the app only.
+The switch of the scenarios stays for a run by hand.
 
 ## Context
 
@@ -21,6 +23,7 @@ The legacy daemon is the reference. Three kinds of tests, all run against **both
    were removed.
 3. **Unit tests on two sources** (`test/unit`): a pure function of the new daemon is compared with the same code cut
    out of `daemon/daemon.js` as text, on a table or a grid of inputs. A wrong port is red even if no scenario reaches it.
+   (Since 29.12.2026 the answers of the legacy code are kept as data, see ADR 0005.)
 
 A port slice is accepted only when the scenarios, the ported checks and the unit tests are green on `next`, and the
 scenarios are still green on legacy.

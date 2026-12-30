@@ -3,10 +3,12 @@
 // leaves a line in a file: the code, who called `process.exit`, the last uncaught error. CI prints the file when a
 // job fails. Loaded as a setup file into every worker; it changes nothing of a test.
 import fs from 'node:fs';
-import os from 'node:os';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
-const FILE = path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'vitest-worker-exit.log');
+// Not in the folder of the run (test/own-temp.cjs), which is removed with it: the file is read after the run.
+const { outerTemp } = createRequire(import.meta.url)('./own-temp.cjs');
+const FILE = path.join(process.env.RUNNER_TEMP || outerTemp(), 'vitest-worker-exit.log');
 const KEY = Symbol.for('kermach.worker-exit');
 const g = globalThis as Record<symbol, unknown>;
 

@@ -3,7 +3,7 @@
 // changes the order of the keys, so some were skipped (report 02 §7.1) and the check t1315-moved went red by chance.
 // Run by Electron itself: a hidden window on its own data folder runs the block taken from renderer/theme.js as text
 // on many random key sets. The new pages have the same copy in renderer/next/src/shared/moved.ts (Migration 05 S5): its
-// text, without the types, runs on the same key sets in the same window. Usage: electron test/smoke/theme-moved.cjs   (exit 0 — every key copied in every set)
+// text, without the types, runs on the same key sets in the same window. Usage: node test/smoke/run-theme.cjs   (exit 0 — every key copied in every set)
 'use strict';
 const { app, BrowserWindow, dialog } = require('electron');
 process.on('uncaughtException', (e) => {
@@ -36,6 +36,7 @@ const COPIES = {
     moveOldKeys(); })()`,
 };
 
+// Chromium holds files of the profile until this process ends, so run-theme.cjs removes the folder.
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-theme-moved-'));
 app.setPath('userData', data);
 app.disableHardwareAcceleration();
@@ -84,11 +85,4 @@ app.whenReady().then(async () => {
   }
   win.destroy();
   app.exit(red ? 1 : 0);
-});
-app.on('quit', () => {
-  try {
-    fs.rmSync(data, { recursive: true, force: true });
-  } catch {
-    // Chromium may still hold a file of the profile; the folder is in the temp dir
-  }
 });

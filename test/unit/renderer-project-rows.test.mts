@@ -8,6 +8,7 @@ import { Locator, TestHost } from 'effect/ui/testing';
 import {
   L7,
   P10,
+  P12,
   P12_AT,
   P39,
   P39Main,
@@ -82,21 +83,6 @@ afterEach(() => {
 });
 
 describe('renderer/next: the rows of the project window, played from their cases', () => {
-  it('P6: "+ Claude", "+ Codex", "+ Shell" under the list do what the items of the menu do', async () => {
-    await played(
-      Effect.gen(function* () {
-        const play = yield* HtmlPlay.fromCase(ProjectRowCases.P6);
-        yield* wait();
-        const adds = all(play.root, inside(byId('sideAdds'), attr('data-for'))).map((b) => b.attrs['data-for']);
-        expect(adds).toEqual(['addClaude', 'addCodex', 'addShell']);
-        for (const id of ['addClaude', 'addCodex', 'addShell']) {
-          yield* play.click(inside(byId('sideAdds'), attr('data-for', id)));
-        }
-        expect(args(P6.fake, 'term:create').map(([kind]) => kind)).toEqual(['claude', 'codex', 'shell']);
-      }),
-    );
-  });
-
   /** A Play of P18 from its case: what a test reads of the page and does on it. */
   const closing = (use: (p: Closing) => Effect.Effect<void, any, any>) => {
     // The case has one fake bridge: each Play starts with no calls on it.
@@ -263,7 +249,8 @@ describe('renderer/next: the rows of the project window, played from their cases
         const { root, closed, sids, questions, items, cross, menu, press } = p;
         // An "Error" tab only leaves the page: main is not asked.
         const before = closed().length;
-        yield* press(byId('addShell'));
+        yield* press(byId('newTab'));
+        yield* press(attr('data-id', 'addShell'));
         const error = sids().find((sid) => sid?.startsWith('-'))!;
         expect(error).toBeDefined();
         yield* cross(error);
@@ -282,7 +269,10 @@ describe('renderer/next: the rows of the project window, played from their cases
         plugins().answer({ what: 'page', sid: 'md:1', kind: 'md', title: 'a.md', color: '', icon: 'file', pos: 1 });
         yield* wait();
         expect(closing()).toEqual({ sid: '', n: 0, back: false });
-        expect(all(root, inside(byId('tabs'), Locator.className('tab')))[1]?.attrs['data-sid']).toBe('md:1');
+        expect(sids().filter((sid) => sid === 'md:1')).toHaveLength(1);
+        expect((plugins().mount.args as { pages: unknown }).pages).toEqual([
+          expect.objectContaining({ sid: 'md:1', pos: 1 }),
+        ]);
         yield* cross('md:1');
         expect(questions()).toEqual([]);
         expect(closing()).toEqual({ sid: 'md:1', n: 1, back: false });
@@ -381,6 +371,36 @@ describe('renderer/next: the rows of the project window, played from their cases
         expect(all(root, testId('menu.item'))).toEqual([]);
         // The panel on the screen stays.
         expect(dom.open()).toEqual(['plugin-roadmap-panel']);
+      }),
+    );
+  });
+
+  // divergence: D-090
+  it('N7: "..." has the lines that the plugins of a person put at the bottom of the left panel (`show`, place `side`)', async () => {
+    await panel(ProjectRowCases.N7)((p) =>
+      Effect.gen(function* () {
+        const { dom, root, sync, act, press } = p;
+        const items = () => all(root, testId('menu.item'));
+        const words = () => items().map((i) => textOf(i as never));
+        // The same key of two plugins: two lines, and each item presses its own.
+        dom.line('one', 'k', 'Deploy');
+        dom.line('two', 'k', '<b>3 errors</b>');
+        yield* press(byId('rightShow'));
+        yield* press(act('more'));
+        expect(words()).toEqual(['Mail', 'Deploy', '<b>3 errors</b>']);
+        yield* press(attr('data-id', items()[2]!.attrs['data-id']));
+        expect(dom.pressed.at(-1)).toBe('two k');
+        expect(items()).toEqual([]);
+        yield* press(act('more'));
+        yield* press(attr('data-id', items()[1]!.attrs['data-id']));
+        expect(dom.pressed.at(-1)).toBe('one k');
+
+        // The menu that is open follows the lines; a text longer than the window is cut.
+        yield* press(act('more'));
+        dom.line('one', 'k', 'x'.repeat(500));
+        dom.line('two', 'k', '');
+        yield* sync;
+        expect(words()).toEqual(['Mail', `${'x'.repeat(79)}…`]);
       }),
     );
   });
@@ -534,11 +554,26 @@ describe('renderer/next: the rows of the project window, played from their cases
         dom.resized();
         yield* sync;
         expect(dom.width()).toBe('400px');
+        // The gaps around the middle and the right panel are nobody's room: the tab keeps its 400 px beside them too.
+        dom.frame.margins = { center: [8, 8], right: [0, 8] };
+        dom.resized();
+        yield* sync;
+        expect(dom.width()).toBe('376px');
+        dom.frame.border = 1;
+        dom.resized();
+        yield* sync;
+        expect(dom.width()).toBe('374px');
+        dom.frame.border = 0;
         dom.size.main = 1400;
         dom.resized();
         yield* sync;
         expect(dom.width()).toBe('480px');
         expect(written()).toEqual([{ rightWidth: 480 }]);
+        // The strip lies inside the border of the panel, whose left upper corner is at 700, 40.
+        expect(dom.strip()).toEqual(['700px', '40px', '380px']);
+        dom.frame.border = 1;
+        dom.resized();
+        expect(dom.strip()).toEqual(['701px', '41px', '378px']);
       }),
     );
   });
@@ -558,7 +593,7 @@ describe('renderer/next: the rows of the project window, played from their cases
     );
   });
 
-  it('P12: the bottom line counts the terminals and the waiting ones; the cache countdown goes on every 15 s', async () => {
+  it('P12: the bottom line says who needs you only without the list; the cache countdown goes on every 15 s', async () => {
     let now = Date.parse(P12_AT) + 10 * 60000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     const timers: Array<{ every: number; tick: () => void }> = [];
@@ -574,17 +609,42 @@ describe('renderer/next: the rows of the project window, played from their cases
       textContent: '' as string,
       title: '',
       dataset: {} as Record<string, string>,
-      style: { color: '', marginLeft: '' },
+      setAttribute: () => {},
+      lastElementChild: { textContent: '' },
+      onclick: null as (() => void) | null,
     });
-    const children: Array<ReturnType<typeof item>> = [];
+    class Watch {
+      observe() {}
+      disconnect() {}
+    }
+    const children: Array<ReturnType<typeof item> & { getClientRects?: () => never[] }> = [];
     const line = Object.assign(item('bottom'), {
       children,
       prepend: (c: ReturnType<typeof item>) => void children.unshift(c),
       append: (c: ReturnType<typeof item>) => void children.push(c),
+      // What bottom-parts.ts asks of the page: here nothing is measured, the live check of the parts does that.
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getBoundingClientRect: () => ({ right: 0 }),
+      getClientRects: () => [],
+      ownerDocument: {
+        createElement: () => Object.assign(item(), { remove: () => {} }),
+        body: { append: () => {} },
+        defaultView: {
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          clearTimeout: () => {},
+          getComputedStyle: () => ({ paddingRight: '12px' }),
+          MutationObserver: Watch,
+          ResizeObserver: Watch,
+        },
+      },
     });
     const waiting = new Set<string>();
+    const toldPage: string[] = [];
     Object.assign(globalThis.document, {
-      createElement: () => item(),
+      createElement: () => Object.assign(item(), { getClientRects: () => [] }),
       body: { classList: { toggle: (c: string, on: boolean) => (on ? waiting.add(c) : waiting.delete(c)) } },
     });
     await played(
@@ -592,12 +652,26 @@ describe('renderer/next: the rows of the project window, played from their cases
         const play = yield* HtmlPlay.fromCase(ProjectRowCases.P12);
         yield* wait();
         const { host } = yield* TestHost.TestHost;
-        const given = host
-          .mounts()
-          .filter((m) => m.mount.name === 'BottomLine')
-          .at(-1)!.mount.args as any;
-        // Two live terminals (the ended one is not counted, d407), one of them waits.
-        expect(given).toMatchObject({ count: '2 terminals · 1 waiting for you', terms: 2, waiting: true, drawn: true });
+        const args = () =>
+          host
+            .mounts()
+            .filter((m) => m.mount.name === 'BottomLine')
+            .at(-1)!.mount.args as any;
+        const given = args();
+        // One of the tabs waits: the list says it, so the line does not.
+        expect(given).toMatchObject({ need: '', needHint: '', waiting: true, drawn: true });
+        const side = (off: boolean) =>
+          P12.fake.fire('prefs:changed', { imported: true, sideOff: off ? { 'C:/project': true } : {} });
+        side(true);
+        yield* wait(50);
+        expect(args()).toMatchObject({
+          need: '1 needs you',
+          needHint: '1 tab needs you. A press shows the list of the tabs.',
+          waiting: true,
+        });
+        side(false);
+        yield* wait(50);
+        expect(args().need).toBe('');
         expect(given.tab).toEqual({
           kind: 'claude',
           runs: '',
@@ -610,14 +684,23 @@ describe('renderer/next: the rows of the project window, played from their cases
         expect(all(play.root, byId('bottom'))[0]?.attrs['hidden']).toBeUndefined();
         // The body of the mount, over a made-up line.
         yield* Effect.forkScoped(
-          Mount.run(BottomLine, { node: line as never, args: given, changes: Stream.never, send: () => Effect.void }),
+          Mount.run(BottomLine, {
+            node: line as never,
+            args: { ...given, need: '1 needs you' },
+            changes: Stream.never,
+            send: (told) => Effect.sync(() => void toldPage.push(String(told))),
+          }),
         );
         yield* wait();
         const cache = () => children.find((c) => c.id === 'cacheLeft')?.textContent;
         expect(children.map((c) => [c.id, c.textContent])).toEqual([
+          ['needYou', ''],
           ['cacheLeft', 'cache ≈ 50 min'],
-          ['tabCount', '2 terminals · 1 waiting for you'],
         ]);
+        expect(children[0]?.lastElementChild.textContent).toBe('1 needs you');
+        children[0]?.onclick?.();
+        yield* wait();
+        expect(toldPage).toEqual(['list']);
         expect([...waiting]).toEqual(['waiting']);
         expect(timers.map((x) => x.every)).toEqual([15000]);
         now += 60000;
@@ -656,8 +739,8 @@ describe('renderer/next: the rows of the project window, played from their cases
             P39.fake.fire('settings:changed', { uiZoom: 100, termFont, plugins: {}, agents: {} });
             yield* wait(50);
           });
-        const head = () => [text('sideSet'), text('layoutBtn'), text('curTab')];
-        expect(head()).toEqual(['Settings', 'Layout: single', 'Fix· needs a reply']);
+        const head = () => [text('layoutBtn'), text('curTab')];
+        expect(head()).toEqual(['Layout: single', 'FixWaits for your answer']);
         expect(yield* font).toBe(17);
         const before = tree(row);
         expect(before).not.toContain('#ff0000');
@@ -667,22 +750,21 @@ describe('renderer/next: the rows of the project window, played from their cases
           dict: {
             lang: 'uk',
             dict: {
-              'dialogs.nastroyki': 'Налаштування',
               'layout.title': 'Розкладка',
               'layout.one': 'Одна',
               'common.close': 'Закрити',
-              'states.trebuetOtveta': 'чекає',
+              'page.rowWaits': 'Чекає на вашу відповідь',
             },
           },
         });
-        expect(head()).toEqual(['Налаштування', 'Розкладка: одна', 'Fix· чекає']);
+        expect(head()).toEqual(['Розкладка: одна', 'FixЧекає на вашу відповідь']);
         expect(all(root, byId('close'))[0]?.attrs['title']).toBe('Закрити');
         // The settings: the font of the terminals.
         yield* changed({}, 21);
         expect(yield* font).toBe(21);
-        // The scheme: the state word and the cross of the tab.
+        // The theme: the state word and the cross of the tab.
         yield* changed({
-          look: { id: 'x', kind: 'dark', ui: 'studio', window: { warn: '#ff0000', muted: '#00ff00' }, terminal: null },
+          look: { id: 'x', kind: 'dark', ui: 'old', window: { warn: '#ff0000', muted: '#00ff00' }, terminal: null },
         });
         expect(tree(row)).toContain('#ff0000');
         expect(tree(row)).toContain('#00ff00');

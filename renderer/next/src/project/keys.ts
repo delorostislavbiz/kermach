@@ -8,6 +8,8 @@
 //   the release of Ctrl: main says it with `win:blur` (project-page.js:1038-1043, t154).
 // - F2 renames the tab on the screen, Ctrl+Shift+W closes it (K4, K5). Not in a terminal (the program needs F2, the island
 //   catches Ctrl+Shift+W), not while a dialog or a menu is open, and F2 is not a rename in an input field.
+// - F2 with the focus on a row of the list renames the tab of that row. Ctrl+Shift+L gives the focus to the list (K14), in a
+//   terminal the island tells it.
 // - Ctrl+1...9 pick the row of "Projects" in the left panel (K6): caught before the terminal, in it too, and not while a
 //   dialog is open. The row is rail.ts (`railRows`); here the key is stopped and told to the page.
 // A listener of its own, like shared/zoom-keys.ts: HtmlSubscription cannot stop an event, and xterm would send the key
@@ -16,7 +18,7 @@ import { Effect, Queue, Stream, type Cause } from 'effect';
 import type { Html } from 'effect/ui/html';
 import { EventHub } from '../adapter/events.ts';
 import { iconView, type Own, safeColor } from '../shared/icons.ts';
-import { isMac, project, tab, tabCmd, type KeyLetter } from '../shared/keys.ts';
+import { isMac, project, tab, tabCmd, toList, type KeyLetter } from '../shared/keys.ts';
 import type { Pane, Walk } from './tabs.ts';
 
 /** What a key of the window means. */
@@ -25,7 +27,9 @@ export type Press =
   | { readonly what: 'step'; readonly dir: 1 | -1 }
   | { readonly what: 'commit' }
   | { readonly what: 'cancel' }
-  | { readonly what: 'rename' }
+  /** `row`: the row of the list that has the focus, '' none: then it is the tab on the screen. */
+  | { readonly what: 'rename'; readonly row: string }
+  | { readonly what: 'list' }
   | { readonly what: 'shut' }
   | { readonly what: 'project'; readonly n: number };
 
@@ -40,6 +44,8 @@ export type Where = {
   readonly walking: boolean;
   /** The focus is in a field of input. */
   readonly field: boolean;
+  /** The row of the list of tabs with the focus, '' none. */
+  readonly row: string;
 };
 
 /** The key as the event gives it, with the repeat. */
@@ -65,10 +71,12 @@ export const decided = (ev: Down, at: Where): { readonly press: Press; readonly 
       stop: true,
     };
   }
+  if (at.dialog || at.terminal) return null;
+  if (toList(ev, at.mac)) return { press: { what: 'list' }, stop: true };
   const cmd = tabCmd(ev, at.mac);
-  if (!cmd || at.dialog || at.terminal) return null;
+  if (!cmd) return null;
   if (cmd === 'rename' && at.field) return null;
-  return { press: { what: cmd === 'rename' ? 'rename' : 'shut' }, stop: true };
+  return { press: cmd === 'rename' ? { what: 'rename', row: at.row } : { what: 'shut' }, stop: true };
 };
 
 /** The end of a walk: Ctrl is released, or Tab without Ctrl (as in Orca). */
@@ -95,14 +103,17 @@ const pageKeys: Stream.Stream<Press> = Stream.callback<Press>((queue: Queue.Queu
         };
         // Only a key of the window gets to look at the page; any other is not asked about it.
         const walking = ev.key === 'Escape' && !!document.querySelector('#tabSwitcher');
-        const own = project(key, mac) > 0 || tab(key, mac) !== '' || tabCmd(key, mac) !== '';
+        const own = project(key, mac) > 0 || tab(key, mac) !== '' || tabCmd(key, mac) !== '' || toList(key, mac);
         if (!walking && !own) return;
+        const on = el?.closest ? el : document.activeElement;
+        const row = on?.closest?.<HTMLElement>('#list > .term')?.dataset;
         const at: Where = {
           mac,
-          terminal: !!(el?.closest ? el : document.activeElement)?.closest?.('.pane:not(.page)'),
+          terminal: !!on?.closest?.('.pane:not(.page)'),
           dialog: !!document.querySelector('.dlg-back, .dlg-menu-back'),
           walking,
           field: !!el && (!!el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? '')),
+          row: row?.['sid'] ?? row?.['bgsid'] ?? '',
         };
         const got = decided({ ...key, repeat: ev.repeat }, at);
         if (!got) return;
@@ -161,7 +172,7 @@ export const switcher = <M>(h: Html.H<M>, own: Own, walk: Walk | null, panes: re
       background: 'var(--menu,#1E2030)',
       color: 'var(--text,#E6E8F0)',
       border: '1px solid var(--line,#33364A)',
-      borderRadius: '8px',
+      borderRadius: 'var(--corner, 8px)',
       boxShadow: '0 8px 28px rgba(0,0,0,.35)',
       pointerEvents: 'none',
     })
@@ -181,7 +192,7 @@ export const switcher = <M>(h: Html.H<M>, own: Own, walk: Walk | null, panes: re
               gap: '8px',
               height: '28px',
               padding: '0 10px',
-              borderRadius: '5px',
+              borderRadius: 'var(--corner, 5px)',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',

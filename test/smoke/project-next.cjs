@@ -1,32 +1,35 @@
-// The frame of the new project page in the app (Migration 05 S7, request 5): started with `--pages=next` as pages-next.cjs,
+// The frame of the new project page in the app (Migration 05 S7, request 5): started as pages-next.cjs,
 // on its own data dir and daemon pipe, on a project without tabs; no window is ever shown.
 // Usage: electron test/smoke/project-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; by hand SMOKE_SAY_ERROR=1:
 // the page writes an error in its console, and the check of the console must fail)
-// Checked: the ids of the page are those of the markup of renderer/index.html and of the items of the menu "+" that
-// renderer/project-page.js makes, in their order; the style sheets lay the frame out as on the legacy page (the menu "+"
-// is not seen, the title has its height, the terminals have a place); the title has the name of the project; the icon of
-// the window goes to main as a PNG; the empty window and the menu "+" (request 9): the four buttons, the menu under "+",
-// with the class `rest` under "More ›", closed by a press outside and by Esc; the built-in plugins (request 16): their
+// Checked: the ids of the page are those of the legacy page as recorded (test/fixtures/legacy-pages/project-ids.json), the items
+// of the menu "New tab" by themselves, in their order; the style sheets lay the frame out as on the legacy page (the
+// title is there, the terminals have a place); the title has the name of the project; the icon of the window goes to main as
+// a PNG; the empty window and the menu "New tab" (request 9): the four buttons, the menu under its button, without those
+// three under "More ›", closed by a press outside and by Esc; the built-in plugins (request 16): their
 // rows are in their places, the journal says each loaded and started with no error, the bottom line has its own items around
 // theirs (P12), the sections of the header follow the rows of Tasks and Automations (P8), a press on the rows of Files,
-// Roadmap and History makes no error; their items of "+" stand between the agents and "Agents…" (request 16, part 2a);
-// the board of Roadmap "in the whole window" is a page tab (.pane.page in #panes, a tab of the strip, a row of "Pages")
+// Roadmap and History makes no error; their items stand in the menu "New tab" (request 16, part 2a);
+// the board of Roadmap "in the whole window" is a page tab (.pane.page in #panes, a row of "Pages")
 // that a new drawing of the page keeps, Ctrl with plus over it changes the zoom of the window and not the font of the
 // terminals (S14), and "back to the column" takes it out; a site tab fills its place, and a held divider takes the mouse
-// from it; no error in the console of the page, no error dialog, no
+// from it; no part of the frame lies over another, a terminal keeps its last row and has the size the daemon has, the size
+// that the page gives to main is the one that fits its place on the screen (divergence: D-094), and what
+// is drawn on it stays seen (frameProbe); no error in the console of the page, no error dialog, no
 // window seen.
 'use strict';
 const electron = require('electron');
 electron.dialog.showErrorBox = () => {};
 // The sizes main was asked for, by channel: recorded before main registers its handlers.
 const asked = [];
-const { record, orderOf } = require('./bottom-order.cjs');
-record(electron.ipcMain);
+/** The place of the terminals and the height of the bottom line when the window was ready: nothing was pressed yet. */
+let atStart = null;
+const SIZED = ['term:list', 'term:create', 'term:attach', 'term:resize'];
 for (const how of ['handle', 'on']) {
   const own = electron.ipcMain[how].bind(electron.ipcMain);
   electron.ipcMain[how] = (ch, fn) =>
     own(ch, (e, ...args) => {
-      if (ch === 'term:create' || ch === 'term:resize') asked.push({ ch, args });
+      if (SIZED.includes(ch)) asked.push({ ch, args });
       return fn(e, ...args);
     });
 }
@@ -65,6 +68,7 @@ process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
   delete process.env[k];
 
+const newTabMenu = require('./new-tab.cjs');
 const { app, BrowserWindow, ipcMain } = electron;
 /** What the page sent as the icon of its window (P2): a PNG drawn by its canvas, with the CSP of the page. */
 const icons = [];
@@ -86,34 +90,37 @@ app.on('web-contents-created', (_e, wc) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
 
+/** The parts of the legacy page that went with the list of tabs (D-100). */
+const GONE = [
+  ...['termCount', 'sideAdds', 'sideSet', 'tabs', 'plus', 'bgBtn', 'pColor', 'pIcon', 'pName', 'bgList'],
+  'sideTint',
+];
+/** The items of the menu "New tab", with its lines: in the page only while it is open, as `data-id` (D-103). */
+const IN_MENU = [
+  'addClaude',
+  'addClaudeBypass',
+  'addCredits',
+  'addCodex',
+  'addShell',
+  'addCompanion',
+  'addsSep',
+  'addAgents',
+  'addsAgents',
+  'addsDlgSep',
+  'addAgentsDlg',
+  'addHistory',
+];
 /**
- * The ids of the markup of the legacy page, in the order of the document: its <body> before the scripts; and the items of
- * the menu "+" that renderer/project-page.js makes as it starts, each where it puts it (after an item, or at the end).
+ * The ids of the legacy page in the order of the document, as recorded, but those of D-100 and D-103: those of its markup and those that
+ * its script made as it started. test/unit/renderer-project-page.test.mts holds the page to the same record.
  */
 const legacyIds = () => {
-  const html = fs.readFileSync(path.join(ROOT, 'renderer', 'index.html'), 'utf8');
-  const from = html.indexOf('<body>');
-  const body = html.slice(from, html.indexOf('<script', from)).replace(/<!--[\s\S]*?-->/g, '');
-  const ids = [...body.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
-  const legacy = fs.readFileSync(path.join(ROOT, 'renderer', 'project-page.js'), 'utf8');
-  const made = [...legacy.matchAll(/el\.id = '(add\w+)';[^]*?(?:\$\('(\w+)'\)\.after\(el\)|menu\.appendChild\(el\))/g)];
-  for (const [, id, after] of made) ids.splice(ids.indexOf(after || 'addAgentsDlg') + 1, 0, id);
-  // And the sections of the header that its `navItem` appends to #hdrNav (P8), in their order.
-  const nav = [...legacy.matchAll(/navItem\('(hdr\w+)'/g)].map((m) => m[1]);
-  ids.splice(ids.indexOf('hdrNav') + 1, 0, ...nav);
-  // And "in background: N" after "Layout", its list at the end of the body (P23, `paintBg`).
-  if (!legacy.includes("$('layoutBtn').after(bgBtn);") || !legacy.includes('document.body.append(bgList);'))
-    throw new Error('renderer/project-page.js does not put #bgBtn and #bgList where the check knows');
-  ids.splice(ids.indexOf('layoutBtn') + 1, 0, 'bgBtn');
-  ids.push('bgList');
-  // And the section "Projects" before "Settings" of the panel (P7, `box.id = 'sideProj'`), with the ids of its markup.
-  const rail =
-    /box\.id = 'sideProj';\n\s*box\.innerHTML = ([^;]+);\n\s*\$\('side'\)\.insertBefore\(box, \$\('sideSet'\)\);/.exec(
-      legacy.replace(/\r\n/g, '\n'),
-    );
-  if (!rail) throw new Error('renderer/project-page.js does not put #sideProj where the check knows');
-  ids.splice(ids.indexOf('sideSet'), 0, 'sideProj', ...[...rail[1].matchAll(/id="(\w+)"/g)].map((m) => m[1]));
-  return { ids, made: made.map((m) => m[1]), nav };
+  const file = path.join(ROOT, 'test', 'fixtures', 'legacy-pages', 'project-ids.json');
+  /** @type {string[]} */
+  const recorded = JSON.parse(fs.readFileSync(file, 'utf8')).ids;
+  const ids = recorded.filter((id) => !GONE.includes(id) && !IN_MENU.includes(id));
+  const from = (/** @type {RegExp} */ of) => ids.filter((id) => of.test(id));
+  return { ids, nav: from(/^hdr(?!Cmd$|Nav$)/) };
 };
 /** The ids of the items the built-in plugins put in "+" (`host.pages.addButton`), from their code. */
 const pluginItems = () => {
@@ -133,16 +140,17 @@ const MENU = `(() => {
     const r = el.getBoundingClientRect();
     return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), w: Math.round(r.width) };
   };
-  const adds = document.getElementById('adds');
+  const open = document.querySelector('#adds .dlg-menu');
+  const item = document.querySelector('#adds .dlg-menu .item');
   return {
-    cls: adds.className,
-    testid: adds.getAttribute('data-testid'),
-    display: getComputedStyle(adds).display,
-    menu: rect(adds),
-    plus: rect(document.getElementById('plus')),
+    testid: open && open.getAttribute('data-testid'),
+    menu: rect(open),
+    // Drawn and over all else: a press in its middle comes to it.
+    top: !!item && item.contains(document.elementFromPoint(
+      item.getBoundingClientRect().left + 20, item.getBoundingClientRect().top + item.offsetHeight / 2)),
+    items: [...document.querySelectorAll('#adds .dlg-menu.pop > .item, #adds .dlg-menu.pop > .with-side > .item')].map((x) => x.dataset.id),
     newTab: rect(document.getElementById('newTab')),
     more: rect(document.querySelector('#emptyBtns [data-for="more"]')),
-    claude: getComputedStyle(document.getElementById('addClaude')).display,
     empty: !document.getElementById('empty').hidden,
     buttons: [...document.querySelectorAll('#emptyBtns > *')].map((b) => b.dataset.for),
   };
@@ -164,17 +172,15 @@ const FRAME = `(() => {
     ids: [...document.querySelectorAll('#app [id]')]
       .filter((el) => !el.parentElement.closest('#bottom, #right, #sideFoot') && el.id !== 'project-frame-grip')
       .map((el) => el.id),
-    // The children of #adds in their order: the items of the plugins are compared with their place.
-    adds: [...document.querySelectorAll('#adds > [id]')].map((el) => el.id),
     rows: [...document.querySelectorAll('#bottom > [id], #right > [id], #sideFoot > [id]')].map(
       (el) => el.parentElement.id + ' ' + el.id,
     ),
     title: box('title'),
-    addsBox: box('adds'),
+    addsBox: document.getElementById('adds').childElementCount,
     panes: box('panes'),
     center: box('center'),
     right: box('right'),
-    name: (document.getElementById('pName') || {}).textContent,
+    name: (document.getElementById('sideName') || {}).textContent,
     grip: ((document.getElementById('title') || {}).previousElementSibling || {}).id || '',
     inPanes: !!document.querySelector('#main > #center > #panes'),
   };
@@ -185,6 +191,9 @@ const press = (w, selector) =>
   w.webContents.executeJavaScript(
     `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (el) el.click(); return !!el; })()`,
   );
+
+/** An item of the menu "New tab". */
+const pick = (w, id) => w.webContents.executeJavaScript(newTabMenu.choose(id));
 
 /**
  * The layout (S7, request 11): "2 columns" from the menu, the divider dragged with the mouse (real input events, so the
@@ -236,7 +245,7 @@ const siteProbe = async (w) => {
   const server = require('http').createServer((_q, res) => res.end('<title>site</title>a site'));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}/`;
-  check('the menu "+" has the browser', (await press(w, '#plus')) && (await press(w, '#addBrowser')));
+  check('the menu "+" has the browser', await pick(w, 'addBrowser'));
   await sleep(500);
   await wc.executeJavaScript(`(() => {
     const i = document.querySelector('#panes > .pane.page .bbar input');
@@ -284,7 +293,7 @@ const siteProbe = async (w) => {
     JSON.stringify({ held: held && held.mouse, after: let_ && let_.mouse }),
   );
   // A page tab is closed by a person, by its cross: `kermach tab close` refuses it.
-  if (s) await press(w, `#tabs .tab[data-sid="${s.sid}"] .x`);
+  if (s) await press(w, `#list .term[data-sid="${s.sid}"] .x`);
   await sleep(500);
   server.close();
 };
@@ -294,7 +303,7 @@ const siteProbe = async (w) => {
  */
 const sizeProbe = async (w) => {
   const from = asked.length;
-  check('the menu "+" has a shell', (await press(w, '#plus')) && (await press(w, '#addShell')));
+  check('the menu "+" has a shell', await pick(w, 'addShell'));
   await sleep(2500);
   const mine = asked.slice(from);
   const made = mine.find((a) => a.ch === 'term:create');
@@ -313,7 +322,7 @@ const sizeProbe = async (w) => {
   await sleep(800);
 };
 
-/** The page tab of a plugin now: its pane and what is in it, its tab of the strip, its row, the tab on the screen. */
+/** The page tab of a plugin now: its pane and what is in it, its row, the tab on the screen. */
 const PAGE_TAB = `(() => {
   const pane = document.querySelector('#panes > .pane.page[data-sid]');
   const sid = pane ? pane.dataset.sid : '';
@@ -323,7 +332,6 @@ const PAGE_TAB = `(() => {
     on: !!pane && pane.classList.contains('on'),
     shown: !!pane && getComputedStyle(pane).display !== 'none',
     board: !!(pane && pane.querySelector('#plugin-roadmap-panel')),
-    tab: !!q('#tabs .tab[data-sid="SID"]'),
     row: (q('#list .term[data-sid="SID"]') || {}).className || '',
     group: (q('#list .term[data-sid="SID"]') || {}).dataset?.g || '',
     pagesHead: !!document.querySelector('#list .grp[data-grp="pages"]'),
@@ -356,6 +364,10 @@ const pageProbe = async (w) => {
     p.sid !== '' && p.on && p.shown && p.board && !p.xterm,
     JSON.stringify(p),
   );
+  if (['kermach', 'termius'].includes(await wc.executeJavaScript('document.documentElement.dataset.ui'))) {
+    const page = await wc.executeJavaScript(around('#panes > .pane.page.on'));
+    check('a page tab has no frame of a colour', bare(page), JSON.stringify(page));
+  }
   // The file of the layout is written 300 ms after a change.
   await sleep(500);
   const shown = await wc.executeJavaScript('window.kermach.layout.get()');
@@ -371,19 +383,19 @@ const pageProbe = async (w) => {
     JSON.stringify({ width: p.width, shown }),
   );
   check(
-    'the page tab is in the strip and in the group "Pages" of the list, as a site row',
-    p.tab && p.group === 'pages' && p.row.split(' ').includes('site') && p.pagesHead,
+    'the page tab is in the group "Pages" of the list, as a site row',
+    p.group === 'pages' && p.row.split(' ').includes('site') && p.pagesHead,
     JSON.stringify(p),
   );
   // A new drawing of the page: the menu "+" opened and closed.
-  await wc.executeJavaScript("document.getElementById('plus').click(); 0");
+  await wc.executeJavaScript("document.getElementById('newTab').click(); 0");
   await sleep(150);
-  await wc.executeJavaScript("document.getElementById('plus').click(); 0");
+  await wc.executeJavaScript("document.getElementById('newTab').click(); 0");
   await sleep(300);
   const again = await now();
   check(
     'a new drawing of the page keeps the page tab and what the plugin put in it',
-    again.sid === p.sid && again.board && again.on && again.tab,
+    again.sid === p.sid && again.board && again.on && again.row !== '',
     JSON.stringify(again),
   );
   // S14: the focus in the page, Ctrl with plus and 0 (the keys as the page gets them).
@@ -483,7 +495,7 @@ const markdownProbe = async (w) => {
       return [];
     }
   };
-  await press(w, '#addMarkdownNew');
+  await pick(w, 'addMarkdownNew');
   await until(() => js("!!document.querySelector('input.field')"));
   await js(`(() => {
     const f = document.querySelector('input.field');
@@ -535,7 +547,7 @@ const markdownProbe = async (w) => {
   );
   check('P34: the focus that comes into the document without a press moves it too', came === started, String(came));
   // The menu of its tab, "Colour and icon", a colour, and the button.
-  const tab = `#tabs .tab[data-sid="${await js("document.querySelector('#panes > .mdpane').dataset.sid")}"]`;
+  const tab = `#list .term[data-sid="${await js("document.querySelector('#panes > .mdpane').dataset.sid")}"]`;
   const menu = () =>
     js(`(() => {
       const t = document.querySelector(${JSON.stringify(tab)});
@@ -573,7 +585,7 @@ const markdownProbe = async (w) => {
   // Ctrl+Shift+W closes the tab of the part that was pressed: the document, and not the shell beside it, which would close
   // without a question. The shell comes into the empty part, which has the focus then.
   await pressAt('#panes > .lslot', left);
-  await press(w, '#addShell');
+  await pick(w, 'addShell');
   const shell = await settled(
     () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
     (sid) => sid !== '',
@@ -610,7 +622,7 @@ const markdownProbe = async (w) => {
       head2.place === head1.place,
     JSON.stringify({ head1, head2 }),
   );
-  const tabs = () => js("[...document.querySelectorAll('#tabs .tab')].map((t) => t.dataset.sid)");
+  const tabs = () => js("[...document.querySelectorAll('#list .term[data-sid]')].map((t) => t.dataset.sid)");
   const doc = (await tabs()).find((sid) => sid !== shell);
   const beside = await tabs();
   const closeKey = () => {
@@ -628,7 +640,7 @@ const markdownProbe = async (w) => {
     shell !== '' && beside.length === 2 && kept1.join() === shell,
     JSON.stringify({ beside: beside.length, doc: !kept1.includes(doc), shell: kept1.includes(shell) }),
   );
-  for (const sid of kept1) await press(w, `#tabs .tab[data-sid="${sid}"] [data-close]`);
+  for (const sid of kept1) await press(w, `#list .term[data-sid="${sid}"] [data-close]`);
   check('the window has no tab again', await until(async () => (await tabs()).length === 0));
 };
 
@@ -689,57 +701,447 @@ const presetProbe = async (w) => {
   await files(before);
 };
 
+/** The two things that are drawn over a tab in its part: the frame of its colour, and the line of the part that has the keys. */
+const around = (pane) => `(() => {
+  const el = document.querySelector(${JSON.stringify(pane)});
+  if (!el) return null;
+  return { tinted: el.classList.contains('tinted'), focus: el.classList.contains('focus'),
+    before: getComputedStyle(el, '::before').content, after: getComputedStyle(el, '::after').content };
+})()`;
+/** No frame of a colour is drawn over it. The line of the part with the keys (`::after`) is checked where it is. */
+const bare = (a) => !!a && !a.tinted && a.before === 'none';
+
+/**
+ * The place a terminal has on the screen, and its letter: counted here from the pane, its paddings, the scroll bar and the
+ * font, not by the code of the page (terminal/fit.ts). WebGL draws a letter in whole points of the screen.
+ */
+const placeOf = (pane) => `(() => {
+  const el = document.querySelector(${JSON.stringify(pane)});
+  const term = el.querySelector('.xterm');
+  const pad = getComputedStyle(term);
+  const sum = (...sides) => sides.reduce((n, side) => n + parseFloat(pad['padding' + side]), 0);
+  const bar = term.querySelector('.scrollbar.vertical');
+  const pen = document.createElement('canvas').getContext('2d');
+  pen.font = '100 17px "Kermach Mono"';
+  const m = pen.measureText('W');
+  const points = devicePixelRatio;
+  const high = Math.ceil((m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) * points);
+  const drawn = term.querySelector('.xterm-screen').getBoundingClientRect();
+  return { width: el.clientWidth - sum('Left', 'Right') - (bar ? parseFloat(getComputedStyle(bar).width) : NaN),
+    height: el.clientHeight - sum('Top', 'Bottom'),
+    letter: Math.floor(m.width * points) / points, line: Math.floor(high * 1.3) / points,
+    drawn: { width: drawn.width, height: drawn.height } };
+})()`;
+/** This many letters fill the place: as many are drawn, and one more has no room. 1 px: the canvas is rounded as a whole. */
+const fills = (count, letter, room, drawn) =>
+  count > 1 && Math.abs(count * letter - drawn) <= 1 && count * letter <= room + 1 && (count + 1) * letter > room - 1;
+/** Is this the size that fits the place. */
+const fitsIn = (size, place) =>
+  !!size &&
+  !!place &&
+  fills(size.cols, place.letter, place.width, place.drawn.width) &&
+  fills(size.rows, place.line, place.height, place.drawn.height);
+/** What the page gave to main, the last time in these channels: for a tab, or for the whole window. */
+const gave = (channels, of = () => true) => {
+  const last = asked.filter((a) => channels.includes(a.ch) && of(a.args[0] || {})).pop();
+  return last ? { ch: last.ch, cols: last.args[0].cols, rows: last.args[0].rows } : null;
+};
+
+/**
+ * The frame of the looks Kermach and Termius Dark: no part of the window lies over another, and a terminal keeps what lies
+ * on it. A shell in "One", in "2 columns" and without the bottom line: it stands inside its part, its last row is whole
+ * and under nothing, and its rows and columns are those of the daemon. The frame of a colour of its own, the line of the part
+ * that has the keys and the frame of the project are on the screen; on macOS the title keeps the place of the three buttons.
+ * A terminal and a page without a colour of their own have no frame of one. In the list a tab that waits for an
+ * answer has a line and a bold name. An empty part that is too low for its tabs can be scrolled to all of them.
+ */
+const frameProbe = async (w) => {
+  const js = (code) => w.webContents.executeJavaScript(code);
+  if (!['kermach', 'termius'].includes(await js('document.documentElement.dataset.ui'))) return;
+  const mac = await js(`(() => {
+    const root = document.documentElement;
+    root.classList.add('mac');
+    const left = getComputedStyle(document.getElementById('title')).paddingLeft;
+    const own = getComputedStyle(document.querySelector('#title .btns')).display;
+    root.classList.remove('mac');
+    return { left, own };
+  })()`);
+  // Three buttons of 12 px with 8 px between them, from the place that main gives them on macOS: only its text says it here.
+  const text = fs.readFileSync(path.join(ROOT, 'main', 'project-window.ts'), 'utf8');
+  const from = Number(/trafficLightPosition: \{ x: (\d+)/.exec(text)?.[1] ?? NaN);
+  check(
+    'on macOS the title leaves room for the three buttons of the system and has none of its own',
+    parseFloat(mac.left) >= from + 3 * 12 + 2 * 8 && mac.own === 'none',
+    `the buttons are from ${from}, ${JSON.stringify(mac)}`,
+  );
+
+  const lay = (id) => choose(w, () => press(w, '#layoutBtn'), id);
+  await lay('k:one');
+  const before = asked.length;
+  await pick(w, 'addShell');
+  const sid = await settled(
+    () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
+    (x) => x !== '',
+  );
+  const { connectDaemon } = require('./connect-daemon.cjs');
+  const { c } = await connectDaemon(require(path.join(ROOT, 'daemon', 'client.js')));
+  check('the daemon of the run answers', !!c && sid !== '');
+  if (!c || !sid) return;
+  guard.guardClient(c, String(process.env.KERMACH_PIPE));
+  const PANE = `#panes > .pane[data-sid="${sid}"]`;
+  const PLACE = `(() => {
+    const of = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+    const pane = document.querySelector(${JSON.stringify(PANE)});
+    const screen = pane.querySelector('.xterm-screen');
+    const s = of(screen);
+    const bottom = document.getElementById('bottom');
+    const over = (y) => screen.parentElement.contains(document.elementFromPoint(s.left + 4, y));
+    return {
+      pane: of(pane), screen: s, side: of(document.getElementById('side')), row: of(document.getElementById('tabrow')),
+      floor: bottom.hidden ? innerHeight - parseFloat(getComputedStyle(document.body).paddingBottom) : of(bottom).top,
+      seen: over(s.top + 2) && over(s.bottom - 2), split: document.getElementById('panes').classList.contains('split'),
+      bottomLine: !bottom.hidden,
+    };
+  })()`;
+  /** The height of a row, from the first state: the font is the same in all. */
+  let cell = 0;
+  const stands = async (where, wanted) => {
+    const read = async () => {
+      const has = (await c.request('list', {})).sessions.find((x) => x.sid === sid) || {};
+      const told = gave(['term:attach', 'term:resize'], (a) => a.sid === sid);
+      return {
+        ...(await js(PLACE)),
+        cols: has.cols,
+        rows: has.rows,
+        told,
+        place: await js(placeOf(PANE)),
+        full: await js(
+          `(({ clientWidth: width, clientHeight: height }) => ({ width, height }))(document.querySelector(${JSON.stringify(PANE)}))`,
+        ),
+      };
+    };
+    const right = (p) => {
+      const one = (p.screen.bottom - p.screen.top) / p.rows;
+      const room = p.pane.bottom - p.screen.bottom;
+      return {
+        state: wanted(p),
+        apart: p.pane.left > p.side.right - 0.6 && p.pane.top > p.row.bottom - 0.6 && p.pane.bottom < p.floor + 0.6,
+        rows: one > 8 && (!cell || Math.abs(one - cell) < 0.05) && room >= 0,
+        inside: p.screen.left >= p.pane.left && p.pane.right >= p.screen.right && p.screen.top >= p.pane.top,
+        seen: p.seen,
+        fits: fitsIn(p.told, p.place) && p.told.cols === p.cols && p.told.rows === p.rows,
+      };
+    };
+    const all = (p) => Object.values(right(p)).every(Boolean);
+    const p = await settled(read, all);
+    check(
+      `${where}: the terminal lies over neither the left panel, nor the line over it, nor what is under it; its last row is whole and seen; the size the page gave to main fits its place on the screen, and the daemon has it`,
+      all(p),
+      JSON.stringify({ ...right(p), ...p, cell }),
+    );
+    cell ||= (p.screen.bottom - p.screen.top) / p.rows;
+    return p;
+  };
+  const one = await stands('"One"', (p) => !p.split && p.bottomLine);
+  const alone = await js(around(PANE));
+  // The page shows the line again whenever it draws its items: it is held hidden for as long as the check looks.
+  await js(`(() => {
+    const line = document.getElementById('bottom');
+    window.__held = new MutationObserver(() => line.hidden || (line.hidden = true));
+    window.__held.observe(line, { attributes: true, attributeFilter: ['hidden'] });
+    line.hidden = true;
+    return 0;
+  })()`);
+  const taller = await stands('without the bottom line', (p) => !p.split && !p.bottomLine);
+  await js("window.__held.disconnect(); document.getElementById('bottom').hidden = false; 0");
+  // The first list of a window has the size of a tab to come: the place is the one of the start, before a panel was opened.
+  // It is measured at most 500 ms after the start: the bottom line may not be there yet.
+  const list = asked.find((a) => a.ch === 'term:list')?.args[0];
+  const frame = { width: one.full.width - one.place.width, height: one.full.height - one.place.height };
+  const listFits = [0, atStart?.bottomLine].some((more) =>
+    [
+      [list?.cols, one.place.letter, atStart?.width - frame.width],
+      [list?.rows, one.place.line, atStart?.height + more - frame.height],
+    ].every(([count, step, room]) => fills(count, step, room, count * step)),
+  );
+  check(
+    'the first list of the window has the size that fits the place of the terminals at its start',
+    listFits,
+    JSON.stringify({ list, atStart, around: frame, place: one.place }),
+  );
+  const made = asked.slice(before).find((a) => a.ch === 'term:create')?.args[0];
+  check(
+    'the call that makes a tab has the size that fits the place of its terminal',
+    !!made && made.cols === one.cols && made.rows === one.rows,
+    JSON.stringify({ made, one: [one.cols, one.rows] }),
+  );
+  await lay('k:cols2');
+  const half = await stands('"2 columns"', (p) => p.split && p.bottomLine);
+  const beside = await js(around(PANE));
+  check(
+    'a terminal without a colour of its own has no frame of one, alone and in a part',
+    bare(alone) && bare(beside),
+    JSON.stringify({ alone, beside }),
+  );
+  check(
+    'the rows and columns follow the place: more rows without the bottom line, fewer columns in a part',
+    taller.rows >= one.rows && taller.pane.bottom > one.pane.bottom && half.cols < one.cols && half.rows < one.rows,
+    JSON.stringify([one, taller, half].map((p) => `${p.cols}x${p.rows}`)),
+  );
+
+  // What lies on a terminal in a part: its own frame over all of the part but the line of the keys, and the divider over
+  // the headers.
+  await js(`window.kermach.term.update(${JSON.stringify(sid)}, { color: '#7B5CD6' }).then(() => true)`);
+  const marks = await settled(
+    () =>
+      js(`(() => {
+        const pane = document.querySelector(${JSON.stringify(PANE)});
+        const of = (el, part) => {
+          const s = getComputedStyle(el, part);
+          return { drawn: s.content !== 'none' && s.display !== 'none', z: Number(s.zIndex),
+            wide: parseFloat(s.borderTopWidth), line: s.borderTopColor, high: parseFloat(s.height), ground: s.backgroundColor };
+        };
+        const accent = document.createElement('i');
+        accent.style.background = 'var(--accent)';
+        document.body.append(accent);
+        const wanted = getComputedStyle(accent).backgroundColor;
+        accent.remove();
+        const others = [...document.querySelectorAll('#panes > .pane.on:not(.focus)')];
+        return { tinted: pane.classList.contains('tinted'), frame: of(pane, '::before'), keys: of(pane, '::after'), accent: wanted,
+          head: Number(getComputedStyle(pane.querySelector(':scope > .phead')).zIndex),
+          grip: Number(getComputedStyle(document.querySelector('#panes > .lgrip')).zIndex),
+          focus: pane.classList.contains('focus'), others: others.filter((x) => of(x, '::after').drawn).length };
+      })()`),
+    (m) => m.tinted,
+  );
+  check(
+    'a tab with a colour of its own has its frame in this colour, over the text and the header',
+    marks.tinted &&
+      marks.frame.drawn &&
+      marks.frame.wide > 0 &&
+      marks.frame.line === 'rgb(123, 92, 214)' &&
+      marks.frame.z > marks.head,
+    JSON.stringify(marks.frame),
+  );
+  check(
+    'the part that has the keys, and only it, has the line of the accent, over its header and its own frame',
+    marks.focus &&
+      marks.keys.drawn &&
+      marks.keys.high > 0 &&
+      marks.keys.ground === marks.accent &&
+      marks.keys.z > marks.frame.z &&
+      marks.keys.z > marks.head &&
+      marks.others === 0,
+    JSON.stringify(marks),
+  );
+  check(
+    'the divider of the parts is over their headers and under the frame of a colour',
+    marks.grip > marks.head && marks.grip < marks.frame.z,
+    JSON.stringify({ grip: marks.grip, head: marks.head, frame: marks.frame.z }),
+  );
+  const border = await js(`(() => {
+    const frame = document.getElementById('project-frame');
+    const wide = Math.floor(parseFloat(getComputedStyle(frame).borderTopWidth));
+    const under = ['title', 'side', 'center', 'bottom'].filter((id) => {
+      const r = document.getElementById(id).getBoundingClientRect();
+      return r.left < wide - 0.5 || r.top < wide - 0.5 || r.right > innerWidth - wide + 0.5 || r.bottom > innerHeight - wide + 0.5;
+    });
+    return { wide, under };
+  })()`);
+  check(
+    'the frame of the project is seen on all four sides: no part of the window is under it',
+    border.wide >= 1 && border.under.length === 0,
+    JSON.stringify(border),
+  );
+
+  // The row of a tab that waits for an answer: a bolder name and words in the colour of waiting, no background of its own.
+  // The class and the words come from the state (renderer-project-tab-rows.test.mts holds that); here they are put for the moment
+  // of the reading, as `mac` above, because a tab that waits calls the person. The second shell takes the screen, so the row of
+  // the first has no background by right.
+  await lay('k:one');
+  await pick(w, 'addShell');
+  const second = await settled(
+    () => js("document.querySelector('#panes > .pane.on:not(.page)')?.dataset.sid || ''"),
+    (x) => x !== '' && x !== sid,
+  );
+  const ROWS = `(() => {
+    const line = document.createElement('i');
+    line.style.color = 'var(--need)';
+    document.body.append(line);
+    const need = getComputedStyle(line).color;
+    line.remove();
+    const of = (sid) => {
+      const row = document.querySelector('#list > .term[data-sid="' + sid + '"]');
+      if (!row) return null;
+      const read = () => {
+        const s = getComputedStyle(row);
+        return { ground: s.backgroundColor + ' ' + s.backgroundImage, name: getComputedStyle(row.querySelector('.name')).fontWeight,
+          words: getComputedStyle(row.querySelector('.st')).color };
+      };
+      const st = row.querySelector('.st');
+      const now = { on: row.classList.contains('on'), seen: row.getClientRects().length > 0,
+        had: row.classList.contains('bold') || st.hasAttribute('data-tone') };
+      const calm = read();
+      row.classList.add('bold');
+      st.setAttribute('data-tone', 'loud');
+      st.style.setProperty('--c', 'var(--need)');
+      const waits = read();
+      row.classList.remove('bold');
+      st.removeAttribute('data-tone');
+      st.style.removeProperty('--c');
+      return { ...now, calm, waits };
+    };
+    const light = document.documentElement.dataset.mode === 'light';
+    return { need: light ? getComputedStyle(document.body).color : need, other: of(${JSON.stringify(sid)}), open: of(${JSON.stringify(second)}) };
+  })()`;
+  const PLAIN = 'rgba(0, 0, 0, 0) none';
+  const rows = await settled(
+    () => js(ROWS),
+    (r) => !!r.open?.on && !!r.other && !r.other.on && r.other.calm.ground === PLAIN,
+  );
+  const both = [rows.other, rows.open];
+  check(
+    'the rows of two tabs are in the list, one of them open; one that does not wait has no background when it is not open',
+    both.every((r) => r && r.seen && !r.had) &&
+      !rows.other.on &&
+      rows.open.on &&
+      rows.other.calm.ground === PLAIN &&
+      rows.open.calm.ground !== PLAIN,
+    JSON.stringify(rows),
+  );
+  check(
+    'a row that waits for an answer has no background of its own',
+    both.every((r) => r && r.waits.ground === r.calm.ground),
+    JSON.stringify(rows),
+  );
+  check(
+    'the words of a row that waits for an answer have the colour of waiting, in Light the colour of the text',
+    both.every((r) => r && r.waits.words === rows.need && r.calm.words !== rows.need),
+    JSON.stringify(rows),
+  );
+  check(
+    'a row that waits for an answer has a bolder name',
+    both.every((r) => r && Number(r.waits.name) > Number(r.calm.name)),
+    JSON.stringify(rows),
+  );
+
+  // An empty part with the tabs that are not in view, made too low for them: in the middle they would begin over the top of
+  // the part, where no scrolling goes. A third shell takes the place of the second, and the first, closed, leaves its part
+  // empty. The second, put into that part by its button, takes the keys from the third.
+  await lay('k:cols2');
+  await pick(w, 'addShell');
+  const third = await settled(
+    () => js("document.querySelector('#panes > .pane.on.focus:not(.page)')?.dataset.sid || ''"),
+    (x) => x !== '' && x !== sid && x !== second,
+  );
+  await js(`window.KermachTermClose(${JSON.stringify(sid)}, true)`);
+  const PICK = `#panes > .lslot button[data-sid="${second}"]`;
+  await until(() => js(`!!document.querySelector(${JSON.stringify(PICK)})`));
+  const slot = await js(`(() => {
+    const el = document.querySelector('#panes > .lslot');
+    if (!el || el.children.length < 2) return null;
+    const read = () => {
+      const [at, first, last] = [el, el.firstElementChild, el.lastElementChild].map((x) => x.getBoundingClientRect());
+      return { over: first.top - at.top, under: at.bottom - last.bottom, wide: el.clientWidth, needs: el.scrollWidth };
+    };
+    const roomy = read();
+    // The width of a part in a small window with both panels open.
+    const full = el.style.width;
+    el.style.width = '200px';
+    const narrow = read();
+    el.style.width = full;
+    const was = el.style.height;
+    el.style.height = '40px';
+    el.scrollTop = 0;
+    const top = read();
+    el.scrollTop = el.scrollHeight;
+    const end = read();
+    el.scrollTop = 0;
+    el.style.height = was;
+    return { roomy, narrow, top, end };
+  })()`);
+  const inTheMiddle = (x) => x.over > 40 && Math.abs(x.over - x.under) < 1.5 && x.needs <= x.wide;
+  check(
+    'an empty part has its question and tabs in the middle, in a narrow one too, with nothing to scroll sideways, and when it is too low for them it is scrolled from the first to the last',
+    !!slot &&
+      inTheMiddle(slot.roomy) &&
+      inTheMiddle(slot.narrow) &&
+      slot.top.over >= 0 &&
+      slot.top.under < 0 &&
+      slot.end.under >= 0,
+    JSON.stringify(slot),
+  );
+  await press(w, PICK);
+  const left = await settled(
+    () => js(around(`#panes > .pane.on[data-sid="${third}"]`)),
+    (a) => !!a && !a.focus,
+  );
+  check(
+    'a terminal in the part without the keys has nothing drawn around it, nor the line of the keys',
+    bare(left) && !left.focus && left.after === 'none',
+    JSON.stringify(left),
+  );
+  for (const x of [third, second]) if (x) await js(`window.KermachTermClose(${JSON.stringify(x)}, true)`);
+  await until(async () => (await js('window.KermachTermTabs()')).length === 0);
+  c.close();
+};
+
 const run = async () => {
   try {
     let w = null;
     let s = null;
+    /** The items of the menu "New tab", read from it as it opens. */
+    let adds = [];
     // The plugins load one tag after another, and the first list of the terminals waits for them at most 500 ms (t277).
-    // So the frame is read once all that the checks below read is there: the rows of Roadmap, Files and History and the
-    // strip of Frame. A page whose plugins never come fails those checks after the same 20 s.
+    // So the frame is read once all that the checks below read is there: the rows of Roadmap, Files and History, the
+    // strip of Frame and three items of the plugins in "+". A page whose plugins never come fails those checks after the same 20 s.
+    const items = pluginItems();
     const theirs = (x) =>
       x.grip === 'project-frame-grip' &&
       ['plugin-roadmap', 'plugin-files', 'plugin-history'].every((id) => (x.rows || []).includes(`sideFoot ${id}`));
-    for (let i = 0; i < 80 && !(s && s.ready && s.name && theirs(s)); i++) {
+    for (
+      let i = 0;
+      i < 80 && !(s && s.ready && s.name && theirs(s) && adds.filter((x) => items.includes(x.id)).length >= 3);
+      i++
+    ) {
       await sleep(250);
       w = wins().find((x) => x.webContents.getURL().split(/[?#]/)[0] === PAGE && !x.webContents.isLoading());
       if (w) s = await w.webContents.executeJavaScript(FRAME).catch((e) => ({ failed: String(e) }));
+      if (w && s.ready && theirs(s)) adds = await w.webContents.executeJavaScript(newTabMenu.items).catch(() => []);
     }
+    if (w)
+      atStart = await w.webContents.executeJavaScript(`(() => {
+        const { clientWidth: width, clientHeight: height } = document.getElementById('panes');
+        return { width, height, bottomLine: document.getElementById('bottom').offsetHeight };
+      })()`);
     check('the project window loads dist/project.html and sets data-ready', !!(s && s.ready), JSON.stringify(s));
     if (!s || !s.ready) return done();
-    const { ids: want, made, nav: sections } = legacyIds();
+    const { ids: want, nav: sections } = legacyIds();
+    check('the record has the ids of the frame', want.length > 40 && want.includes('sideFoot'), `${want.length}`);
     check(
-      'renderer/index.html has the ids of the frame',
-      want.length > 40 && want.includes('sideFoot'),
-      `${want.length}`,
-    );
-    check(
-      'renderer/project-page.js makes the four items of the menu "+" the check knows',
-      made.join() === 'addClaudeBypass,addCredits,addCompanion,addHistory',
-      made.join(),
-    );
-    check(
-      'renderer/project-page.js makes the five sections of the header the check knows',
+      'the record has the five sections of the header, in their order',
       sections.join() === 'hdrProjects,hdrDash,hdrTasks,hdrAuto,hdrSet',
       sections.join(),
     );
-    // The items of the agents are those of the computer (its PATH, ~/.claude/agents) and come when main has answered:
-    // they are not compared, on either page. The items of the plugins are checked by their place just below.
-    const items = pluginItems();
+    // The items of the agents are those of the computer (its PATH, ~/.claude/agents), and that of the key its settings:
+    // they are not compared.
     check('the plugins have items of "+" the check knows', items.length >= 3, items.join());
-    const ids = s.ids.filter((id) => !/^(addAgent-|addClaudeAgent-|addsAgentsSep$)/.test(id) && !items.includes(id));
-    const theirItems = s.adds.filter((id) => items.includes(id));
-    const at = (id) => s.adds.indexOf(id);
+    // The id of "More ›" is new: its menu stands under it.
+    const ids = s.ids.filter((id) => id !== 'emptyMore');
+    const beside = adds.filter((x) => x.in === 'addPages').map((x) => x.id);
+    const own = adds.filter((x) => !x.in && !x.id.startsWith('addAgent-') && x.id !== 'addAgents').map((x) => x.id);
     check(
-      'the items of the plugins are in "+" between the agents and "Agents…", "Browser" first (t1121, d177)',
-      theirItems.length >= 3 &&
-        theirItems.every((id) => at(id) > at('addsAgents') && at(id) < at('addsDlgSep')) &&
-        (!theirItems.includes('addBrowser') || theirItems[0] === 'addBrowser'),
-      s.adds.join(','),
+      'the menu "New tab" has its items in their order, "Browser" by itself and the other items of the plugins beside "Another page" (t1121, d177)',
+      own.filter((id) => id !== 'addCredits').join() ===
+        'addClaude,addCodex,addShell,addBrowser,addPages,addCompanion,addClaudeBypass,addAgentsDlg' &&
+        beside.join() === 'addMarkdownNew,addMarkdownOpen,addPrompts,addGitMulti' &&
+        beside.every((id) => items.includes(id)),
+      JSON.stringify({ own, beside }),
     );
     const missing = want.filter((id) => !ids.includes(id));
     const extra = ids.filter((id) => !want.includes(id));
     check(
-      'the ids of the page are those of renderer/index.html, in its order',
+      'the ids of the page are the recorded ones of the legacy page but those of D-100 and D-103, in their order',
       JSON.stringify(ids) === JSON.stringify(want),
       `missing: ${missing.join(',') || 'none'}; extra: ${extra.join(',') || 'none'}`,
     );
@@ -748,7 +1150,7 @@ const run = async () => {
     const railNow = () =>
       w.webContents.executeJavaScript(`(() => {
         const rows = [...document.querySelectorAll('#sideProjList .prow')];
-        return { rows: rows.length, on: rows.filter((r) => r.classList.contains('on')).map((r) => r.querySelector('.k').textContent),
+        return { rows: rows.length, on: rows.filter((r) => r.classList.contains('on')).map((r) => r.title),
           cap: (document.querySelector('#sideProjCap .tx') || {}).textContent || '' };
       })()`);
     let rail = await railNow();
@@ -757,23 +1159,13 @@ const run = async () => {
       rail = await railNow();
     }
     check(
-      'P7: the section "Projects" has the projects of main, the row of this window marked with the number of its tabs',
-      rail.rows >= 1 && rail.on.length === 1 && /^\d+$/.test(rail.on[0]) && rail.cap.endsWith(` · ${rail.rows}`),
+      'P7: the section "Projects" has the projects of main, the row of this window marked, with the number of its tabs in its hint',
+      rail.rows >= 1 && rail.on.length === 1 && /: \d+ \(/.test(rail.on[0]) && rail.cap.endsWith(`, ${rail.rows}`),
       JSON.stringify(rail),
     );
     check('the drag strip of the Frame plugin is just before #title (t761)', s.grip === 'project-frame-grip', s.grip);
-    check(
-      'the menu "+" is not seen until it is open (#adds)',
-      s.addsBox && s.addsBox.display === 'none',
-      JSON.stringify(s.addsBox),
-    );
-    // index.html gives it 36 px; Kermach and Termius Dark 46 (ui-kermach-project.css, the window with #tabrow).
-    const high = ['kermach', 'termius'].includes(s.ui) ? 46 : 36;
-    check(
-      `the title has the height of its look (${s.ui || 'none'}): ${high} px`,
-      s.title && s.title.h === high,
-      JSON.stringify(s.title),
-    );
+    check('the menu "New tab" is not in the page until it is open (#adds)', s.addsBox === 0, `${s.addsBox}`);
+    check('the title is there', s.title && s.title.h > 0, JSON.stringify(s.title));
     check(
       'the terminals have a place, the right panel is hidden',
       s.panes && s.panes.w > 200 && s.panes.h > 100 && s.right && s.right.display === 'none',
@@ -783,6 +1175,30 @@ const run = async () => {
       'the title has the name of the project',
       s.name === path.basename(String(process.env.SMOKE_PROJECT)),
       JSON.stringify(s.name),
+    );
+    // This run starts straight in the project, and the Projects window was never opened: the menu of the project still
+    // knows whether the change history can be turned on.
+    const history = await w.webContents.executeJavaScript(`(async () => {
+      const id = (await kermach.project.info()).id;
+      const can = await kermach.projects.canHistory(id).catch((e) => String(e));
+      const from = document.getElementById('sideName').getBoundingClientRect();
+      document.getElementById('sideName').dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: from.left + 4, clientY: from.top + 4 }),
+      );
+      let item = null;
+      for (let i = 0; i < 50 && !item; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        item = document.querySelector('.dlg-menu [data-id="history"]');
+      }
+      const seen = !!item && item.offsetWidth > 0;
+      if (item) item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 300));
+      return { can, seen, left: !!document.querySelector('.dlg-menu') };
+    })()`);
+    check(
+      'started with --project, the menu of the project has "Turn on change history"',
+      history.seen && !history.left && !!history.can && typeof history.can === 'object',
+      JSON.stringify(history),
     );
     // The empty window and the menu "+" (request 9 of S7): the presses are events made in the page.
     const menu = async (js) => {
@@ -798,36 +1214,41 @@ const run = async () => {
       m.empty && m.buttons.join() === 'addClaude,addCodex,addShell,more',
       JSON.stringify(m.buttons),
     );
-    m = await menu("document.getElementById('plus').click()");
-    check(
-      '"+" opens the menu 4 px under it, with every item',
-      m.cls === 'open' &&
-        m.testid === 'project.plus' &&
-        m.display !== 'none' &&
-        m.claude !== 'none' &&
-        m.menu.top === m.plus.bottom + 4 &&
-        m.menu.w > 0,
-      JSON.stringify(m),
-    );
-    m = await menu("document.getElementById('plus').click()");
-    check('a second press on "+" closes it', m.cls === '' && m.display === 'none', JSON.stringify(m));
-    // In the looks Kermach and Termius Dark "+" of the strip is hidden: "+ New tab" of the left panel is the one seen.
     m = await menu("document.getElementById('newTab').click()");
     check(
-      '"+ New tab" opens the same menu 4 px under it',
-      m.cls === 'open' && m.claude !== 'none' && m.menu.top === m.newTab.bottom + 4 && m.newTab.w > 0,
+      '"New tab" opens the menu under it, with every item',
+      m.testid === 'project.plus' &&
+        m.top &&
+        m.items.includes('addClaude') &&
+        m.menu.top > m.newTab.bottom &&
+        m.menu.left === m.newTab.left &&
+        m.newTab.w > 0,
       JSON.stringify(m),
     );
-    m = await menu("document.getElementById('panes').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))");
-    check('a press outside closes it', m.cls === '' && m.display === 'none' && m.testid === null, JSON.stringify(m));
+    m = await menu("document.getElementById('newTab').click()");
+    check('a second press on "New tab" closes it', m.menu === null, JSON.stringify(m));
+    await menu("document.getElementById('newTab').click()");
+    // What is under the hand over the terminals.
+    m = await menu(`(() => {
+      const r = document.getElementById('panes').getBoundingClientRect();
+      const at = document.elementFromPoint(r.right - 20, r.bottom - 20);
+      at.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    })()`);
+    check('a press outside closes it', m.menu === null, JSON.stringify(m));
     m = await menu("document.querySelector('#emptyBtns [data-for=more]').click()");
     check(
-      '"More ›" opens it under itself, without Claude, Codex and Terminal (rest)',
-      m.cls.split(' ').sort().join() === 'open,rest' && m.claude === 'none' && m.menu.top === m.more.bottom + 4,
+      '"More ›" opens it under itself, without Claude, Codex and Terminal',
+      !!m.menu &&
+        m.top &&
+        m.items.includes('addBrowser') &&
+        !['addClaude', 'addCodex', 'addShell'].some((id) => m.items.includes(id)) &&
+        (m.menu.top > m.more.bottom || m.menu.bottom < m.more.top),
       JSON.stringify(m),
     );
-    m = await menu("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
-    check('Esc closes it', m.cls === '' && m.display === 'none', JSON.stringify(m));
+    m = await menu(
+      "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))",
+    );
+    check('Esc closes it', m.menu === null, JSON.stringify(m));
     for (let i = 0; i < 20 && !icons.length; i++) await sleep(250);
     check(
       'the icon of the window goes to main as a PNG (win:icon)',
@@ -850,8 +1271,9 @@ const run = async () => {
     const bad = (list) => list.filter((l) => /ошибка|не загрузился|не включён|пропущен|не получен/.test(l));
     check('the journal has no error of a plugin', bad(plugged).length === 0, bad(plugged).join(' | ').slice(0, 400));
     // The browser's window part (request 16б of S7): its tag first, and KermachBrowser started with its host.
+    // Only the tag of a plugin counts, its window.js: a plugin that has run puts in tags for more of its own files.
     const br = await w.webContents.executeJavaScript(`(() => ({
-      first: (document.querySelector('script[src*="/plugins/"]') || {}).src || '',
+      first: (document.querySelector('script[src*="/plugins/"][src$="/window.js"]') || {}).src || '',
       tabs: typeof window.KermachBrowserTabs,
     }))()`);
     check(
@@ -874,9 +1296,8 @@ const run = async () => {
       ['plugin-roadmap', 'plugin-files', 'plugin-history'].every((id) => s.rows.includes(`sideFoot ${id}`)),
       s.rows.join(','),
     );
-    // P12: the own items of the bottom line come at the first list, around those of the plugins (Git, Limits), as on the
-    // legacy page; the style sheet puts the counter last on the screen too. No terminal and no tab: both hidden. Which
-    // order is right when the plugins come late: bottom-order.cjs.
+    // P12: the two parts of the page in the bottom line come at the first list; Git and Limits put in theirs when they start.
+    // No terminal and no tab: both are hidden. Where the parts stand on the screen: plugin-parts.cjs.
     for (let i = 0; i < 80; i++) {
       if (await w.webContents.executeJavaScript("document.getElementById('bottom').children.length === 5")) break;
       await new Promise((r) => setTimeout(r, 100));
@@ -884,21 +1305,17 @@ const run = async () => {
     const line = await w.webContents.executeJavaScript(`(() => {
       const b = document.getElementById('bottom');
       const kids = [...b.children];
-      const one = (id) => { const e = document.getElementById(id); return e && { at: kids.indexOf(e), hidden: e.hidden, order: getComputedStyle(e).order }; };
-      return { ids: kids.map((c) => c.id), cache: one('cacheLeft'), count: one('tabCount'), shown: kids.some((c) => !c.hidden), hidden: b.hidden, waiting: document.body.classList.contains('waiting') };
+      return { ids: kids.map((c) => c.id).sort().join(' '), seen: kids.filter((c) => !c.hidden).map((c) => c.id), hidden: b.hidden, role: b.getAttribute('role'), waiting: document.body.classList.contains('waiting') };
     })()`);
-    const order = orderOf(w.webContents.id, line.ids);
     check(
-      'P12: #bottom has the cache label, Git, Limits and its "continue", and the counter, in this order; the label and the counter hidden with no terminal, the counter last by its style; the line is hidden when nothing in it is seen',
-      !!line.cache &&
-        !!line.count &&
-        order.ok &&
-        line.cache.hidden &&
-        line.count.hidden &&
-        (!['kermach', 'termius'].includes(s.ui) || line.count.order === '9') &&
-        line.hidden === !line.shown &&
+      'P12: #bottom is a toolbar with "N need you", the cache, Git, Limits and its "continue"; the first two are hidden with no terminal, and the line is hidden when nothing in it is seen',
+      line.ids === 'cacheLeft needYou plugin-git plugin-limits plugin-limits-continue' &&
+        !line.seen.includes('needYou') &&
+        !line.seen.includes('cacheLeft') &&
+        line.hidden === !line.seen.length &&
+        line.role === 'toolbar' &&
         line.waiting === false,
-      JSON.stringify({ ...order, ...line }),
+      JSON.stringify(line),
     );
     // P8: the sections of the header in their order; Tasks and Automations follow the rows of their plugins in the
     // hidden #sideFoot. With no row of Tasks, a row is put there as its plugin does: the section gets its text and dot,
@@ -986,6 +1403,7 @@ const run = async () => {
     await presetProbe(w);
     await siteProbe(w);
     await sizeProbe(w);
+    await frameProbe(w);
     // kermach tab list and kermach tab close, as main calls them through executeJavaScript (plugins/browser/cli.js:1063,
     // :1070, :1112): the window has no tab, so the list is empty and a sid it has not got is refused with code 4, as on the
     // legacy page (project-page.js:1157).
@@ -1019,6 +1437,6 @@ const run = async () => {
 };
 
 app.whenReady().then(run);
-process.argv.push('--pages=next', '--project', String(process.env.SMOKE_PROJECT));
+process.argv.push('--project', String(process.env.SMOKE_PROJECT));
 // The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
 require(require('../app-entry.cjs').appEntry(ROOT).entry);

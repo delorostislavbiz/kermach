@@ -38,7 +38,6 @@ import {
   listed,
   noted,
   type Pane,
-  stepOrder,
   stepped,
   taken,
   type Tabs,
@@ -293,16 +292,16 @@ export const walkCancelledIn = (tabs: Tabs, lm: LayoutModel): { tabs: Tabs; layo
   return merged(base, lm, shownIn(stateOf(base, lm), stripOf(base), sid));
 };
 
-/** Ctrl+PgUp and Ctrl+PgDn (`stepTab`): the neighbour among the tabs not seen in another part. `framed`: see `stepOrder`. */
+/** Ctrl+PgUp and Ctrl+PgDn (`stepTab`): the neighbour in `rows` (see `stepped`) among the tabs not seen in another part. */
 export const steppedIn = (
   tabs: Tabs,
   lm: LayoutModel,
   dir: 1 | -1,
-  framed: boolean,
+  rows: readonly string[],
 ): { tabs: Tabs; layout: LayoutModel } => {
-  if (!lm.lay) return { tabs: stepped(tabs, dir, framed), layout: lm };
+  if (!lm.lay) return { tabs: stepped(tabs, dir, rows), layout: lm };
   const st = stateOf(tabs, lm);
-  const keys = stepOrder(tabs, framed).filter((sid) => !inOther(st, sid));
+  const keys = rows.filter((sid) => !inOther(st, sid));
   if (keys.length < (!st.active ? 1 : 2)) return { tabs, layout: lm };
   const i = keys.indexOf(st.active);
   const at = (i < 0 && dir > 0 ? -1 : i < 0 ? 0 : i) + dir;
@@ -494,6 +493,15 @@ export const paneStyle = (lay: Layout | null, sid: string, pad = 'var(--pane-pad
   const j = lay.parts.indexOf(sid);
   const r = rects(lay.kind, lay.fr)[j];
   return r ? placeIn(r, pad) : {};
+};
+
+/** Whether the part stands in a lower corner of the area, 1 or 0: what frames the part is round there, as the panel is. */
+export const paneCorners = (lay: Layout | null, part: number): Record<string, string> => {
+  const r = lay && rects(lay.kind, lay.fr)[part];
+  if (!r) return {};
+  // The sums of the fractions of the dividers are not exact.
+  const low = r.y + r.h > 1 - 1e-6;
+  return { '--pane-left': low && r.x < 1e-6 ? '1' : '0', '--pane-right': low && r.x + r.w > 1 - 1e-6 ? '1' : '0' };
 };
 
 /** The dividers of a layout, each with the work that drags it; the horizontal one of "1 + 2" starts at the vertical one. */

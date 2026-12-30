@@ -5,6 +5,7 @@
 //   node scripts/leftover-guard.cjs after <file>    — exit 1 when a process that is not in the list belongs to this tree,
 //                                                     or when a folder of the golden scenarios (kermach-golden-*) that
 //                                                     was not there before stays in the temp dir
+// The temp dir here is the one of the machine; the folder that a run has there for itself (test/own-temp.cjs) is looked into.
 // "Belongs": its program file or its command line points into this repository or into a test folder in the temp dir
 // (kermach-golden-, kermach-smoke-, kermach-ported-, kermach-theme-moved-, kermach-measure-, kermach-transcript-).
 'use strict';
@@ -12,6 +13,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+
+const { RUN } = require('../test/own-temp.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const TEMP_MARKS = [
@@ -82,10 +85,16 @@ function leftovers(now, before, o) {
     return false;
   };
   const marks = own ? TEMP_MARKS.filter((m) => m !== 'kermach-transcript-') : TEMP_MARKS;
+  /** What a text names in the temp dir, without the folder of a run before it. */
+  const inTemp = (text) =>
+    text
+      .split(`${temp}/`)
+      .slice(1)
+      .map((s) => (RUN.test(s.split('/')[0]) ? s.slice(s.indexOf('/') + 1) : s));
   return now.filter((p) => {
     if (known.has(p.pid) || mine.has(p.pid)) return false;
     const text = textOf(p);
-    if (text.includes(root) || marks.some((m) => text.includes(`${temp}/${m}`))) return true;
+    if (text.includes(root) || inTemp(text).some((f) => marks.some((m) => f.startsWith(m)))) return true;
     if (!own) return false;
     return own.some((d) => text.includes(`${d}/`) || text.includes(`${d}"`) || text.endsWith(d)) || underTree(p);
   });
@@ -100,11 +109,22 @@ function ownFolders(env = process.env) {
 
 /** The folders of the golden scenarios in the temp dir (docs/answers-03-r26.md §6): a run must not leave one. */
 function goldenFolders(temp) {
-  try {
-    return fs.readdirSync(temp).filter((n) => n.startsWith('kermach-golden-'));
-  } catch {
-    return [];
-  }
+  const list = (dir) => {
+    try {
+      return fs.readdirSync(dir);
+    } catch {
+      return [];
+    }
+  };
+  const golden = (n) => n.startsWith('kermach-golden-');
+  // The folder of a run that could not be removed, or was killed, may still have one.
+  return list(temp).flatMap((n) =>
+    RUN.test(n)
+      ? list(path.join(temp, n))
+          .filter(golden)
+          .map((g) => `${n}/${g}`)
+      : [n].filter(golden),
+  );
 }
 /** Pure: the folders that are there now and were not before. */
 function newFolders(now, before) {
@@ -112,7 +132,7 @@ function newFolders(now, before) {
   return now.filter((n) => !known.has(n));
 }
 
-module.exports = { leftovers, newFolders, ownFolders, TEMP_MARKS };
+module.exports = { leftovers, goldenFolders, newFolders, ownFolders, TEMP_MARKS };
 
 if (require.main === module) {
   const [mode, file] = process.argv.slice(2);

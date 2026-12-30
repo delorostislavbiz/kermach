@@ -1,7 +1,7 @@
 // Plugin interface v1 (docs/main-design.md §8.6), published and frozen: what a plugin may rely on. The guide for plugin
 // authors is docs/plugins-api.md. Types only, plus the key lists that test/unit/plugin-contract.test.mts holds against
 // the code: main/plugins.ts (plugin.json), main/plugin-bridge.ts (the main part and its ctx), renderer/plugin-worker.js
-// (a user plugin's host and its messages), renderer/project-page.js (the host of a built-in plugin).
+// (a user plugin's host and its messages), renderer/next/src/plugins/host.ts (the host of a built-in plugin).
 //
 // v1 is the interface of Kermach 1.1.1, unchanged. A change that breaks a v1 plugin is v2: a new `apiVersion`, a new file
 // of types, and v1 plugins keep loading as long as the app can serve them. Adding an optional field is not a change of v1.
@@ -379,7 +379,7 @@ export type PluginToWorkerKept = Assert<Same<PluginToWorker, WorkerToWindow>>;
 export type TerminalusPluginKept = Assert<Same<TerminalusPlugin, KermachPlugin>>;
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Built-in only, NOT part of v1: the host of the program's own plugins (renderer/project-page.js `makeHost`,
+// Built-in only, NOT part of v1: the host of the program's own plugins (renderer/next/src/plugins/host.ts `makeHost`,
 // `makeCaps`, `kermachPluginCore`). It runs in the project page itself, so a user plugin never gets it.
 
 /** The capabilities of docs/main-design.md §8.1, each a thin function over the page's bridge, with its answer. */
@@ -423,12 +423,18 @@ export type PageElement = object;
 export interface BuiltInHost {
   readonly id: string;
   readonly project: WindowProject;
-  /** The bottom line, the right panel, the bottom of the left panel: hidden until the plugin shows them. */
+  /** The bottom line, the right panel, the bottom of the left panel (on the screen in no theme since D-090; its lines are in the menu "..." of the right panel): hidden until the plugin shows them. */
   readonly bottom: PageElement;
   readonly right: PageElement;
   readonly side: PageElement;
   readonly terminals: () => ReadonlyArray<WindowTab>;
   readonly onTerminals: (cb: () => void) => void;
+  /**
+   * The agent of the tab on the screen, also of one started by hand in a terminal; with a page or a plain terminal there, the
+   * agent whose tab was open last. `kind` as tabs have it ('claude', 'codex', 'agent:grok'), '' when none was open yet.
+   * `onTerminals` is called when it changes.
+   */
+  readonly openAgent: () => { readonly kind: string; readonly name: string };
   readonly log: (text: string) => void;
   readonly caps: Caps;
   /** Page tabs in the shared strip and items of the "+" menu (addTab, removeTab, setTab, show, isActive, addButton, removeButton). */

@@ -191,14 +191,6 @@ function target(dir: string, now: Date, own?: string) {
   return { root, name, dir: path.join(root, name) };
 }
 
-/** The branch of a copy by its name, which is the name of its folder too. @param {string} name */
-const branchOf = (name: string) => `kermach/${name}`;
-
-/** What git ignores: files, and a folder ignored whole as one line with a slash. */
-const LIST_IGNORED = ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'];
-/** Of that list: files, not folders, and nothing from node_modules. @param {string[]} list */
-const filesOf = (list: string[]) => list.filter((f) => !f.endsWith('/') && !f.split('/').includes('node_modules'));
-
 /**
  * Files outside git that are copied: only the ignored ones (.env and the like), without node_modules; those larger than MAX_COPY_BYTES are not taken.
  * Changed and new files under git are not included here: they get into the copy through the working folder snapshot (baseOf, t1172).
@@ -206,8 +198,9 @@ const filesOf = (list: string[]) => list.filter((f) => !f.endsWith('/') && !f.sp
  * @param {string} dir @returns {Promise<string[]>} paths from the project root, with forward slashes
  */
 async function extras(dir: string): Promise<string[]> {
-  const r = await git(LIST_IGNORED, dir);
-  return r.code === 0 ? filesOf(zList(r.out)) : [];
+  const r = await git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], dir);
+  if (r.code !== 0) return [];
+  return r.out.split('\0').filter((f) => f && !f.endsWith('/') && !f.split('/').includes('node_modules'));
 }
 
 /** Files git sees as new (not under git, not in .gitignore); a nested git is one line with a slash. @param {string} dir @returns {Promise<string[]>} */
@@ -401,34 +394,6 @@ async function baseOf(
 }
 
 /**
- * Which of the files outside git a copy gets: only settings (SETTINGS), each up to 5 MB, 20 MB in total (t1065).
- * @param {string} dir the project folder @param {string[]} all
- * @returns {Promise<{ take: { f: string, marks: string[] }[], skipped: string[], total: number }>} marks: for the list of the copy (settings-marks.ts, listed)
- */
-async function pickSettings(
-  dir: string,
-  all: string[],
-): Promise<{ take: { f: string; marks: string[] }[]; skipped: string[]; total: number }> {
-  const skipped = all.filter((f) => !isBrought(f));
-  const take: { f: string; marks: string[] }[] = [];
-  let total = 0;
-  for (const f of all.filter(isBrought)) {
-    try {
-      const st = await fs.promises.stat(path.join(dir, f));
-      if (!st.isFile() || st.size > MAX_COPY_BYTES || total + st.size > MAX_TOTAL_BYTES) {
-        skipped.push(f);
-        continue;
-      }
-      take.push({ f, marks: listed(await fs.promises.readFile(path.join(dir, f), 'utf8')) });
-      total += st.size;
-    } catch {
-      skipped.push(f);
-    }
-  }
-  return { take, skipped, total };
-}
-
-/**
  * Creates a copy. The main folder does not change (except git's service data: a new branch and a record of the copy).
  * The copy is made from the working folder with unsaved edits (baseOf, t1172), not from the last commit.
  * Files outside git are copied asynchronously (fs.promises) so windows do not freeze: only settings (SETTINGS), each up to 5 MB, 20 MB in total (t1065).
@@ -460,7 +425,7 @@ async function create(
   if (head.nogit) return { error: noGitText() };
   if (head.code !== 0) return { error: i18n.t('worktree.err3', 'the project has no commits — nothing to copy from') };
   const t = target(dir, opt.now || new Date(), opt.name);
-  const branch = branchOf(t.name);
+  const branch = `kermach/${t.name}`;
   if (fs.existsSync(t.dir))
     return {
       error: i18n.t('worktree.err4', 'a copy named {name} already exists: {dir}', { name: t.name, dir: t.dir }),
@@ -489,7 +454,22 @@ async function create(
       `неотслеженных файлов ${from.untracked} — больше ${UNTRACKED_MAX}, в копию не попадают; нужные — git add в проекте до копии`,
     );
   const all = [...(await extras(dir)), ...from.settings];
-  const { take, skipped, total } = await pickSettings(dir, all);
+  const skipped = all.filter((f) => !isBrought(f));
+  const take: { f: string; marks: string[] }[] = [];
+  let total = 0;
+  for (const f of all.filter(isBrought)) {
+    try {
+      const st = await fs.promises.stat(path.join(dir, f));
+      if (!st.isFile() || st.size > MAX_COPY_BYTES || total + st.size > MAX_TOTAL_BYTES) {
+        skipped.push(f);
+        continue;
+      }
+      take.push({ f, marks: listed(await fs.promises.readFile(path.join(dir, f), 'utf8')) });
+      total += st.size;
+    } catch {
+      skipped.push(f);
+    }
+  }
   log(
     `копия ${t.dir}: файлов вне git ${all.length}, копируются настройки — ${take.length} (${mb(total)}), пропущено ${skipped.length}`,
   );
@@ -685,8 +665,8 @@ async function leftovers(dir: string, made?: string[]): Promise<string[] | null>
     inMade = madeFolders(made, [...known, ...zList(ls.out)]);
   }
   let brought: Set<string> | undefined;
-  // Does not vanish without a trace: a link (a junction to node_modules, the target stays intact) and a file identical to the one in the main project (the settings from create),
-  // with made also one that is as create brought it, when the person has changed his since. When he has none any more, the copy has the last one, and it counts.
+  // Does not vanish without a trace: a link (a junction to node_modules, the target stays intact) and a file identical to the one in the main project (the settings from create).
+  // With made also one that is as create brought it, when the person has changed his since. When he has none any more, the copy has the last one, and it counts.
   // git collapses a folder into one line (".claude/"), so we check the folder by its files, no more than 200, and beyond that we count it as vanishing.
   // Reading through fs.promises (d318): up to 200 files of 5 MB read synchronously would hold the main process.
   let budget = 200;
@@ -705,12 +685,12 @@ async function leftovers(dir: string, made?: string[]): Promise<string[] | null>
     }
     if (st.size > MAX_COPY_BYTES) return false; // create does not copy above the limit, so we do not compare with the main one and do not read into memory
     const m = path.join(main, rel);
-    const { size } = await fsp.stat(m);
     if (inMade) {
+      await fsp.stat(m); // an error when the person has no such file any more
       brought ||= await untouched(dir);
       if (brought.has(keyOf(rel.split(path.sep).join('/')))) return true;
     }
-    if (size !== st.size) return false;
+    if ((await fsp.stat(m)).size !== st.size) return false;
     const [a, b] = await Promise.all([fsp.readFile(m), fsp.readFile(p)]);
     return a.equals(b);
   };
@@ -721,14 +701,12 @@ async function leftovers(dir: string, made?: string[]): Promise<string[] | null>
       return true;
     }
   };
-  const changed = [
-    ...commits,
-    ...(await withoutBrought(
-      dir,
-      lines.filter((x) => !x.startsWith('!! ')),
-      inMade,
-    )),
-  ];
+  const changed = await withoutBrought(
+    dir,
+    lines.filter((x) => !x.startsWith('!! ')),
+    inMade,
+  );
+  changed.unshift(...commits);
   const ignored: string[] = [];
   for (const f of lines.filter((l) => l.startsWith('!! ')).map((l) => l.slice(3))) if (await lost(f)) ignored.push(f);
   // Git sees such a file as new, and it is no edit: withoutBrought is silent about it.
@@ -1115,12 +1093,6 @@ async function logOf(dir: string, what: string[]): Promise<Map<string, Set<strin
   return log.code === 0 ? writtenIn(log.out) : { error: `git log: ${failText(log)}` };
 }
 
-/**
- * writtenIn of the commits of the copy that the project does not have.
- * @param {string} dir where git runs @param {string} H the project's commit @param {string} B the copy's
- */
-const writtenBy = (dir: string, H: string, B: string) => logOf(dir, [`${H}..${B}`]);
-
 /** The files the project has under git: in its commit H and in the common base with the copy's commit B. @param {string} dir where git runs */
 async function knownTo(dir: string, H: string, B: string): Promise<Set<string> | { error: string }> {
   const known = new Set<string>();
@@ -1173,7 +1145,7 @@ async function settingsIn(
   copy: string | null,
   list: ReturnType<typeof readCarried> = copy ? readCarried(copy) : null,
 ): Promise<Settings | { error: string }> {
-  const written = await writtenBy(dir, H, B);
+  const written = await logOf(dir, [`${H}..${B}`]);
   if ('error' in written) return written;
   let recorded = [...written.keys()].filter(isSecret);
   let seen: string[] = [];
@@ -1433,7 +1405,9 @@ async function saveCopy(
     GIT_COMMITTER_EMAIL: 'copy@kermach.local',
   };
   const project = await projectOf(dir);
-  const H = await headOf(project);
+  const head = project ? await git(['rev-parse', '--verify', 'HEAD'], project) : null;
+  // The project's last commit; main-worktree/HEAD is how git names the one of the main folder in a copy.
+  const H = head?.code === 0 ? head.out.trim() : 'main-worktree/HEAD';
   const s = await settingsIn(dir, project, H, 'HEAD', dir);
   if ('error' in s) return s;
   if (s.recorded.length) return { error: recordedText(s.recorded) };
@@ -1876,14 +1850,13 @@ async function mergeCopy(
 }
 
 export {
+  MAX_COPY_BYTES,
+  MAX_TOTAL_BYTES,
   git,
   failText,
   zList,
-  LIST_IGNORED,
-  filesOf,
-  pickSettings,
   madeFolders,
-  writtenBy,
+  logOf,
   knownTo,
   settingsIn,
   snapshotsOf,
@@ -1891,12 +1864,11 @@ export {
   create,
   remove,
   extras,
-  isSettings,
+  isBrought,
   isSecret,
   writeCarried,
   target,
   copyAt,
-  branchOf,
   slug,
   leftovers,
   placeOf,
