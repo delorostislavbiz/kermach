@@ -98,10 +98,28 @@ export const workLine = (line: HTMLElement, leave: () => void): (() => void) => 
     });
     line.dataset['room'] = String(step);
   };
-  const again = () => {
-    fit();
+  const settle = () => {
     stops();
     if (of) of.isConnected && seen(of) ? show(of) : hide();
+  };
+  const again = () => {
+    fit();
+    settle();
+  };
+  // The browser tells of the sizes: the height of the line may not change now. A second row makes the work above lower, whose
+  // size has been told already, and the browser reports a "ResizeObserver loop". So a step with another height waits for a
+  // timer, and not for a frame: a hidden window has none. The other steps are taken at once.
+  let higher = 0;
+  const resized = () => {
+    const room = line.dataset['room'] ?? '';
+    const height = line.offsetHeight;
+    fit();
+    if (line.offsetHeight !== height) {
+      line.dataset['room'] = room;
+      win.clearTimeout(higher);
+      higher = win.setTimeout(again, 0);
+    }
+    settle();
   };
 
   const tipped = (e: Event) => (e.target as Element | null)?.closest<HTMLElement>('[data-tip]') ?? null;
@@ -169,12 +187,16 @@ export const workLine = (line: HTMLElement, leave: () => void): (() => void) => 
     attributes: true,
     attributeFilter: ['hidden', 'data-tip'],
   });
-  const sized = new win.ResizeObserver(again);
+  const sized = new win.ResizeObserver(resized);
   sized.observe(line);
+  // The window tells of its size before the sizes on the page are told: a second row comes in the same picture.
+  win.addEventListener('resize', again);
   again();
   return () => {
     changed.disconnect();
     sized.disconnect();
+    win.removeEventListener('resize', again);
+    win.clearTimeout(higher);
     for (const off of offs) off();
     hide();
     tip.remove();

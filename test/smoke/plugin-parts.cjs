@@ -474,6 +474,43 @@ const steps = async (p, d) => {
   check('the steps of less room, each in its turn', met.join(' ') === '0 1 2 3', met.join(' '));
   await wide(ALL);
   await work('all of the room again', STEPS[0]);
+  // The second row makes the line higher and the work above it lower. When this is done while the browser tells of the sizes,
+  // it says so in the console: "ResizeObserver loop completed with undelivered notifications". Only the width of the line
+  // changes here, so its observer is the first to know, each time.
+  await js(`void (window.smokeLoops = 0, window.addEventListener('error', (e) => {
+    if (String(e.message).includes('ResizeObserver')) window.smokeLoops += 1;
+  }))`);
+  const height = () => js("document.getElementById('bottom').offsetHeight");
+  const row = await height();
+  const rows = [];
+  for (let i = 0; i < 3; i++)
+    for (const [width, room] of [
+      [300, '4'],
+      [ALL, '0'],
+    ]) {
+      await wide(width);
+      const got = await settled(
+        () => js(AT_WORK),
+        (x) => x.room === room,
+      );
+      // The sizes after it are told with the next pictures.
+      await sleep(150);
+      rows.push(`${got.room}${(await height()) > row ? ' higher' : ''}`);
+    }
+  check('a second row comes and goes', rows.join() === '4 higher,0,4 higher,0,4 higher,0', rows.join());
+  const loops = await js('window.smokeLoops');
+  check('the second row changes no size while the sizes are told', loops === 0, `${loops} times`);
+  // The edge of the window is dragged: the row is there before the next picture, so nothing is seen cut off.
+  const dragged = (width) =>
+    js(`(() => {
+      const line = document.getElementById('bottom');
+      Object.assign(line.style, { width: '${width}px', minWidth: '${width}px' });
+      window.dispatchEvent(new Event('resize'));
+      return line.dataset.room;
+    })()`);
+  const atOnce = [await dragged(300), await dragged(ALL)].join();
+  check('the second row comes and goes with the size of the window', atOnce === '4,0', atOnce);
+  await work('all of the room once more', STEPS[0]);
 
   check('nothing went outside this computer', !outside.length, outside.join(' '));
 };
