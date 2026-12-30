@@ -20,7 +20,8 @@ const cm = require(path.join(CODEMAP, 'index.js'));
 const skips = require(path.join(CODEMAP, 'skip.js'));
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-skip-'));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+// Windows may hold the folder for a moment after the process of the map has ended.
+afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
 
 const listFile = (root: string) => path.join(root, '.kermach', 'codemap.json');
 const mapFile = (root: string) => path.join(root, '.kermach', 'codemap', 'map.jsonl');

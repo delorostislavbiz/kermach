@@ -16,7 +16,8 @@ const cm = require(path.join(CODEMAP, 'index.js'));
 const { limited, Slow, tick } = require(path.join(CODEMAP, 'limit.js'));
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-slow-'));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+// Windows may hold the folder for a moment after the process of the map has ended.
+afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
 const mapFile = (root: string) => path.join(root, '.kermach', 'codemap', 'map.jsonl');
 const put = (root: string, rel: string, text: string) => {
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
