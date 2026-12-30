@@ -21,6 +21,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+// Everything of this run goes into one temporary folder, removed when this process ends.
+require('../test/own-temp.cjs').ownTemp();
 
 const argv = process.argv.slice(2);
 const opt = (name, fallback) => {

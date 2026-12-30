@@ -7,6 +7,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync, execFileSync } = require('child_process');
+// Before test/guard.cjs is loaded: everything of this run goes into one temporary folder, removed when this process ends.
+const { ownTemp, dropOutput } = require('../own-temp.cjs');
+ownTemp();
 
 const DIR = path.join(__dirname, 'ported');
 // The shared guard of every entry point (docs/answers-03-r30.md §2). A ported check names its pipe and its folder
@@ -176,6 +179,8 @@ for (const row of todo) {
   if (runtime === 'electron-node') env.ELECTRON_RUN_AS_NODE = '1';
   Object.assign(env, guard.childOptions(env));
   fs.mkdirSync(env.KERMACH_CHECK_DIR, { recursive: true });
+  // The data of a run that failed is kept for the reader until here.
+  dropOutput(path.join(DIR, name));
   const t0 = Date.now();
   console.log(`start ${id}`);
   const watcher = watch(id);
@@ -225,7 +230,8 @@ for (const row of todo) {
   console.log(
     `${ok ? 'ok  ' : 'FAIL'} ${id}  ${Math.round((Date.now() - t0) / 1000)} s  exit ${r.status}${r.signal ? ` ${r.signal}` : ''}${timedOut ? ` (timeout after ${CHECK_MS / 1000} s)` : ''}  ${last.slice(0, 160)}${left.length ? `  [left and killed: ${left.join(', ')}]` : ''}`,
   );
-  if (!ok) {
+  if (ok) dropOutput(path.join(DIR, name));
+  else {
     // Flake policy (plan 03 §4): a check listed in test/quarantine.json gets one more run; the second run must pass.
     if (QUARANTINE.has(id) && !retried.has(id)) {
       retried.add(id);

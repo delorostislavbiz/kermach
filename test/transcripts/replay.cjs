@@ -70,10 +70,12 @@
 // not fit, or a session with no answer checked, is red.
 'use strict';
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { runSession } = require('./session.cjs');
+const { outerTemp, ownTemp } = require('../own-temp.cjs');
 const { STARTS, noSnapshot, pluginsLate, inStarts } = require('./starts.cjs');
 const { normalize, TIME, WIN_PATH } = require('./normalize.cjs');
 const { meaning, limitsLists, MAIN_CONN } = require('./meaning.cjs');
@@ -610,9 +612,11 @@ async function main() {
       return '';
     }
   };
-  const guardFile = path.join(require('os').tmpdir(), `kermach-transcript-guard-${process.pid}.json`);
+  const guardFile = path.join(o.keep ? os.tmpdir() : ownTemp(), `kermach-transcript-guard-${process.pid}.json`);
   const leftoverGuard = (mode) =>
     spawnSync(process.execPath, [path.join(WORKTREE, 'scripts', 'leftover-guard.cjs'), mode, guardFile], {
+      // It looks into the temporary folder of the machine, as in CI.
+      env: { ...process.env, TEMP: outerTemp(), TMP: outerTemp(), TMPDIR: outerTemp() },
       encoding: 'utf8',
       windowsHide: true,
     });

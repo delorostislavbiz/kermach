@@ -5,6 +5,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+// Before test/guard.cjs is loaded: everything of this run goes into one temporary folder, removed when this process ends.
+require('../own-temp.cjs').ownTemp();
 
 const ROOT = path.join(__dirname, '..', '..');
 const electron = String(require('electron'));
@@ -16,7 +18,7 @@ const guard = require('../guard.cjs');
  * @param {'project' | 'projects'} [window] the window of the probe, SMOKE_WINDOW; `projects` has one project in its list
  */
 function start(probe, look, window = 'project') {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), `kermach-${probe}-`));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-smoke-'));
   const data = path.join(base, 'data');
   const project = path.join(base, 'project');
   fs.mkdirSync(data);
