@@ -5,13 +5,14 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const agents = require('../../plugins/roadmap/agents.js');
 const board = require('../../plugins/roadmap/board.js');
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-effort-'));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+afterAll(() => removeFolder(work));
 
 let n = 0;
 /** The effort of a card as the program reads it from the file, on a board of the language. */

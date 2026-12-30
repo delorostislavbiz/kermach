@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
 import { CI, DOCUMENTS, JOBS, gate, job, ruleOf } from './ci-jobs.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -81,7 +82,7 @@ describe('the legs of the app smoke', () => {
 describe('a leg', () => {
   const dir = path.join(ROOT, 'test-results', `smoke-legs-${process.pid}`);
   const rel = path.relative(ROOT, dir).replaceAll('\\', '/');
-  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+  afterAll(() => removeFolder(dir));
   it('runs every command with its variable, keeps what each one wrote, and names the ones that failed', async () => {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'bad.cjs'), `console.log('bad says'); process.exit(3);`);

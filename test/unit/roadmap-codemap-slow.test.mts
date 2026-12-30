@@ -8,6 +8,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { asked } from '../kermach-code.ts';
 import { mapHost } from '../map-host.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 process.env['KERMACH_CODEMAP_FILE_MS'] = '1000';
 const require = createRequire(import.meta.url);
@@ -17,7 +18,7 @@ const { limited, Slow, tick } = require(path.join(CODEMAP, 'limit.js'));
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-slow-'));
 // Windows may hold the folder for a moment after the process of the map has ended.
-afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
+afterAll(() => removeFolder(work));
 const mapFile = (root: string) => path.join(root, '.kermach', 'codemap', 'map.jsonl');
 const put = (root: string, rel: string, text: string) => {
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });

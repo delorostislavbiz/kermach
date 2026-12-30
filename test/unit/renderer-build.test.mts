@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
 import { copyAppCode } from '../../build/app-files.mts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -27,7 +28,7 @@ const { CSP, rendererProblems, listFiles } = require('../../build/renderer-check
 
 describe('renderer build (Migration 05 S4)', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-renderer-build-'));
-  afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  afterAll(() => removeFolder(tmp));
 
   it('the tree has the build of renderer/next/, not older than its sources', () => {
     expect(staleRenderer(ROOT)).toBe('');

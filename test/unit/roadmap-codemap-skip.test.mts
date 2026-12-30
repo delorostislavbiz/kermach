@@ -12,6 +12,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { COMMAND, asked, commandEnv } from '../kermach-code.ts';
 import { mapHost } from '../map-host.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -21,7 +22,7 @@ const skips = require(path.join(CODEMAP, 'skip.js'));
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-skip-'));
 // Windows may hold the folder for a moment after the process of the map has ended.
-afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
+afterAll(() => removeFolder(work));
 
 const listFile = (root: string) => path.join(root, '.kermach', 'codemap.json');
 const mapFile = (root: string) => path.join(root, '.kermach', 'codemap', 'map.jsonl');

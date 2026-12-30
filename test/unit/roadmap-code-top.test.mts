@@ -8,13 +8,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { asked } from '../kermach-code.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const cm = require('../../plugins/roadmap/codemap/index.js');
 const links = require('../../plugins/roadmap/codemap/links.js');
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-top-'));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+afterAll(() => removeFolder(work));
 
 type Files = Record<string, string>;
 const mapFile = (root: string) => path.join(root, '.kermach', 'codemap', 'map.jsonl');

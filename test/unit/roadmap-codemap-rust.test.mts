@@ -9,6 +9,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { asked } from '../kermach-code.ts';
 import { mapHost } from '../map-host.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -18,7 +19,7 @@ const cm = require(path.join(CODEMAP, 'index.js'));
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-rust-'));
 // Windows may hold the folder for a moment after the process of the map has ended.
-afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
+afterAll(() => removeFolder(work));
 const mapFile = (root: string) => path.join(root, '.kermach', 'codemap', 'map.jsonl');
 
 /** A project folder with these files, and a map of them. */

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 // D-012, the working-tree rule: daemon/client.js loads daemon/protocol.js, and a process of a working tree that names
@@ -17,7 +18,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const HERE = fileURLToPath(import.meta.url);
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-entry-'));
-afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+afterAll(() => removeFolder(tmp));
 /** An app folder with or without the bundle; returns its daemon/ folder and the path of the bundle. */
 function app(name: string, installed: boolean, bundle: boolean): { dir: string; entry: string } {
   const root = installed ? path.join(tmp, name, 'resources', 'app') : path.join(tmp, name);

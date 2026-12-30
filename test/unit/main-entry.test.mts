@@ -9,12 +9,13 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DRIVER = path.join(ROOT, 'test', 'unit', 'main-entry-driver.cjs');
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-test-entry-'));
-afterAll(() => fs.rmSync(data, { recursive: true, force: true }));
+afterAll(() => removeFolder(data));
 
 type Seen = {
   order: string[];

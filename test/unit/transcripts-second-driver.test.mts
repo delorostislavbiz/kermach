@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { FirstRead } from '../../contract/ipc/settings.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const req = createRequire(import.meta.url);
 const { pageName } = req('../transcripts/page-name.cjs');
@@ -93,7 +94,7 @@ describe('second driver: a divergence', () => {
   const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'second-driver-'));
   const TMP_JSON = path.join(TMP, 'outside.json');
   fs.writeFileSync(TMP_JSON, '{}');
-  afterAll(() => fs.rmSync(TMP, { recursive: true, force: true }));
+  afterAll(() => removeFolder(TMP));
   it('"$file" in an answer that is not a file of the repository is refused, in any session', () => {
     const named = (value: unknown, more: object = {}) => {
       const answer = { lang: 'ru', dict: { $file: value, ...more } };

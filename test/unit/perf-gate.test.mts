@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -16,7 +17,7 @@ const gate = require('../../scripts/perf-gate.cjs');
 const { writeThree, writeSides } = require('../fixtures/perf-gate-rows.cjs');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'perf-gate-test-'));
-afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+afterAll(() => removeFolder(tmp));
 
 describe('perf-gate: the mode of three builds', () => {
   it('prints the verdict, the tables and the report of 1.1.1', () => {

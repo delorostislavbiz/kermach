@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
 import { copyAppCode } from '../../build/app-files.mts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -101,7 +102,7 @@ const builtTargets = (f: string): string[] =>
 
 describe("main's build in dist/main/", { timeout: 120000 }, () => {
   const staged = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-main-build-'));
-  afterAll(() => fs.rmSync(staged, { recursive: true, force: true }));
+  afterAll(() => removeFolder(staged));
 
   it('is there and not older than main/', () => {
     expect(require(path.join(ROOT, 'build', 'stale-build.cjs')).staleBuild(ROOT)).toBe('');
