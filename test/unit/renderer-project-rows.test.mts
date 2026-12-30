@@ -632,6 +632,8 @@ describe('renderer/next: the rows of the project window, played from their cases
         createElement: () => Object.assign(item(), { remove: () => {} }),
         body: { append: () => {} },
         defaultView: {
+          addEventListener: () => {},
+          removeEventListener: () => {},
           clearTimeout: () => {},
           getComputedStyle: () => ({ paddingRight: '12px' }),
           MutationObserver: Watch,
