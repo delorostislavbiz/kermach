@@ -66,6 +66,7 @@ for (const name of ['execFile', 'spawn', 'spawnSync', 'execFileSync']) {
 }
 
 const credits = require('../../plugins/credits/main.js');
+const origin = require('../../plugins/credits/origin.js');
 const projectKey = require('../../plugins/roadmap/project-key.js');
 const board = require('../../plugins/roadmap/board.js');
 const allow = require('../../plugins/roadmap/check-allow.js');
@@ -73,7 +74,8 @@ const roadmap = require('../../plugins/roadmap/main.js');
 
 const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n') : []);
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const until = (what: () => unknown) => vi.waitFor(() => expect(what()).toBeTruthy(), { timeout: 20_000, interval: 50 });
+const until = (what: () => unknown) =>
+  vi.waitFor(async () => expect(await what()).toBeTruthy(), { timeout: 20_000, interval: 50 });
 
 /** The reworks that were started: the ceiling of each. No runner is started for them, the test runs them itself. */
 let reworks: number[] = [];
@@ -260,6 +262,14 @@ const openPanel = (p: Project) => {
 const waitOf = async (w: any) => (await w.handle('board')).creditJobs.t1.wait;
 /** What is kept of the jobs that were sent goes away, as if it was never kept: only the spending journal is left. */
 const onlyJournal = (p: Project) => fs.rmSync(path.join(p.data, 'credits', 'sent'), { recursive: true });
+/** The job is kept with what its file says now, as after a press of the person. */
+const keep = (p: Project) => origin.accept(p.dir, p.data, credits.get(p.dir, 'c1'), 0);
+/** What the spending journal says of the job. */
+const byJournal = async (p: Project, dir = p.dir) => {
+  await origin.look(p.data);
+  const j = credits.get(p.dir, 'c1');
+  return { known: origin.known(dir, p.data, j), passed: origin.passed(dir, p.data, j, 0) };
+};
 
 // divergence: D-097 (the texts of the card)
 describe('a job that came with the folder', { timeout: 60_000 }, () => {
@@ -271,13 +281,12 @@ describe('a job that came with the folder', { timeout: 60_000 }, () => {
   });
 
   it.each(['в работе', 'ждёт ответа'])(
-    'is shown as waiting in a panel that was open before the jobs were looked at, the card is "%s"',
+    'is shown as waiting in a panel that is open, the card is "%s"',
     async (status) => {
       const p = newProject(status);
       foreign(p);
       const w = openWindow(p);
-      expect(await waitOf(w)).toBeFalsy();
-      await until(() => w.boards.some((b) => b.creditJobs.t1?.wait?.why === 'origin'));
+      await until(async () => (await waitOf(w))?.why === 'origin');
     },
   );
 
@@ -363,39 +372,30 @@ describe('a job that was sent from this computer', { timeout: 90_000 }, () => {
     },
   );
 
-  it('is known by the spending journal if nothing else is kept of it', async () => {
+  it('waits for the person if only the spending journal has it', async () => {
+    const p = newProject('в работе');
+    credits.add(p.dir, { title: 'job', kind: 'агент', budget: '3' });
+    expect((await run(p)).status).toBe('прошло');
+    onlyJournal(p);
+    credits.patchHead(jobFile(p), { card: 't1', budget: '900' });
+    const w = await openAndLook(p);
+    nothingStarted(p);
+    const wait = await waitOf(w);
+    expect(wait).toMatchObject({ why: 'origin', budget: '900' });
+    // After the press all goes on as it did.
+    expect(await w.handle('creditsGo', 't1', 'c1', wait.seen)).toEqual({ ok: true });
+    await until(() => reworks.length === 1);
+    expect(lines(CHECKED)).toEqual([head(p).copy]);
+  });
+
+  it('is still shown as one of this computer by the spending journal, but nothing goes on by it', async () => {
     const p = await sentAndDone();
     onlyJournal(p);
     // More turns after it than one look at the end of the journal takes.
     const file = path.join(p.data, 'credits', 'journal.jsonl');
     const row = { at: Date.now(), project: p.dir, session: 'x', model: 'm'.repeat(1000), cost: 0, kind: 'success' };
     fs.appendFileSync(file, `${JSON.stringify(row)}\n`.repeat(5000));
-    openWindow(p);
-    await until(() => reworks.length === 1);
-    expect(lines(CHECKED)).toEqual([head(p).copy]);
-  });
-
-  it('does not wait for the person while the journal is read for the first time', async () => {
-    const p = await sentAndDone();
-    onlyJournal(p);
-    let read = () => {};
-    const held = new Promise<void>((r) => (read = r));
-    const real = fs.createReadStream;
-    const spy = vi.spyOn(fs, 'createReadStream').mockImplementation(((...a: Parameters<typeof real>) =>
-      (async function* () {
-        await held;
-        yield* real(...a);
-      })()) as any);
-    try {
-      const w = openWindow(p);
-      await until(() => spy.mock.calls.length === 1);
-      expect(await waitOf(w)).toBeFalsy();
-      read();
-      await until(() => reworks.length === 1);
-    } finally {
-      read();
-      spy.mockRestore();
-    }
+    expect(await byJournal(p)).toEqual({ known: true, passed: false });
   });
 
   it.runIf(process.platform === 'win32')('is known by the journal through a link to the folder', async () => {
@@ -403,8 +403,7 @@ describe('a job that was sent from this computer', { timeout: 90_000 }, () => {
     onlyJournal(p);
     const link = path.join(work, `link${made}`);
     fs.symlinkSync(p.dir, link, 'junction');
-    openWindow(p, link);
-    await until(() => reworks.length === 1);
+    expect((await byJournal(p, link)).known).toBe(true);
   });
 
   it.each([
@@ -417,6 +416,7 @@ describe('a job that was sent from this computer', { timeout: 90_000 }, () => {
     onlyJournal(p);
     const file = path.join(p.data, 'credits', 'journal.jsonl');
     fs.writeFileSync(file, `${JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ...ch })}\n`);
+    expect(await byJournal(p)).toEqual({ known: false, passed: false });
     const w = await openAndLook(p);
     nothingStarted(p);
     expect((await waitOf(w)).why).toBe('origin');
@@ -672,9 +672,9 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
   describe.each(FOLDERS)('%s', (_what, make) => {
     it('is not the copy of a job that ran here: the card waits', async () => {
       const p = await sentAndDone();
-      onlyJournal(p);
       const copy = make(p);
       credits.patchHead(jobFile(p), { copy });
+      keep(p);
       places = [];
       const w = await openAndLook(p);
       nothingStarted(p);
@@ -689,7 +689,12 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
       const rec = { sid: '', started: Date.now() - 1000, tries: 1, agent: 'claude', credits: 'c1', copy };
       p.bag = { runs: { [projectKey.keyOf(p.dir)]: { t1: rec } } };
       places = [];
-      openWindow(p);
+      const w = openWindow(p);
+      // Such a "done" is not one of this computer: the checker waits for the press, and then does not look there either.
+      await until(async () => (await w.handle('board')).firstSight.t1);
+      expect([statusOf(p), lines(CHECKED)]).toEqual(['готово', []]);
+      untouched(copy);
+      expect(await w.handle('firstCheck', 't1')).toEqual({ ok: true });
       await until(() => statusOf(p) === 'ждёт ответа');
       expect({ checked: lines(CHECKED), reworks }).toEqual({ checked: [], reworks: [] });
       untouched(copy);
@@ -800,15 +805,15 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
 
   // The system may open another folder by such a path than the one its text says: the text goes no further than the question.
   it.each([
-    ['known by the journal', false],
+    ['that is kept', false],
     ['that the person lets go on', true],
   ])('is used by the name git has for it, not as the file has it: a job %s', async (_what, press) => {
     const p = await sentAndDone();
     const { copy } = head(p);
-    if (!press) onlyJournal(p);
     fs.mkdirSync(path.join(path.dirname(copy), 'x'));
     const written = [path.dirname(copy), 'x', '..', path.basename(copy)].join(path.sep);
     credits.patchHead(jobFile(p), { copy: written });
+    if (!press) keep(p);
     places = [];
     if (press) {
       const w = await openAndLook(p);
@@ -842,7 +847,6 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
   it.skipIf(process.platform === 'win32')('is the one the system opens, not the one the text says', async () => {
     const p = await sentAndDone();
     const { copy } = head(p);
-    onlyJournal(p);
     const [copies, name] = [path.basename(path.dirname(copy)), path.basename(copy)];
     fs.mkdirSync(path.join(p.dir, 'assets', 'a', 'b'), { recursive: true });
     fs.symlinkSync(path.join(p.dir, 'assets', 'a', 'b'), path.join(p.dir, 'link'));
@@ -850,6 +854,7 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
     const written = `${p.dir}/link/../../${copies}/${name}`;
     expect([path.resolve(written), fs.realpathSync.native(written)]).toEqual([copy, other]);
     credits.patchHead(jobFile(p), { copy: written });
+    keep(p);
     places = [];
     const w = await openAndLook(p);
     nothingStarted(p);
@@ -886,7 +891,6 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
       const sync = ['readFileSync', 'statSync', 'lstatSync', 'openSync', 'readdirSync', 'existsSync'];
       for (const name of sync) watch(fs, name);
       for (const name of ['stat', 'lstat', 'access', 'realpath', 'readFile']) watch(fs.promises, name);
-      onlyJournal(p);
       places = [];
       for (const copy of ['//server/share/copy', '\\\\server\\share\\copy']) {
         credits.patchHead(jobFile(p), { copy });
@@ -895,6 +899,7 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
         for (const act of ['diff', 'accept', 'reject']) expect(await panel.handle(act, 'c1')).toHaveProperty('error');
         expect(await panel.handle('redo', 'c1', 'x')).toHaveProperty('error');
       }
+      keep(p);
       const w = await openAndLook(p);
       nothingStarted(p);
       expect((await waitOf(w)).why).toBe('copy');

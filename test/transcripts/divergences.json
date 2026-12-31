@@ -30626,5 +30626,67 @@
         "[<pid>] вызов projects:enableHistory: данные не по договору ([0]: Expected string) — обработан как пришёл"
       ]
     }
+  },
+  {
+    "id": "D-105",
+    "session": "agents",
+    "gitFirst": ["-c", "core.fsmonitor=false"]
+  },
+  {
+    "id": "D-105",
+    "session": "crooked-ipc",
+    "gitFirst": ["-c", "core.fsmonitor=false"]
+  },
+  {
+    "id": "D-105",
+    "session": "plugins",
+    "gitFirst": ["-c", "core.fsmonitor=false"]
+  },
+  {
+    "id": "D-105",
+    "session": "project-three-tabs",
+    "gitFirst": ["-c", "core.fsmonitor=false"]
+  },
+  {
+    "id": "D-105",
+    "session": "projects-window",
+    "gitFirst": ["-c", "core.fsmonitor=false"]
+  },
+  {
+    "id": "D-105",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "change": {
+      "field": "dict",
+      "keys": {
+        "roadmap.first.text": {
+          "from": "Картка була готова ще до того, як цей проєкт уперше відкрили на цьому комп’ютері, тому Kermach не почав перевірку сам. Якщо перевірка потрібна, натисніть «Перевірити»: перевіряє Claude, і це витрачає ваші ліміти.",
+          "to": "Картку закінчили в іншому місці або ще до того, як цей проєкт уперше відкрили на цьому комп’ютері, тому Kermach не почав перевірку сам. Якщо перевірка потрібна, натисніть «Перевірити»: перевіряє Claude, і це витрачає ваші ліміти."
+        }
+      }
+    }
+  },
+  {
+    "id": "D-105",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "roadmap.chk.all.passed",
+      "keys": {
+        "roadmap.chk.res.press": "Картка прийшла вже готовою: її закінчили в іншому місці. Команду перевірки програма запустить, лише коли ви скажете.",
+        "roadmap.chk.go": "Перевірити",
+        "roadmap.chk.goAll": "Перевірити · {n}",
+        "roadmap.chk.goTitle": "Запустити команди перевірки всіх карток, які на це чекають: {ids}",
+        "roadmap.chk.mark.press": "натисніть «Перевірити»",
+        "roadmap.chk.all.press": "Загальної перевірки проєкту ще не було: частину карток фази закінчили не тут, тому вона почнеться, лише коли ви скажете."
+      }
+    }
   }
 ]

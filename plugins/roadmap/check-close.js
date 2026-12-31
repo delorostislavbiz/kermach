@@ -37,19 +37,22 @@ const FRESH_MS = 20;
 
 /**
  * @typedef {{ line: string, print: string, st: 'passed' | 'failed', code: number, out: string, at: string }} Last
- * @typedef {{ open?: string, since?: number, fails?: number, red?: string, near?: string, last?: Last, ok?: import('./check-past.js').Ok, past?: import('./check-past.js').Past[], back?: import('./check-past.js').Back[], stop?: { at: number, text: string, by: string }, consent?: boolean, root?: string }} Rec
+ * @typedef {{ open?: string, since?: number, fails?: number, red?: string, near?: string, last?: Last, ok?: import('./check-past.js').Ok, past?: import('./check-past.js').Past[], back?: import('./check-past.js').Back[], stop?: { at: number, text: string, by: string }, consent?: boolean, root?: string, go?: string, mine?: boolean }} Rec
  * open: the card was seen here not done, with this command (the last one it had since it left the queue), so its "done" is for us to judge; since: the launch of the agent that fails belongs to;
  * red: the "done" that was counted and still stands in the file, the card has not been returned yet; near: the "done" whose red check had a neighbour at work and was not counted, "+" once the card has left it; last: the last answer of the command and the files it was about;
  * ok: which "done" is accepted, and by whom ("program", "none": there is no command, "person"); past: the "done" that were accepted and are not in the file now, back: the ones whose card was taken back into work (check-past.js); stop: close has given the card to the person;
+ * go: the "done" (keyOf) a person has let the command run for here, or has asked for again: a "done" from elsewhere waits for that;
  * consent: the card waits only because nobody has approved the command; root: the "done" is to be judged in this copy of the project: close was called there, or the person repeats the check that went there.
- * @typedef {{ key: string, st: string, at: string, code?: number, out?: string, why?: string, skip?: string }} PhaseRec
- * The check of the whole project for a phase: key is the command and the "done" it was about; st: passed, failed, timeout, start (the command did not start) or wait (there was none yet); skip: the person accepts these "done" without it.
+ * @typedef {{ key: string, st: string, at: string, code?: number, out?: string, why?: string, skip?: string, go?: string }} PhaseRec
+ * The check of the whole project for a phase: key is the command and the "done" it was about; st: passed, failed, timeout, start (the command did not start) or wait (there was none yet); skip: the person accepts these "done" without it; go: the key a person has let the command run for.
  * @typedef {{ last?: { line: string, print: string, st: string, code: number, out: string, at: string }, told?: string }} Whole
  * last: the last answer of that command and the files it was about; told: which news of it was told last.
  * @typedef {{ st: 'passed' | 'failed' | 'timeout' | 'start', why: '' | 'noFile' | 'program' | 'helper' | 'lost', line: string, code: number, out: string, at: string, root?: string, asks?: boolean, job?: string }} Shown
  * st start: the command did not start, which says nothing of the work; root: the copy of the project it ran in; asks: the card waits for the person because of this answer;
  * job: the job on credits that has made the work in root and did not pass because of this answer.
- * @typedef {{ project: string, since: number, cards: Record<string, Rec>, shown?: Record<string, Shown>, phases?: Record<string, PhaseRec>, whole?: Whole }} Store
+ * @typedef {{ project: string, since: number, cards: Record<string, Rec>, shown?: Record<string, Shown>, phases?: Record<string, PhaseRec>, whole?: Whole, here?: Record<string, string>, judge?: Record<string, string> }} Store
+ * here: the "done" (hereOf) that was written on this computer: by kermach roadmap close, by the person or by the program after a job of this computer.
+ * judge: the "done" (hereOf) the person has given to the checker agent. mine: the card waits for the person after work that was done here.
  * @typedef {{ id: string, status: string, closed: string, check_run: string, check_heavy: boolean }} Card
  * @typedef {{ st: 'green', by: string, line: string, head: string, same: boolean } | { st: 'red', why: '' | 'timeout' | 'noFile', line: string, code: number, out: string, head: string, n: number, last: boolean, same: boolean, near: string[] }
  *   | { st: 'wait', why: string, text: string, head: string } | { st: 'stopped' }} Outcome
@@ -179,6 +182,8 @@ function together(a, b) {
   }
   const out = { ...a, ...b, project: a.project, since: a.since && b.since ? Math.min(a.since, b.since) : a.since || b.since, cards };
   if (a.shown) out.shown = { ...a.shown, ...b.shown };
+  if (a.here) out.here = { ...a.here, ...b.here };
+  if (a.judge) out.judge = { ...a.judge, ...b.judge };
   if (a.phases) {
     const phases = out.phases = { ...a.phases, ...b.phases };
     for (const [id, { skip }] of Object.entries(a.phases)) if (skip && !phases[id].skip) phases[id] = { ...phases[id], skip };
@@ -364,12 +369,14 @@ function look(dataDir, project, b, launched) {
       // close writes its record (stop) before the status.
       const waits = c.status === 'ждёт ответа' || !!(r && r.stop);
       // It has left the "done" that was counted: the next one is another one, even with the same "closed".
-      if (!r || r.open !== open || r.ok || (r.past || []).some((x) => x.closed === (c.closed || '')) || (r.back && checkPast.again(r, c, board.mtimeOf(path.join(dir, c.file)))) || r.red || (r.near && r.near !== '+') || (!waits && r.consent) || (!r.consent && r.root)) {
+      if (!r || r.open !== open || r.ok || (r.past || []).some((x) => x.closed === (c.closed || '')) || (r.back && checkPast.again(r, c, board.mtimeOf(path.join(dir, c.file)))) || r.red || (r.near && r.near !== '+') || (!waits && (r.consent || r.mine)) || (!r.consent && r.root) || r.go) {
         ch[c.id] = (x) => {
-          const now = x.ok || x.past || x.back ? nowOf(c) : null;
+          const now = x.ok || x.past || x.back || x.go ? nowOf(c) : null;
           // It may be done again by now, and then the next look sees it.
-          const { red: _r, near, consent, root, ...rest } = now && now.card && !(now.card.status === 'готово' && accepted(x, now.card)) ? checkPast.away(x, now) : x;
-          return { ...rest, open, ...(near ? { near: '+' } : {}), ...(waits && consent ? { consent, ...(root ? { root } : {}) } : {}) };
+          const { red: _r, near, consent, root, go, mine, ...rest } = now && now.card && !(now.card.status === 'готово' && accepted(x, now.card)) ? checkPast.away(x, now) : x;
+          // The board may have been read before the person said so.
+          const stays = go && now && now.card && now.card.status === 'готово' && keyOf(now.card) === go;
+          return { ...rest, open, ...(stays ? { go } : {}), ...(near ? { near: '+' } : {}), ...(waits && mine ? { mine } : {}), ...(waits && consent ? { consent, ...(root ? { root } : {}) } : {}) };
         };
       }
       continue;
@@ -377,7 +384,7 @@ function look(dataDir, project, b, launched) {
     const ok = checkPast.okOf(r, c);
     if (ok) {
       // It has come back with its branch.
-      if (ok !== (r && r.ok)) ch[c.id] = ({ red: _r, near: _n, consent: _c, root: _p, ...x }) => checkPast.put({ ...x, open: c.check_run || '' }, ok, () => nowOf(c));
+      if (ok !== (r && r.ok)) ch[c.id] = ({ red: _r, near: _n, consent: _c, root: _p, go: _g, ...x }) => checkPast.put({ ...x, open: c.check_run || '' }, ok, () => nowOf(c));
       continue;
     }
     // Perhaps git has brought it back: it is asked before the command runs.
@@ -395,6 +402,7 @@ function look(dataDir, project, b, launched) {
       else if (Object.keys(r).some((k) => k !== 'past' && k !== 'back')) ch[id] = (x) => { const { past, back } = checkPast.away(x, { card: null, blobs: [] }); return { ...(past ? { past } : {}), ...(back ? { back } : {}) }; };
     }
   }
+  notDone(dataDir, project, b.cards.filter((c) => c.status !== 'готово').map((c) => c.id));
   if (Object.keys(ch).length || (!s.since && b.cards.length)) try { change(dataDir, project, (now) => Object.fromEntries(Object.entries(ch).map(([id, fn]) => [id, fn && fn(now.cards[id] || {})]))); } catch { /* kept in memory */ }
   forgetShown(dataDir, project, b);
   return out;
@@ -412,8 +420,96 @@ function forgetShown(dataDir, project, b) {
   if (over.length) reshow(dataDir, project, (all) => { for (const id of over) { const x = all[id]; if (x && byId.has(id)) all[id] = { ...x, asks: false }; else delete all[id]; } });
 }
 
+/** These cards have left "done", or the work is not accepted: the next "done" is another one, even with the same "closed". @param {string} dataDir @param {string} project @param {string[]} ids @param {boolean} [any] whatever stands in the card */
+function notDone(dataDir, project, ids, any = false) {
+  const had = read(dataDir, project);
+  const out = ids.filter((id) => (had.here || {})[id] || (had.judge || {})[id]);
+  if (!out.length) return;
+  // The board may have been read before the card was closed.
+  const left = (/** @type {string} */ id) => any || (board.oneCard(project, id) || {}).status !== 'готово';
+  const gone = out.filter(left);
+  // Looked at once more under the lock: close may have written "done" and its mark meanwhile.
+  if (gone.length) try { change(dataDir, project, (s) => { for (const id of gone.filter(left)) for (const m of [s.here, s.judge]) if (m) delete m[id]; return {}; }); } catch { /* next time */ }
+}
+
 /** Which "done" it is. @param {Card} c */
 const markOf = (c) => c.closed || '-';
+/** Which "done" with which command. @param {Card} c */
+const keyOf = (c) => `${markOf(c)}|${c.check_run || ''}`;
+
+/** The person has let the command run for this "done". @param {string} dataDir @param {string} project @param {Card} c as its work is judged */
+const letGo = (dataDir, project, c) => (read(dataDir, project).cards[c.id] || {}).go === keyOf(c);
+
+/**
+ * This "done" is not judged by itself: it was finished elsewhere, and nobody here has asked for it. An approved command is then run only when the person says so.
+ * @param {string} dataDir @param {string} project @param {Card} c as its work is judged @param {boolean} worked it was finished here (isHere, tabHere)
+ */
+function waitsPress(dataDir, project, c, worked) {
+  return !worked && waitsFor(dataDir, project, c) === 'press';
+}
+/**
+ * The verdict on the command of a card (check-allow.js), and whether the card had one when it was seen at work: without it the person is asked too.
+ * If the program has started its agent, the command kept from then is what counts.
+ * @param {string} dataDir @param {string} project @param {Card} c @param {string} root @returns {import('./check-allow.js').Verdict}
+ */
+function verdictOf(dataDir, project, c, root) {
+  const v = checkAllow.verdict(dataDir, project, c, root);
+  const { open } = v.st === 'none' ? read(dataDir, project, true).cards[c.id] || {} : {};
+  return open && !checkAllow.keeps(dataDir, project, c.id) ? { ...v, st: 'changed', was: open } : v;
+}
+/**
+ * What a "done" that was finished elsewhere waits for: press: the person starts its check; ask: nobody here has approved its command. Its file stays as it is meanwhile.
+ * '' for nothing. @param {string} dataDir @param {string} project @param {Card} c as its work is judged @param {string} [root] the folder of the work, if it is known @returns {'press' | 'ask' | ''}
+ */
+function waitsFor(dataDir, project, c, root = '') {
+  if (!held(dataDir, project, c)) return '';
+  const v = verdictOf(dataDir, project, c, root || (read(dataDir, project).cards[c.id] || {}).root || project);
+  if (v.st === 'none') return '';
+  if (v.st !== 'ok' && !v.later) return 'ask';
+  return letGo(dataDir, project, c) ? '' : 'press';
+}
+
+/** Which "done" with which command, and without a time also with which report. @param {Card & { fields?: Record<string, string> }} c the card as the board has it */
+const hereOf = (c) => (c.closed ? keyOf(c) : `${keyOf(c)}|${crypto.createHash('sha1').update(String((c.fields || {}).done || '').trim()).digest('hex')}`);
+/** The disk may refuse to keep it: the card then waits for the person. @param {'here' | 'judge'} what */
+const marker = (what) => (/** @type {string} */ dataDir, /** @type {string} */ project, /** @type {Card} */ c) => {
+  try { change(dataDir, project, (s) => { s[what] = { ...s[what], [c.id]: hereOf(c) }; return {}; }); } catch { /* see above */ }
+};
+/** The "done" that stands in the card was written on this computer, about work that was done here. */
+const closedHere = marker('here');
+/** The person gives this "done" to the checker agent. */
+const letJudge = marker('judge');
+/** Something holds in the project; what holds in it holds in its copy too. @param {string} project @param {(home: string) => boolean} fn */
+const inHomes = (project, fn) => fn(project) || (projectKey.linked(project) && fn(projectKey.mainOf(project)));
+/** This "done" was written on this computer. @param {string} dataDir @param {string} project @param {Card} c */
+const isHere = (dataDir, project, c) => inHomes(project, (p) => {
+  const says = (/** @type {Store} */ s) => (s.here || {})[c.id] === hereOf(c);
+  // close is another process: it may have written the mark a moment ago.
+  return says(read(dataDir, p)) || says(read(dataDir, p, true));
+});
+/** The same, or its command has passed here. @param {string} dataDir @param {string} project @param {Card} c */
+const finishedHere = (dataDir, project, c) => isHere(dataDir, project, c) || inHomes(project, (p) => { const ok = checkPast.okOf(read(dataDir, p).cards[c.id], c); return !!ok && ok.by !== 'none'; });
+/** The checker agent may start for this "done" by itself. @param {string} dataDir @param {string} project @param {Card} c */
+const mayJudge = (dataDir, project, c) => isHere(dataDir, project, c) || (read(dataDir, project).judge || {})[c.id] === hereOf(c);
+
+/** What the daemon has told of the tabs (ctx.terminals), and when it was asked. @typedef {{ tabs?: any[], waiting?: any[], moved?: any, error?: string }} Tabs @typedef {{ list: Tabs, asked: number }} Told */
+/**
+ * The tab of the agent of this card is alive now. null: it is not known yet, since the daemon has not told the tabs, still brings this one back, or was asked before the launch.
+ * A record of the main session (solo) names no agent of the card: it is made from the status in the file.
+ * @param {Record<string, any>} recs the launch records @param {string} id @param {Told | null} [told] @returns {boolean | null}
+ */
+function tabHere(recs, id, told) {
+  const r = recs[id];
+  if (!r || r.gone || r.solo || !r.sid) return false;
+  // The tab was given to another card later; the cards of one batch share theirs.
+  if (Object.keys(recs).some((o) => { const x = recs[o]; return o !== id && x && x.sid === r.sid && !x.gone && !x.solo && x.started > r.started && !(Array.isArray(x.batch) && x.batch.includes(id)); })) return false;
+  const list = told && told.list;
+  if (!told || !list || !Array.isArray(list.tabs) || r.started >= told.asked) return null;
+  const sid = list.moved && typeof list.moved === 'object' && Object.hasOwn(list.moved, r.sid) ? String(list.moved[r.sid]) : r.sid;
+  const t = list.tabs.find((x) => x.sid === sid) || (r.title ? list.tabs.find((x) => x.kind === r.kind && x.ownTitle === r.title) : undefined);
+  if (t) return t.alive !== false;
+  return (list.waiting || []).map(String).includes(sid) ? null : false;
+}
 
 /** This "done" is accepted. @param {string} dataDir @param {string} project @param {{ id: string, check_run?: string }} c @param {string} closed @param {string} by */
 const accept = (dataDir, project, c, closed, by) => (!c.check_run && !read(dataDir, project, true).cards[c.id]) || patch(dataDir, project, c.id, ({ last, open, since, ok, past, back }) => checkPast.put({
@@ -513,13 +609,9 @@ async function settle(o) {
   await returned(dataDir, project, card);
   // close may have accepted it a moment ago.
   if (card.status === 'готово' && accepted(read(dataDir, project, true).cards[card.id], card)) return { st: 'green', by: 'kept', line: card.check_run, head: '', same: true };
-  let v = checkAllow.verdict(dataDir, project, card, root);
+  const v = verdictOf(dataDir, project, card, root);
+  if (v.st === 'none') return { st: 'green', by: 'none', line: '', head: '', same: false };
   const { open } = read(dataDir, project, true).cards[card.id] || {};
-  if (v.st === 'none') {
-    // It had a command when it was seen at work. If the program has started its agent, the command kept from then is what counts.
-    if (!open || checkAllow.keeps(dataDir, project, card.id)) return { st: 'green', by: 'none', line: '', head: '', same: false };
-    v = { ...v, st: 'changed', was: open };
-  }
   unaccept(dataDir, project, card.id);
   await sure(dataDir, project);
   // Perhaps no window has seen this card yet: from now on its "done" is for us to judge.
@@ -630,7 +722,7 @@ async function close(o) {
   if (after) return after;
   const no = say('notClosed', lang, { id: card.id });
   // A card that was done all the time: what was accepted is not true any more.
-  if (r.st !== 'stopped') for (const p of copy ? [project, copy] : [project]) unaccept(dataDir, p, card.id, true);
+  if (r.st !== 'stopped') for (const p of copy ? [project, copy] : [project]) { unaccept(dataDir, p, card.id, true); notDone(dataDir, p, [card.id], true); }
   if (r.st === 'stopped') return { ok: false, text: `${no}${say('lost', lang, { line: short(card.check_run) })}`, head: '', status: '' };
   if (r.st === 'red') {
     const out = r.out ? `\n${say('output', lang)}\n${r.out}` : '';
@@ -643,7 +735,7 @@ async function close(o) {
 /** Close gives the card to the person, and the red checks are counted anew. @param {string} dataDir @param {string} project @param {string} id @param {string} text @param {string} by @param {string} [root] the copy of the project it was called in */
 const stopped = (dataDir, project, id, text, by, root = '') => {
   patch(dataDir, project, id, ({ consent: _c, root: _r, ...r }) => ({
-    ...r, fails: 0, stop: { at: Date.now(), text, by }, ...(by === 'consent' ? { consent: true, ...(root ? { root } : {}) } : {}),
+    ...r, fails: 0, mine: true, stop: { at: Date.now(), text, by }, ...(by === 'consent' ? { consent: true, ...(root ? { root } : {}) } : {}),
   }));
   if (by !== 'consent') asked(dataDir, project, id);
 };
@@ -661,4 +753,4 @@ async function isCopy(project, dir) {
   return !!a && !!b && projectKey.same(a.trim(), b.trim());
 }
 
-module.exports = { change, held, damage, byPerson, any, look, sure, accept, accepted, okOf: checkPast.okOf, nearOf, markOf, settle, close, passed, printOf, isCopy, question, startWhy, redText, whatOf, say, tail, patch, read, shownOf, asked, repeatable, ran, jobStarts };
+module.exports = { change, held, damage, byPerson, any, look, sure, accept, accepted, okOf: checkPast.okOf, nearOf, markOf, keyOf, hereOf, letGo, waitsPress, waitsFor, verdictOf, closedHere, letJudge, isHere, finishedHere, mayJudge, tabHere, settle, close, passed, printOf, isCopy, question, startWhy, redText, whatOf, say, tail, patch, read, shownOf, asked, repeatable, ran, jobStarts };

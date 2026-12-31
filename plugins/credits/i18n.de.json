@@ -185,5 +185,9 @@
   "credits.former": "Im Projektordner war eingeschaltet: {what}. Diese Einstellungen liegen jetzt auf diesem Computer und sind aus. Schalten Sie sie bei Bedarf wieder ein.",
   "credits.topupName": "„Rest aufbrauchen“",
   "credits.batchAgentsName": "„Karten-Agenten dürfen Stapel senden“",
-  "credits.busyUnknown": "{id} läuft bereits (Prozess {pid}): Windows hat nicht gemeldet, wann dieser Prozess gestartet wurde, daher gilt die Aufgabe als noch laufend — ein zweiter Start würde doppelt bezahlt. Warten Sie eine Minute und versuchen Sie es erneut; hängt die Aufgabe, drücken Sie „Stopp“: der Prozess bleibt unberührt, die Aufgabe ist nicht mehr „läuft“"
+  "credits.busyUnknown": "{id} läuft bereits (Prozess {pid}): Windows hat nicht gemeldet, wann dieser Prozess gestartet wurde, daher gilt die Aufgabe als noch laufend — ein zweiter Start würde doppelt bezahlt. Warten Sie eine Minute und versuchen Sie es erneut; hängt die Aufgabe, drücken Sie „Stopp“: der Prozess bleibt unberührt, die Aufgabe ist nicht mehr „läuft“",
+  "credits.waits": "Wartet auf Sie: Der Auftrag kam mit dem Projektordner, oder ein Agent hat ihn eingereiht oder geändert. Er startet erst, wenn Sie „Starten“ drücken.",
+  "credits.waitsCheck": "Prüfung: {c}",
+  "credits.waitsAllow": "erlaubte Befehle: {c}",
+  "credits.waitsBudget": "Limit: ${b}"
 }

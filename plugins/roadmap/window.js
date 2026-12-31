@@ -216,6 +216,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .ph .n { flex: 1 1 0; }
     #plugin-roadmap-panel .ph .grow { display: none; }
     #plugin-roadmap-panel .ph .seln { color: var(--rm-info); flex-shrink: 0; font-size: 11.5px; }
+    #plugin-roadmap-panel .wnote .btn { margin-left: 6px; }
     #plugin-roadmap-panel .wnote { padding: 0 12px 6px; font-size: 11.5px; line-height: 16px; color: var(--rm-warn); overflow-wrap: anywhere; }
     #plugin-roadmap-panel .wave { margin: 2px 8px 4px; padding: 5px 8px; border-radius: 5px; background: color-mix(in srgb, var(--rm-info) 8%, transparent); display: flex; flex-direction: column; gap: 3px; }
     #plugin-roadmap-panel .wave .wl { display: flex; align-items: center; gap: 6px; white-space: nowrap; min-height: 22px; }
@@ -290,6 +291,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .crform select, #plugin-roadmap-panel .crform input, #plugin-roadmap-panel .rcrd select, #plugin-roadmap-panel .rcrd input[type=text] { height: 24px; background: var(--bg, transparent); color: var(--text); border: 1px solid var(--line, rgba(141,145,165,.3)); border-radius: 4px; font: inherit; font-size: 12px; }
     #plugin-roadmap-panel .crform input, #plugin-roadmap-panel .rcrd input[type=text] { width: 64px; padding: 0 6px; }
     #plugin-roadmap-panel .crform .tx, #plugin-roadmap-panel .rcrd .tx { color: var(--muted); font-size: 11.5px; line-height: 16px; }
+    #plugin-roadmap-panel .crform [data-cr="check"] { min-width: 0; overflow-wrap: anywhere; }
     #plugin-roadmap-panel .crform .err, #plugin-roadmap-panel .rcrd .err { color: var(--rm-bad); font-size: 11.5px; }
     #plugin-roadmap-panel .rcrd { flex: 1; min-height: 0; overflow: auto; padding: 8px 8px 12px; display: flex; flex-direction: column; gap: 10px; }
     #plugin-roadmap-panel .rcrd .ttl { font-weight: 600; color: var(--text); }
@@ -1079,7 +1081,7 @@ function roadmapSetup(host) {
     wrong: last.decisions.filter(isWrong).length,
   });
   const bvStart = () => {
-    bv = w.kermachRoadmapView({ body, esc, got, chevron, lasted, when, crBadge, cardRow, phDone, phStatus, phaseWord, statusWord, HEALTH, sumWord, cutLine, checkLine, phaseCheck: (/** @type {any} */ f) => (allCheck(f) ? ckAll.row(allCheck(f)) : ''), checkMark: (/** @type {string} */ code) => (w.kermachCheckForm ? w.kermachCheckForm.mark(code) : null), waveLine, bgHtml, materials, useRows, warnings, api,
+    bv = w.kermachRoadmapView({ body, esc, got, chevron, lasted, when, crBadge, cardRow, phDone, phStatus, phaseWord, statusWord, HEALTH, sumWord, cutLine, checkLine, phaseCheck: (/** @type {any} */ f) => (allCheck(f) ? ckAll.row(allCheck(f), f.id) : ''), checkMark: (/** @type {string} */ code) => (w.kermachCheckForm ? w.kermachCheckForm.mark(code) : null), waveLine, bgHtml, materials, useRows, warnings, api,
       healthWord: (/** @type {string[]} */ h) => T(`health.${h[1]}`, h[2]),
       settings: settingsHtml, draw: () => draw(), openInbox: () => openInbox(), newcard: () => newcardRun(), log: (/** @type {string} */ m) => host.log(m), untoldHint,
       note: (/** @type {string} */ phase, /** @type {string} */ text) => { if (text) waveNote = { phase, text }; else if (waveNote && waveNote.phase === phase) waveNote = null; },
@@ -1536,7 +1538,7 @@ function roadmapSetup(host) {
     paintHeld(c);
     paintFirst(c);
   };
-  /** A card that was done before this computer saw the project: why it is not checked, and "Check". @param {any} c */
+  /** A card that was not finished here: why it is not checked, and "Check". @param {any} c */
   const paintFirst = (c) => {
     const f = /** @type {HTMLElement} */ (cardEl.querySelector('.first'));
     const on = !!(c && last && last.firstSight && last.firstSight[c.id]);
@@ -1547,7 +1549,7 @@ function roadmapSetup(host) {
     if (f.dataset.of === `${c.id} ${title}`) return;
     f.dataset.of = `${c.id} ${title}`;
     f.innerHTML = `<b>${esc(title)}</b>`
-      + `<div class="tx">${esc(T('first.text', 'It was already done when this project was first opened on this computer, so Kermach has not started the check by itself. Press “Check” if you want one: the checker is Claude, and it uses your limits.'))}</div>`
+      + `<div class="tx">${esc(T('first.text', 'It was finished elsewhere, or before this project was first opened on this computer, so Kermach has not started the check by itself. Press “Check” if you want one: the checker is Claude, and it uses your limits.'))}</div>`
       + `<div class="err" hidden></div><div class="row"><button type="button" class="btn pri" data-act="firstGo">${esc(T('first.go', 'Check'))}</button></div>`;
   };
   const firstGo = async () => {
@@ -1611,7 +1613,15 @@ function roadmapSetup(host) {
     const list = has ? CR_PAIRS : [[model, effort], ...CR_PAIRS];
     return list.map(([m, e]) => `<option value="${esc(`${m}|${e}`)}"${m === model && e === effort ? ' selected' : ''}>${esc(`${name(m)} · ${crEffName(e)}`)}</option>`).join('');
   };
-  /** The "Put on credits" form in a card: model and effort, a ceiling. */
+  /** The command that will check the work of the job stands in the form before the card is sent. */
+  const crFormCheck = async () => {
+    const row = cur && cardEl.querySelector('.crform [data-cr="check"]');
+    if (!cur || !row) return;
+    const id = cur.id;
+    const r = await api('creditsCheck', id);
+    if (cur && cur.id === id && r && !r.error) row.textContent = `${T('cr.heldCheck', 'Check command')}: ${r.check || '—'}`;
+  };
+  /** The "Put on credits" form in a card: model and effort, a ceiling, the check command. */
   const crFormOpen = () => {
     if (!cur) return;
     const f = /** @type {HTMLElement} */ (cardEl.querySelector('.crform'));
@@ -1622,9 +1632,11 @@ function roadmapSetup(host) {
     f.innerHTML = `<b>${esc(T('cr.formTitle', 'Put on credits'))}</b>`
       + `<div class="row"><label>${esc(T('cr.model', 'Model and effort'))}<select data-cr="me">${crOptions(m, e)}</select></label>`
       + `<label>${esc(T('cr.budget', 'Cap, $'))}<input type="text" data-cr="budget" value="${big ? '6' : '3'}" spellcheck="false"></label></div>`
+      + '<div class="tx" data-cr="check"></div>'
       + `<div class="tx">${esc(T('cr.formText', 'The card goes as an «agent» task: claude works in its own copy of the project, «Accept» in the «Credits» panel carries the edits over. After the work the reviewer checks the card, as now.'))}</div>`
       + `<div class="err" hidden></div><div class="row"><button type="button" class="btn pri" data-act="crGo">${esc(T('cr.go', 'Add to queue'))}</button><button type="button" class="btn" data-act="crNo">${esc(T('cr.cancel', 'Cancel'))}</button></div>`;
     f.hidden = false;
+    void crFormCheck();
   };
   const crFormGo = async () => {
     if (!cur) return;
@@ -1683,6 +1695,7 @@ function roadmapSetup(host) {
     paintCard(c);
     paintNotes();
     if (ckf) void ckf.refresh();
+    void crFormCheck();
   };
 
   /** @param {string} id */
@@ -3816,6 +3829,8 @@ function roadmapSetup(host) {
       api(what, sid).then((/** @type {any} */ r) => { if (r && r.error) { host.log(`в фоне: ${what} ${sid}: ${r.error}`); bb.disabled = false; } });
       return;
     }
+    const pc = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('[data-phcheck]'));
+    if (pc) { pc.disabled = true; void api('phaseCheck', pc.dataset.phcheck); return; }
     if (/** @type {HTMLElement} */ (ev.target).closest('.lim, .wave, .wnote, .bgl')) return;
     if (/** @type {HTMLElement} */ (ev.target).closest('[data-do="compose"]')) { composeRun(); return; }
     if (/** @type {HTMLElement} */ (ev.target).closest('[data-do="adopt"]')) { composeRun('adopt'); return; }

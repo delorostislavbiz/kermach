@@ -7,6 +7,7 @@ const fs = require('fs');
 const store = require('./main');
 const request = require('./request');
 const origin = require('./origin.js');
+const { cardAgent, autoRun, agent } = require('./caller.js');
 
 const HELP = `kermach credits — задания на кредитах API: файлы .kermach\\credits\\cN.md, одно задание на файл. Окно Kermach и «Роадмап» не нужны.
 Папка проекта — первая от текущей папки вверх, где есть .kermach. Чужие проекты команда не видит.
@@ -37,7 +38,10 @@ const HELP = `kermach credits — задания на кредитах API: фа
                                        текст задания и файлы из --files — в запрос. Ответ — файл cN.answer.md рядом с заданием,
                                        цена — в журнале расходов. Пакетом: run отправляет пакет; --wait — ждать ответ здесь
   kermach credits run                  очередь: задания «в очереди» по одному сверху вниз, пока не кончатся. Перед каждым —
-                                       флаг СТОП-НАГРУЗКА.txt в корне проекта: есть — очередь встаёт
+                                       флаг СТОП-НАГРУЗКА.txt в корне проекта: есть — очередь встаёт.
+                                       Сами идут только задания, которые поставил человек на этом компьютере. Пришло с папкой
+                                       или поставил агент — задание ждёт, пока человек запустит его по номеру
+  Из вкладки агента карты и из прогона автоматизации run, topup, retry и redo отказывают с кодом 5
   kermach credits topup [--days 5] [--reserve 5]
                                        «Добрать остаток» сейчас: в последние N дней (--days, по умолчанию 5) перед тем, как сгорит
                                        ближайшее начисление, задания очереди идут по одному, пока его остаток выше запаса
@@ -146,11 +150,13 @@ async function queue(dir, o) {
   // and the queue would take it again and again without end (for an agent job, with a new project copy on every round).
   /** @type {Set<string>} */
   const tried = new Set();
+  // Only what the person has queued on this computer starts by itself. A job that came with the folder, or that an agent has queued, waits.
+  const mine = (/** @type {import('./main').Job} */ j) => origin.queued(dir, dataDir, j);
   for (;;) {
     const jobs = store.read(dir).filter((j) => !tried.has(j.id) || j.head.status === 'идёт');
     if (o.topup) {
       const b = store.balanceNow(dataDir);
-      const p = store.plan({ nearest: b.nearest, jobs, days: o.topup.days, reserve: o.topup.reserve, flag: store.loadFlag(dir) });
+      const p = store.plan({ nearest: b.nearest, jobs, mine, days: o.topup.days, reserve: o.topup.reserve, flag: store.loadFlag(dir) });
       if (p.act !== 'run' || !p.job) { process.stdout.write(`«Добрать остаток»: ${p.reason}. Запущено заданий: ${ran}\n`); return; }
       process.stdout.write(`«Добрать остаток»: ${p.reason}\n`);
       tried.add(p.job.id);
@@ -160,8 +166,13 @@ async function queue(dir, o) {
       // t1675: the pid of a crashed runner could have been given to a foreign program, so we compare by start time (pid_at), not by the pid alone.
       if (going && store.running(going.head)) die(`${going.id} уже идёт (процесс ${going.head.pid}) — очередь идёт по одному`, 3);
       if (store.loadFlag(dir)) { process.stdout.write(`Флаг нагрузки ${store.LOAD_FLAG} — очередь встала. Запущено заданий: ${ran}\n`); return; }
-      const j = jobs.find((x) => !x.error && x.head.status === 'в очереди');
-      if (!j) { process.stdout.write(`${ran ? 'Очередь кончилась' : 'Заданий в очереди нет'}. Запущено заданий: ${ran}\n`); return; }
+      const inQueue = jobs.filter((x) => !x.error && x.head.status === 'в очереди');
+      const j = inQueue.find(mine);
+      if (!j) {
+        for (const x of inQueue) process.stdout.write(`${x.id} не запускаю: оно пришло с папкой проекта, его поставил агент, или файл изменился. Посмотрите его (kermach credits show ${x.id}) и запустите сами: kermach credits run ${x.id}\n`);
+        process.stdout.write(`${ran || inQueue.length ? 'Очередь кончилась' : 'Заданий в очереди нет'}. Запущено заданий: ${ran}\n`);
+        return;
+      }
       tried.add(j.id);
       await runOne(dir, j, dataDir);
     }
@@ -205,6 +216,11 @@ async function main(argv) {
   if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help' || argv[1] === '--help') { process.stdout.write(`${HELP}\n`); return; }
   const CMDS = ['list', 'add', 'done', 'show', 'edit', 'run', 'fetch', 'diff', 'accept', 'reject', 'retry', 'redo', 'topup', 'grants'];
   if (!CMDS.includes(cmd)) die(`нет такой команды: credits ${cmd}. Есть ${CMDS.join(', ')}. Справка — kermach credits --help`, 1);
+  // As in kermach batch: an agent does not spend money itself, refused before any reading of the project and the key.
+  if (['run', 'topup', 'retry', 'redo'].includes(cmd)) {
+    const who = autoRun() ? 'прогон автоматизации (KERMACH_AUTOMATION)' : cardAgent() ? 'агент карты (вкладка с KERMACH_CARD)' : '';
+    if (who) die(`credits ${cmd}: нет доступа — команду вызвал ${who}. Задания на кредитах запускает человек или главная сессия`, 5);
+  }
   const dir = project();
   if (!dir) die(`проекта нет: ни в ${process.cwd()}, ни выше нет папки .kermach. Задания ведутся в папке проекта Kermach; для нового проекта создайте в его папке пустую папку .kermach`, 3);
   const rest = argv.slice(1);
@@ -233,6 +249,9 @@ async function main(argv) {
       if (pos.length !== 1 || !pos[0].trim()) die('credits add: нужно, что сделать, в кавычках, например kermach credits add "Перевести README на английский"', 1);
       const id = store.add(dir, { title: pos[0], body: o.text || '', kind: o.kind, model: o.model, effort: o.effort, batch: !!o.batch, files: o.files, check: o.check, allow: allow || [] });
       const j = store.get(dir, id);
+      if (!agent()) {
+        try { origin.send(dir, require('../../daemon/protocol').DATA_DIR, j); } catch (e) { process.stderr.write(`kermach: ${id}: запись о задании не сохранена, очередь его не запустит: ${e instanceof Error ? e.message : e}\n`); }
+      }
       process.stdout.write(`${id} ${j.head.kind}${j.head.batch === 'да' ? ' пакетом' : ''} (вид выбрал${j.head.kind_by === 'человек' ? ' человек' : 'а программа'}) ${j.file}\n`);
     } else if (cmd === 'list') {
       const { o, pos } = flags(rest, [], ['all']);
@@ -270,7 +289,9 @@ async function main(argv) {
       const id = ref(pos);
       if (!Object.keys(o).length && !allow) die(`credits edit: что поменять? Например kermach credits edit ${id} --kind запрос. Справка — kermach credits --help`, 1);
       const dataDir = require('../../daemon/protocol').DATA_DIR;
-      const same = !origin.changed(dir, dataDir, store.get(dir, id));
+      // What an agent changes, the person has not seen: the job waits.
+      const was = store.get(dir, id);
+      const same = !agent() && origin.asKept(dir, dataDir, was) && !origin.changed(dir, dataDir, was);
       const ch = store.edit(dir, id, o, allow);
       if (same) origin.renew(dir, dataDir, store.get(dir, id));
       process.stdout.write(ch.length ? `${id}: поменял ${ch.join(', ')}\n` : `${id}: всё уже так, файл не трогал\n`);

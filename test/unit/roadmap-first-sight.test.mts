@@ -1,6 +1,6 @@
 // A phase whose cards are made by the main session hands its "done" cards to the checker by itself. The cards that were
-// "done" already when this computer saw the project for the first time wait for the person instead; a card that becomes
-// "done" later is checked. The checker is a stand-in.
+// "done" already when this computer saw the project for the first time wait for the person instead; a card that is closed
+// here later is checked. The checker is a stand-in.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -34,6 +34,7 @@ process.env.KERMACH_GRADER = path.join(work, 'checker.js');
 
 const board = require('../../plugins/roadmap/board.js');
 const roadmap = require('../../plugins/roadmap/main.js');
+const rule = require('../../plugins/roadmap/check-close.js');
 
 const checked = () => (fs.existsSync(CHECKED) ? fs.readFileSync(CHECKED, 'utf8').trim().split('\n').sort() : []);
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -92,9 +93,12 @@ const cloneOf = (from: Project): Project => {
   git(work, 'clone', '-q', from.dir, p.dir);
   return p;
 };
-/** The status as the program writes it: with the time for a closed card. */
-const update = (p: Project, id: string, status: string) =>
+/** The status as the program writes it: with the time for a closed card, and with its mark that it was closed here. */
+const update = (p: Project, id: string, status: string) => {
   board.update(p.dir, id, { status, ...(status === DONE ? { closed: board.stamp() } : {}) });
+  const data = path.join(p.data, 'plugins-data', 'roadmap');
+  if (status === DONE) rule.closedHere(data, p.dir, board.oneCard(p.dir, id));
+};
 const keyOf = (p: Project) => (process.platform === 'win32' ? path.resolve(p.dir).toLowerCase() : path.resolve(p.dir));
 
 /** The roadmap of a project window. The window asks for "sync" with its first list of tabs; quiet: it does not. */
@@ -258,7 +262,7 @@ describe('the first sight of a project', { timeout: 60_000 }, () => {
   });
 });
 
-describe('a card that becomes "done" later is checked by itself', { timeout: 60_000 }, () => {
+describe('a card that is closed here later is checked by itself', { timeout: 60_000 }, () => {
   it.each(KINDS.slice(0, 3))('%s: closed while the window was shut', async (_name, kind) => {
     const p = cloneOf(newProject(kind, { t1: DONE, t2: WORK, t3: QUEUE }));
     openWindow(p);
@@ -283,10 +287,14 @@ describe('a card that becomes "done" later is checked by itself', { timeout: 60_
     ['runs', { sid: 's', started: 1 }],
     ['past', { tries: 1 }],
     ['solo', { sid: '', from: '', started: 1, solo: true }],
-  ])('a project that has records (%s) of the program before the update', async (name, rec) => {
+  ])('or after one press, if it was done before the update: a project that has records (%s)', async (name, rec) => {
     const p = newProject(SOLO, { t1: DONE, t2: WORK });
     p.bag = { [name]: { [keyOf(p)]: { t2: rec } } };
-    await onlyChecked(openWindow(p), ['t1']);
+    const w = openWindow(p);
+    await vi.waitFor(async () => expect(await waits(w)).toEqual(['t1']), { timeout: 20_000, interval: 50 });
+    expect(checked()).toEqual([]);
+    expect(await w.handle('firstCheck', 't1')).toEqual({ ok: true });
+    await onlyChecked(w, ['t1']);
   });
 
   it('a card done at the first sight that went back to work and is done again', async () => {

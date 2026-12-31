@@ -29,6 +29,8 @@ process.env.GIT_CONFIG_NOSYSTEM = '1';
 process.env.KERMACH_GRADER = path.join(work, 'checker.js');
 
 const roadmap = require('../../plugins/roadmap/main.js');
+const board = require('../../plugins/roadmap/board.js');
+const rule = require('../../plugins/roadmap/check-close.js');
 
 const opened: any[] = [];
 afterEach(async () => {
@@ -49,8 +51,8 @@ const tab = (sid: string) => ({
 });
 let made = 0;
 
-/** A window of a project whose card t1 is "done" and was made in the tab "old". `list` is what the program says of the tabs. */
-const openWindow = (list: () => any) => {
+/** A window of a project whose card t1 is "done" and was made in the tab "old". `list` is what the program says of the tabs; closed: by kermach roadmap close. */
+const openWindow = (list: () => any, closed = false) => {
   const root = path.join(work, `p${++made}`);
   const dir = path.join(root, 'project');
   const cards = path.join(dir, '.kermach', 'roadmap');
@@ -73,6 +75,7 @@ const openWindow = (list: () => any) => {
     execFileSync('git', a, { cwd: dir, stdio: 'pipe', windowsHide: true });
   const key = process.platform === 'win32' ? path.resolve(dir).toLowerCase() : path.resolve(dir);
   let bag: any = { runs: { [key]: { t1: { sid: 'old', started: 1, title: TITLE, kind: 'claude' } } } };
+  if (closed) rule.closedHere(data, dir, board.oneCard(dir, 't1'));
   const typed: Record<string, string> = {};
   const w = roadmap({
     project: { path: dir, id: 'p' },
@@ -113,7 +116,7 @@ describe('the remarks of the checker after a restart of the program', { timeout:
     const w = openWindow(() => {
       asked++;
       return back ? { tabs: [tab('new')], waiting: [], moved: { old: 'new' } } : { tabs: [], waiting: ['old'] };
-    });
+    }, true);
     // The check has ended when the program looks for the tab again and again.
     await until(() => expect(w.run().grade?.st).toBe('run'));
     const before = asked;
