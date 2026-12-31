@@ -2,8 +2,11 @@
 // A path does not tell, so main/worktree.ts compares marks: the hash of the whole text, and its values that are long enough to be a password.
 import { createHash } from 'node:crypto';
 
-/** Values that say nothing: the name of a mode, of a server. */
-const COMMON = /^(development|production|localhost)$/i;
+/** Values that say nothing: the name of a mode, of a server, of a kind of key. */
+const COMMON =
+  /^(development|production|localhost|service_account|googleapis\.com|ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp\d+|argon2id?|aes256-cbc)$/i;
+/** The first line of an OpenSSH key, the name of its format: all the keys of a kind have it. A whole key on one line is longer. */
+const OPENSSH = /^b3BlbnNzaC1rZXktdjEA[\w+/]{0,56}$/;
 /** An address says nothing either, unless it has a name, a password, a query, or a part of the path that can be a key: eight signs or more, not all small letters. */
 const ADDRESS = /^https?:\/\/[^\s/@?#]+(\/([^\s/@?#]{0,7}|[a-z._-]{8,}))*$/;
 /** The password of an address: postgres://name:password@host/base. */
@@ -17,7 +20,7 @@ const MAX_LISTED = 2000;
 
 /** The first and the last line of a key: all the keys of a kind have them. */
 const HEADING = /^-----[^-]+-----$/;
-const saysNothing = (value: string) => [COMMON, ADDRESS, VARIABLE, HEADING].some((re) => re.test(value));
+const saysNothing = (value: string) => [COMMON, ADDRESS, VARIABLE, HEADING, OPENSSH].some((re) => re.test(value));
 
 const plain = (text: string) => text.replaceAll('\r', '').trim();
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -58,6 +61,10 @@ const ITEM = /^(?:-\s+)+/;
 /** A name and a value with a space between them, and nothing more: .yarnrc, local.properties. */
 const PAIR = /^(?:"[^"]*"|[\w.@/:-]+)\s+(?:"([^"]*)"|(\S+))$/;
 
+/** A command of .envrc without a value: use flake, layout python3, PATH_add bin. */
+const DIRENV =
+  /^(use|layout|dotenv|dotenv_if_exists|source_env|source_env_if_exists|source_up|source_up_if_exists|PATH_add|watch_file)(\s+[\w./-]+)*$/;
+
 /** The marks of a settings file: KEY=value, "key": "value", fields on one line, .netrc and lines without a key (a private key). An empty file has none. */
 export function marksOf(text: string): Set<string> {
   const marks = new Set<string>();
@@ -71,7 +78,7 @@ export function marksOf(text: string): Set<string> {
   };
   for (const raw of plain(text).split('\n')) {
     const line = raw.trim().replace(ITEM, '');
-    if (!line || /^(#|;|\/\/\s|-----)/.test(line)) continue;
+    if (!line || /^(#|;|\/\/\s|-----)/.test(line) || DIRENV.test(line)) continue;
     if (NETRC.test(line)) {
       for (const v of netrcValues(line)) add(v);
       continue;

@@ -1265,6 +1265,46 @@ describe.concurrent('a copy made by an earlier version: no list of the files', {
     }
   });
 
+  // A copy of a version that knew fewer names: the snapshot has the file, and the list, when there is one, does not name it.
+  for (const listed of [false, true])
+    it(`a key of its snapshot under a name that version did not know is refused, ${listed ? 'with' : 'without'} a list`, async () => {
+      const lost = (project: string, name: string) => fs.rmSync(path.join(project, name));
+      const ways: [string, (project: string, name: string) => void][] = [
+        ['prod.env', () => {}],
+        ['id_ed25519', lost],
+        [
+          'service-account.json',
+          (project, name) => {
+            put(project, { [name]: '{}\n' });
+            commit(project, 'clean');
+          },
+        ],
+      ];
+      for (const [name, person] of ways) {
+        const project = newProject({}, { [name]: ENV });
+        const copy = oldCopy(project);
+        if (listed) worktree.writeCarried(copy.path);
+        put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+        person(project, name);
+        const before = [state(project), state(copy.path)];
+        expect(await take(project, copy), name).toContain(name);
+        expect([state(project), state(copy.path)], name).toEqual(before);
+        commit(copy.path, 'agent');
+        expect(await worktree.mergeCopy(project, copy), name).toMatchObject({ error: expect.stringContaining(name) });
+        expect(leaked(project, 'HEAD'), name).toBe(false);
+      }
+    });
+
+  it('... and merged once the person has put that very file under git, with a list too', async () => {
+    const project = newProject({}, { 'prod.env': 'PORT=1\n' });
+    const copy = oldCopy(project);
+    worktree.writeCarried(copy.path);
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    commit(project, 'prod.env');
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'ls-files')).toContain('src/t1.js');
+  });
+
   it('a new .env.development is refused by name and stays: nobody can say whose it is', async () => {
     const project = newProject();
     const copy = oldCopy(project);
@@ -1276,6 +1316,167 @@ describe.concurrent('a copy made by an earlier version: no list of the files', {
     expect(await worktree.saveCopy(copy.path, 'x')).toMatchObject(named);
     expect(await worktree.mergeCopy(project, copy)).toMatchObject(named);
     expect(await worktree.remove(copy.path)).toMatchObject({ dirty: ['?? .env.development'] });
+  });
+});
+
+describe.concurrent('the names of the keys and passwords', { timeout: 120000 }, () => {
+  const kinds: Record<string, string[]> = {
+    'private keys of ssh': [
+      'id_rsa',
+      'keys/id_dsa',
+      'keys/id_ecdsa',
+      'keys/id_ed25519',
+      'keys/ID_ED25519_SK',
+      'keys/id_rsa_deploy',
+      'keys/id_rsa.bak',
+      'keys/server.ppk',
+    ],
+    'files of variables and of a web server': [
+      '.envrc',
+      'prod.env',
+      'deploy/Stage.ENV',
+      'deploy/docker.prod.env',
+      'schema-registry.env',
+      'example-prod.env',
+      'deploy/api.example.com.env',
+      '.htpasswd',
+      'auth/htpasswd',
+    ],
+    'keys of a service': [
+      'service-account.json',
+      'conf/service_account_prod.json',
+      'conf/serviceAccountKey.json',
+      'conf/my-service-account.json',
+      'conf/my-app-firebase-adminsdk-ab1cd-0123456789.json',
+      'conf/client_secret_1-a.apps.googleusercontent.com.json',
+      // The name begins with the name of the project the key is of.
+      'conf/sample-app-firebase-adminsdk-ab1cd-0123456789.json',
+      'conf/schema-registry-service-account.json',
+    ],
+  };
+  for (const [say, names] of Object.entries(kinds))
+    it(`${say}: they come to the copy and never into the history`, async () => {
+      const project = newProject({}, Object.fromEntries(names.map((f) => [f, ENV])));
+      const made = await worktree.create(project, { name: 'c1' });
+      if ('error' in made) throw new Error(made.error);
+      expect(made.exposed.toSorted()).toEqual(names.toSorted());
+      for (const f of names) expect(read(made.path, f), f).toBe(ENV);
+      const copy = { name: 'c1', path: made.path, branch: made.branch };
+      put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+      const said = await take(project, copy);
+      for (const f of names) expect(said).toContain(f);
+      expect(leaked(project, '--all')).toBe(false);
+      put(project, { '.gitignore': `${names.join('\n')}\n` });
+      git(project, 'add', '.gitignore');
+      git(project, 'commit', '-qm', 'ignore');
+      expect(await take(project, copy)).toBe('');
+      expect(git(project, 'ls-files').split('\n').filter(Boolean)).toEqual(['.gitignore', 'src/a.js', 'src/t1.js']);
+      expect(leaked(project, '--all')).toBe(false);
+    });
+
+  it('ordinary files with names like these do not stop a merge', async () => {
+    const names = [
+      'id_rsa.pub',
+      'keys/ID_ED25519.PUB',
+      'src/id_rsa.ts',
+      'src/id_rsa_parser.go',
+      'example.env',
+      'conf/prod.sample.env',
+      'conf/template.env',
+      'conf/prod.env.example',
+      '.envrc.example',
+      'conf/service-account.example.json',
+      'conf/service-account-sample.json',
+      'conf/service-account.json.example',
+      'conf/service-account.schema.json',
+      'conf/client_secret.example.json',
+      'k8s/service-account.yaml',
+      'src/service-account.ts',
+      'conf/google-services.json',
+      'src/environment.ts',
+      'src/env.d.ts',
+      'src/vite-env.d.ts',
+      'env/index.js',
+      'prod.env.d/readme.md',
+    ];
+    const project = newProject({}, Object.fromEntries(names.map((f) => [f, 'x\n'])));
+    const copy = await newCopy(project);
+    put(copy.path, { 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'ls-files').split('\n').filter(Boolean).toSorted()).toEqual(
+      [...names, 'src/a.js', 'src/t1.js'].toSorted(),
+    );
+  });
+
+  it('a word of samples elsewhere in the name does not make a sample, and the agent took *.env out of .gitignore: refused', async () => {
+    for (const name of ['prod.env', 'schema-registry.env', 'example-prod.env', 'conf/api.example.com.env']) {
+      const project = newProject({ '.gitignore': '*.env\n' }, { [name]: ENV });
+      const copy = await newCopy(project);
+      expect(read(copy.path, name), name).toBe(ENV);
+      put(copy.path, { '.gitignore': '# nothing\n', 'src/t1.js': 'module.exports = 1;\n' });
+      expect(await take(project, copy), name).toContain(name);
+      expect(leaked(project, '--all'), name).toBe(false);
+    }
+  });
+
+  it('an ignored sample is not brought to a copy: the merge would not keep it out once the agent took *.env out of .gitignore', async () => {
+    const names = ['example.env', 'conf/prod.sample.env'];
+    const project = newProject({ '.gitignore': '*.env\n' }, Object.fromEntries(names.map((f) => [f, ENV])));
+    const copy = await newCopy(project);
+    for (const f of names) expect(read(copy.path, f), f).toBe(null);
+    put(copy.path, { '.gitignore': '# nothing\n', 'src/t1.js': 'module.exports = 1;\n' });
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'ls-files').split('\n').filter(Boolean)).toEqual(['.gitignore', 'src/a.js', 'src/t1.js']);
+    expect(leaked(project, '--all')).toBe(false);
+  });
+
+  it('what a sample under git says is no secret: the file of the agent began with it too', async () => {
+    const sample = 'BASE=postgres-local\n';
+    const project = newProject(
+      { '.gitignore': '/prod.env\n', 'example.env': sample },
+      { 'prod.env': `${sample}${ENV}` },
+    );
+    const copy = await newCopy(project);
+    put(copy.path, { 'test/test.env': `${sample}PORT=1\n` });
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'ls-files')).toContain('test/test.env');
+  });
+
+  it('a file of the agent that has only the usual words of its kind in common with the one of the person is merged', async () => {
+    const google = (key: string) => {
+      const said = {
+        type: 'service_account',
+        private_key: key,
+        token_uri: 'https://oauth2.googleapis.com/token',
+        universe_domain: 'googleapis.com',
+      };
+      return `${JSON.stringify(said, null, 2)}\n`;
+    };
+    const putty = (key: string) =>
+      `PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: aes256-cbc\nKey-Derivation: Argon2id\nPrivate-Lines: 1\n${key}\n`;
+    // The first line of every OpenSSH key of a kind is the same: the name of the format.
+    const openssh = (key: string) => `b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\n${key}\n`;
+    const envrc = (key: string) => `use flake\nsource_up_if_exists\nPATH_add node_modules/.bin\nexport KEY=${key}\n`;
+    const kinds: [string, (key: string) => string][] = [
+      ['service-account.json', google],
+      ['server.ppk', putty],
+      ['id_ed25519', openssh],
+      ['.envrc', envrc],
+    ];
+    const project = newProject(
+      { '.gitignore': kinds.map(([f]) => `/${f}\n`).join('') },
+      Object.fromEntries(kinds.map(([f, text]) => [f, text(PASSWORD)])),
+    );
+    const copy = await newCopy(project);
+    put(copy.path, Object.fromEntries(kinds.map(([f, text]) => [`test/${f}`, text('another-made-up-one')])));
+    expect(await take(project, copy)).toBe('');
+    expect(git(project, 'ls-files', 'test').split('\n').filter(Boolean)).toHaveLength(kinds.length);
+    // The key itself is still the person's, wherever it goes.
+    for (const [f, text] of kinds) {
+      const other = await newCopy(project, `c-${f.replace(/\W/g, '')}`);
+      put(other.path, { [`moved/${f}`]: `\n${text(PASSWORD).replace('Encryption', 'encryption')}\nmore\n` });
+      expect(await take(project, other), f).toContain(`moved/${f}`);
+    }
   });
 });
 
