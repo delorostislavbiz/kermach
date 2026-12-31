@@ -7,21 +7,27 @@
   const w = /** @type {any} */ (window);
   const COLOR = '#7FB2E5';
   const esc = (/** @type {unknown} */ s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c);
+  // The look of 1.5.2 (docs/design/1.5.2/README.md): rows by its rules 1, 2 and 5; the heads are a shared part (k-parts).
   const CSS = `
-.pane.page.prpane{display:flex;flex-direction:row;height:100%;min-height:0;background:var(--bg,#14161B);color:var(--text,#C9D0DC);font-size:13px}
-.prpane .prl{width:260px;flex:none;overflow:auto;border-right:1px solid var(--line,#2A2E37);padding:8px 0}
-.prpane .prg{padding:10px 12px 4px;font-weight:600;opacity:.8}
-.prpane .prh{padding:6px 12px 2px;font-size:11px;opacity:.6;text-transform:uppercase}
-.prpane .pri{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;padding:4px 12px 4px 20px;cursor:pointer;font:inherit}
-.prpane .pri:hover{background:var(--hover,#1E222A)}
-.prpane .pri.on{background:var(--sel,#25303F)}
+.pane.page.prpane{display:flex;flex-direction:row;height:100%;min-height:0;background:var(--bg);color:var(--text);font-size:0.875rem;line-height:1.25rem}
+.prpane .prl{width:260px;max-width:40%;box-sizing:border-box;flex:none;overflow:auto;border-right:1px solid var(--line);padding:12px 8px}
+.prpane .prg{padding:0 8px 8px;font-weight:600}
+.prpane .prh{padding:12px 8px 4px;overflow-wrap:anywhere}
+.prpane .pri{display:block;box-sizing:border-box;width:100%;min-height:2rem;margin-bottom:4px;padding:6px 8px;border:0;border-radius:var(--corner, 8px);background:none;color:inherit;font:inherit;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.prpane .pri:hover,.prpane .pri.on{background:var(--selected)}
+.prpane .pri.on{box-shadow:inset 0 0 0 1px var(--muted);font-weight:600}
+.prpane :is(.pri,summary):focus-visible{outline:2px solid var(--focus);outline-offset:-1px}
 .prpane .prr{flex:1;min-width:0;display:flex;flex-direction:column}
-.prpane .prctx{flex:1;overflow:auto;padding:10px}
-.prpane .prctx details{margin:4px 0;border:1px solid var(--line,#2A2E37);border-radius:var(--corner, 4px)}
-.prpane .prctx summary{padding:4px 8px;cursor:pointer}
-.prpane .prctx pre{margin:0;padding:8px;white-space:pre-wrap;font:12px/1.4 var(--mono,Consolas,monospace);border-top:1px solid var(--line,#2A2E37)}
-.prpane .muted{opacity:.6}
-.prpane .prempty{padding:20px;opacity:.7}`;
+.prpane .prctx{flex:1;overflow:auto;padding:12px 16px}
+.prpane .prctx details{margin:0 0 4px}
+.prpane .prctx summary{display:flex;align-items:flex-start;gap:6px;padding:6px 8px;border-radius:var(--corner, 8px);list-style:none;cursor:pointer}
+.prpane .prctx summary>span:first-of-type{min-width:0;overflow-wrap:anywhere}
+.prpane .prctx summary::before{content:'';flex:none;width:1rem;height:1rem;margin-top:2px;background:var(--muted);mask:var(--k-right) center / contain no-repeat}
+.prpane .prctx details[open]>summary::before{mask-image:var(--k-down)}
+.prpane .prctx summary:hover{background:var(--selected)}
+.prpane .prctx pre{margin:4px 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--corner, 8px);white-space:pre-wrap;overflow-wrap:anywhere;font:0.8125rem/1.25rem var(--mono,Consolas,monospace)}
+.prpane .muted{color:var(--muted);font-size:0.8125rem}
+.prpane .prnote{margin-bottom:8px}`;
 
   w.kermachPlugin((/** @type {any} */ host) => {
     const pages = host.pages;
@@ -56,7 +62,7 @@
         `<button class="pri${sel === k ? ' on' : ''}" data-k="${esc(k)}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</button>`;
       const agents = (/** @type {string} */ scope, /** @type {string} */ head) => {
         const l = items.filter((x) => x.scope === scope);
-        return l.length ? `<div class="prh">${esc(head)}</div>${l.map((x) => btn(`agent:${x.key}`, x.name.replace(/\.md$/, ''), x.path)).join('')}` : '';
+        return l.length ? `<div class="prh k-head">${esc(head)}</div>${l.map((x) => btn(`agent:${x.key}`, x.name.replace(/\.md$/, ''), x.path)).join('')}` : '';
       };
       pane.innerHTML = `<div class="prg">${esc(T('chtoPoluchit', 'What the agent gets'))}</div>
         ${btn('claude', 'Claude')}${btn('codex', 'Codex')}
@@ -84,9 +90,9 @@
           ? T('claudePoryadok', 'Claude in this folder loads these files in this order, as /context → Memory files shows. Claude does not read AGENTS.md.')
           : T('agentPoryadok', 'The agent gets its own file as the system prompt. The files below are loaded by the main Claude session; whether the agent sees them is unknown.');
       const one = (/** @type {{ path: string, type: string, lines: number, text: string, via?: string, when?: string, replaces?: string }} */ f, /** @type {number} */ i) =>
-        `<details><summary>${i + 1}. ${esc(f.path)} <span class="muted">· ${esc(typeName(f.type))} · ${esc(T('strok', '{v1} lines', { v1: f.lines }))}${f.via ? ` · ${esc(T('importIz', 'imported from {v1}', { v1: f.via }))}` : ''}${f.when ? ` · ${esc(T('tolkoPri', 'only when working with {v1}', { v1: f.when }))}` : ''}${f.replaces ? ` · ${esc(T('vmesto', 'instead of {v1}', { v1: f.replaces }))}` : ''}</span></summary><pre>${esc(f.text)}</pre></details>`;
-      box.innerHTML = `<div class="muted" style="margin-bottom:8px">${esc(head)} ${esc(T('tolkoProsmotr', 'View only: the files are not changed here.'))}</div>
-        ${res.agent ? `<div class="prh">${esc(T('promptAgenta', 'Agent prompt'))}</div>${one({ ...res.agent, type: 'project' }, 0)}<div class="prh">${esc(T('osnovnayaSessiya', 'Main session'))}</div>` : ''}
+        `<details><summary><span>${i + 1}. ${esc(f.path)} <span class="muted">· ${esc(typeName(f.type))} · ${esc(T('strok', '{v1} lines', { v1: f.lines }))}${f.via ? ` · ${esc(T('importIz', 'imported from {v1}', { v1: f.via }))}` : ''}${f.when ? ` · ${esc(T('tolkoPri', 'only when working with {v1}', { v1: f.when }))}` : ''}${f.replaces ? ` · ${esc(T('vmesto', 'instead of {v1}', { v1: f.replaces }))}` : ''}</span></span></summary><pre>${esc(f.text)}</pre></details>`;
+      box.innerHTML = `<div class="muted prnote">${esc(head)} ${esc(T('tolkoProsmotr', 'View only: the files are not changed here.'))}</div>
+        ${res.agent ? `<div class="prh k-head">${esc(T('promptAgenta', 'Agent prompt'))}</div>${one({ ...res.agent, type: 'project' }, 0)}<div class="prh k-head">${esc(T('osnovnayaSessiya', 'Main session'))}</div>` : ''}
         ${files.length ? files.map(one).join('') : `<div class="muted">${esc(T('nichego', 'No instruction files.'))}</div>`}`;
     }
 
@@ -136,7 +142,7 @@
       });
       tab = { sid, pane: t.pane };
       tabObj = t;
-      t.pane.classList.add('prpane');
+      t.pane.classList.add('prpane', 'k-parts');
       t.pane.innerHTML = '<div class="prl"></div><div class="prr"></div>';
       paint();
       reload();

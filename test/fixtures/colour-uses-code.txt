@@ -469,17 +469,16 @@ CSS | .mdnone { color: var(--muted,#8d91a5) }
 
 ## plugins/prompts/window.js
 COLOR | #7FB2E5
-CSS | .pane.page.prpane { background: var(--bg,#14161b); color: var(--text,#c9d0dc) }
-CSS | .prpane .prl { border-right: var(--line,#2a2e37) }
-CSS | .prpane .prg { opacity: 0.8 }
-CSS | .prpane .prh { opacity: 0.6 }
-CSS | .prpane .pri { background: none; border: 0; color: inherit }
-CSS | .prpane .pri:hover { background: var(--hover,#1e222a) }
-CSS | .prpane .pri.on { background: var(--sel,#25303f) }
-CSS | .prpane .prctx details { border: var(--line,#2a2e37) }
-CSS | .prpane .prctx pre { border-top: var(--line,#2a2e37) }
-CSS | .prpane .muted { opacity: 0.6 }
-CSS | .prpane .prempty { opacity: 0.7 }
+CSS | .pane.page.prpane { background: var(--bg); color: var(--text) }
+CSS | .prpane .prl { border-right: var(--line) }
+CSS | .prpane .pri { border: 0; background: none; color: inherit }
+CSS | .prpane .pri:hover,.prpane .pri.on { background: var(--selected) }
+CSS | .prpane .pri.on { box-shadow: var(--muted) }
+CSS | .prpane :is(.pri,summary):focus-visible { outline: var(--focus) }
+CSS | .prpane .prctx summary::before { background: var(--muted) }
+CSS | .prpane .prctx summary:hover { background: var(--selected) }
+CSS | .prpane .prctx pre { border: var(--line) }
+CSS | .prpane .muted { color: var(--muted) }
 cssText | color: var(--muted)
 cssText | border-top: rgba(var(--muted-rgb),.14)
 innerHTML | fill: none
