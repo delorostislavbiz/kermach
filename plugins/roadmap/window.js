@@ -337,8 +337,8 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .cbar .saved { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
     #plugin-roadmap-panel .cbar .plang { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
     #plugin-roadmap-panel .cbar .grow { flex: 1 0 0; }
-    /* Две кнопки переносятся вместе: «Сохранить» не уходит на строку одна. */
-    #plugin-roadmap-panel .cbar .cbtns { display: flex; gap: 6px; margin-left: auto; }
+    /* The buttons go to a line of their own together; when four of them do not fit there either, the last ones go on, so that "Save" is never cut. */
+    #plugin-roadmap-panel .cbar .cbtns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
     #plugin-roadmap-panel .btn { height: 26px; padding: 0 10px; border: 0; border-radius: 5px; background: var(--hover); color: var(--text); font: inherit; font-weight: 600; white-space: nowrap; }
     #plugin-roadmap-panel .btn.pri { background: var(--accent); color: var(--on-accent, #fff); }
     #plugin-roadmap-panel .btn[disabled], #plugin-roadmap-panel .btn[aria-disabled="true"] { opacity: .5; }
