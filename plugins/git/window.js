@@ -827,7 +827,7 @@ function gitSetup(host) {
         : I18n.t('git.nichegoNeIzmenitsya', '«{label}», {who}. The files already match this point — nothing to change.', { label: p.label, who }))}</p>`
       + (r.files.length ? `<ul>${r.files.map((/** @type {any} */ f) => `<li>${esc(item(f))}</li>`).join('')}</ul>` : '')
       + `<p>${esc(I18n.t('git.pered', 'Before rolling back, Kermach saves a «Before rollback» point — the rollback can be undone.'))}</p>`
-      + `<p class="warn"><i class="k-sign" data-k="needs"></i>${esc(warn)} ${esc(I18n.t('git.vneIstorii', 'Files outside the history (.env, node_modules) are not touched.'))}</p>`
+      + `<p class="warn"><i class="k-sign" data-k="warn"></i>${esc(warn)} ${esc(I18n.t('git.vneIstorii', 'Files outside the history (.env, node_modules) are not touched.'))}</p>`
       + `<div class="acts"><button class="btn cancel">${esc(I18n.t('common.cancel', 'Cancel'))}</button>`
       + `<button class="btn show">${esc(I18n.t('git.pokazatIzmeneniya', 'Show changes'))}</button>`
       + `<button class="btn pri yes"${r.files.length ? '' : ' disabled'}>${esc(I18n.t('git.vernut', 'Restore'))}</button></div></div>`;
