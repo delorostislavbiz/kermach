@@ -226,6 +226,12 @@ describe('the picture of the board', () => {
     expect(d.row('t1')).not.toBe('');
   });
 
+  it('keeps the button of the phase beside its facts when nothing can be started', () => {
+    // The buttons to start have a line of their own; without them that line held one small button.
+    expect(draw([card('t1', 'готово'), card('t2', 'пауза')], { width: 400 }).html()).toContain('class="ph sub one"');
+    expect(draw([card('t1', 'готово'), card('t2', 'в очереди')], { width: 400 }).html()).toContain('class="ph sub"');
+  });
+
   it('opens a phase in one column and leaves the others as they are', () => {
     const cards = ['t1', 't2', 't3'].map((id) => card(id, 'в очереди'));
     const phases = cards.map((c, i) => ({
