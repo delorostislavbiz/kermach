@@ -1253,7 +1253,7 @@
     if (hm) {
       const n = hm[1].replace(/_/g, ' ').toLowerCase();
       const p = data.projects.find((/** @type {any} */ x) => x.name.toLowerCase() === n) || data.projects.find((/** @type {any} */ x) => x.name.toLowerCase().startsWith(n));
-      out.push(p ? `<span class="tchip">${pTile(p)}${esc(p.name)}</span>` : `<span class="tchip" style="color:var(--danger)">#${esc(hm[1])} — ${esc(t('noSuch', 'нет такого проекта'))}</span>`);
+      out.push(p ? `<span class="tchip">${pTile(p)}${esc(p.name)}</span>` : `<span class="tchip nop"><i class="k-sign" data-k="stopped"></i>#${esc(hm[1])} — ${esc(t('noSuch', 'нет такого проекта'))}</span>`);
     }
     for (const m of text.matchAll(/(?:^|\s)@([^\s#@]+)/gu)) out.push(`<span class="tchip">${ico('at', 12)}${esc(m[1])}</span>`);
     $('tchips').innerHTML = out.join('');

@@ -38,42 +38,6 @@ ic | color: $(c)
 row | --tc: $(esc(color))
 pTile | --p: $()
 pTile | var(--muted)
-listScreenNew | h | color: var(--danger)
-listScreen | h | color: var(--danger)
-agentFields | color = codex ? "var(--warn)" : ""
-autoScreen | h | color: var(--danger)
-autoScreen | h | color: var(--warn)
-autoScreen | h | color: var(--danger)
-autoScreen | h | color: var(--danger)
-autoScreen | h | color: var(--danger)
-autoScreen | skillRows | color: var(--danger)
-autoScreen | extRows | color: var(--danger)
-autoScreen | h | color: var(--danger)
-autoScreenNew | rows | color: var(--danger)
-autoScreenNew | rows | color: var(--danger)
-autoScreenNew | rows | color: var(--danger)
-autoScreenNew | skillRows | color: var(--danger)
-autoScreenNew | extRows | color: var(--danger)
-autoScreenNew | h | color: var(--danger)
-scriptScreen | color: var(--warn)
-scriptScreen | color: var(--danger)
-scriptScreen | color: var(--danger)
-scriptScreen | color: var(--warn)
-reviewScreen | color: var(--warn)
-reviewOne | color: var(--warn)
-reviewOne | color: var(--danger)
-reviewOne | color: var(--danger)
-permScreen | color: var(--danger)
-permScreen | color: var(--danger)
-permScreen | color: var(--warn)
-permScreen | color: var(--danger)
-scriptScreenNew | b | color: var(--danger)
-scriptScreenNew | b | color: var(--warn)
-permScreenNew | state | color: var(--danger)
-runScreen | color: var(--danger)
-pendingCard | color: var(--warn)
-copyCard | color: var(--warn)
-copyCard | color: var(--danger)
 
 ## plugins/automations/side.js
 autoSetup | ICON | fill: none
@@ -1151,7 +1115,6 @@ pick | color | blue
 openPick | color | gray
 drawPick | pal | background: $(PAL[k])
 dragMove | lvOf | --lv
-chips | color: var(--danger)
 
 ## plugins/tasks/side.js
 tasksSetup | ICON | fill: none

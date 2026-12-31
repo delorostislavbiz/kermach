@@ -67,6 +67,7 @@
   /* Отключённое поле — серое на вид (t1908): правило выше перебивает цвет, которым браузер красит disabled, — у codex лимит и список команд выглядели рабочими. */
   input:not([type=checkbox]):disabled, select:disabled, textarea:disabled { opacity: .45; color: var(--muted); cursor: not-allowed; }
   textarea { height: 88px; resize: vertical; }
+  .hint.warn:not(:empty)::before { content: ''; display: inline-block; width: 1rem; height: 1rem; margin-right: 4px; vertical-align: -0.1875rem; background: var(--warn); mask: var(--k-warn) center / contain no-repeat; }
   .hint { font-size: 0.8125rem; color: var(--faint); line-height: 1.25rem; } .hint.warn { color: var(--warn); }
   .sec { grid-column: 1 / -1; font-size: 0.8125rem; color: var(--muted); margin: 0 0 8px; padding-top: 6px; border-top: 1px solid var(--line); }
   .rowf { display: flex; gap: 8px; align-items: center; }
@@ -85,7 +86,7 @@
   .dl.add { background: color-mix(in srgb, var(--ok) 16%, transparent); } .dl.add .dm { color: var(--ok); }
   .dl.del { background: rgba(var(--danger-rgb),.14); } .dl.del .dm { color: var(--danger); }
   .extLine { color: var(--danger) !important; font-weight: 600; font-family: var(--mono, Consolas, monospace); user-select: text; }
-  .ext { border-left: 3px solid var(--danger); padding: 4px 10px; display: flex; flex-direction: column; gap: 2px; } .ext .extHead { color: var(--danger); font-size: 0.8125rem; }
+  .ext { border: 1px solid var(--danger); border-radius: var(--corner, 12px); padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; } .ext .extHead { font-size: 0.8125rem; }
   .runrow { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 14px 0 10px; border-radius: var(--corner, 4px); } .runrow:hover { background: var(--hover); }
   .panel { background: var(--input); border: 1px solid var(--line); border-radius: var(--corner, 6px); margin: 0 20px; padding: 10px 16px; user-select: text; line-height: 1.25rem; white-space: pre-wrap; overflow-y: auto; flex: 1; min-height: 80px; font-size: 0.8125rem; }
   .files { margin: 0 20px 10px; flex-shrink: 0; max-height: 140px; overflow-y: auto; } .file { display: flex; align-items: center; gap: 8px; height: 26px; font-size: 0.8125rem; user-select: text; }
@@ -165,7 +166,7 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .amain .head.big { padding: 8px 24px 12px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .amain .head.big h1 { font-size: 1rem; font-weight: 600; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .amain .card { margin: 0 24px 10px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .amain :is(.agentDeleted, #regWarn) { flex-direction: column; gap: 6px; color: var(--text); background: none; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--corner, 12px); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .amain .agentDeleted { color: var(--text); } html:is([data-ui="kermach"], [data-ui="termius"]) .amain :is(.agentDeleted, #regWarn) { flex-direction: column; gap: 6px; background: none; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--corner, 12px); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .agentDeleted .trow { display: flex; align-items: center; gap: 12px; } html:is([data-ui="kermach"], [data-ui="termius"]) .agentDeleted .tt { flex: 1; min-width: 0; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .agentDeleted .btn { flex-shrink: 0; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .agentDeleted .thow { color: var(--muted); user-select: text; }
@@ -240,7 +241,7 @@
   /* Сводка строками «название — значение», без плашки (записка 17, п. 4). */
   html:is([data-ui="kermach"], [data-ui="termius"]) .amain .card.sum { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 24px; margin: 4px 24px 14px; padding: 0; background: none; border-radius: 0; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .card.sum > div, html:is([data-ui="kermach"], [data-ui="termius"]) .sum2 > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .card.sum > .wide { grid-column: 1 / -1; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .card.sum > .wide { grid-column: 1 / -1; } html:is([data-ui="kermach"], [data-ui="termius"]) .card.sum > .wide.bwarn { display: block; }
   html:is([data-ui="kermach"], [data-ui="termius"]) :is(.card.sum, .sum2) .rk { font-size: 0.8125rem; color: var(--muted); overflow-wrap: anywhere; }
   html:is([data-ui="kermach"], [data-ui="termius"]) :is(.card.sum, .sum2) b.rv { margin: 0; font-size: 0.8125rem; color: var(--text); overflow-wrap: anywhere; user-select: text; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .sum2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 24px; }
@@ -343,8 +344,7 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .ayes .card > div { min-width: 0; overflow-wrap: anywhere; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ayes .card b { overflow-wrap: anywhere; user-select: text; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ayes .card.sum { margin: 2px 24px 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"])[data-mode="light"] .ayes #scriptOutside { color: var(--text); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .ayes #scriptOutside { color: var(--warn); font-size: 0.8125rem; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .ayes #scriptOutside { font-size: 0.8125rem; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .amain.ayes .card.abox2 .rt { font-weight: 500; line-height: 1.25rem; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .amain.ayes .card.abox2.plainbox .rt { color: var(--muted); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ayes .lab { padding: 6px 24px 4px !important; font-size: 0.8125rem; color: var(--muted); }
@@ -356,8 +356,8 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .ayes .foot .msg { min-width: 0; overflow-wrap: anywhere; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ayes .foot #revCost { min-width: 0; overflow-wrap: anywhere; }
   /* Пересказ и скрипт подтверждения — рамкой без подложки; «Показать подробно» — строкой. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) .areview :is(#revSum, #revScript) { background: none; border: 1px solid var(--line); color: var(--text); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .areview #revScript { color: var(--text) !important; border-color: var(--warn); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .areview :is(#revSum, #revScript) { background: none; border: 1px solid var(--line); } html:is([data-ui="kermach"], [data-ui="termius"]) .areview :is(#revSum, #revScript:not(.bwarn)) { color: var(--text); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .areview #revScript { border-color: var(--warn); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .areview #revSum .sumLine { line-height: 1.25rem; font-size: 0.8125rem; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .areview #revMore { padding: 4px 24px !important; color: var(--muted); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .areview #revMore summary { display: flex; align-items: center; gap: 6px; padding: 4px 0; list-style: none; cursor: pointer; } html:is([data-ui="kermach"], [data-ui="termius"]) .areview #revMore[open] summary { color: var(--text); }
@@ -372,9 +372,9 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .ayes .card:has(> #batchFiles, > #batchChars), html:is([data-ui="kermach"], [data-ui="termius"]) .ayes #batchCost {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 24px; margin-top: 6px !important; padding: 12px 14px; background: none; border: 1px solid var(--line); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ayes #batchCost { border-color: var(--line); }
-  /* What stops a batch, or costs more: a sign and words. In Light only the sign has the colour. */
-  .bnote { grid-column: 1 / -1; flex-basis: 100%; } .bwarn { color: var(--warn); } .bbad { color: var(--danger); }
-  html[data-mode="light"] :is(.bwarn, .bbad) { color: var(--text); }
+  /* What is not in order (toned in page.js): a sign and words. In Light only the sign has the colour. */
+  .bnote { grid-column: 1 / -1; flex-basis: 100%; min-width: 0; } #screen .bwarn { color: var(--warn); } #screen .bbad { color: var(--danger); }
+  html[data-mode="light"] #screen :is(.bwarn, .bbad) { color: var(--text); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ayes :is(#batchCost, .card:has(> #batchChars)) > div { font-size: 0.8125rem; } html:is([data-ui="kermach"], [data-ui="termius"]) .ayes :is(#batchCost, .card:has(> #batchChars)) > div:not(.bwarn, .bbad) { color: var(--muted); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ayes :is(#batchCost, .card:has(> #batchChars)) > div > b { font-size: 0.8125rem; }
   /* flex-basis: 100% у строки пояснения в разметке пачки: в столбце с переносом она уводила строку лимита вторым столбцом за край. */

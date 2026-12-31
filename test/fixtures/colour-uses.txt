@@ -42,6 +42,7 @@ html[data-mode="light"] .st:not(.off) { color: var(--text) }
 .fld > label:not(.cb),.lab { color: var(--muted) }
 .k-box { color-scheme: var(--scheme,dark) }
 input:not([type=checkbox]):disabled,select:disabled,textarea:disabled { opacity: 0.45; color: var(--muted) }
+.hint.warn:not(:empty)::before { background: var(--warn) }
 .hint { color: var(--faint) }
 .hint.warn { color: var(--warn) }
 .sec { color: var(--muted); border-top: var(--line) }
@@ -58,8 +59,7 @@ html[data-mode="light"] .msg.warn { color: var(--text) }
 .dl.del { background: rgba(var(--danger-rgb),0.14) }
 .dl.del .dm { color: var(--danger) }
 .extLine { color: var(--danger) !important }
-.ext { border-left: var(--danger) }
-.ext .extHead { color: var(--danger) }
+.ext { border: var(--danger) }
 .runrow:hover { background: var(--hover) }
 .panel { background: var(--input); border: var(--line) }
 .empty { color: var(--muted) }
@@ -92,7 +92,8 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .aspend { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aspend .sh { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aspend.warn .k { color: var(--warn) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aspend.over .k,html:is([data-ui="kermach"],[data-ui="termius"]) .aspend .sw2 { color: var(--danger) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .amain :is(.agentDeleted,#regWarn) { color: var(--text); background: none; border: var(--line-strong,var(--line)) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amain .agentDeleted { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amain :is(.agentDeleted,#regWarn) { background: none; border: var(--line-strong,var(--line)) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .agentDeleted .thow { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .fbar { border: var(--warn) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .fbar .ft { color: var(--muted) }
@@ -139,20 +140,19 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .aform .er:has(.ec :disabled) .
 html:is([data-ui="kermach"],[data-ui="termius"]) .aform .eg { border-bottom: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aform .enone { border-bottom: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aform .foot .dirty { color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"])[data-mode="light"] .ayes #scriptOutside { color: var(--text) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #scriptOutside { color: var(--warn) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .amain.ayes .card.abox2.plainbox .rt { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ayes .lab { color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .areview :is(#revSum,#revScript) { background: none; border: var(--line); color: var(--text) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revScript { color: var(--text) !important; border-color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .areview :is(#revSum,#revScript) { background: none; border: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .areview :is(#revSum,#revScript:not(.bwarn)) { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revScript { border-color: var(--warn) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revMore { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revMore[open] summary { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revMore summary::before { background: currentColor }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ayes .card:has(> #batchFiles,> #batchChars),html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #batchCost { background: none; border: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #batchCost { border-color: var(--line) }
-.bwarn { color: var(--warn) }
-.bbad { color: var(--danger) }
-html[data-mode="light"] :is(.bwarn,.bbad) { color: var(--text) }
+#screen .bwarn { color: var(--warn) }
+#screen .bbad { color: var(--danger) }
+html[data-mode="light"] #screen :is(.bwarn,.bbad) { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ayes :is(#batchCost,.card:has(> #batchChars)) > div:not(.bwarn,.bbad) { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #batchNoLimit { background: none; border: var(--danger) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .acompose #fMsg:not(:empty) { border: currentColor }
@@ -310,6 +310,8 @@ aside { background: var(--side); border-right: var(--line) }
 .tchip.p1 { color: var(--danger) }
 .tchip.p2 { color: var(--warn) }
 .tchip.p3 { color: var(--info) }
+.tchip.nop { color: var(--danger) }
+html[data-mode="light"] .tchip.nop { color: var(--text) }
 .tmsg { color: var(--muted) }
 .tmsg.err { color: var(--danger) }
 .br.st::before { background: var(--st) }

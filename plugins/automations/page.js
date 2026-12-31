@@ -66,6 +66,10 @@
     const hint = esc(t('costEstimateHint', 'Цена не пришла: прогон остановлен до итога. В лимит месяца вошёл его бюджет — это оценка, а не настоящая цена'));
     return `<span class="est" title="${hint}">≈${money(e)}${long ? ` <span class="faint">${esc(t('costEstimate', 'оценка по бюджету'))}</span>` : ''}</span>`;
   };
+  // Something is not in order: bwarn asks to look, bbad stops the work. The class has the colour (window.html), the sign says it without one: in Light the words are plain.
+  const toned = (/** @type {string} */ tone) => (tone ? `<i class="k-sign" data-k="${tone === 'bbad' ? 'stopped' : 'warn'}"></i> ` : '');
+  /** A card that warns. @param {string} tone @param {string} html already escaped @param {string} [id] */
+  const toneCard = (tone, html, id = '') => `<div class="card ${tone}"${id ? ` id="${id}"` : ''}><div class="bnote">${toned(tone)}${html}</div></div>`;
   const MODELS = ['auto', 'haiku', 'sonnet', 'opus'];
   /** The limit from the file: for a description with an error, only if it is written as a number. @param {any} a */
   const budgetOf = (a) => (a.cfg ? a.cfg.budget : a.raw && typeof a.raw.budget === 'number' ? a.raw.budget : undefined);
@@ -204,8 +208,6 @@
    * If no limit is recorded, the field for it is right here and the "yes" button is locked. @param {any} a @param {any} b the auto:review answer (batch)
    */
   function batchPanel(a, b) {
-    // bwarn costs more or leaves something out, bbad stops the batch: the class has the colour (window.html), the sign says it without one.
-    const toned = (/** @type {string} */ tone) => (tone ? `<i class="k-sign" data-k="${tone === 'bbad' ? 'stopped' : 'warn'}"></i> ` : '');
     const cell = (/** @type {string} */ id, /** @type {string} */ k, /** @type {string} */ v, /** @type {string} */ tone = '') => `<div id="${id}">${esc(k)}<b${tone ? ` class="${tone}"` : ''}>${toned(tone)}${esc(v)}</b></div>`;
     const note = (/** @type {string} */ id, /** @type {string} */ tone, /** @type {string} */ s) => `<div id="${id}" class="bnote${tone ? ` ${tone}` : ''}">${toned(tone)}${esc(s)}</div>`;
     const num = (/** @type {number} */ n) => Number(n || 0).toLocaleString(I18n.lang() || 'ru');
@@ -470,7 +472,7 @@
         <button class="bbtn btn plain${view.show === 'foreign' ? ' on' : ''}" data-show="foreign">${t('foreignOnly', 'Показать только их')}</button></div>`;
     }
     // "Registry too big" (t527) and "Agent deleted..." (t2109) are banners above the table, as before.
-    if (data.warn) h += `<div class="card" id="regWarn" style="color:var(--danger)">${esc(data.warn)}</div>`;
+    if (data.warn) h += toneCard('bbad', esc(data.warn), 'regWarn');
     const dd = (/** @type {string} */ iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
     // "Agent deleted..." (N14): what lies in the trash and until which date, as a line; the restore command appears on the "How to restore" button, not as text in the line.
     for (const m of data.trashed || []) {
@@ -529,7 +531,7 @@
     h += spendLine();
     h += `<div class="count thead"><span>${t('colName', 'Название и повтор')}</span><span>${t('colLast', 'Последний прогон')}</span><span>${t('colNext', 'Следующий')}</span><span class="r" title="${esc(t('costHint', 'Сколько стоил последний прогон, в долларах'))}">${t('colCost', 'Цена')}</span><span></span></div><div class="list"><div class="tbl">`;
     // The registry is too big (t527): the main process read it as empty, and the reason is visible above the list.
-    if (data.warn) h += `<div class="card" id="regWarn" style="color:var(--danger)">${esc(data.warn)}</div>`;
+    if (data.warn) h += toneCard('bbad', esc(data.warn), 'regWarn');
     // Deleted by an agent (t2109): one line for each within 7 days: what, when, and which command restores it before the trash is cleared.
     const dd = (/** @type {string} */ iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
     for (const m of data.trashed || []) h += `<div class="card agentDeleted" data-trashed="${esc(m.id)}">${esc(t('agentDeleted', 'Агент удалил «{name}» ({date}). Лежит в корзине до {until}; вернуть — попросите агента или выполните kermach auto restore {id}', { name: m.name, date: dd(m.at), until: dd(m.until), id: m.id }))}</div>`;
@@ -1103,7 +1105,7 @@
     budget.disabled = codex;
     $('budgetHint').textContent = codex ? t('budgetCodex', 'У codex лимита на прогон нет: он не сообщает цену и не останавливается по деньгам. Поле работает только у claude')
       : t('budgetHint', 'дошёл до лимита — прогон остановится');
-    $('budgetHint').style.color = codex ? 'var(--warn)' : '';
+    $('budgetHint').classList.toggle('warn', codex);
     // The checkboxes show what codex actually does: no internet (unchecked), commands are run (checked). Both are grey.
     for (const [id, codexOn] of /** @type {[string, boolean][]} */ ([['fNet', false], ['fCmd', true]])) {
       const box = /** @type {HTMLInputElement} */ ($(id));
@@ -1172,7 +1174,7 @@
     const write = fw.checked && !fw.disabled;
     const ext = on && !codex ? /** @type {HTMLInputElement} */ ($('fCmds')).value.split(',').map((s) => s.trim()).filter((s) => extOf(s, write)) : [];
     box.style.display = ext.length ? '' : 'none';
-    box.innerHTML = ext.length ? `<div class="extHead">${t('extHead', 'За пределами компьютера — после сохранения каждой нужно отдельное «да» в карточке автоматизации:')}</div>${ext.map((x) => `<div class="extLine">${esc(x)}</div>`).join('')}` : '';
+    box.innerHTML = ext.length ? `<div class="extHead bbad">${toned('bbad')}${t('extHead', 'За пределами компьютера — после сохранения каждой нужно отдельное «да» в карточке автоматизации:')}</div>${ext.map((x) => `<div class="extLine">${esc(x)}</div>`).join('')}` : '';
   }
 
   /** The script fields (t1911): in the "script only" mode the agent's fields are hidden because no agent runs; a file or a command is one field out of two. */
@@ -1318,10 +1320,10 @@
       ${a.foreign ? `<button class="bbtn btn" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>` : `<span class="muted">${a.on ? t('on', 'включена') : t('off', 'выключена')}</span><button class="sw${a.on ? ' on' : ''}" data-toggle="${esc(a.dir)}"></button>`}
       <button class="bbtn btn plain" id="toEdit">${ic('gear')}${t('settings', 'Настройки')}</button>
       ${a.running && !a.foreign ? `<button class="bbtn btn" id="stopRun">${ic('stop', 12)}${t('stop', 'Стоп')}</button>` : `<button class="bbtn btn" id="runNow"${a.foreign || a.error ? ' disabled' : ''}>${ic('play', 13)}${t('runNow', 'Запустить сейчас')}</button>`}</div>`;
-    if (a.error) h += `<div class="card" style="color:var(--danger)">${esc(a.error)}</div>`;
+    if (a.error) h += toneCard('bbad', esc(a.error));
     // An edit by an agent (t1915, item 16): it stays off until "Enable" on the "was, now" screen.
     // Bypassing the window (t1973): the description files were edited directly, and the same card is shown with its own words.
-    if (a.agent && !a.foreign) h += `<div class="card" id="agentCard" style="color:var(--warn)"><div style="grid-column:1/-1">${a.agent === 'new'
+    if (a.agent && !a.foreign) h += `<div class="card bwarn" id="agentCard"><div class="bnote">${toned('bwarn')}${a.agent === 'new'
       ? t('rev.cardNew', 'Эту автоматизацию создал агент. Она выключена и не запустится, пока вы её не посмотрите и не включите.')
       : a.agent === 'outside' ? t('rev.cardOutside', 'Файлы этой автоматизации изменили мимо окна — прямой записью в automation.json или задание.md. Она не запустится, пока вы не посмотрите «было — стало» и не включите её.')
       : a.agent === 'foreign' ? t('rev.cardForeign', 'Эта пачка пришла с папкой проекта. Она не запустится, пока вы не посмотрите, что она отправит и сколько стоит, и не включите её.')
@@ -1337,20 +1339,20 @@
     const s = a.script;
     if (s) h += `<div class="card" id="scriptCard"><div>${t('fScriptShort', 'Скрипт')}<b>${esc(s.kind === 'command' ? s.command : s.path)}</b></div>
       <div>${t('fMode', 'Что запускать')}<b>${s.agent ? t('mode.both', 'Скрипт, а если он вернул 1 — агента') : t('mode.script', 'Скрипт')}</b></div>
-      <div>${t('scState', 'Состояние')}<b id="scriptState"${s.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${esc(scriptStateText(s))}</b></div>
-      ${Array.isArray(c.sites) ? `<div id="scriptSitesRow">${t('fSites', 'Адреса сайтов')}<b${c.sites.length ? '' : ' style="color:var(--danger)"'}>${c.sites.length ? esc(c.sites.join(', ')) : esc(t('sitesNone', 'не вписаны — нажмите «Настройки» и впишите их в поле «Адреса сайтов»'))}</b></div>` : ''}
-      ${s.net && s.net.length ? `<div id="scriptNetRow">${t('scNet', 'Ходит в сеть')}<b style="color:var(--danger)">${esc(s.net.join(', '))}</b></div>` : ''}
+      <div>${t('scState', 'Состояние')}<b${s.code === 'ok' ? '' : ' class="bbad"'} id="scriptState">${toned(s.code === 'ok' ? '' : 'bbad')}${esc(scriptStateText(s))}</b></div>
+      ${Array.isArray(c.sites) ? `<div id="scriptSitesRow">${t('fSites', 'Адреса сайтов')}<b${c.sites.length ? '' : ' class="bbad"'}>${toned(c.sites.length ? '' : 'bbad')}${c.sites.length ? esc(c.sites.join(', ')) : esc(t('sitesNone', 'не вписаны — нажмите «Настройки» и впишите их в поле «Адреса сайтов»'))}</b></div>` : ''}
+      ${s.net && s.net.length ? `<div id="scriptNetRow">${t('scNet', 'Ходит в сеть')}<b class="bbad">${toned('bbad')}${esc(s.net.join(', '))}</b></div>` : ''}
       ${a.foreign ? '' : `<div><button class="bbtn btn${s.code === 'ok' ? ' plain' : ''}" id="scriptView">${s.code === 'ok' ? t('scriptLook', 'Посмотреть скрипт') : t('scriptView', 'Посмотреть и разрешить')}</button></div>`}</div>`;
     // Permissions (t1912, item 18): skills by name and commands outside the computer, each with its own "yes".
     const pm = a.perms;
     if (pm) {
       const skillRows = (pm.skills || []).map((/** @type {any} */ k) => `<div class="permrow"><span>${t('skill', 'Скилл')} <b>${esc(k.name)}</b></span>
-        <span class="pst"${k.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${esc(skillStateText(k))}</span>
+        <span class="pst${k.code === 'ok' ? '' : ' bbad'}">${toned(k.code === 'ok' ? '' : 'bbad')}${esc(skillStateText(k))}</span>
         ${a.foreign || k.code === 'bad' ? '' : `<button class="bbtn btn small${k.code === 'ok' ? ' plain' : ''}" data-perm="skill" data-name="${esc(k.name)}">${k.code === 'ok' ? t('skillLook', 'Посмотреть') : t('scriptView', 'Посмотреть и разрешить')}</button>`}</div>`).join('');
       const extRows = (pm.external || []).map((/** @type {any} */ x) => `<div class="permrow"><span class="extLine">${esc(x.cmd)}</span>
-        <span class="pst"${x.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${x.code === 'ok' ? t('extOk', 'разрешена') : t('extNone', 'ждёт отдельного «да» — без него агент не запустится')}</span>
+        <span class="pst${x.code === 'ok' ? '' : ' bbad'}">${toned(x.code === 'ok' ? '' : 'bbad')}${x.code === 'ok' ? t('extOk', 'разрешена') : t('extNone', 'ждёт отдельного «да» — без него агент не запустится')}</span>
         ${a.foreign || x.code === 'ok' ? '' : `<button class="bbtn btn small" data-perm="ext" data-name="${esc(x.cmd)}">${t('extView', 'Разрешить…')}</button>`}</div>`).join('');
-      h += `<div class="card perms" id="permsCard"><div style="grid-column:1/-1">${t('perms', 'Права с вашим «да»')}${pm.error ? `<b style="color:var(--danger)">${esc(pm.error)}</b>` : ''}</div>${skillRows}${extRows}</div>`;
+      h += `<div class="card perms" id="permsCard"><div style="grid-column:1/-1">${t('perms', 'Права с вашим «да»')}${pm.error ? `<b class="bbad">${toned('bbad')}${esc(pm.error)}</b>` : ''}</div>${skillRows}${extRows}</div>`;
     }
     h += pendingCard(a);
     h += `<div class="count k-head"><span style="width:150px">${t('colWhen', 'Когда')}</span><span style="flex:1">${t('colResult', 'Итог')}</span><span style="width:150px">${t('colAgentModel', 'Агент · модель')}</span><span style="width:90px">${t('colLasted', 'Длилось')}</span><span style="width:80px;text-align:right">${t('colCost', 'Цена')}</span></div><div class="list">`;
@@ -1380,8 +1382,8 @@
   }
   /** The result in words with a sign instead of an icon. @param {string} html the answer of status() or running() @param {string} g the sign */
   const glyphed = (html, g) => html.replace(/^(<span class="st \w+">)(?:<svg[\s\S]*?<\/svg>|<span class="dot"><\/span>)/, (m, open) => `${open}<span class="gl" aria-hidden="true"><i class="k-sign" data-k="${g}"></i></span>`);
-  /** A summary line "name — value" (memo 17, item 4). @param {string} k @param {string} v already escaped @param {string} [attrs] on the value */
-  const sumRow = (k, v, attrs = '') => `<div><span class="rk">${k}</span><b class="rv"${attrs}>${v}</b></div>`;
+  /** A summary line "name — value" (memo 17, item 4). @param {string} k @param {string} v already escaped @param {string} [attrs] on the value @param {string} [tone] bwarn or bbad */
+  const sumRow = (k, v, attrs = '', tone = '') => `<div><span class="rk">${k}</span><b class="rv${tone ? ` ${tone}` : ''}"${attrs}>${toned(tone)}${v}</b></div>`;
   /** A risk frame with "!" (N19, N21; README: a risk is shown by a dark frame and a sign, not by colour alone). @param {string} id @param {string} title @param {string} body @param {string} btns @param {string} [cls] */
   const riskBox = (id, title, body, btns, cls = ' risk') => `<div class="card abox2${cls}" id="${id}">${cls.includes('risk') ? `<span class="rmark" aria-hidden="true"><i class="k-sign" data-k="${cls.includes('bad') ? 'stopped' : 'needs'}"></i></span>` : ''}<div class="rb"><div class="rt">${title}</div>${body}</div>${btns ? `<div class="rbtn">${btns}</div>` : ''}</div>`;
 
@@ -1420,9 +1422,9 @@
     if (s) {
       const rows = sumRow(t('fScriptShort', 'Скрипт'), esc(s.kind === 'command' ? s.command : s.path))
         + sumRow(t('fMode', 'Что запускать'), s.agent ? t('mode.both', 'Скрипт, а если он вернул 1 — агента') : t('mode.script', 'Скрипт'))
-        + sumRow(t('scState', 'Состояние'), esc(scriptStateText(s)), ` id="scriptState"${s.code === 'ok' ? '' : ' style="color:var(--danger)"'}`)
-        + (Array.isArray(c.sites) ? `<div id="scriptSitesRow"><span class="rk">${t('fSites', 'Адреса сайтов')}</span><b class="rv"${c.sites.length ? '' : ' style="color:var(--danger)"'}>${c.sites.length ? esc(c.sites.join(', ')) : esc(t('sitesNoneEdit', 'не вписаны — нажмите «Изменить» и впишите их в поле «Адреса сайтов»'))}</b></div>` : '')
-        + (s.net && s.net.length ? `<div id="scriptNetRow"><span class="rk">${t('scNet', 'Ходит в сеть')}</span><b class="rv" style="color:var(--danger)">${esc(s.net.join(', '))}</b></div>` : '');
+        + sumRow(t('scState', 'Состояние'), esc(scriptStateText(s)), ' id="scriptState"', s.code === 'ok' ? '' : 'bbad')
+        + (Array.isArray(c.sites) ? `<div id="scriptSitesRow"><span class="rk">${t('fSites', 'Адреса сайтов')}</span><b class="rv${c.sites.length ? '' : ' bbad'}">${toned(c.sites.length ? '' : 'bbad')}${c.sites.length ? esc(c.sites.join(', ')) : esc(t('sitesNoneEdit', 'не вписаны — нажмите «Изменить» и впишите их в поле «Адреса сайтов»'))}</b></div>` : '')
+        + (s.net && s.net.length ? `<div id="scriptNetRow"><span class="rk">${t('scNet', 'Ходит в сеть')}</span><b class="rv bbad">${toned('bbad')}${esc(s.net.join(', '))}</b></div>` : '');
       h += riskBox('scriptCard', s.code === 'ok' ? t('fScriptShort', 'Скрипт') : `${t('fScriptShort', 'Скрипт')}: ${esc(scriptStateText(s))}`, `<div class="sum2">${rows}</div>`,
         a.foreign ? '' : `<button class="bbtn btn${s.code === 'ok' ? ' plain' : ''}" id="scriptView">${s.code === 'ok' ? t('scriptLook', 'Посмотреть скрипт') : t('scriptView', 'Посмотреть и разрешить')}</button>`, s.code === 'ok' ? ' plainbox' : ' risk');
     }
@@ -1431,13 +1433,13 @@
     if (pm) {
       const wait = !pm.ok || (pm.skills || []).some((/** @type {any} */ k) => k.code !== 'ok') || (pm.external || []).some((/** @type {any} */ x) => x.code !== 'ok');
       const skillRows = (pm.skills || []).map((/** @type {any} */ k) => `<div class="permrow"><span>${t('skill', 'Скилл')} <b>${esc(k.name)}</b></span>
-        <span class="pst"${k.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${esc(skillStateText(k))}</span>
+        <span class="pst${k.code === 'ok' ? '' : ' bbad'}">${toned(k.code === 'ok' ? '' : 'bbad')}${esc(skillStateText(k))}</span>
         ${a.foreign || k.code === 'bad' ? '' : `<button class="bbtn btn small${k.code === 'ok' ? ' plain' : ''}" data-perm="skill" data-name="${esc(k.name)}">${k.code === 'ok' ? t('skillLook', 'Посмотреть') : t('scriptView', 'Посмотреть и разрешить')}</button>`}</div>`).join('');
       const extRows = (pm.external || []).map((/** @type {any} */ x) => `<div class="permrow pext"><span class="extLine">${esc(x.cmd)}</span>
-        <span class="pst"${x.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${x.code === 'ok' ? t('extOk', 'разрешена') : t('extWarnShort', 'действует за пределами этого компьютера: отправляет данные, заходит на серверы или публикует код. Агент сможет запускать её без вопроса каждый прогон')}</span>
+        <span class="pst${x.code === 'ok' ? '' : ' bbad'}">${toned(x.code === 'ok' ? '' : 'bbad')}${x.code === 'ok' ? t('extOk', 'разрешена') : t('extWarnShort', 'действует за пределами этого компьютера: отправляет данные, заходит на серверы или публикует код. Агент сможет запускать её без вопроса каждый прогон')}</span>
         ${a.foreign || x.code === 'ok' ? '' : `<span class="pb"><button class="bbtn btn small plain" data-perm="ext" data-name="${esc(x.cmd)}">${t('skillLook', 'Посмотреть')}</button><button class="bbtn btn small danger" data-permyes="ext" data-name="${esc(x.cmd)}">${t('permYes', 'Да, разрешить')}</button></span>`}</div>`).join('');
       h += riskBox('permsCard', wait ? t('permsWaitTitle', 'Ждёт вашего «да» — без него агент не запустится') : t('perms', 'Права с вашим «да»'),
-        `${pm.error ? `<div class="rd" style="color:var(--danger)">${esc(pm.error)}</div>` : ''}${skillRows}${extRows}`, '', wait ? ' risk perms' : ' plainbox perms');
+        `${pm.error ? `<div class="rd bbad">${toned('bbad')}${esc(pm.error)}</div>` : ''}${skillRows}${extRows}`, '', wait ? ' risk perms' : ' plainbox perms');
     }
     // The summary is two columns of "name — value" lines (memo 17, item 4); "Past results" is a summary line (N20).
     h += `<div class="card sum" id="sumCard">${sumRow(t('fRepeat', 'Повтор'), esc(!rep && c.events ? t('k.event', 'Нет — только по событию') : repeatText(rep)))}${sumRow(t('nextRun', 'Следующий прогон'), a.on && a.next ? when(new Date(a.next)) : '—')}
@@ -1536,12 +1538,12 @@
     const net = Array.isArray(x.net) ? x.net : [];
     return `<div class="back" id="toBack">${ic('back', 13)}${esc(nameOf(a))}</div>
       <div class="head"><h1>${t('scriptTitle', 'Скрипт автоматизации')}</h1><span class="sp"></span></div>
-      ${net.length ? `<div class="card" id="scriptNetWarn" style="color:var(--danger)"><div style="grid-column:1/-1">${esc(t('scNetWarn', 'В скрипте есть команды, которые ходят в сеть: {list}. Такой скрипт может отправить данные с этого компьютера наружу. Разрешайте, только если вы знаете, куда и что он отправляет. Изменится текст — понадобится новое красное «да»', { list: net.join(', ') }))}</div></div>` : ''}
+      ${net.length ? `<div class="card bbad" id="scriptNetWarn"><div class="bnote">${toned('bbad')}${esc(t('scNetWarn', 'В скрипте есть команды, которые ходят в сеть: {list}. Такой скрипт может отправить данные с этого компьютера наружу. Разрешайте, только если вы знаете, куда и что он отправляет. Изменится текст — понадобится новое красное «да»', { list: net.join(', ') }))}</div></div>` : ''}
       <div class="card"><div>${x.kind === 'command' ? t('sk.command', 'Команда') : t('sk.file', 'Файл')}<b>${esc(x.kind === 'command' ? x.text : x.path)}</b></div>
       <div>${t('scRunner', 'Чем запускается')}<b>${esc(x.kind === 'command' ? 'cmd.exe' : x.runner)}</b></div>
-      <div>${t('scState', 'Состояние')}<b${x.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${esc(scriptStateText(x))}</b></div>
-      ${x.outside ? `<div id="scriptOutside" style="color:var(--warn);grid-column:1/-1">${t('scOutside', 'Файл вне проекта: он лежит не в папке проекта и не в папке автоматизации')}</div>` : ''}</div>
-      <div class="card" style="color:var(--warn)">${t('scriptWarn', 'Скрипт работает с полными правами Windows. Запустится только после того, как вы посмотрите его и нажмёте «Да, включить». Изменится файл — автоматизация встанет до нового «да»')}</div>
+      <div>${t('scState', 'Состояние')}<b${x.code === 'ok' ? '' : ' class="bbad"'}>${toned(x.code === 'ok' ? '' : 'bbad')}${esc(scriptStateText(x))}</b></div>
+      ${x.outside ? `<div id="scriptOutside" class="bnote bwarn">${toned('bwarn')}${t('scOutside', 'Файл вне проекта: он лежит не в папке проекта и не в папке автоматизации')}</div>` : ''}</div>
+      ${toneCard('bwarn', t('scriptWarn', 'Скрипт работает с полными правами Windows. Запустится только после того, как вы посмотрите его и нажмёте «Да, включить». Изменится файл — автоматизация встанет до нового «да»'))}
       ${x.kind === 'command' ? '' : `<div class="lab" style="padding:4px 20px 4px">${t('scriptText', 'Текст скрипта')}</div><div class="panel" id="scriptText">${x.text ? esc(x.text) : `<span class="faint">${esc(x.error || t('scriptEmpty', 'файл пустой'))}</span>`}</div>`}
       <div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn btn plain" id="scriptBack">${t('cancel', 'Отмена')}</button>
       ${can ? `<button class="bbtn btn fill${net.length ? ' red' : ' pri'}" id="scriptYes">${net.length ? t('scriptYesNet', 'Да, разрешить сеть и включить') : t('scriptYes', 'Да, включить')}</button>` : ''}</div>`;
@@ -1589,7 +1591,7 @@
     const at = x.last ? when(new Date(x.last)) : '';
     return `<div class="back" id="toBack">${ic('back', 13)}${esc(nameOf(a))}</div>
       <div class="head"><h1>${x.kind === 'new' ? t('rev.titleNew', 'Создал агент') : x.kind === 'foreign' ? t('rev.titleForeign', 'Пришла с папкой проекта') : x.kind === 'outside' ? t('rev.titleOutside', 'Изменено мимо окна: было — стало') : t('rev.titleEdit', 'Изменил агент: было — стало')}</h1><span class="sp"></span></div>
-      <div class="card" style="color:var(--warn)"><div style="grid-column:1/-1">${x.kind === 'new'
+      <div class="card bwarn"><div class="bnote">${toned('bwarn')}${x.kind === 'new'
         ? t('rev.warnNew1', 'Агент создал эту автоматизацию. Ниже — что она будет делать. После «Разрешить и включить» она пойдёт по расписанию.')
         : x.kind === 'foreign' ? t('rev.warnForeign', 'Эта пачка пришла с папкой проекта, на этом компьютере её никто не подтверждал. Она платит по вашему API-ключу. Ниже — что она отправит и сколько стоит. После «Разрешить и включить» она пойдёт по расписанию.')
         : x.kind === 'outside' ? t('rev.warnOutside', 'Файлы автоматизации изменили не через это окно и не командой kermach auto. Красным — версия, которую вы одобрили ({at}), зелёным — что стало. После «Включить» она пойдёт по расписанию.', { at: x.at ? when(new Date(x.at)) : '—' })
@@ -1617,14 +1619,14 @@
     const yesCls = net.length && sc.code !== 'ok' ? ' red' : risky ? ' wait' : ' pri';
     const bt = x.batch;
     return `${bt ? `<div style="overflow-y:auto;flex:1;min-height:0" id="batchReview">${batchPanel(a, bt)}` : `<div class="card" id="revSum"><div style="grid-column:1/-1">${lines.map((l) => `<div class="sumLine">${esc(l)}</div>`).join('')}</div></div>`}
-      ${sc ? `<div class="card" id="revScript" style="color:var(--warn)"><div style="grid-column:1/-1">${esc(sc.code === 'ok'
+      ${sc ? `<div class="card${sc.code === 'ok' ? '' : ' bwarn'}" id="revScript"><div class="bnote">${toned(sc.code === 'ok' ? '' : 'bwarn')}${esc(sc.code === 'ok'
         ? t('rev.scriptOk', 'Скрипт {file} вы уже разрешили раньше.', { file: scName })
         : sc.tpl
           ? t('rev.scriptTpl', 'Вместе с автоматизацией вы разрешаете скрипт {file}. Это готовый скрипт шаблона «{tpl}» из Kermach, его текст не менялся. Он получает доступ к этому компьютеру: запускается с вашими правами Windows и может читать и менять файлы.', { file: scName, tpl: sc.tpl })
           : t('rev.scriptAgent', 'Вместе с автоматизацией вы разрешаете скрипт {file}. Этот скрипт написал агент. Kermach не проверяет, что он делает: строка «Что» взята из описания, а не из скрипта. Скрипт получит доступ к этому компьютеру: запустится с вашими правами Windows и сможет читать и менять файлы. Прочитайте его текст ниже, прежде чем разрешать.', { file: scName }))}</div></div>` : ''}
       ${open ? `<div class="lab" style="padding:4px 20px 4px">${t('scriptText', 'Текст скрипта')}</div><div class="panel" id="revScriptText">${sc.text ? esc(sc.text) : `<span class="faint">${esc(sc.error || t('scriptEmpty', 'файл пустой'))}</span>`}</div>` : ''}
-      ${sc && sc.error ? `<div class="card" style="color:var(--danger)"><div style="grid-column:1/-1">${esc(sc.error)}</div></div>` : ''}
-      ${net.length && sc.code !== 'ok' ? `<div class="card" id="scriptNetWarn" style="color:var(--danger)"><div style="grid-column:1/-1">${esc(t('scNetWarn', 'В скрипте есть команды, которые ходят в сеть: {list}. Такой скрипт может отправить данные с этого компьютера наружу. Разрешайте, только если вы знаете, куда и что он отправляет. Изменится текст — понадобится новое красное «да»', { list: net.join(', ') }))}</div></div>` : ''}
+      ${sc && sc.error ? `<div class="card bbad"><div class="bnote">${toned('bbad')}${esc(sc.error)}</div></div>` : ''}
+      ${net.length && sc.code !== 'ok' ? `<div class="card bbad" id="scriptNetWarn"><div class="bnote">${toned('bbad')}${esc(t('scNetWarn', 'В скрипте есть команды, которые ходят в сеть: {list}. Такой скрипт может отправить данные с этого компьютера наружу. Разрешайте, только если вы знаете, куда и что он отправляет. Изменится текст — понадобится новое красное «да»', { list: net.join(', ') }))}</div></div>` : ''}
       <details id="revMore" style="padding:4px 20px"><summary>${t('rev.more', 'Показать подробно')}</summary>
       ${diffPanel(t('rev.cfg', 'Настройки (automation.json)'), x.was.cfg, x.now.cfg, 'revCfg')}
       ${diffPanel(t('rev.task', 'Задание (задание.md)'), x.was.task, x.now.task, 'revTask')}
@@ -1661,15 +1663,15 @@
     if (x.kind === 'ext') return `${back}
       <div class="head"><h1>${t('extTitle', 'Команда за пределами компьютера')}</h1><span class="sp"></span></div>
       <div class="card"><div style="grid-column:1/-1">${t('extCmd', 'Команда')}<b class="extLine" id="extCmd">${esc(x.cmd)}</b></div>
-      <div>${t('scState', 'Состояние')}<b${x.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${x.code === 'ok' ? t('extOk', 'разрешена') : t('extNone', 'ждёт отдельного «да» — без него агент не запустится')}</b></div></div>
-      <div class="card" id="extWarn" style="color:var(--danger)">${esc(t('extWarn', '«{what}» действует за пределами этого компьютера: отправляет данные, заходит на серверы или публикует код. Агент сможет запускать её без вопроса каждый прогон. Разрешайте, только если задание без неё не обойтись. Изменится текст команды — понадобится новое «да»', { what: extWhatOf(x.what, x.cmd) }))}</div>
+      <div>${t('scState', 'Состояние')}<b${x.code === 'ok' ? '' : ' class="bbad"'}>${toned(x.code === 'ok' ? '' : 'bbad')}${x.code === 'ok' ? t('extOk', 'разрешена') : t('extNone', 'ждёт отдельного «да» — без него агент не запустится')}</b></div></div>
+      ${toneCard('bbad', esc(t('extWarn', '«{what}» действует за пределами этого компьютера: отправляет данные, заходит на серверы или публикует код. Агент сможет запускать её без вопроса каждый прогон. Разрешайте, только если задание без неё не обойтись. Изменится текст команды — понадобится новое «да»', { what: extWhatOf(x.what, x.cmd) })), 'extWarn')}
       ${foot(t('permYes', 'Да, разрешить'))}`;
     return `${back}
       <div class="head"><h1>${esc(t('skillTitle', 'Скилл «{name}»', { name: x.name }))}</h1><span class="sp"></span></div>
       <div class="card"><div style="grid-column:1/-1">${t('sk.file', 'Файл')}<b id="skillPath">${esc(x.path || '—')}</b></div>
       <div style="grid-column:1/-1">${t('skillHash', 'Хэш SHA-256')}<b id="skillHash" style="font-family:var(--mono, monospace);font-size:0.8125rem">${esc(x.hash || '—')}</b></div>
-      <div>${t('scState', 'Состояние')}<b${x.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${esc(skillStateText(x))}</b></div></div>
-      <div class="card" style="color:var(--warn)">${t('skillWarn', 'Текст скилла уйдёт агенту как часть задания, каждый прогон. Агент получит только SKILL.md — соседние файлы скилла нет. Изменится текст — автоматизация встанет до нового «да»')}</div>
+      <div>${t('scState', 'Состояние')}<b${x.code === 'ok' ? '' : ' class="bbad"'}>${toned(x.code === 'ok' ? '' : 'bbad')}${esc(skillStateText(x))}</b></div></div>
+      ${toneCard('bwarn', t('skillWarn', 'Текст скилла уйдёт агенту как часть задания, каждый прогон. Агент получит только SKILL.md — соседние файлы скилла нет. Изменится текст — автоматизация встанет до нового «да»'))}
       <div class="lab" style="padding:4px 20px 4px">${t('skillText', 'Текст скилла')}</div><div class="panel" id="skillText">${x.text ? esc(x.text) : `<span class="faint">${esc(x.error || t('scriptEmpty', 'файл пустой'))}</span>`}</div>
       ${foot(t('permYes', 'Да, разрешить'))}`;
   }
@@ -1692,8 +1694,8 @@
     let b = net.length ? riskBox('scriptNetWarn', esc(t('scNetWarn', 'В скрипте есть команды, которые ходят в сеть: {list}. Такой скрипт может отправить данные с этого компьютера наружу. Разрешайте, только если вы знаете, куда и что он отправляет. Изменится текст — понадобится новое красное «да»', { list: net.join(', ') })), '', '', ' risk bad') : '';
     b += `<div class="card sum" id="scriptInfo">${sumRow(x.kind === 'command' ? t('sk.command', 'Команда') : t('sk.file', 'Файл'), esc(x.kind === 'command' ? x.text : x.path))}
       ${sumRow(t('scRunner', 'Чем запускается'), esc(x.kind === 'command' ? 'cmd.exe' : x.runner))}
-      ${sumRow(t('scState', 'Состояние'), esc(scriptStateText(x)), x.code === 'ok' ? '' : ' style="color:var(--danger)"')}
-      ${x.outside ? `<div id="scriptOutside" class="wide" style="color:var(--warn)">${t('scOutside', 'Файл вне проекта: он лежит не в папке проекта и не в папке автоматизации')}</div>` : ''}</div>`;
+      ${sumRow(t('scState', 'Состояние'), esc(scriptStateText(x)), '', x.code === 'ok' ? '' : 'bbad')}
+      ${x.outside ? `<div id="scriptOutside" class="wide bwarn">${toned('bwarn')}${t('scOutside', 'Файл вне проекта: он лежит не в папке проекта и не в папке автоматизации')}</div>` : ''}</div>`;
     b += riskBox('scriptWarnBox', t('scriptWarn', 'Скрипт работает с полными правами Windows. Запустится только после того, как вы посмотрите его и нажмёте «Да, включить». Изменится файл — автоматизация встанет до нового «да»'), '', '', x.code === 'ok' ? ' plainbox' : ' risk');
     if (x.kind !== 'command') b += `<div class="lab">${t('scriptText', 'Текст скрипта')}</div><div class="panel" id="scriptText">${x.text ? esc(x.text) : `<span class="faint">${esc(x.error || t('scriptEmpty', 'файл пустой'))}</span>`}</div>`;
     const foot = `<div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn btn plain" id="scriptBack">${t('cancel', 'Отмена')}</button>
@@ -1740,7 +1742,7 @@
     const can = !x.error && !x.foreign && x.code !== 'ok';
     const foot = `<div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn btn plain" id="permBack">${t('cancel', 'Отмена')}</button>
       ${can ? `<button class="bbtn btn fill${x.kind === 'ext' ? ' red' : ' pri'}" id="permYes">${t('permYes', 'Да, разрешить')}</button>` : ''}</div>`;
-    const state = (/** @type {string} */ s) => sumRow(t('scState', 'Состояние'), s, x.code === 'ok' ? '' : ' style="color:var(--danger)"');
+    const state = (/** @type {string} */ s) => sumRow(t('scState', 'Состояние'), s, '', x.code === 'ok' ? '' : 'bbad');
     if (x.kind === 'ext') {
       const b = `<div class="card sum" id="extInfo"><div class="wide"><span class="rk">${t('extCmd', 'Команда')}</span><b class="rv extLine" id="extCmd">${esc(x.cmd)}</b></div>
         ${state(x.code === 'ok' ? t('extOk', 'разрешена') : t('extNone', 'ждёт отдельного «да» — без него агент не запустится'))}</div>
@@ -1790,7 +1792,7 @@
       <div>${t('colLasted', 'Длилось')}<b>${lasted(Date.parse(r.end) - Date.parse(r.start))}</b></div>
       <div>${t('colCost', 'Цена')}<b>${runCost(r, budgetOf(a), true)}${!r.batch && typeof budgetOf(a) === 'number' && !r.costUnknown && typeof r.costEstimate !== 'number' && r.agent !== 'codex' ? ` ${t('of', 'из')} ${money(budgetOf(a))}` : ''}</b></div>${r.batch ? '' : `<div>${t('files', 'Файлов')}<b>${files.length + more}</b></div>`}</div>
       ${copyCard(r, x.copyState, a)}
-      ${r.denials > 0 ? `<div class="card" id="denials" style="color:var(--danger)">${esc(t('denied', 'Агенту отказали в правах {n} раз — часть задания могла остаться невыполненной. Посмотрите ответ агента и добавьте нужное в «Команды без вопроса» или права', { n: r.denials }))}</div>` : ''}
+      ${r.denials > 0 ? toneCard('bbad', esc(t('denied', 'Агенту отказали в правах {n} раз — часть задания могла остаться невыполненной. Посмотрите ответ агента и добавьте нужное в «Команды без вопроса» или права', { n: r.denials })), 'denials') : ''}
       <div class="lab" style="padding:4px 20px 4px">${r.batch ? t('bt.answer', 'Что записано в итоге прогона') : r.script && !r.agent ? t('answerScript', 'Вывод скрипта') : t('answer', 'Ответ агента')}</div>
       <div class="panel" id="answer">${md || r.error ? esc(md || r.error) : `<span class="faint">${esc(live ? t('liveWait', 'Агент ещё ничего не написал') : noAnswer(r, a))}</span>`}</div>
       ${r.batch ? '' : `<div class="lab" style="padding:12px 20px 4px">${t('made', 'Созданные и изменённые файлы')}</div>
@@ -1814,7 +1816,7 @@
       <button class="bbtn btn small" data-copy="merge" data-stamp="${esc(p.stamp)}">${t('copyMerge', 'Влить')}</button>
       <button class="bbtn btn small plain danger" data-copy="drop" data-stamp="${esc(p.stamp)}">${t('copyDrop', 'Выбросить')}</button>`}</div>`).join('');
     const shown = pendingCopies.some((/** @type {any} */ p) => p.stamp === copyDiff.stamp);
-    return `<div class="card perms" id="pendingCopies"><div style="grid-column:1/-1">${t('copyPending', 'Правки ждут решения')}<b${pendingCopies.length >= max ? ' style="color:var(--warn)"' : ''}>${esc(pendingCopies.length >= max ? t('copyPendingPaused', '{n} из {max} — автоматизация на паузе', { n: pendingCopies.length, max }) : t('copyPendingN', '{n} из {max}', { n: pendingCopies.length, max }))}</b></div>${rows}</div>
+    return `<div class="card perms" id="pendingCopies"><div style="grid-column:1/-1">${t('copyPending', 'Правки ждут решения')}<b${pendingCopies.length >= max ? ' class="bwarn"' : ''}>${toned(pendingCopies.length >= max ? 'bwarn' : '')}${esc(pendingCopies.length >= max ? t('copyPendingPaused', '{n} из {max} — автоматизация на паузе', { n: pendingCopies.length, max }) : t('copyPendingN', '{n} из {max}', { n: pendingCopies.length, max }))}</b></div>${rows}</div>
       ${shown ? `<div class="panel" id="copyDiff" style="font-family:var(--mono, monospace);font-size:0.8125rem;white-space:pre">${esc(copyDiff.text || t('copyNoDiff', 'отличий нет'))}${copyDiff.cut ? `\n${esc(t('copyCut', '… дифф обрезан'))}` : ''}</div>` : ''}`;
   }
   /**
@@ -1822,9 +1824,9 @@
    * A pause because of unmerged copies is a line with the reason. @param {any} r @param {string} state @param {any} a
    */
   function copyCard(r, state, a) {
-    if (r.paused && r.paused.length) return `<div class="card" id="copyPaused" style="color:var(--warn)">${esc(t('copyPaused', 'Автоматизация на паузе: {n} подготовленных правок ждут решения. Откройте прошлые прогоны и нажмите «Влить» или «Выбросить» — после этого прогоны пойдут снова', { n: r.paused.length }))}</div>`;
+    if (r.paused && r.paused.length) return toneCard('bwarn', esc(t('copyPaused', 'Автоматизация на паузе: {n} подготовленных правок ждут решения. Откройте прошлые прогоны и нажмите «Влить» или «Выбросить» — после этого прогоны пойдут снова', { n: r.paused.length })), 'copyPaused');
     const c = r.copy;
-    if (!c || !c.files) return c && c.error ? `<div class="card" id="copyErr" style="color:var(--danger)">${esc(t('copyErr', 'Правки копии не сохранены: {msg}', { msg: c.error }))}</div>` : '';
+    if (!c || !c.files) return c && c.error ? toneCard('bbad', esc(t('copyErr', 'Правки копии не сохранены: {msg}', { msg: c.error })), 'copyErr') : '';
     const list = (c.list || []).map((/** @type {string} */ f) => `<div class="file">${ic('file', 14)}${esc(f)}</div>`).join('');
     const head = `<div style="grid-column:1/-1">${t('copyTitle', 'Правка в копии проекта')}<b id="copyFiles">${esc(t('copyFiles', 'файлов: {n}', { n: c.files }))}</b></div>`;
     if (state !== 'pending') {
