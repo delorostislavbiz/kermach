@@ -665,8 +665,8 @@ describe('renderer/next: the rows of the project window, played from their cases
         side(true);
         yield* wait(50);
         expect(args()).toMatchObject({
-          need: '1 needs you',
-          needHint: '1 tab needs you. A press shows the list of the tabs.',
+          need: '1 waiting for you',
+          needHint: '1 tab is waiting for you. A press shows the list of the tabs.',
           waiting: true,
         });
         side(false);
@@ -686,7 +686,7 @@ describe('renderer/next: the rows of the project window, played from their cases
         yield* Effect.forkScoped(
           Mount.run(BottomLine, {
             node: line as never,
-            args: { ...given, need: '1 needs you' },
+            args: { ...given, need: '1 waiting for you' },
             changes: Stream.never,
             send: (told) => Effect.sync(() => void toldPage.push(String(told))),
           }),
@@ -697,7 +697,7 @@ describe('renderer/next: the rows of the project window, played from their cases
           ['needYou', ''],
           ['cacheLeft', 'cache ≈ 50 min'],
         ]);
-        expect(children[0]?.lastElementChild.textContent).toBe('1 needs you');
+        expect(children[0]?.lastElementChild.textContent).toBe('1 waiting for you');
         children[0]?.onclick?.();
         yield* wait();
         expect(toldPage).toEqual(['list']);

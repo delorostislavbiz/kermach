@@ -8,7 +8,7 @@
 // A conversation of another project offers "Open project" (that project's window, projects.open) and "Copy command"; a folder without a project offers only the command.
 // Deletion goes only to the Trash (the main part's trash) and only after a question in a dialog inside the panel: we open no system windows from the page.
 // "Full window" shows the same panel as a tab of the top strip (host.pages), like the "Roadmap" (t526). An open panel is not remembered: the project window opens without it.
-// "Waiting for me" (t1116) is the third scope: conversations of all projects that wait for an answer, can be continued or are abandoned (the main part's waiting).
+// "Waiting for you" (t1116) is the third scope: conversations of all projects that wait for an answer, can be continued or are abandoned (the main part's waiting).
 //   A row shows the project, agent, state, date and the first line of the agent's last answer; a click performs the row's main action, like a double click in the list.
 //   "Done" and "Postpone until..." use the main part's mark; a conversation with a new message after the mark returns by itself.
 // The colors are window theme variables with fallback values.
@@ -275,7 +275,7 @@ function historySetup(host) {
   let index = null;
   /** Project names for the "All" groups: an id maps to a name; loaded once. @type {Map<string, string> | null} */
   let names = null;
-  /** Project folders for the tooltip of a "Waiting for me" group header (t1129): an id maps to a path. @type {Map<string, string>} */
+  /** Project folders for the tooltip of a "Waiting for you" group header (t1129): an id maps to a path. @type {Map<string, string>} */
   const paths = new Map();
   /** @type {ReturnType<typeof setTimeout> | null} */ let searchTimer = null;
   /** @type {ReturnType<typeof setTimeout> | null} */ let changedTimer = null;
@@ -360,7 +360,7 @@ function historySetup(host) {
     input.placeholder = frameOn() ? I18n.t('history.searchShort', 'Search conversations…') : I18n.t('history.search', 'Search conversations');
     $('[data-scope="project"]').textContent = I18n.t('history.scopeProject', 'This project');
     $('[data-scope="all"]').textContent = I18n.t('history.scopeAll', 'All');
-    $('[data-scope="waiting"]').textContent = I18n.t('history.scopeWaiting', 'Waiting for me');
+    $('[data-scope="waiting"]').textContent = I18n.t('history.scopeWaiting', 'Waiting for you');
     $('[data-scope="waiting"]').title = I18n.t('history.scopeWaitingTitle', 'Conversations from all projects that are waiting for you');
     paintAgents();
     paintFull();
@@ -453,7 +453,7 @@ function historySetup(host) {
       + (rest ? `<button class="btn nw" data-do="details">${esc(k === full ? I18n.t('history.detailsLess', 'Less') : I18n.t('history.detailsMore', 'More…'))}</button>` : '') + '</div></div>';
     return h;
   };
-  /** The conversation's project name for "Waiting for me": this project, a project from the list, otherwise the last folder of the path. @param {any} it */
+  /** The conversation's project name for "Waiting for you": this project, a project from the list, otherwise the last folder of the path. @param {any} it */
   const projName = (it) => {
     if (it.projectId === host.project.id) return host.project.name || '';
     if (it.projectId && names && names.get(it.projectId)) return names.get(it.projectId);
@@ -480,7 +480,7 @@ function historySetup(host) {
   const metaHtml = (it, parts) => `<div class="t2"${frameOn() ? ` title="${esc([agentName(it.agent), ...parts].filter(Boolean).join(' · '))}"` : ''}><span class="nw ag ${agentCls(it)}">${agentName(it.agent)}</span>`;
   /** The model in short: "claude-opus-5-5" and "claude-3-5-sonnet-20241022" become "opus" and "sonnet"; for other agents the whole name. @param {string} m */
   const modelShort = (m) => { const r = /^claude-(?:[0-9-]+-)?([a-z]+)/.exec(m); return r ? r[1] : m; };
-  /** A "Waiting for me" row: the agent, state and date; the first line of the agent's answer; "Postpone" and "Done".
+  /** A "Waiting for you" row: the agent, state and date; the first line of the agent's answer; "Postpone" and "Done".
    * The project is in the group header (t1129); the folder name in the second line appears only for "Other folders". @param {any} it */
   const waitHtml = (it) => {
     const k = keyOf(it);
@@ -726,7 +726,7 @@ function historySetup(host) {
     // A folder without a project has no actions, so no labels without items either.
     if (fr && list.length === 1) list.pop();
     if (scope === 'waiting') {
-      cut(I18n.t('history.scopeWaiting', 'Waiting for me'));
+      cut(I18n.t('history.scopeWaiting', 'Waiting for you'));
       list.push({ id: 'snooze', label: I18n.t('history.snooze', 'Snooze…') }, { id: 'done', label: I18n.t('history.done', 'Done') });
     }
     cut(I18n.t('history.groupCopy', 'Copy'));
@@ -804,7 +804,7 @@ function historySetup(host) {
     };
   };
 
-  /** A row left "Waiting for me" after a mark. @param {string} k */
+  /** A row left "Waiting for you" after a mark. @param {string} k */
   const dropRow = (k) => {
     items = items.filter((x) => keyOf(x) !== k);
     if (total) total -= 1;
@@ -826,7 +826,7 @@ function historySetup(host) {
     closeModal();
     const m = document.createElement('div');
     m.innerHTML = `<div class="shade"></div><div class="modal" role="dialog"><div class="q">${esc(I18n.t('history.snoozeAsk', 'Snooze “{title}” until:', { title: it.title || it.id }))}</div>`
-      + `<div class="w">${esc(I18n.t('history.snoozeWarn', 'Until this date the conversation is not shown in “Waiting for me”. A new message in it brings it back earlier.'))}</div>`
+      + `<div class="w">${esc(I18n.t('history.snoozeWarn', 'Until this date the conversation is not shown in “Waiting for you”. A new message in it brings it back earlier.'))}</div>`
       + `<input type="date" min="${tomorrow()}" value="${tomorrow()}"><div class="why" hidden></div>`
       + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.cancel', 'Cancel'))}</button><button class="btn pri" data-do="yes">${esc(I18n.t('history.snoozeOk', 'Snooze'))}</button></div></div>`;
     panel.appendChild(m);
@@ -1008,7 +1008,7 @@ function historySetup(host) {
   // If a "full window" tab exists, the row on the left shows it instead of hiding the panel.
   row.onclick = () => { if (tab && host.pages) host.pages.show(tab.sid); else setOpen(!open); };
   // The "waiting for you" badge (t1117): the number of this project's conversations in the "waiting for you" state, without postponed and done ones (the main part's waitCount).
-  // Zero or an error means no badge. A click opens the panel on "Waiting for me". The number is recomputed on changed (journal appended, a mark) and on tab changes, no more often than BADGE_MS.
+  // Zero or an error means no badge. A click opens the panel on "Waiting for you". The number is recomputed on changed (journal appended, a mark) and on tab changes, no more often than BADGE_MS.
   const badge = /** @type {HTMLElement} */ (row.querySelector('.wn'));
   const BADGE_MS = 1500;
   let waitN = 0, badgeBusy = false, badgeAgain = false;
@@ -1103,7 +1103,7 @@ function historySetup(host) {
     }
     // A click inside the details (text selection) does not collapse the row.
     if (target.closest('.det')) return;
-    // "Waiting for me": a click continues at once (t1116); the details are in the "..." menu.
+    // "Waiting for you": a click continues at once (t1116); the details are in the "..." menu.
     if (scope === 'waiting') { primary(it); return; }
     const k = keyOf(it);
     sel = sel === k ? '' : k;
