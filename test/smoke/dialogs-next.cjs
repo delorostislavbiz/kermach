@@ -320,6 +320,29 @@ const run = async () => {
       ['menu:null', 1],
     );
     await sleep(80);
+    // The pointer goes from an item of it to its edge, where no item is: Enter must not choose the item it has left.
+    const pointTo = async (at) => {
+      for (const dx of [0, 1]) {
+        wc.sendInputEvent({ type: 'mouseMove', x: at.x + dx, y: at.y });
+        await wc.capturePage();
+        await sleep(80);
+      }
+    };
+    const inner = await rect(item('inner'));
+    await pointTo({ x: Math.round(inner.x + 20), y: Math.round(inner.y + inner.height / 2) });
+    const under = await chosen();
+    const rim =
+      await js(`(() => { const p = document.querySelector('.dlg-menu .dlg-menu'), r = p.getBoundingClientRect(), x = Math.round(r.x + 20);
+      for (let y = Math.ceil(r.y); y < r.bottom; y++) if (document.elementFromPoint(x, y) === p) return { x, y };
+      return null; })()`);
+    if (rim) await pointTo(rim);
+    const left = await chosen();
+    await typed('Enter');
+    same(
+      'the menu beside an item: the pointer goes from its item to its edge: none of its items is lit, and Enter chooses none',
+      [under, !!rim, left, await last(), !!(await js(`document.querySelector('.dlg-menu .dlg-menu')`))],
+      [['inner', 'more,inner'], true, ['the menu', 'more'], 'menu:null', true],
+    );
     await press(item('inner'));
     same(
       'the menu beside an item: a press chooses, and an item that leads to a new tab gives the focus to nobody',
