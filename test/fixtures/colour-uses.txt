@@ -197,7 +197,7 @@ html,body { background: var(--bg,#141729); color: var(--text,#c9d0dc) }
 #bar { background: var(--title,#1a1d2f); border-bottom: var(--line,#0f1222) }
 button { border: transparent; background: none; color: var(--text,#c9d0dc) }
 button:hover { background: var(--hover,#21253a) }
-button.on { background: var(--accent-bg,#22304a); border-color: var(--accent,#2091f6); color: var(--text,#fff) }
+button.on { background: var(--selected,#22304a); border-color: var(--muted,#8d91a5) }
 button:disabled { color: var(--disabled,#4a4e62); background: none }
 button svg { fill: none; stroke: currentColor }
 #send { background: var(--button,#2091f6); color: var(--button-fg,#fff) }
@@ -655,10 +655,10 @@ html[data-mode="light"] :is(.term .st[data-tone],#tabrow #curTab .st[data-tone],
 .bbar .bb { color: var(--text) }
 .bbar .bb:hover { background: var(--hover) }
 .bbar .bb.off { color: var(--disabled); background: none }
-.bbar input { border: rgba(var(--muted-rgb),0.22); background: var(--input); color: var(--text); outline: none }
-.bbar input:focus { border-color: var(--focus) }
+.bbar input { border: var(--line-strong); background: var(--input); color: var(--text); outline: none }
+.bbar input:focus { outline: var(--focus) }
 .bbar input + .bnote { color: var(--need) }
-.bbar .bb.on { color: var(--accent); background: var(--accent-bg) }
+.bbar .bb.on { background: var(--selected); box-shadow: var(--muted) }
 .bview { background: #fff }
 .bview .bmsg { background: var(--bg); color: var(--muted) }
 #empty { color: var(--muted) }

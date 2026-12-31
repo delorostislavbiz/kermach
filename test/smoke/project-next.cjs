@@ -264,10 +264,10 @@ const siteProbe = async (w) => {
     })()`);
   const s = await site();
   check(
-    'a site tab: the bar is one row of 36 px, the view takes the rest of the tab, the site fills the view',
+    'a site tab: the bar is one row of 44 px, the view takes the rest of the tab, the site fills the view',
     !!s &&
-      s.bar[3] === 36 &&
-      s.view[1] === s.bar[1] + 36 &&
+      s.bar[3] === 44 &&
+      s.view[1] === s.bar[1] + 44 &&
       s.view[1] + s.view[3] === s.pane[1] + s.pane[3] &&
       s.view[2] === s.pane[2] &&
       s.web.join() === s.view.join() &&

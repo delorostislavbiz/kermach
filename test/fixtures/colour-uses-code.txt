@@ -104,7 +104,7 @@ LOOK_VARS | text | --text
 LOOK_VARS | title | --title
 LOOK_VARS | line | --line
 LOOK_VARS | hover | --hover
-LOOK_VARS | accentBg | --accent-bg
+LOOK_VARS | selected | --selected
 LOOK_VARS | accent | --accent
 LOOK_VARS | disabled | --disabled
 LOOK_VARS | button | --button
@@ -150,7 +150,7 @@ MARK_CSS | .bmark.dropa { box-shadow: var(--accent) }
 MARK_CSS | .bmrow.dropb { box-shadow: var(--accent) }
 MARK_CSS | .bmrow.dropa { box-shadow: var(--accent) }
 MARK_CSS | .bbar .bb[data-b="mark"].on svg { fill: currentColor }
-MARK_CSS | .bmark.bfold.open { background: var(--accent-bg,var(--hover)) }
+MARK_CSS | .bmark.bfold.open { background: var(--selected) }
 MARK_CSS | .bmark.bfold.dropin,.bmrow.bmfold.dropin,.bmarks.dropin { box-shadow: var(--accent) }
 MARK_CSS | .bfoldbox { background: var(--panel,var(--bg)); border: var(--line,rgba(141,145,165,0.14)); box-shadow: rgba(0,0,0,0.25) }
 MARK_CSS | .bfoldbox .bfrow { color: var(--text) }
@@ -168,20 +168,22 @@ MARK_CSS | .bvmenu { background: var(--panel,var(--bg)); border: var(--line,rgba
 MARK_CSS | .bvitem { color: var(--text) }
 MARK_CSS | .bvitem span:last-child { color: var(--muted) }
 MARK_CSS | .bvitem:hover { background: var(--hover) }
-MARK_CSS | .bvitem.on { color: var(--accent); background: var(--accent-bg) }
+MARK_CSS | .bvitem.on { background: var(--selected); box-shadow: var(--muted) }
 MARK_CSS | .bvsep { background: var(--line,rgba(141,145,165,0.14)) }
 MARK_CSS | .bvcap { color: var(--muted) }
 MARK_CSS | .bvperm,.bvshare { color: var(--text) }
 MARK_CSS | .bvperm:hover,.bvshare:hover { background: var(--hover) }
 MARK_CSS | .bvperm .bvbox,.bvshare .bvbox { border: var(--muted) }
 MARK_CSS | .bvperm.on .bvbox,.bvshare.on .bvbox { background: var(--accent); border-color: var(--accent) }
+MARK_CSS | .bvperm.on .bvbox::before,.bvshare.on .bvbox::before { background: var(--on-accent) }
 MARK_CSS | .bvperm.off,.bvshare.off { opacity: 0.45 }
-MARK_CSS | .bpermask { background: var(--panel,var(--bg)); color: var(--text); border: var(--accent); box-shadow: rgba(0,0,0,0.35) }
+MARK_CSS | .bpermask { background: var(--panel,var(--bg)); color: var(--text); border: var(--line-strong); box-shadow: rgba(0,0,0,0.35) }
 MARK_CSS | .bnotes { color: var(--text); border-bottom: var(--line,rgba(141,145,165,0.14)) }
 MARK_CSS | .bnhead .t { color: var(--muted) }
 MARK_CSS | .bnbtn { border: var(--line,rgba(141,145,165,0.3)); background: transparent; color: var(--text) }
 MARK_CSS | .bnbtn:hover { background: var(--hover) }
-MARK_CSS | .bnbtn.main { border-color: var(--accent); color: var(--accent) }
+MARK_CSS | .bnbtn.main { border-color: var(--accent); background: var(--accent); color: var(--on-accent) }
+MARK_CSS | .bnbtn.main:hover { border-color: var(--accent-hover); background: var(--accent-hover) }
 MARK_CSS | .bnbtn[disabled] { opacity: 0.5 }
 MARK_CSS | .bnsub { background: currentColor }
 MARK_CSS | .bnitem:hover { background: var(--hover) }
@@ -191,6 +193,7 @@ MARK_CSS | .bnitem .x { color: var(--muted) }
 MARK_CSS | .bnitem .x:hover { color: var(--text) }
 MARK_CSS | .bnask { background: var(--panel,var(--bg)); color: var(--text); border: var(--line,rgba(141,145,165,0.3)); box-shadow: rgba(0,0,0,0.3) }
 MARK_CSS | .bnask input { border: var(--line,rgba(141,145,165,0.3)); background: var(--bg); color: var(--text) }
+MARK_CSS | .bnask input:focus { outline: var(--focus) }
 glyph | fill: none
 glyph | stroke: currentColor
 layout | background | var(--view-back)
@@ -543,7 +546,7 @@ CSS | .mdpane .mdbar { border-bottom: var(--md-line) }
 CSS | .mdpane .mdseg { border: var(--md-line) }
 CSS | .mdpane .mdseg button { border: 0; background: none; color: var(--md-fg) }
 CSS | .mdpane .mdseg button:hover { background: var(--md-panel) }
-CSS | .mdpane .mdseg button.on { background: var(--md-accent); color: var(--md-bg) }
+CSS | .mdpane .mdseg button.on { background: var(--selected); box-shadow: var(--muted) }
 CSS | .mdpane .mdsize { border: var(--md-line) }
 CSS | .mdpane .mdsize button { border: 0; background: none; color: var(--md-fg) }
 CSS | .mdpane .mdsize button:hover { background: var(--md-panel) }
@@ -574,7 +577,8 @@ CSS | .mdpane .mdview th,.mdpane .mdview td { border: var(--md-line) }
 CSS | .mdpane .mdview th { background: var(--md-panel) }
 CSS | .mdpane .mdview hr { border: 0; border-top: var(--md-line) }
 CSS | .mdpane .mdview input[type=checkbox] { accent-color: var(--md-ok) }
-CSS | .mdli:hover,.mdli.on { background: var(--hover,#1a1d2f) }
+CSS | .mdli:hover { background: var(--hover,#1a1d2f) }
+CSS | .mdli.on { background: var(--selected); box-shadow: var(--muted) }
 CSS | .mdlist { color-scheme: var(--scheme,dark) }
 CSS | .mdnone { color: var(--muted,#8d91a5) }
 

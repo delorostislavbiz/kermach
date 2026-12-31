@@ -340,6 +340,9 @@
   border: 1px solid rgba(var(--muted-rgb), 0.18);
   border-radius: var(--corner, 4px);
 }
+.dlg-body > .field {
+  flex: none;
+}
 .dlg .msg {
   display: flex;
   flex-direction: column;

@@ -479,7 +479,7 @@ body.dragging iframe {
 }
 /* The bar and the view of a site tab (B1). */
 .bbar {
-  height: 36px;
+  height: 2.75rem;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -489,11 +489,11 @@ body.dragging iframe {
 }
 .bbar .bb {
   width: 28px;
-  height: 26px;
+  height: 2rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--corner, 4px);
+  border-radius: var(--corner, 8px);
   color: var(--text);
 }
 .bbar .bb:hover {
@@ -506,11 +506,11 @@ body.dragging iframe {
 .bbar input {
   flex: 1;
   min-width: 0;
-  height: 26px;
+  height: 2.25rem;
   margin-left: 6px;
-  padding: 0 10px;
-  border: 1px solid rgba(var(--muted-rgb), 0.22);
-  border-radius: var(--corner, 4px);
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--corner, 8px);
   background: var(--input);
   color: var(--text);
   font:
@@ -521,7 +521,8 @@ body.dragging iframe {
   user-select: text;
 }
 .bbar input:focus {
-  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
 }
 .bbar input + .bnote {
   flex-shrink: 1;
@@ -538,8 +539,9 @@ body.dragging iframe {
   margin-left: 6px;
 }
 .bbar .bb.on {
-  color: var(--accent);
-  background: var(--accent-bg);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--muted);
+  font-weight: 600;
 }
 .bview {
   flex: 1;

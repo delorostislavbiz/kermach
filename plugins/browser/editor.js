@@ -17,7 +17,7 @@
   const MAC = /Mac/.test(navigator.platform);
   /** A window colour field of the scheme maps to the theme.css variable that editor.html uses (t264). */
   const LOOK_VARS = {
-    bg: '--bg', text: '--text', title: '--title', line: '--line', hover: '--hover', accentBg: '--accent-bg', accent: '--accent', disabled: '--disabled',
+    bg: '--bg', text: '--text', title: '--title', line: '--line', hover: '--hover', selected: '--selected', accent: '--accent', disabled: '--disabled',
     button: '--button', buttonFg: '--button-fg', accentHover: '--accent-hover', raised: '--raised', muted: '--muted', danger: '--danger', viewBack: '--view-back',
   };
 
