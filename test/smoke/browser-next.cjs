@@ -61,7 +61,8 @@ const steps = async (p, d) => {
     );
     return id ? webContents.fromId(id) : null;
   };
-  const loaded = (guest, address) => until(() => guest && guest.getURL() === address && !guest.isLoading());
+  const loaded = (guest, address, tries) =>
+    until(() => guest && guest.getURL() === address && !guest.isLoading(), tries);
   const key = (target, keyCode, modifiers = [], up = true) => {
     target.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
     if (up) target.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
@@ -143,7 +144,14 @@ const steps = async (p, d) => {
   const site = (await settled(strip, (o) => o.length === 3)).find((sid) => sid !== shell && sid !== empty) || '';
   await typeAddress(site, `${host}/a`, 'Return');
   const guest = await guestOf(site);
-  await loaded(guest, url('a'));
+  // The first page of a site starts a process for it: on a slow machine that may take more than the 8 s of the other steps (#484).
+  const firstPage = await loaded(guest, url('a'), 300);
+  check(
+    'B1: the first page has come',
+    !!firstPage,
+    JSON.stringify({ asked: hits.includes('/a'), address: guest?.getURL(), loading: guest?.isLoading() }),
+  );
+  if (!firstPage) return;
   const atA = await settled(
     () => bar(site),
     (b) => b.view,
