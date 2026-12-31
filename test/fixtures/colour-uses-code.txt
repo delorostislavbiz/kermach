@@ -282,81 +282,48 @@ textContent | @keyframes project-frame-pulse | 50% { opacity: 0.25 }
 ## plugins/git/window.js
 GIT_COLOR | #62B0FA
 GIT_CSS | #plugin-git-panel { color: var(--text) }
-GIT_CSS | #plugin-git-panel svg,.gitdiff svg { stroke: currentColor }
-GIT_CSS | #plugin-git-panel .gh small { color: var(--faint) }
-GIT_CSS | #plugin-git-panel .gsec { color: var(--muted) }
-GIT_CSS | #plugin-git-panel .grow:hover { background: var(--hover) }
-GIT_CSS | #plugin-git-panel .grow.sel { background: var(--selected) }
-GIT_CSS | #plugin-git-panel .grow .was { color: var(--faint) }
-GIT_CSS | #plugin-git-panel .grow .n { color: var(--muted) }
-GIT_CSS | #plugin-git-panel .grow .p { color: var(--accent) }
-GIT_CSS | #plugin-git-panel .grow .m { color: var(--danger) }
-GIT_CSS | #plugin-git-panel .grow.dir { color: var(--muted) }
-GIT_CSS | #plugin-git-panel .st.M { color: var(--warn) }
-GIT_CSS | #plugin-git-panel .st.A { color: var(--accent) }
-GIT_CSS | #plugin-git-panel .st.D { color: var(--danger) }
-GIT_CSS | #plugin-git-panel .st.R { color: var(--info) }
-GIT_CSS | #plugin-git-panel .st.U { color: var(--danger) }
-GIT_CSS | #plugin-git-panel .gnone { color: var(--faint) }
-GIT_CSS | #plugin-git-panel .gcm:hover { background: var(--hover) }
-GIT_CSS | #plugin-git-panel .gcm code { color: var(--info) }
-GIT_CSS | #plugin-git-panel .gcm .w { color: var(--faint) }
-GIT_CSS | #plugin-git-panel .gcf { color: var(--muted) }
-GIT_CSS | #plugin-git-panel .gpt { border-bottom: var(--line) }
-GIT_CSS | #plugin-git-panel .gpt:hover { background: var(--hover) }
-GIT_CSS | #plugin-git-panel .gpt.sel { background: var(--selected); box-shadow: var(--accent) }
-GIT_CSS | #plugin-git-panel .gpt .s { color: var(--muted) }
-GIT_CSS | #plugin-git-panel .gpt .s .p { color: var(--accent) }
-GIT_CSS | #plugin-git-panel .gpt .s .m { color: var(--danger) }
-GIT_CSS | #plugin-git-panel .gpt .ago { color: var(--faint) }
-GIT_CSS | #plugin-git-panel .gpt .bd,.gitdlg .bd { background: rgba(var(--accent-rgb),0.16); color: var(--accent) }
-GIT_CSS | #plugin-git-panel .gpt .bd.cx { background: rgba(98,176,250,0.16); color: var(--info) }
-GIT_CSS | #plugin-git-panel .gpt .bd.me { background: rgba(var(--muted-rgb),0.18); color: var(--muted) }
-GIT_CSS | #plugin-git-panel .btn,.gitdlg .btn { border: var(--line); color: var(--text); background: var(--raised) }
+GIT_CSS | $(GIT_FRAME) .gtop .k-sign { color: var(--muted) }
 GIT_CSS | $(GIT_FRAME) .gtop .n { color: var(--muted) }
-GIT_CSS | $(GIT_FRAME) .gtabs span:hover { background: var(--selected) }
-GIT_CSS | $(GIT_FRAME) .gtabs span.on { background: var(--accent); color: var(--on-accent,#fff) }
 GIT_CSS | $(GIT_FRAME) :is(.grow,.gcm,.gpt):hover,$(GIT_FRAME) :is(.grow,.gpt).sel { background: var(--selected) }
-GIT_CSS | $(GIT_FRAME) .grow.dir { color: inherit }
-GIT_CSS | $(GIT_FRAME) :is(.grow.dir,.gcm,.gpt)::before { background: currentColor }
-GIT_CSS | $(GIT_FRAME) .gnone { color: var(--muted) }
-GIT_CSS | $(GIT_FRAME) .ghint { color: var(--muted) }
-GIT_CSS | $(GIT_FRAME) .gcm .w { color: var(--muted) }
-GIT_CSS | $(GIT_FRAME) .gpt.sel { box-shadow: none }
-GIT_CSS | $(GIT_FRAME) .gpt .ago { color: var(--muted) }
-GIT_CSS | $(GIT_FRAME) .btn { border-color: var(--line-strong,var(--line)); background: none }
-GIT_CSS | $(GIT_FRAME) .btn:hover { background: var(--selected) }
+GIT_CSS | $(GIT_FRAME) :is(.grow,.gpt).sel { box-shadow: var(--muted) }
+GIT_CSS | $(GIT_FRAME) :is(.grow.dir,.gcm,.gpt)::before { background: var(--muted) }
+GIT_CSS | $(GIT_FRAME) .was { color: var(--muted) }
+GIT_CSS | $(GIT_FRAME) :is(.grow .n,.gcm .w,.gpt .ago) { color: var(--muted) }
+GIT_CSS | $(GIT_FRAME) .gcm code { color: var(--muted) }
+GIT_CSS | $(GIT_FRAME) .p { color: var(--ok) }
+GIT_CSS | $(GIT_FRAME) .m { color: var(--danger) }
+GIT_CSS | $(GIT_FRAME) .st.M { color: var(--warn) }
+GIT_CSS | $(GIT_FRAME) .st.A { color: var(--ok) }
+GIT_CSS | $(GIT_FRAME) .st:is(.D,.U) { color: var(--danger) }
+GIT_CSS | $(GIT_FRAME) .st.R { color: var(--info) }
+GIT_CSS | $(GIT_FRAME) :is(.gnone,.ghint,.gempty) { color: var(--muted) }
+GIT_CSS | $(GIT_FRAME) .gpt .s { color: var(--muted) }
 GIT_CSS | $(GIT_FRAME) .gerr span { color: var(--danger) }
-GIT_CSS | $(GIT_FRAME) .gempty { color: var(--muted) }
 GIT_CSS | .gitdlg { background: var(--overlay); color: var(--text) }
 GIT_CSS | .gitdlg .dlg { background: var(--menu); border: var(--line); box-shadow: rgba(0,0,0,0.35) }
 GIT_CSS | .gitdlg p { color: var(--muted) }
 GIT_CSS | .gitdlg p.warn { color: var(--warn) }
-GIT_CSS | .gitdlg p.warn svg { stroke: currentColor }
-GIT_CSS | .gitdlg ul { background: var(--input); border: var(--line) }
-GIT_CSS | .gitdlg .btn.pri { background: var(--button); color: var(--button-fg); border-color: transparent }
-GIT_CSS | .gitdlg .btn:disabled { opacity: 0.6 }
+GIT_CSS | html[data-mode="light"] .gitdlg p.warn { color: var(--text) }
+GIT_CSS | .gitdlg p.err { color: var(--danger) }
+GIT_CSS | .gitdlg ul { background: var(--bg); border: var(--line-strong) }
+GIT_CSS | .gitdlg .mmodel:disabled { opacity: 0.45 }
 GIT_CSS | .gitdiff { background: var(--bg); color: var(--text); outline: none }
+GIT_CSS | .gitdiff svg { stroke: currentColor }
 GIT_CSS | .gitdiff .dh { border-bottom: var(--line) }
+GIT_CSS | .gitdiff .dh > svg { color: var(--muted) }
 GIT_CSS | .gitdiff .dh .path { color: var(--muted) }
-GIT_CSS | .gitdiff .dh .p { color: var(--accent) }
-GIT_CSS | .gitdiff .dh .m { color: var(--danger) }
-GIT_CSS | .gitdiff .seg { border: var(--line) }
-GIT_CSS | .gitdiff .seg button { border: 0; background: none; color: var(--muted) }
-GIT_CSS | .gitdiff .seg button.on { background: var(--selected); color: var(--text) }
-GIT_CSS | .gitdiff .btn { border: var(--line); color: var(--text); background: var(--raised) }
-GIT_CSS | .gitdiff .ln i { color: var(--faint) }
-GIT_CSS | .gitdiff .ln s { text-decoration: none; color: var(--faint) }
-GIT_CSS | .gitdiff .ln.a { background: rgba(var(--accent-rgb),0.14) }
-GIT_CSS | .gitdiff .ln.a s { color: var(--accent) }
+GIT_CSS | .gitdiff .p { color: var(--ok) }
+GIT_CSS | .gitdiff .m { color: var(--danger) }
+GIT_CSS | .gitdiff .ln i { color: var(--muted) }
+GIT_CSS | .gitdiff .ln s { text-decoration: none; color: var(--muted) }
+GIT_CSS | .gitdiff .ln.a { background: color-mix(in srgb,var(--ok) 14%,transparent) }
+GIT_CSS | .gitdiff .ln.a s { color: var(--ok) }
 GIT_CSS | .gitdiff .ln.d { background: rgba(var(--danger-rgb),0.14) }
 GIT_CSS | .gitdiff .ln.d s { color: var(--danger) }
-GIT_CSS | .gitdiff .hunk { color: var(--info); background: rgba(98,176,250,0.08) }
-GIT_CSS | .gitdiff .gap { color: var(--muted); background: var(--hover) }
-GIT_CSS | .gitdiff .gap:hover { color: var(--text) }
+GIT_CSS | .gitdiff .hunk { color: var(--muted); background: var(--hover) }
+GIT_CSS | .gitdiff .gap { color: var(--muted) }
+GIT_CSS | .gitdiff .gap:hover { background: var(--hover); color: var(--text) }
 GIT_CSS | .gitdiff .note { border: var(--line); color: var(--muted) }
-GIT_CSS | .gitdlg textarea,.gitdlg select,.gitdlg input { background: var(--input); color: var(--text); border: var(--line) }
-GIT_CSS | .gitdlg p.err { color: var(--danger) }
 GIT_CSS | .gitmulti .mh { border-bottom: var(--line) }
 GIT_CSS | .gitmulti .mtask { color: var(--muted) }
 GIT_CSS | .gitmulti .msay.bad { color: var(--danger) }
@@ -364,18 +331,12 @@ GIT_CSS | .gitmulti .mgrid { background: var(--line); border-bottom: var(--line)
 GIT_CSS | .gitmulti .mcol,.gitmulti .mdf { background: var(--bg) }
 GIT_CSS | .gitmulti .mst { color: var(--muted) }
 GIT_CSS | .gitmulti .mst.err { color: var(--danger) }
-GIT_CSS | .gitmulti .msum .p,.gitmulti .mf .p { color: var(--accent) }
-GIT_CSS | .gitmulti .msum .m,.gitmulti .mf .m { color: var(--danger) }
-GIT_CSS | .gitmulti .mf:hover { background: var(--hover) }
-GIT_CSS | .gitmulti .mf.sel { background: var(--selected) }
-GIT_CSS | .gitmulti .btn.pri { background: var(--button); color: var(--button-fg); border-color: transparent }
-GIT_CSS | .gitmulti .btn:disabled { opacity: 0.55 }
+GIT_CSS | .gitmulti .mf:hover,.gitmulti .mf.sel { background: var(--selected) }
+GIT_CSS | .gitmulti .mf.sel { box-shadow: var(--muted) }
 GIT_SIGN | fill: none
 GIT_SIGN | stroke: currentColor
 gitSetup | icon | svg(#8D91A5)
 gitSetup | v | --info
-gitSetup | innerHTML | color: var(--accent)
-gitSetup | innerHTML | replace(#8D91A5)
 
 ## plugins/history/window.js
 historySetup | ICON | fill: none

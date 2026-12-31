@@ -72,151 +72,106 @@ function gitWhen(ms) {
   return d.toLocaleDateString();
 }
 
-// The new frame (data-ui kermach and termius, mockup w25, t2146): the markup is one for all themes, and the mockup look is switched on by style.
+// The new frame (data-ui kermach and termius, mockup w25, t2146): its rules; the shared parts (k-parts) give the rest of the look.
 const GIT_FRAME = 'html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-git-panel';
 const gitFrameOn = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '');
 
 const GIT_CSS = `
-  #plugin-git-panel { flex: 1 1 0; min-height: 0; overflow: auto; padding: 0 0 10px; font-size: 12.5px; line-height: 20px; color: var(--text); }
-  #plugin-git-panel[hidden] { display: none; }
-  #plugin-git-panel svg, .gitdiff svg { stroke: currentColor; flex: none; }
-  #plugin-git-panel .gh { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; font-weight: 600; white-space: nowrap; }
-  #plugin-git-panel .gh small { color: var(--faint); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
-  #plugin-git-panel .gsec { display: flex; justify-content: space-between; padding: 10px 12px 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  #plugin-git-panel .gsec .n { font-family: Consolas, monospace; text-transform: none; }
-  #plugin-git-panel .grow { display: flex; align-items: center; gap: 7px; padding: 1px 12px; min-height: 24px; white-space: nowrap; cursor: default; }
-  #plugin-git-panel .grow:hover { background: var(--hover); }
-  #plugin-git-panel .grow.sel { background: var(--selected); }
-  #plugin-git-panel .grow .nm { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  #plugin-git-panel .grow .was { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  #plugin-git-panel .grow .n { margin-left: auto; padding-left: 8px; font: 11px Consolas, monospace; color: var(--muted); flex: none; }
-  #plugin-git-panel .grow .p { color: var(--accent); } #plugin-git-panel .grow .m { color: var(--danger); }
-  #plugin-git-panel .grow.dir { color: var(--muted); }
-  #plugin-git-panel .st { width: 16px; flex: none; text-align: center; font: 700 11px Consolas, monospace; }
-  #plugin-git-panel .st.M { color: var(--warn); } #plugin-git-panel .st.A { color: var(--accent); } #plugin-git-panel .st.D { color: var(--danger); }
-  #plugin-git-panel .st.R { color: var(--info); } #plugin-git-panel .st.U { color: var(--danger); font-weight: 900; }
-  #plugin-git-panel .gnone { padding: 2px 12px; color: var(--faint); }
-  #plugin-git-panel .gcm { display: flex; gap: 8px; padding: 2px 12px; font-size: 12px; white-space: nowrap; cursor: default; }
-  #plugin-git-panel .gcm:hover { background: var(--hover); }
-  #plugin-git-panel .gcm code { color: var(--info); font: 12px Consolas, monospace; flex: none; }
-  #plugin-git-panel .gcm .s { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  #plugin-git-panel .gcm .w { margin-left: auto; color: var(--faint); flex: none; }
-  #plugin-git-panel .gcf { padding: 0 12px 0 28px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 6px; }
-  #plugin-git-panel .gpt { display: flex; gap: 9px; padding: 6px 12px; border-bottom: 1px solid var(--line); cursor: default; }
-  #plugin-git-panel .gpt:hover { background: var(--hover); }
-  #plugin-git-panel .gpt.sel { background: var(--selected); box-shadow: inset 3px 0 var(--accent); }
-  #plugin-git-panel .gpt > div { min-width: 0; }
-  #plugin-git-panel .gpt .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #plugin-git-panel .gpt .s { font-size: 12px; color: var(--muted); white-space: nowrap; }
-  #plugin-git-panel .gpt .s .p { color: var(--accent); } #plugin-git-panel .gpt .s .m { color: var(--danger); }
-  #plugin-git-panel .gpt .ago { margin-left: auto; font-size: 11px; color: var(--faint); text-align: right; flex: none; line-height: 16px; }
-  #plugin-git-panel .gpt .bd, .gitdlg .bd { font-size: 11px; padding: 0 6px; border-radius: var(--corner, 9px); background: rgba(var(--accent-rgb), .16); color: var(--accent); }
-  #plugin-git-panel .gpt .bd.cx { background: rgba(98, 176, 250, .16); color: var(--info); }
-  #plugin-git-panel .gpt .bd.me { background: rgba(var(--muted-rgb), .18); color: var(--muted); }
-  #plugin-git-panel .gback { margin: 4px 12px 8px 28px; }
-  #plugin-git-panel .btn, .gitdlg .btn { border: 1px solid var(--line); border-radius: var(--corner, 6px); padding: 3px 10px; color: var(--text); background: var(--raised); font: inherit; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
-  /* Новых частей и обёрток для старых оформлений не существует. */
-  #plugin-git-panel .gbody, #plugin-git-panel .gpart { display: contents; }
-  #plugin-git-panel .gtop, #plugin-git-panel .gtabs, #plugin-git-panel .ghint, #plugin-git-panel .gerr, #plugin-git-panel .gempty { display: none; }
-  /* Новый каркас. Шрифты 12 и 11 — от --fs-btn, как у полосы вкладок панели. */
-  ${GIT_FRAME}:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; padding: 0; font-size: calc(var(--fs-btn, 12.5px) - .5px); }
-  ${GIT_FRAME} .gh, ${GIT_FRAME} svg, ${GIT_FRAME} .gsec.one, ${GIT_FRAME} .gpart { display: none; }
-  ${GIT_FRAME} .gtop { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 10px 0; white-space: nowrap; }
-  ${GIT_FRAME} .gtop b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
-  ${GIT_FRAME} .gtop .n { flex: none; padding-right: 6px; font-size: calc(var(--fs-btn, 12.5px) - 1.5px); color: var(--muted); }
-  ${GIT_FRAME} .gtabs { display: flex; gap: 2px; flex: none; padding: 6px 10px 0; }
-  ${GIT_FRAME} .gtabs span { min-width: 0; height: 30px; box-sizing: border-box; padding: 0 8px; line-height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-  ${GIT_FRAME} .gtabs span:hover { background: var(--selected); }
-  ${GIT_FRAME} .gtabs span.on { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
-  ${GIT_FRAME} .gbody { display: block; flex: 1; min-height: 0; overflow: auto; padding: 4px 10px 10px; }
+  #plugin-git-panel { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; font-size: 0.875rem; line-height: 1.25rem; color: var(--text); }
+  #plugin-git-panel[hidden], #plugin-git-panel .gpart { display: none; }
+  /* The look of 1.5.2 (docs/design/1.5.2/README.md): the choices, the buttons and the headings are the shared parts, here is only their place. */
+  ${GIT_FRAME} .gtop { display: flex; align-items: center; gap: 8px; flex: none; padding: 12px 16px 0; white-space: nowrap; }
+  ${GIT_FRAME} .gtop .k-sign { color: var(--muted); }
+  ${GIT_FRAME} .gtop b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  ${GIT_FRAME} .gtop .n { flex: none; font-size: 0.8125rem; color: var(--muted); }
+  ${GIT_FRAME} .gtabs { flex: none; padding: 8px 12px; }
+  ${GIT_FRAME} .gtabs > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  ${GIT_FRAME} .gbody { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 12px; }
   ${GIT_FRAME}[data-sec="ch"] .gpart[data-p="ch"], ${GIT_FRAME}[data-sec="cm"] .gpart[data-p="cm"], ${GIT_FRAME}[data-sec="pt"] .gpart[data-p="pt"] { display: block; }
-  ${GIT_FRAME} .grow { height: 28px; min-height: 28px; box-sizing: border-box; gap: 8px; padding: 0 6px 0 calc(4px + var(--d) * 14px) !important; }
+  ${GIT_FRAME} :is(.grow, .gcm, .gcf) { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 2rem; padding: 0 8px; border-radius: var(--corner, 8px); white-space: nowrap; cursor: default; }
+  ${GIT_FRAME} .grow { padding-left: calc(8px + var(--d) * 1rem); }
+  ${GIT_FRAME} .grow.dir { gap: 6px; }
+  ${GIT_FRAME} .gcm { flex-wrap: wrap; gap: 0 8px; margin-bottom: 4px; } ${GIT_FRAME} .gcm .s { flex: 1 1 3rem; } /* the time goes under the subject when that has no room */
   ${GIT_FRAME} :is(.grow, .gcm, .gpt):hover, ${GIT_FRAME} :is(.grow, .gpt).sel { background: var(--selected); }
-  ${GIT_FRAME} .grow.dir { gap: 4px; color: inherit; }
-  ${GIT_FRAME} :is(.grow.dir, .gcm, .gpt)::before { content: ''; width: 8px; height: 8px; background: currentColor; mask: var(--sign-d) center / contain no-repeat; flex: none; }
-  ${GIT_FRAME} .grow.dir[data-shut="1"]::before, ${GIT_FRAME} :is(.gcm:not([data-open]), .gpt:not(.sel))::before { mask-image: var(--sign-r); }
-  ${GIT_FRAME} .st { width: 10px; }
-  ${GIT_FRAME} .grow .was { flex-shrink: 4; }
-  ${GIT_FRAME} .grow .n { font: inherit; font-size: calc(var(--fs-btn, 12.5px) - 1.5px); }
-  ${GIT_FRAME} .gsec { align-items: center; padding: 8px 6px 4px 4px; font-size: 10px; font-weight: 700; }
-  ${GIT_FRAME} .gsec span + span { font-size: calc(var(--fs-btn, 12.5px) - 1.5px); font-weight: 400; letter-spacing: 0; text-transform: none; }
-  ${GIT_FRAME} .gnone { padding: 6px 4px; color: var(--muted); }
-  ${GIT_FRAME} .ghint { display: block; padding: 6px 4px; font-size: calc(var(--fs-btn, 12.5px) - 1.5px); line-height: 16px; color: var(--muted); }
-  ${GIT_FRAME} .gcm { align-items: center; min-height: 28px; box-sizing: border-box; padding: 0 6px 0 4px; font-size: inherit; }
-  ${GIT_FRAME} .gcm .w { font-size: calc(var(--fs-btn, 12.5px) - 1.5px); color: var(--muted); }
-  ${GIT_FRAME} .gcf { align-items: center; gap: 8px; min-height: 28px; box-sizing: border-box; padding: 0 6px 0 16px; font-size: inherit; }
-  ${GIT_FRAME} .gcf span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  ${GIT_FRAME} .gpt { align-items: center; gap: 8px; height: 40px; box-sizing: border-box; padding: 0 6px 0 4px; }
-  ${GIT_FRAME} .gpt.sel { box-shadow: none; }
-  ${GIT_FRAME} .gpt .t { line-height: 17px; }
-  ${GIT_FRAME} .gpt .s { font-size: calc(var(--fs-btn, 12.5px) - 1.5px); line-height: 16px; overflow: hidden; text-overflow: ellipsis; }
-  ${GIT_FRAME} .gpt .ago { color: var(--muted); }
-  ${GIT_FRAME} .gpt .bd { display: inline-block; line-height: 14px; padding: 0 4px; border-radius: 0; }
-  ${GIT_FRAME} .gback { margin: 4px 0 8px 16px; }
-  ${GIT_FRAME} .gback.off { margin-left: 4px; }
-  ${GIT_FRAME} .btn { height: 26px; box-sizing: border-box; padding: 0 10px; border-color: var(--line-strong, var(--line)); border-radius: 0; background: none; font-size: inherit; white-space: nowrap; }
-  ${GIT_FRAME} .btn:hover { background: var(--selected); }
-  ${GIT_FRAME} .gback.off .btn { height: 30px; }
-  ${GIT_FRAME} .gerr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 4px; overflow-wrap: anywhere; }
-  #plugin-git-panel .gerr.any { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px; overflow-wrap: anywhere; }
-  ${GIT_FRAME} .gerr.any { padding: 6px 4px; }
+  ${GIT_FRAME} :is(.grow, .gpt).sel { box-shadow: inset 0 0 0 1px var(--muted); }
+  ${GIT_FRAME} .grow.sel .nm { font-weight: 600; }
+  ${GIT_FRAME} :is(.grow.dir, .gcm, .gpt)::before { content: ''; width: 1rem; height: 1rem; background: var(--muted); mask: var(--k-down) center / contain no-repeat; flex: none; }
+  ${GIT_FRAME} .grow.dir[data-shut="1"]::before, ${GIT_FRAME} :is(.gcm:not([data-open]), .gpt:not(.sel))::before { mask-image: var(--k-right); }
+  ${GIT_FRAME} :is(.nm, .was, .gcm .s, .gcf span:last-child) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  ${GIT_FRAME} .was { flex-shrink: 4; font-size: 0.8125rem; color: var(--muted); }
+  ${GIT_FRAME} :is(.grow .n, .gcm .w, .gpt .ago) { margin-left: auto; flex: none; font-size: 0.8125rem; color: var(--muted); }
+  ${GIT_FRAME} .gcm code { flex: none; font: 0.8125rem Consolas, monospace; color: var(--muted); }
+  ${GIT_FRAME} .gcf { padding-left: 32px; }
+  ${GIT_FRAME} .p { color: var(--ok); } ${GIT_FRAME} .m { color: var(--danger); }
+  ${GIT_FRAME} .st { width: 1rem; flex: none; text-align: center; font: 700 0.8125rem Consolas, monospace; }
+  ${GIT_FRAME} .st.M { color: var(--warn); } ${GIT_FRAME} .st.A { color: var(--ok); } ${GIT_FRAME} .st:is(.D, .U) { color: var(--danger); } ${GIT_FRAME} .st.R { color: var(--info); }
+  ${GIT_FRAME} .gsec { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 12px 8px 4px; } ${GIT_FRAME} .gsec span { min-width: 0; overflow-wrap: anywhere; }
+  ${GIT_FRAME} .gsec span + span { font-weight: 400; }
+  ${GIT_FRAME} :is(.gnone, .ghint, .gempty) { padding: 8px; font-size: 0.8125rem; color: var(--muted); overflow-wrap: anywhere; }
+  ${GIT_FRAME} .gpt { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 4px; padding: 8px; border-radius: var(--corner, 8px); cursor: default; }
+  ${GIT_FRAME} .gpt::before { margin-top: 2px; }
+  ${GIT_FRAME} .gpt > div { min-width: 0; }
+  ${GIT_FRAME} .gpt .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ${GIT_FRAME} .gpt.sel .t { font-weight: 600; }
+  ${GIT_FRAME} .gpt .s { margin-top: 1px; font-size: 0.8125rem; color: var(--muted); overflow-wrap: anywhere; }
+  ${GIT_FRAME} .gpt .bd::after { content: ' ·'; }
+  ${GIT_FRAME} .gback { margin: 4px 0 12px min(32px, 9%); }
+  ${GIT_FRAME} .gback.off { margin-left: 8px; }
+  ${GIT_FRAME} .gerr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; font-size: 0.8125rem; overflow-wrap: anywhere; }
   ${GIT_FRAME} .gerr span { min-width: 0; color: var(--danger); }
-  ${GIT_FRAME} .gempty { display: block; padding: 10px 14px; color: var(--muted); }
-  .gitdlg { position: fixed; inset: 0; z-index: 1000; background: var(--overlay); display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--text); }
-  .gitdlg .dlg { width: 520px; max-width: calc(100vw - 32px); background: var(--menu); border: 1px solid var(--line); border-radius: var(--corner, 10px); box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 18px 20px; }
-  .gitdlg h2 { margin: 0 0 6px; font-size: 16px; }
-  .gitdlg p { margin: 4px 0; color: var(--muted); line-height: 1.5; }
-  .gitdlg p.warn { color: var(--warn); } .gitdlg p.warn svg { display: inline-block; stroke: currentColor; vertical-align: -2px; }
-  .gitdlg ul { margin: 8px 0 10px; padding: 8px 12px 8px 28px; background: var(--input); border: 1px solid var(--line); border-radius: var(--corner, 6px); font: 12px/19px Consolas, monospace; max-height: 220px; overflow: auto; }
-  .gitdlg .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-  .gitdlg .btn { padding: 5px 12px; font-size: 13px; }
-  .gitdlg .btn.pri { background: var(--button); color: var(--button-fg); border-color: transparent; font-weight: 600; }
-  .gitdlg .btn:disabled { opacity: .6; }
-  .gitdiff { display: flex; flex-direction: column; height: 100%; background: var(--bg); color: var(--text); font-size: 13px; outline: none; }
-  .gitdiff .dh { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex: none; white-space: nowrap; }
-  .gitdiff .dh b { font-weight: 600; } .gitdiff .dh .path { color: var(--muted); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .gitdiff .dh .p { color: var(--accent); } .gitdiff .dh .m { color: var(--danger); }
-  .gitdiff .dh .sp { flex: 1; }
-  .gitdiff .seg { display: flex; border: 1px solid var(--line); border-radius: var(--corner, 6px); overflow: hidden; font-size: 12px; }
-  .gitdiff .seg button { border: 0; background: none; color: var(--muted); padding: 4px 12px; font: inherit; }
-  .gitdiff .seg button.on { background: var(--selected); color: var(--text); font-weight: 600; }
-  .gitdiff .btn { border: 1px solid var(--line); border-radius: var(--corner, 6px); padding: 3px 10px; color: var(--text); background: var(--raised); font: inherit; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
-  .gitdiff .body { flex: 1; min-height: 0; overflow: auto; font: 12.5px/20px Consolas, "Cascadia Mono", monospace; }
-  .gitdiff .ln { display: flex; white-space: pre; min-width: max-content; }
-  .gitdiff .ln i { font-style: normal; width: 44px; text-align: right; padding-right: 8px; color: var(--faint); flex: none; user-select: none; }
-  .gitdiff .ln s { text-decoration: none; width: 18px; text-align: center; flex: none; color: var(--faint); user-select: none; }
-  .gitdiff .ln.a { background: rgba(var(--accent-rgb), .14); } .gitdiff .ln.a s { color: var(--accent); }
-  .gitdiff .ln.d { background: rgba(var(--danger-rgb), .14); } .gitdiff .ln.d s { color: var(--danger); }
-  .gitdiff .hunk { color: var(--info); background: rgba(98, 176, 250, .08); padding: 2px 16px; white-space: pre; }
-  .gitdiff .gap { color: var(--muted); background: var(--hover); padding: 2px 16px; font: 12px "Segoe UI", system-ui, sans-serif; cursor: default; }
-  .gitdiff .gap:hover { color: var(--text); }
-  .gitdiff .note { margin: 10px 16px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: var(--corner, 8px); color: var(--muted); display: flex; gap: 10px; align-items: center; font: 13px "Segoe UI", system-ui, sans-serif; }
-  .gitdiff .note .sp { flex: 1; }
-  .gitdlg label { display: block; margin: 12px 0 4px; font-weight: 600; }
-  .gitdlg textarea, .gitdlg select, .gitdlg input { background: var(--input); color: var(--text); border: 1px solid var(--line); border-radius: var(--corner, 6px); font: inherit; padding: 5px 8px; box-sizing: border-box; min-width: 0; }
-  .gitdlg textarea { width: 100%; height: 110px; resize: vertical; }
-  .gitdlg .marow { display: flex; gap: 8px; margin-bottom: 6px; align-items: center; }
-  .gitdlg .marow select, .gitdlg .marow input { flex: 1; }
+  .gitdlg { position: fixed; inset: 0; z-index: 1000; background: var(--overlay); display: flex; align-items: center; justify-content: center; font-size: 0.875rem; line-height: 1.25rem; color: var(--text); }
+  .gitdlg .dlg { width: 520px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box; background: var(--menu); border: 1px solid var(--line); border-radius: var(--corner, 12px); box-shadow: 0 12px 32px rgba(0,0,0,.35); padding: 20px; }
+  .gitdlg h2 { margin: 0 0 8px; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+  .gitdlg p { margin: 8px 0; color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
+  .gitdlg p.warn { color: var(--warn); } html[data-mode="light"] .gitdlg p.warn { color: var(--text); }
+  .gitdlg p.warn .k-sign { margin-right: 4px; }
   .gitdlg p.err { color: var(--danger); }
+  .gitdlg ul { margin: 8px 0; padding: 8px 12px 8px 28px; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); font: 0.8125rem/1.25rem Consolas, monospace; max-height: 220px; overflow: auto; overflow-wrap: anywhere; }
+  .gitdlg .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .gitdlg label { display: block; margin: 12px 0 4px; font-weight: 600; }
+  .gitdlg textarea { display: block; width: 100%; height: 110px; resize: vertical; }
+  .gitdlg .marow { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+  .gitdlg .marow :is(select, input) { flex: 1; min-width: 0; min-height: 2.25rem; } .gitdlg .marow input { flex-grow: 1.5; }
+  .gitdlg .madd { align-self: flex-start; }
+  .gitdlg .mmodel:disabled { opacity: .45; }
+  .gitdiff { display: flex; flex-direction: column; height: 100%; background: var(--bg); color: var(--text); font-size: 0.875rem; line-height: 1.25rem; outline: none; }
+  .gitdiff svg { stroke: currentColor; flex: none; }
+  .gitdiff .dh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex: none; white-space: nowrap; }
+  .gitdiff .dh > svg { color: var(--muted); }
+  .gitdiff .dh b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; } .gitdiff .dh .path { color: var(--muted); font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .gitdiff .p { color: var(--ok); } .gitdiff .m { color: var(--danger); }
+  .gitdiff .dh :is(.p, .m) { font-size: 0.8125rem; } .gitdiff .dh .p + .m { margin-left: -6px; }
+  .gitdiff .sp { flex: 1; }
+  .gitdiff .btn { display: inline-flex; gap: 6px; align-items: center; }
+  .gitdiff .body, .gitmulti .mdf { font: 0.8125rem/1.25rem Consolas, "Cascadia Mono", monospace; }
+  .gitdiff .body { flex: 1; min-height: 0; overflow: auto; }
+  .gitdiff .ln { display: flex; white-space: pre; min-width: max-content; }
+  .gitdiff .ln i { font-style: normal; width: 44px; text-align: right; padding-right: 8px; color: var(--muted); flex: none; user-select: none; }
+  .gitdiff .ln s { text-decoration: none; width: 18px; text-align: center; flex: none; color: var(--muted); user-select: none; }
+  .gitdiff .ln.a { background: color-mix(in srgb, var(--ok) 14%, transparent); } .gitdiff .ln.a s { color: var(--ok); }
+  .gitdiff .ln.d { background: rgba(var(--danger-rgb), .14); } .gitdiff .ln.d s { color: var(--danger); }
+  .gitdiff .hunk { color: var(--muted); background: var(--hover); padding: 2px 16px; white-space: pre; }
+  .gitdiff .gap { color: var(--muted); padding: 4px 16px; font: 0.8125rem/1.25rem var(--font-ui); cursor: default; }
+  .gitdiff .gap:hover { background: var(--hover); color: var(--text); }
+  .gitdiff .note { margin: 12px 16px; padding: 12px; border: 1px solid var(--line); border-radius: var(--corner, 8px); color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font: 0.8125rem/1.25rem var(--font-ui); }
   .gitmulti { overflow: auto; }
   .gitmulti .mh { padding: 12px 16px; border-bottom: 1px solid var(--line); }
-  .gitmulti .mtop { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .gitmulti .mtop b { font-size: 14px; } .gitmulti .mtop .sp { flex: 1; }
+  .gitmulti .mtop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .gitmulti .mtop b { font-size: 1rem; font-weight: 600; }
   .gitmulti .mtask { margin: 8px 0 0; color: var(--muted); white-space: pre-wrap; max-height: 66px; overflow: auto; }
+  .gitmulti .mline { margin: 8px 0 0; font-size: 0.8125rem; }
   .gitmulti .msay { margin: 8px 0 0; } .gitmulti .msay.bad { color: var(--danger); }
   .gitmulti .mgrid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(300px, 1fr); gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); min-width: min-content; }
-  .gitmulti .mcol, .gitmulti .mdf { background: var(--bg); padding: 10px 12px; min-width: 0; }
-  .gitmulti .mname { font-weight: 600; } .gitmulti .mst { color: var(--muted); font-size: 12px; margin: 2px 0 6px; } .gitmulti .mst.err { color: var(--danger); }
-  .gitmulti .msum .p, .gitmulti .mf .p { color: var(--accent); margin-right: 6px; } .gitmulti .msum .m, .gitmulti .mf .m { color: var(--danger); }
-  .gitmulti .mfiles { margin: 6px 0 8px; max-height: 190px; overflow: auto; }
-  .gitmulti .mf { display: flex; gap: 8px; padding: 2px 6px; border-radius: var(--corner, 4px); cursor: default; font: 12px/19px Consolas, monospace; }
+  .gitmulti .mcol, .gitmulti .mdf { background: var(--bg); padding: 12px 16px; min-width: 0; }
+  .gitmulti .mname { font-weight: 600; } .gitmulti .mst { color: var(--muted); font-size: 0.8125rem; margin: 1px 0 8px; overflow-wrap: anywhere; } .gitmulti .mst.err { color: var(--danger); }
+  .gitmulti .msum { font-size: 0.8125rem; } .gitmulti .p { margin-right: 6px; }
+  .gitmulti .mfiles { margin: 4px -8px 12px; max-height: 196px; overflow: auto; }
+  .gitmulti .mf { display: flex; align-items: center; gap: 8px; min-height: 1.75rem; padding: 0 8px; border-radius: var(--corner, 8px); cursor: default; font: 0.8125rem/1.25rem Consolas, monospace; }
   .gitmulti .mf span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .gitmulti .mf:hover { background: var(--hover); } .gitmulti .mf.sel { background: var(--selected); }
-  .gitmulti .macts { display: flex; flex-wrap: wrap; gap: 6px; }
-  .gitmulti .btn.pri { background: var(--button); color: var(--button-fg); border-color: transparent; font-weight: 600; }
-  .gitmulti .btn:disabled { opacity: .55; }
-  .gitmulti .mdf { padding: 0 0 10px; overflow-x: auto; font: 12.5px/20px Consolas, "Cascadia Mono", monospace; }
-  .gitmulti .mdf .note { font: 13px "Segoe UI", system-ui, sans-serif; }
+  .gitmulti .mf span:last-child span { display: inline; }
+  .gitmulti .mf:hover, .gitmulti .mf.sel { background: var(--selected); } .gitmulti .mf.sel { box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; }
+  .gitmulti .macts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .gitmulti .mdf { padding: 0 0 12px; overflow-x: auto; }
 `;
 
 /**
@@ -239,7 +194,7 @@ function gitMultiSetup(host, icon, esc) {
   /** A window over the page. @param {string} html @returns {{ ov: HTMLElement, close: () => void }} */
   function dialog(html) {
     const ov = document.createElement('div');
-    ov.className = 'gitdlg';
+    ov.className = 'gitdlg k-parts';
     ov.innerHTML = `<div class="dlg" role="dialog">${html}</div>`;
     const key = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     const close = () => { ov.remove(); document.removeEventListener('keydown', key, true); };
@@ -249,9 +204,9 @@ function gitMultiSetup(host, icon, esc) {
     return { ov, close };
   }
 
-  /** A confirmation: the first button cancels and the second performs. @param {string} title @param {string} text @param {string} yes @param {() => void} act */
-  function confirm(title, text, yes, act) {
-    const d = dialog(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="acts"><button class="btn cancel">${esc(I18n.t('common.cancel', 'Cancel'))}</button><button class="btn pri yes">${esc(yes)}</button></div>`);
+  /** A confirmation: the first button cancels and the second performs. @param {string} title @param {string} text @param {string} yes @param {() => void} act @param {boolean} [red] it cannot be taken back */
+  function confirm(title, text, yes, act, red) {
+    const d = dialog(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="acts"><button class="btn cancel">${esc(I18n.t('common.cancel', 'Cancel'))}</button><button class="btn ${red ? 'red' : 'pri'} yes">${esc(yes)}</button></div>`);
     /** @type {HTMLElement} */ (d.ov.querySelector('.cancel')).onclick = d.close;
     /** @type {HTMLElement} */ (d.ov.querySelector('.yes')).onclick = () => { d.close(); act(); };
     /** @type {HTMLElement} */ (d.ov.querySelector('.cancel')).focus();
@@ -293,7 +248,7 @@ function gitMultiSetup(host, icon, esc) {
     const agents = info.agents;
     const d = dialog(`<h2>${esc(I18n.t('git.multiButton', 'Task for several agents'))}</h2>`
       + `<p>${esc(I18n.t('git.multiHint', 'Each selected agent gets its own copy of the project and this same task. Then you can compare the solutions side by side and take one.'))}</p>`
-      + `<label>${esc(I18n.t('git.multiTaskLabel', 'Task'))}</label><textarea class="mtext" placeholder="${esc(I18n.t('git.multiTaskPh', 'What needs to be done'))}"></textarea>`
+      + `<label>${esc(I18n.t('git.multiTaskLabel', 'Task'))}</label><textarea class="mtext k-box" placeholder="${esc(I18n.t('git.multiTaskPh', 'What needs to be done'))}"></textarea>`
       + `<label>${esc(I18n.t('git.multiAgentsLabel', 'Agents'))}</label><div class="marows"></div>`
       + `<button class="btn madd">${esc(I18n.t('git.multiAdd', 'Add agent'))}</button>`
       + '<p class="err" hidden></p>'
@@ -315,8 +270,8 @@ function gitMultiSetup(host, icon, esc) {
       row.className = 'marow';
       const list = `gitmulti-models-${++uid}`;
       row.innerHTML = `<select class="mag">${agents.map((a) => `<option value="${esc(a.id)}"${a.id === id ? ' selected' : ''}>${esc(a.title)}</option>`).join('')}</select>`
-        + `<input class="mmodel" list="${list}"><datalist id="${list}"></datalist>`
-        + `<button class="btn mdel" title="${esc(I18n.t('git.multiRemoveRow', 'Remove'))}">×</button>`;
+        + `<input class="mmodel k-box" list="${list}"><datalist id="${list}"></datalist>`
+        + `<button class="k-ib mdel" title="${esc(I18n.t('git.multiRemoveRow', 'Remove'))}" aria-label="${esc(I18n.t('git.multiRemoveRow', 'Remove'))}"><i class="k-sign" data-k="x"></i></button>`;
       const sel = /** @type {HTMLSelectElement} */ (row.querySelector('.mag'));
       const model = /** @type {HTMLInputElement} */ (row.querySelector('.mmodel'));
       const look = () => {
@@ -385,7 +340,7 @@ function gitMultiSetup(host, icon, esc) {
         focus: () => { if (page) page.pane.focus(); },
         close: () => { if (page) clearInterval(page.timer); page = null; return true; },
       });
-      tab.pane.classList.add('gitdiff', 'gitmulti');
+      tab.pane.classList.add('gitdiff', 'gitmulti', 'k-parts');
       tab.pane.tabIndex = -1;
       page = { pane: tab.pane, run, states: [], files: [], sel: '', diffs: [], say: '', bad: false, rid: 0, timer: setInterval(() => { poll(); }, 3000) };
     }
@@ -614,7 +569,7 @@ function gitMultiSetup(host, icon, esc) {
       if (r && r.dirty && !force) {
         confirm(I18n.t('git.multiRemoveTitle', 'Remove copy “{label}”?', { label: it.label }),
           I18n.t('git.multiRemoveDirty', 'The copy has unsaved changes, they will be lost. Files: {n}.', { n: r.dirty.length }),
-          I18n.t('git.multiRemoveForce', 'Remove anyway'), () => { go(true); });
+          I18n.t('git.multiRemoveForce', 'Remove anyway'), () => { go(true); }, true);
         return;
       }
       p.bad = !!(r && r.error);
@@ -623,7 +578,7 @@ function gitMultiSetup(host, icon, esc) {
     };
     confirm(I18n.t('git.multiRemoveTitle', 'Remove copy “{label}”?', { label: it.label }),
       I18n.t('git.multiRemoveText', 'The agent\'s tabs in the copy will stop and the copy\'s folder will be deleted. Branch {branch} stays if it has not been merged into the project yet.', { branch: it.branch }),
-      I18n.t('git.multiRemoveYes', 'Remove'), () => { go(false); });
+      I18n.t('git.multiRemoveYes', 'Remove'), () => { go(false); }, true);
   }
 
   buttons();
@@ -693,6 +648,7 @@ function gitSetup(host) {
   host.bottom.hidden = false;
   const panel = document.createElement('div');
   panel.id = 'plugin-git-panel';
+  panel.className = 'k-parts';
   panel.hidden = true;
   host.right.appendChild(panel);
   let open = false;
@@ -734,7 +690,7 @@ function gitSetup(host) {
   /** A refusal line; again adds a "Refresh" button. @param {string} text @param {boolean} again */
   const errRow = (text, again) => {
     const e = document.createElement('div');
-    e.className = 'gerr any'; // any makes it visible in the old themes too (t2148): otherwise a refusal there would look like "empty"
+    e.className = 'gerr';
     e.innerHTML = `<span>${esc(text)}</span>${again ? `<button class="btn">${esc(I18n.t('git.multiRefresh', 'Refresh'))}</button>` : ''}`;
     if (again) /** @type {HTMLElement} */ (e.lastChild).onclick = () => { note = ''; load(true); };
     return e;
@@ -775,17 +731,13 @@ function gitSetup(host) {
         }
         return;
       }
-      const sec = document.createElement('div');
-      sec.className = 'gsec one';
-      sec.innerHTML = `<span>${esc(I18n.t('git.tochki', 'Restore points'))}</span>`;
-      out.appendChild(sec);
       const e = document.createElement('div');
       e.className = 'gnone off';
       e.textContent = histErr || I18n.t('git.istoriyaNote', 'History is off. Restore points after agents’ work are stored separately: the branch and commits don’t change.');
       out.appendChild(e);
       const b = document.createElement('div');
       b.className = 'gback off';
-      b.innerHTML = `<button class="btn">${icon('clock', 13)}${esc(I18n.t('git.vklyuchitIstoriyu', 'Turn on history'))}</button>`;
+      b.innerHTML = `<button class="btn">${esc(I18n.t('git.vklyuchitIstoriyu', 'Turn on history'))}</button>`;
       const btn = /** @type {HTMLButtonElement} */ (b.firstChild);
       btn.disabled = histBusy;
       btn.onclick = () => enableHistory();
@@ -793,17 +745,16 @@ function gitSetup(host) {
       return;
     }
     const sec = document.createElement('div');
-    sec.className = 'gsec';
+    sec.className = 'gsec k-head';
     sec.innerHTML = `<span>${esc(I18n.t('git.tochki', 'Restore points'))} ${pts.length}</span><span>${esc(I18n.t('git.khranyatsya', 'kept 14 days'))}</span>`;
     out.appendChild(sec);
-    pts.forEach((p, i) => {
+    pts.forEach((p) => {
       const row = document.createElement('div');
       row.className = `gpt${p.n === ptSel ? ' sel' : ''}`;
       row.dataset.n = String(p.n);
       row.title = p.label;
       const num = p.add || p.del ? ` · <span class="p">+${p.add}</span> <span class="m">−${p.del}</span>` : '';
-      row.innerHTML = `${i === 0 ? /** @type {any} */ (window).Icons.svg('check', 'currentColor', 15).replace('<svg', '<svg style="color:var(--accent)"') : icon('clock')}`
-        + `<div><div class="t">${esc(p.label)}</div><div class="s">${badge(p)} ${esc(filesWord(p.files))}${num}</div></div><div class="ago">${esc(hm(p.time))}</div>`;
+      row.innerHTML = `<div><div class="t">${esc(p.label)}</div><div class="s">${badge(p)} ${esc(filesWord(p.files))}${num}</div></div><div class="ago">${esc(hm(p.time))}</div>`;
       row.onclick = () => togglePoint(p.n);
       out.appendChild(row);
       if (p.n !== ptSel) return;
@@ -817,7 +768,7 @@ function gitSetup(host) {
       }
       const back = document.createElement('div');
       back.className = 'gback';
-      back.innerHTML = `<button class="btn">${icon('clock', 13)}${esc(I18n.t('git.vernutKTochke', 'Restore to this point'))}</button>`;
+      back.innerHTML = `<button class="btn">${esc(I18n.t('git.vernutKTochke', 'Restore to this point'))}</button>`;
       /** @type {HTMLElement} */ (back.firstChild).onclick = () => askRollback(p);
       out.appendChild(back);
     });
@@ -870,13 +821,13 @@ function gitSetup(host) {
       ? I18n.t('git.agentPishet', 'The agent in tab «{tab}» is writing files now — stop it before rolling back.', { tab: work.map((/** @type {any} */ t) => t.title).join('», «') })
       : I18n.t('git.agentyNeRabotayut', 'No agents are working in this project now.');
     const ov = document.createElement('div');
-    ov.className = 'gitdlg';
+    ov.className = 'gitdlg k-parts';
     ov.innerHTML = `<div class="dlg" role="dialog"><h2>${esc(I18n.t('git.vernutProekt', 'Restore the project to the {when} point?', { when }))}</h2>`
       + `<p>${esc(r.files.length ? I18n.t('git.izmenyatsya', '«{label}», {who}. These files will change — what was done after this point:', { label: p.label, who })
         : I18n.t('git.nichegoNeIzmenitsya', '«{label}», {who}. The files already match this point — nothing to change.', { label: p.label, who }))}</p>`
       + (r.files.length ? `<ul>${r.files.map((/** @type {any} */ f) => `<li>${esc(item(f))}</li>`).join('')}</ul>` : '')
       + `<p>${esc(I18n.t('git.pered', 'Before rolling back, Kermach saves a «Before rollback» point — the rollback can be undone.'))}</p>`
-      + `<p class="warn">${icon('bell', 14).replace('#8D91A5', 'currentColor')} ${esc(warn)} ${esc(I18n.t('git.vneIstorii', 'Files outside the history (.env, node_modules) are not touched.'))}</p>`
+      + `<p class="warn"><i class="k-sign" data-k="needs"></i>${esc(warn)} ${esc(I18n.t('git.vneIstorii', 'Files outside the history (.env, node_modules) are not touched.'))}</p>`
       + `<div class="acts"><button class="btn cancel">${esc(I18n.t('common.cancel', 'Cancel'))}</button>`
       + `<button class="btn show">${esc(I18n.t('git.pokazatIzmeneniya', 'Show changes'))}</button>`
       + `<button class="btn pri yes"${r.files.length ? '' : ' disabled'}>${esc(I18n.t('git.vernut', 'Restore'))}</button></div></div>`;
@@ -916,7 +867,6 @@ function gitSetup(host) {
     const row = document.createElement('div');
     row.className = `grow file${f.path === selPath ? ' sel' : ''}`;
     row.dataset.path = f.path;
-    row.style.paddingLeft = `${12 + depth * 16}px`;
     row.style.setProperty('--d', String(depth));
     row.title = `${gitWord(f)}: ${f.path}`;
     const bare = f.path.replace(/\/$/, '');
@@ -935,12 +885,11 @@ function gitSetup(host) {
       const row = document.createElement('div');
       row.className = 'grow dir';
       row.dataset.dir = sub.path;
-      row.style.paddingLeft = `${12 + depth * 16}px`;
       row.style.setProperty('--d', String(depth));
       row.title = sub.path;
       const shut = folded.has(sub.path);
       if (shut) row.dataset.shut = '1';
-      row.innerHTML = `${icon(shut ? 'play' : 'down', 13)}${icon('folder', 14)}<span class="nm">${esc(sub.name)}</span><span class="n">${sub.count}</span>`;
+      row.innerHTML = `<span class="nm">${esc(sub.name)}</span><span class="n">${sub.count}</span>`;
       row.onclick = () => { if (folded.has(sub.path)) folded.delete(sub.path); else folded.add(sub.path); draw(); };
       out.appendChild(row);
       if (!shut) drawDir(sub, depth + 1, out);
@@ -1001,20 +950,16 @@ function gitSetup(host) {
     /** A page section. @param {string} p */
     const part = (p) => { const d = document.createElement('div'); d.className = 'gpart'; d.dataset.p = p; body.appendChild(d); return d; };
     panel.dataset.sec = sect;
-    const head = document.createElement('div');
-    head.className = 'gh';
-    head.innerHTML = `${icon('layers')}<span>${esc(I18n.t('git.git', 'Git'))}</span><small>${last.branch ? esc(I18n.t('git.vetkaKratko', 'branch {branch}', { branch: last.branch })) : ''}</small>`;
-    out.appendChild(head);
     let add = 0;
     let del = 0;
     for (const v of nums.values()) { add += v.add; del += v.del; }
     const brief = last.branch ? I18n.t('git.vetkaZag', 'Branch {branch}', { branch: last.branch }) : 'Git';
     const gtop = document.createElement('div');
     gtop.className = 'gtop';
-    gtop.innerHTML = `<b title="${esc(brief)}">${esc(brief)}</b><span class="n">${nums.size ? `+${add} −${del}` : ''}</span>`;
+    gtop.innerHTML = `<i class="k-sign" data-k="branch"></i><b title="${esc(brief)}">${esc(brief)}</b><span class="n">${nums.size ? `+${add} −${del}` : ''}</span>`;
     out.appendChild(gtop);
     const gtabs = document.createElement('div');
-    gtabs.className = 'gtabs';
+    gtabs.className = 'gtabs k-tabs';
     const total = String(n).replace(/(?<=[0-9])(?=([0-9]{3})+$)/g, String.fromCharCode(160));
     for (const [id, label] of [['ch', `${I18n.t('git.izmeneniya', 'Changes')}${unread ? '' : ` · ${total}${plus}`}`], ['cm', I18n.t('git.kommity', 'Commits')], ['pt', I18n.t('git.tochki', 'Restore points')]]) {
       const t = document.createElement('span');
@@ -1030,10 +975,6 @@ function gitSetup(host) {
     if (bad || badMore) body.appendChild(errRow(bad || badMore, true));
     if (note) body.appendChild(errRow(note, false));
     const ch = part('ch');
-    const sec = document.createElement('div');
-    sec.className = 'gsec one';
-    sec.innerHTML = `<span>${esc(I18n.t('git.izmeneniya', 'Changes'))}${unread ? '' : ` ${n}${plus}`}</span><span class="n">${nums.size ? `+${add} −${del}` : ''}</span>`;
-    ch.appendChild(sec);
     if (unread) {
       ch.appendChild(errRow(unread, true));
     }
@@ -1065,7 +1006,7 @@ function gitSetup(host) {
     drawPoints(part('pt'));
     const cm = part('cm');
     const cs = document.createElement('div');
-    cs.className = 'gsec';
+    cs.className = 'gsec k-head';
     cs.innerHTML = `<span>${esc(I18n.t('git.posledniyeKommity', 'Recent commits'))}</span>`;
     cm.appendChild(cs);
     if (!commits.length && cmRead && !lgBad) {
@@ -1208,7 +1149,7 @@ function gitSetup(host) {
     });
     /** @type {View} */
     const v = { sid, path: p, oldPath, whole: false, all: false, pane: tab.pane, rid: 0 };
-    v.pane.classList.add('gitdiff');
+    v.pane.classList.add('gitdiff', 'k-parts');
     v.pane.tabIndex = -1;
     views.set(p, v);
     host.pages.show(sid);
@@ -1229,9 +1170,9 @@ function gitSetup(host) {
     const ok = d && d.repo && !d.error;
     const stat = ok && !d.binary ? `<span class="p">+${d.add}</span><span class="m">−${d.del}</span>` : '';
     let html = `<div class="dh">${icon('file')}<b>${esc(name)}</b><span class="path" title="${esc(v.path)}">${esc(dir)}</span>${stat}<span class="sp"></span>`
-      + `<div class="seg"><button data-w="0" class="${v.whole ? '' : 'on'}">${esc(I18n.t('git.tolkoIzmeneniya', 'Changes only'))}</button>`
+      + `<div class="seg k-tabs"><button data-w="0" class="${v.whole ? '' : 'on'}">${esc(I18n.t('git.tolkoIzmeneniya', 'Changes only'))}</button>`
       + `<button data-w="1" class="${v.whole ? 'on' : ''}">${esc(I18n.t('git.vesFayl', 'Whole file'))}</button></div>`
-      + `<button class="btn open">${icon('file', 13)}${esc(I18n.t('git.otkrytFayl', 'Open file'))}</button></div><div class="body">`;
+      + `<button class="btn fopen">${icon('file', 13)}${esc(I18n.t('git.otkrytFayl', 'Open file'))}</button></div><div class="body">`;
     if (!ok) html += `<div class="note">${esc(I18n.t('git.neProchitano', 'Changes not read: {why}', { why: d && d.error ? why(d.error) : I18n.t('git.neRepo', 'the folder is not under git') }))}</div>`;
     else if (d.binary) {
       const was = d.oldSize >= 0 ? gitSize(d.oldSize) : I18n.t('git.netFayla', 'none');
@@ -1265,7 +1206,7 @@ function gitSetup(host) {
     for (const g of v.pane.querySelectorAll('.gap')) /** @type {HTMLElement} */ (g).onclick = () => { v.whole = true; render(v); };
     const all = v.pane.querySelector('.btn.all');
     if (all) /** @type {HTMLElement} */ (all).onclick = () => { v.all = true; render(v); };
-    /** @type {HTMLElement} */ (v.pane.querySelector('.btn.open')).onclick = () => {
+    /** @type {HTMLElement} */ (v.pane.querySelector('.btn.fopen')).onclick = () => {
       const full = host.project.path.replace(/[\\/]+$/, '') + (host.project.path.includes('/') && !host.project.path.includes('\\') ? '/' : '\\') + v.path.replace(/\//g, host.project.path.includes('\\') ? '\\' : '/');
       host.caps.links.open(full, 'git').then((/** @type {any} */ r) => { if (r && r.error) host.log(`git: файл не открылся: ${r.error}`); }).catch(fail);
     };
