@@ -527,7 +527,7 @@ roadmapView.css = `
   #plugin-roadmap-panel .bv .ra .sg { display: none; }
 
   #plugin-roadmap-panel .bv:not(.wide) .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
-  #plugin-roadmap-panel .bv .chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; white-space: nowrap; }
+  #plugin-roadmap-panel .bv .chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; text-align: left; white-space: normal; }
   #plugin-roadmap-panel .bv:not(.wide) .phase { padding: 4px 0; border-top: 1px solid var(--line-strong); }
   #plugin-roadmap-panel .bv .ph.fold { min-height: 2.5rem; margin: 0 8px; padding: 0 8px; border-radius: var(--corner, 8px); cursor: pointer; }
   #plugin-roadmap-panel .bv .ph.fold:hover { background: var(--selected); }
@@ -536,20 +536,22 @@ roadmapView.css = `
   #plugin-roadmap-panel .bv .ph.sub { flex-direction: column; align-items: stretch; padding: 0 16px 10px; }
   #plugin-roadmap-panel .bv .ph.sub .gos { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
   #plugin-roadmap-panel .bv .ph.sub .gos .go:first-child:not(:last-child) .menu2 { left: 0; right: auto; }
-  #plugin-roadmap-panel .bv .ph.sub .gos .go:only-child { margin-left: auto; }
+  #plugin-roadmap-panel .bv .ph.sub .gos .go:last-child { margin-left: auto; }
   #plugin-roadmap-panel .bv .ph.sub.one { flex-flow: row wrap; align-items: center; }
   #plugin-roadmap-panel .bv .ph.sub.one .fx { flex: 1 1 8.75rem; }
   #plugin-roadmap-panel .bv .ph.sub.one .gos { margin-left: auto; }
   #plugin-roadmap-panel .bv:not(.wide) .pbar, #plugin-roadmap-panel .bv:not(.wide) .phase .why, #plugin-roadmap-panel .bv:not(.wide) .phase .wnote, #plugin-roadmap-panel .bv:not(.wide) .phase .wave { margin-left: 16px; margin-right: 16px; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .tt { flex-direction: column; gap: 0; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .qs { flex: 0 0 auto; }
-  #plugin-roadmap-panel .bv:not(.wide) .grow-row .by, #plugin-roadmap-panel .bv:not(.wide) .grow-row .why2 { width: auto; max-width: 8rem; }
+  #plugin-roadmap-panel .bv:not(.wide) .grow-row .by, #plugin-roadmap-panel .bv:not(.wide) .grow-row .why2 { flex-shrink: 1; width: auto; max-width: 8rem; }
   /* The button says "Answer" already: the word "question" beside it goes, the time stays. */
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .aw { display: none; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .by:empty, #plugin-roadmap-panel .bv:not(.wide) .grow-row .why2:empty { display: none; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row [data-crb] { max-width: 6rem; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row.blocked .by { display: none; }
-  #plugin-roadmap-panel .bv:not(.wide) .grow-row .act { min-width: 0; }
+  /* At the least width the words of the button are cut with dots, after everything else has given its place. */
+  #plugin-roadmap-panel .bv:not(.wide) .grow-row .act { flex-shrink: .01; min-width: 0; }
+  #plugin-roadmap-panel .bv:not(.wide) .ra { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .act:empty { display: none; }
   #plugin-roadmap-panel .bv:not(.wide) .ra.sgn { display: flex; align-items: center; justify-content: center; width: 2rem; padding: 0; }
   #plugin-roadmap-panel .bv:not(.wide) .ra.sgn .sg { display: block; }

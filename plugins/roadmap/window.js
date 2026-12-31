@@ -71,8 +71,12 @@ function roadmapSetup(host) {
   const T = (/** @type {string} */ k, /** @type {string} */ en, /** @type {any} */ v) => I18n.t(`roadmap.${k}`, en, v);
   const esc = (/** @type {string} */ s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   /** The label of record d<N> (t833): the class and the label by type. @param {any} d */
-  const dLabel = (d) => (d.type === 'тупик' ? ['dead', T('dDead', 'DEAD END')] : d.type === 'договорённость' ? ['pact', T('dPact', 'AGREEMENT')]
-    : d.type === 'паттерн' ? ['patt', T('dPatt', 'PATTERN')] : d.type === 'заметка' ? ['note', T('dNote', 'NOTE')] : ['', T('dDec', 'DECISION')]);
+  const dLabel = (d) => {
+    const [cls, word] = d.type === 'тупик' ? ['dead', T('dDead', 'DEAD END')] : d.type === 'договорённость' ? ['pact', T('dPact', 'AGREEMENT')]
+    : d.type === 'паттерн' ? ['patt', T('dPatt', 'PATTERN')] : d.type === 'заметка' ? ['note', T('dNote', 'NOTE')] : ['', T('dDec', 'DECISION')];
+    // The words of the dictionary are in capitals; the look of 1.5.2 has ordinary letters.
+    return [cls, capital(word.toLowerCase())];
+  };
   /** The record text for the screen (t1291): an unfilled "Error text:" (empty, a dash or a hyphen) is not shown, the record file does not change. @param {any} d */
   const shownText = (d) => String(d.text || '').replace(/^[ \t]*Текст ошибки:[ \t]*[—-]?[ \t]*(?:\r?\n|$)/gm, '').trim();
   /**
@@ -194,7 +198,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .inbox.use { flex-wrap: wrap; gap: 2px 10px; padding-top: 6px; padding-bottom: 6px; }
     #plugin-roadmap-panel .inbox.use .uq { font-weight: 400; color: var(--muted); }
     #plugin-roadmap-panel .inbox.use.fix .uq { color: var(--rm-say-warn); }
-    #plugin-roadmap-panel .badge { padding: 0 8px; border-radius: var(--corner, 8px); background: var(--selected); color: var(--muted); font-size: 0.8125rem; font-weight: 600; line-height: 1.375rem; }
+    #plugin-roadmap-panel .badge { display: inline-block; padding: 0 8px; border-radius: var(--corner, 8px); background: var(--selected); color: var(--muted); font-size: 0.8125rem; font-weight: 600; line-height: 1.375rem; }
     #plugin-roadmap-panel .badge.warn { color: var(--rm-say-warn); background: color-mix(in srgb, var(--rm-warn) 18%, transparent); }
     #plugin-roadmap-panel .grow { flex: 1; }
     #plugin-roadmap-panel .composing { font-weight: 400; cursor: pointer; white-space: nowrap; }
@@ -275,7 +279,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .crb.bad { color: var(--rm-say-bad); border-color: color-mix(in srgb, var(--rm-bad) 50%, transparent); max-width: 13.75rem; overflow: hidden; text-overflow: ellipsis; }
     #plugin-roadmap-panel .rh .crbar { flex-shrink: 1; min-width: 0; margin-right: 8px; overflow: hidden; text-overflow: ellipsis; }
     #plugin-roadmap-panel .crform { padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--corner, 12px); display: flex; flex-direction: column; gap: 8px; }
-    #plugin-roadmap-panel .crform .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    #plugin-roadmap-panel .crform .row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; height: auto; padding: 0; background: none; }
     #plugin-roadmap-panel .crform label { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--muted); font-size: 0.8125rem; }
     #plugin-roadmap-panel .crform input, #plugin-roadmap-panel .rcrd input[type=text] { width: 5rem; }
     #plugin-roadmap-panel .crform .tx, #plugin-roadmap-panel .rcrd .tx { color: var(--muted); font-size: 0.8125rem; }
@@ -324,12 +328,13 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .cbar .ttl { font-size: 0.875rem; }
     #plugin-roadmap-panel .cbar .crumb { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
     #plugin-roadmap-panel .cbar .saved { color: var(--muted); white-space: nowrap; }
-    #plugin-roadmap-panel .cbar .plang { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); white-space: nowrap; }
+    #plugin-roadmap-panel .cbar .plang { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; color: var(--muted); white-space: nowrap; }
     #plugin-roadmap-panel .cbar .grow { flex: 1 0 0; }
     /* The buttons go to a line of their own together; when four of them do not fit there either, the last ones go on, so that "Save" is never cut; it does not go alone. */
-    #plugin-roadmap-panel .cbar .cbtns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
-    #plugin-roadmap-panel .cbar .cbtns .two { display: flex; gap: 8px; }
+    #plugin-roadmap-panel .cbar .cbtns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; min-width: 0; margin-left: auto; }
+    #plugin-roadmap-panel .cbar .cbtns .two { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
     #plugin-roadmap-panel .btn { white-space: nowrap; }
+    #plugin-roadmap-panel :is(.box, .cbtns) .btn { max-width: 100%; white-space: normal; }
     /* The prompt of a card (t514): one part under the other, the text as it goes to the agent. */
     #plugin-roadmap-panel .psec { display: flex; flex-direction: column; gap: 8px; }
     #plugin-roadmap-panel .phd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 0.8125rem; }
@@ -337,7 +342,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel details.psec > summary::before { content: ''; width: 1rem; height: 1rem; background: var(--muted); mask: var(--k-right) center / contain no-repeat; align-self: center; }
     #plugin-roadmap-panel details[open].psec > summary::before { mask-image: var(--k-down); }
     #plugin-roadmap-panel .phd .pn { min-width: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-    #plugin-roadmap-panel .phd .pt { font-weight: 600; }
+    #plugin-roadmap-panel .phd .pt { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
     #plugin-roadmap-panel .phd .pnote { margin-left: auto; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
     #plugin-roadmap-panel .psec pre { margin: 0; padding: 10px 12px; border-radius: var(--corner, 8px); background: var(--bg); font-family: var(--font-mono, Consolas, ui-monospace, monospace); font-size: 0.8125rem; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
     #plugin-roadmap-panel .pinfo { color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
@@ -353,10 +358,10 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .chead .num { color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
     #plugin-roadmap-panel .chead .ttl { font-size: 1rem; line-height: 1.375rem; }
     #plugin-roadmap-panel .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
-    #plugin-roadmap-panel .pill { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; min-height: 1.75rem; padding: 3px 10px; border-radius: var(--corner, 8px); border: 1px solid var(--line-strong); color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
+    #plugin-roadmap-panel .pill { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: 100%; min-height: 1.75rem; padding: 3px 10px; border-radius: var(--corner, 8px); border: 1px solid var(--line-strong); color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
     #plugin-roadmap-panel .pill.dep, #plugin-roadmap-panel .pill.rdep { display: inline-block; }
     #plugin-roadmap-panel .pill .lnk { color: var(--text); border-radius: 3px; cursor: pointer; }
-    #plugin-roadmap-panel .pill .dw { white-space: nowrap; }
+    #plugin-roadmap-panel .pill .dw { display: inline-block; }
     #plugin-roadmap-panel .pill .lnk:hover { text-decoration: underline; }
     /* The list of the states stands inside a frame that has the sign too: it has no frame of its own. */
     #plugin-roadmap-panel .pill.st { padding: 0 0 0 10px; color: var(--text); }
@@ -410,9 +415,9 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .rphase .prog .bar { flex: 1; margin: 0; }
     /* The inbox, the notes and what a person has to check (t516, t1628, t1644). */
     #plugin-roadmap-panel .rinbox .ibox { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-    #plugin-roadmap-panel .rinbox .ih { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+    #plugin-roadmap-panel .rinbox .ih { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; }
     #plugin-roadmap-panel .rinbox .ih .num { color: var(--muted); flex-shrink: 0; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
-    #plugin-roadmap-panel .rinbox .ih .tt { min-width: 0; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+    #plugin-roadmap-panel .rinbox .ih .tt { flex: 1 1 3rem; min-width: 0; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
     #plugin-roadmap-panel .rinbox .ih .tt:hover { text-decoration: underline; }
     #plugin-roadmap-panel .rinbox .like { margin-left: auto; flex-shrink: 0; padding: 0 8px; border-radius: var(--corner, 6px); font-size: 0.8125rem; line-height: 1.375rem; white-space: nowrap;
       color: var(--rm-say-warn); background: color-mix(in srgb, var(--rm-warn) 16%, transparent); }

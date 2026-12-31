@@ -723,6 +723,7 @@ roadmapSetup | textContent | #plugin-roadmap-panel .crb,#plugin-roadmap-panel .c
 roadmapSetup | textContent | #plugin-roadmap-panel .crb.run { color: var(--rm-say-ok); border-color: color-mix(in srgb,var(--rm-ok) 50%,transparent) }
 roadmapSetup | textContent | #plugin-roadmap-panel .crb.bad { color: var(--rm-say-bad); border-color: color-mix(in srgb,var(--rm-bad) 50%,transparent) }
 roadmapSetup | textContent | #plugin-roadmap-panel .crform { border: var(--line-strong) }
+roadmapSetup | textContent | #plugin-roadmap-panel .crform .row { background: none }
 roadmapSetup | textContent | #plugin-roadmap-panel .crform label { color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel .crform .tx,#plugin-roadmap-panel .rcrd .tx { color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel .crform .err,#plugin-roadmap-panel .rcrd .err { color: var(--rm-bad) }
