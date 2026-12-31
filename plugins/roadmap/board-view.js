@@ -18,6 +18,11 @@ function roadmapView(kit) {
   const I18n = /** @type {any} */ (window).I18n;
   const T = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => I18n.t(`roadmap.${k}`, ru, v);
 
+  // Drawings and not the characters U+25BE and U+22EF: Segoe UI has neither, and each made the system look for another font (D-066).
+  const drawn = (/** @type {string} */ box, /** @type {number} */ size, /** @type {string} */ lines) => `<svg width="${size}" height="${size}" viewBox="${box}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle" aria-hidden="true">${lines}</svg>`;
+  const DOWN = drawn('5 5 14 14', 10, '<path d="M6 9l6 6 6-6"/>');
+  const MORE = drawn('0 0 24 24', 16, '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>');
+
   let wide = false;
   /** The phase the person chose; empty means the current one. */
   let picked = '';
@@ -156,7 +161,7 @@ function roadmapView(kit) {
       + item(`data-wave="sel" data-ph="${ph}"`, nsel ? T('wave.selN', 'Selected · {n}', { n: nsel }) : T('wave.sel', 'Selected'), T('wave.selTitle', 'Run selected cards. Select: Ctrl+click, Shift+click, drag a frame; clear with Esc'), !nsel)
       + item(`data-wave="one" data-ph="${ph}"`, T('wave.one', 'One agent'), T('wave.oneTitle', "Run with one agent: one prompt and one tab for up to 5 queued cards in order — the selected ones, or the phase's cards if nothing is selected. A card the agent didn't take returns to the queue when the tab closes"))
       + (st().board.creditsBar ? item(`data-wave="credits" data-ph="${ph}"`, T('cr.phase', 'Phase on credits…'), T('cr.phaseTitle', "Put the phase's «queued» cards on credits: each is a separate «agent» task, in dependency order. First a window — what goes and what it costs")) : '')) : '';
-    return `<span class="go">${main}<button type="button" class="gob arr" data-menu="go" data-ph="${ph}" aria-expanded="${open}" title="${esc(T('grp.more', 'Other ways to start'))}">▾</button>${list}</span>`;
+    return `<span class="go">${main}<button type="button" class="gob arr" data-menu="go" data-ph="${ph}" aria-expanded="${open}" title="${esc(T('grp.more', 'Other ways to start'))}" aria-label="${esc(T('grp.more', 'Other ways to start'))}">${DOWN}</button>${list}</span>`;
   };
   /** The report of a phase whose cards are all done, and the page of the phase. @param {any} f */
   const moreButton = (f) => {
@@ -169,7 +174,7 @@ function roadmapView(kit) {
     const list = open ? menuBox(item(`data-ophase="${ph}"`, T('grp.phasePage', 'Open the phase'), T('fz.openTitle', 'Open the phase: goal, readiness criteria, health'))
       + (r && !seen ? item(`data-report="${ph}"`, T('report.open', 'Report'), T('report.openTitle', 'Phase report: what was done and the proof for each card, the phase notes — {file}', { file: r.file }))
         + item(`data-sum="${ph}"`, sumText, T('report.sumTitle', 'The agent adds a plain-words conclusion and the notes that may help in other projects to the report')) : '')) : '';
-    return `${own}<span class="go"><button type="button" class="gob dots" data-menu="more" data-ph="${ph}" aria-expanded="${open}" title="${esc(T('grp.phaseMenu', 'Phase page and report'))}">⋯</button>${list}</span>`;
+    return `${own}<span class="go"><button type="button" class="gob dots" data-menu="more" data-ph="${ph}" aria-expanded="${open}" title="${esc(T('grp.phaseMenu', 'Phase page and report'))}" aria-label="${esc(T('grp.phaseMenu', 'Phase page and report'))}">${MORE}</button>${list}</span>`;
   };
   /** "Done 6 of 17 · signs 1 of 4", the health and the state of a phase that is not on. @param {any} f @param {any} g @param {number} nsel */
   const facts = (f, g, nsel) => {

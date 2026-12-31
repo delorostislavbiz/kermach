@@ -95,7 +95,7 @@ export const rightStrip = <M>(h: Html.H<M>, p: StripProps<M>) => {
       .attr('data-act', 'wide')
       .attr('title', p.wide ? t('page.rtNarrow', 'Collapse the panel') : t('common.maximize', 'Expand'))
       .on('click', p.toggle)
-      .children(p.wide ? '⤡' : '⤢'),
+      .children(sign(h, p.wide ? 'narrow' : 'wide', 14)),
     h.div
       .key('close')
       .class('ic')
