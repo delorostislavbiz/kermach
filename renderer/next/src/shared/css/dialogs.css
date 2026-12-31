@@ -422,7 +422,7 @@
 .dlg .stepper input {
   height: 30px;
   border: 1px solid rgba(var(--muted-rgb), 0.25);
-  border-radius: var(--corner, 4px);
+  border-radius: var(--corner, 8px);
   background: none;
   color: var(--text);
   font:
@@ -501,7 +501,7 @@
   height: 30px;
   padding: 0 14px;
   border: 1px solid rgba(var(--danger-rgb), 0.55);
-  border-radius: var(--corner, 6px);
+  border-radius: var(--corner, 8px);
   background: none;
   color: var(--danger);
   font:
@@ -595,7 +595,7 @@
   padding: 12px 14px;
   background: var(--card, var(--hover));
   border: 1px solid var(--line, rgba(var(--muted-rgb), 0.14));
-  border-radius: var(--corner, 10px);
+  border-radius: var(--corner, 12px);
 }
 .dlg .set-pane > .frm {
   display: flex;
@@ -681,7 +681,7 @@
 .dlg .agt .chk.cur {
   outline: 1px solid var(--accent);
   outline-offset: 4px;
-  border-radius: var(--corner, 4px);
+  border-radius: var(--corner, 8px);
 }
 /* Хук Codex (t797): итог проверки у самого Codex и кнопка «Проверить снова». */
 .dlg .cxh .st {
@@ -695,7 +695,7 @@
   height: 30px;
   padding: 0 14px;
   border: 1px solid rgba(var(--muted-rgb), 0.25);
-  border-radius: var(--corner, 4px);
+  border-radius: var(--corner, 8px);
   background: none;
   color: var(--text);
   font:
@@ -781,7 +781,7 @@
   flex: 1;
   min-width: 0;
   padding: 4px 8px;
-  border-radius: var(--corner, 4px);
+  border-radius: var(--corner, 8px);
   background: var(--hover);
   color: var(--text);
   font:
@@ -897,7 +897,7 @@
      The dialog itself sets the colour --c: the chosen one in "Colour and icon", the one of the terminal in "Rename"; a tint is the share --tint-a of it. */
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg {
   border: 1px solid var(--line-strong);
-  border-radius: var(--corner, 14px);
+  border-radius: var(--corner, 12px);
   box-shadow: var(--shadow-pop);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg.ci {
