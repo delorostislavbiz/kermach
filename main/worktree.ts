@@ -54,17 +54,36 @@ const SETTINGS = [
   /^\.secrets?(\..+)?$/i,
   /^secrets?\.[^.]+$/i,
   /^credentials(\.[^.]+)?$/i,
-  /\.(pem|key|p12|pfx|jks|keystore)$/i,
+  /\.(pem|key|ppk|p12|pfx|jks|keystore)$/i,
+  // A private key of ssh. Not any ending: id_rsa.pub is the open key, id_rsa.ts a source.
+  /^id_(rsa|dsa|ecdsa|ed25519)([_-][\w-]+)?(\.(bak|old))?$/i,
+  /^\.envrc$/i,
+  /^\.?htpasswd$/i,
 ];
+/** The same for the names that samples have too (SAMPLE): prod.env, and the keys of a service as Google and Firebase name them. */
+const SERVICE = [
+  /.\.env$/i,
+  /^(.+[-_.])?service[-_]?account([-_]?key)?([-_.].+)?\.json$/i,
+  /^client_secrets?([-_.].+)?\.json$/i,
+  /firebase-adminsdk.*\.json$/i,
+];
+/**
+ * example.env, prod.sample.env, service-account.example.json, service-account.schema.json: ordinary files of a project.
+ * The word is the last part before the ending: example-prod.env, schema-registry.env and sample-app-firebase-adminsdk-1.json hold passwords.
+ */
+const SAMPLE = [/(^|[-_.])(example|sample|template)\.(env|json)$/i, /(^|[-_.])schema\.json$/i];
+
+const nameIn = (list: RegExp[], f: string) => list.some((re) => re.test(f.slice(f.lastIndexOf('/') + 1)));
 
 /** A settings file by name. @param {string} f the path from the project root, with forward slashes */
-function isSettings(f: string) {
-  const name = f.slice(f.lastIndexOf('/') + 1);
-  return SETTINGS.some((re) => re.test(name));
-}
+const isSettings = (f: string) => nameIn(SETTINGS, f) || nameIn(SERVICE, f);
 
-/** A settings file that may hold passwords: a sample (.env.example, .env.sample, .env.template) is not one. @param {string} f */
-const isSecret = (f: string) => isSettings(f) && !/\.(example|sample|template)$/i.test(f);
+/** A settings file that may hold passwords: a sample (.env.example, .env.sample, .env.template, example.env) is not one. @param {string} f */
+const isSecret = (f: string) =>
+  (nameIn(SETTINGS, f) && !/\.(example|sample|template)$/i.test(f)) || (nameIn(SERVICE, f) && !nameIn(SAMPLE, f));
+
+/** A settings file a copy gets. Not an ignored example.env: no program needs it, and the merge does not keep a sample out of the history. @param {string} f */
+const isBrought = (f: string) => nameIn(SETTINGS, f) || isSecret(f);
 
 /** @param {number} n bytes */
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} МБ`;
@@ -435,10 +454,10 @@ async function create(
       `неотслеженных файлов ${from.untracked} — больше ${UNTRACKED_MAX}, в копию не попадают; нужные — git add в проекте до копии`,
     );
   const all = [...(await extras(dir)), ...from.settings];
-  const skipped = all.filter((f) => !isSettings(f));
+  const skipped = all.filter((f) => !isBrought(f));
   const take: { f: string; marks: string[] }[] = [];
   let total = 0;
-  for (const f of all.filter(isSettings)) {
+  for (const f of all.filter(isBrought)) {
     try {
       const st = await fs.promises.stat(path.join(dir, f));
       if (!st.isFile() || st.size > MAX_COPY_BYTES || total + st.size > MAX_TOTAL_BYTES) {
@@ -1101,8 +1120,8 @@ type Settings = {
  * the common base one of these is true:
  * - its place: it is on the copy's list or lies in the project folder;
  * - its content: it has a value or the whole text of a settings file of the person (settings-marks.ts) that the project's history does not have;
- * - the copy has no list, an earlier version made it: any file of the snapshot it was made from, and a .env, for nothing tells whose it is; when the
- *   folder of the copy is gone too, any of them.
+ * - it is in the snapshot the copy was made from: an earlier version left it there;
+ * - the copy has no list, an earlier version made it: a .env, for nothing tells whose it is; when the folder of the copy is gone too, any of them.
  * A file that the project has under git by now was the person's when the copy was made, if the snapshot or the list has it. He may have taken the
  * password out before he committed it, so a version of the copy that the project's history does not have is refused: the one of the snapshot, or one
  * with a value of the person.
@@ -1136,14 +1155,10 @@ async function settingsIn(
     seen = [...new Set(zList(ls.out))].filter(isSecret);
   }
   if (!recorded.length && !seen.length) return { recorded, seen, own: [], placed: [], asks: [], held: [] };
-  const known = new Set<string>();
-  const mb = await git(['merge-base', H, B], dir);
-  for (const c of [H, ...(mb.code === 0 ? [mb.out.trim()] : [])]) {
-    const t = await git(['ls-tree', '-r', '--name-only', '--full-tree', '-z', c], dir);
-    if (t.code !== 0) return { error: `git ls-tree: ${failText(t)}` };
-    for (const f of zList(t.out)) known.add(f);
-  }
-  const snapshot = list ? new Map<string, Set<string>>() : await inSnapshot(dir, H, B);
+  const known = await knownTo(dir, H, B);
+  if ('error' in known) return known;
+  // With a list too: a version that knew fewer names left a key in the snapshot and out of the list.
+  const snapshot = await inSnapshot(dir, H, B);
   if ('error' in snapshot) return snapshot;
   /** The files that were the person's when the copy was made and are under git now, with what the project's history has of them. */
   const since = [...new Set([...recorded, ...seen])].filter(
@@ -1849,7 +1864,7 @@ export {
   create,
   remove,
   extras,
-  isSettings,
+  isBrought,
   isSecret,
   writeCarried,
   target,

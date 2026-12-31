@@ -176,7 +176,8 @@ const FRAME = `(() => {
       (el) => el.parentElement.id + ' ' + el.id,
     ),
     title: box('title'),
-    addsBox: document.getElementById('adds').childElementCount,
+    // Not there before the page is drawn: the frame is read from its first moment on, and an error here would be one of the page.
+    addsBox: (document.getElementById('adds') || {}).childElementCount,
     panes: box('panes'),
     center: box('center'),
     right: box('right'),
