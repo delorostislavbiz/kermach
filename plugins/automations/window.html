@@ -74,10 +74,10 @@
   .cb { display: inline-flex; align-items: center; gap: 8px; }
   .cb.dis { color: var(--muted); }
   .foot { display: flex; gap: 10px; justify-content: flex-end; align-items: center; padding: 12px 20px; border-top: 1px solid var(--line); flex-shrink: 0; }
-  .foot .sp { flex: 1; } .msg { color: var(--danger); font-size: 0.8125rem; } .msg.warn { color: var(--warn); } html[data-mode="light"] .msg { color: var(--text); }
-  .msg:not(:empty)::before { content: ''; display: inline-block; width: 1rem; height: 1rem; margin-right: 4px; vertical-align: -0.1875rem; background: var(--danger); mask: var(--k-stopped) center / contain no-repeat; }
-  .msg.warn:not(:empty)::before { background: var(--warn); mask-image: var(--k-warn); }
-  .msg.ok:not(:empty)::before { background: var(--ok); mask-image: var(--k-check); }
+  .foot .sp { flex: 1; } .msg { --tone: var(--danger); color: var(--danger); font-size: 0.8125rem; } .msg.warn { --tone: var(--warn); color: var(--warn); } html[data-mode="light"] .msg { color: var(--text); }
+  .msg:not(:empty)::before { content: ''; display: inline-block; width: 1rem; height: 1rem; margin-right: 4px; vertical-align: -0.1875rem; background: var(--tone); mask: var(--k-stopped) center / contain no-repeat; }
+  .msg.warn:not(:empty)::before { mask-image: var(--k-warn); }
+  .msg.ok:not(:empty)::before { mask-image: var(--k-check); }
   .card { margin: 0 20px 10px; padding: 12px 14px; background: var(--hover); border-radius: var(--corner, 6px); display: flex; gap: 28px; font-size: 0.8125rem; color: var(--muted); flex-shrink: 0; flex-wrap: wrap; }
   .card b { display: block; color: var(--text); font-weight: 400; font-size: 0.8125rem; margin-top: 2px; }
   /* Права с «да» человека (t1912): строки скиллов и команд; команды за пределами компьютера — красные. */
@@ -101,7 +101,7 @@
   .compose textarea { height: 150px; }
   .cex { display: flex; flex-wrap: wrap; gap: 6px; } .k-parts .cex .chip { font-weight: 400; text-align: left; }
   .crow { display: flex; align-items: center; gap: 10px; margin-top: 6px; } .crow select { width: 260px; } .crow .sp { flex: 1; }
-  .msg.ok { color: var(--ok, #4caf7d); }
+  .msg.ok { --tone: var(--ok, #4caf7d); color: var(--ok, #4caf7d); }
   .tpls { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; padding: 0 4px 16px; }
   .tpl { background: var(--hover); border-radius: var(--corner, 6px); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .tpl .tn { font-size: 0.875rem; font-weight: 600; } .tpl .td { font-size: 0.8125rem; color: var(--muted); line-height: 1.45; flex: 1; }
@@ -391,7 +391,7 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .acompose .cex .chip { min-width: 0; overflow-wrap: anywhere; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .acompose .crow { flex-wrap: wrap; row-gap: 8px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .acompose .crow select { max-width: 100%; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .acompose #fMsg:not(:empty) { padding: 10px 14px; border-radius: var(--corner, 12px); border: 1px solid currentColor; font-size: 0.8125rem; line-height: 1.25rem; user-select: text; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .acompose #fMsg:not(:empty) { padding: 10px 14px; border-radius: var(--corner, 12px); border: 1px solid var(--tone); font-size: 0.8125rem; line-height: 1.25rem; user-select: text; }
   /* Шаблоны (a53): «Куда добавить» слева, группы с числами справа, карточки рамкой; метка риска со знаком «!». */
   html:is([data-ui="kermach"], [data-ui="termius"]) .atpl .ybody > .head.big { padding: 8px 24px 12px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .tplbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; row-gap: 8px; padding: 0 24px 14px; font-size: 0.8125rem; color: var(--muted); }

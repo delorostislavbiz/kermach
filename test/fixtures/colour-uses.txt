@@ -48,12 +48,10 @@ input:not([type=checkbox]):disabled,select:disabled,textarea:disabled { opacity:
 .sec { color: var(--muted); border-top: var(--line) }
 .cb.dis { color: var(--muted) }
 .foot { border-top: var(--line) }
-.msg { color: var(--danger) }
-.msg.warn { color: var(--warn) }
+.msg { --tone: var(--danger); color: var(--danger) }
+.msg.warn { --tone: var(--warn); color: var(--warn) }
 html[data-mode="light"] .msg { color: var(--text) }
-.msg:not(:empty)::before { background: var(--danger) }
-.msg.warn:not(:empty)::before { background: var(--warn) }
-.msg.ok:not(:empty)::before { background: var(--ok) }
+.msg:not(:empty)::before { background: var(--tone) }
 .card { background: var(--hover); color: var(--muted) }
 .card b { color: var(--text) }
 .dl .dm { color: var(--faint) }
@@ -67,7 +65,7 @@ html[data-mode="light"] .msg { color: var(--text) }
 .panel { background: var(--input); border: var(--line) }
 .empty { color: var(--muted) }
 .tplwhere { color: var(--muted) }
-.msg.ok { color: var(--ok,#4caf7d) }
+.msg.ok { --tone: var(--ok,#4caf7d); color: var(--ok,#4caf7d) }
 .tpl { background: var(--hover) }
 .tpl .td { color: var(--muted) }
 .tpl .tt span { background: var(--raised); color: var(--muted) }
@@ -158,7 +156,7 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #batchCost { border-color
 html[data-mode="light"] #screen :is(.bwarn,.bbad) { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ayes :is(#batchCost,.card:has(> #batchChars)) > div:not(.bwarn,.bbad) { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #batchNoLimit { background: none; border: var(--danger) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .acompose #fMsg:not(:empty) { border: currentColor }
+html:is([data-ui="kermach"],[data-ui="termius"]) .acompose #fMsg:not(:empty) { border: var(--tone) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .tplbar { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl { background: var(--side); border: var(--line-strong,var(--line)) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl .tt span.red::before { background: var(--danger) }
