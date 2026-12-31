@@ -65,8 +65,8 @@
      Слева колонка полос со счётом, справа «обновлено» и полосы; карточка — панель с рамкой и плиткой проекта. */
   html:is([data-ui="kermach"], [data-ui="termius"]) body { font-family: var(--font-ui, 'Segoe UI', system-ui, sans-serif); }
   html:is([data-ui="kermach"], [data-ui="termius"]) #main { padding: 8px; gap: 8px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #lanes { display: flex; flex-direction: column; width: 240px; flex-shrink: 0; padding: 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: 12px; background: var(--side); overflow: hidden; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #lanes .ln { display: flex; align-items: center; gap: 10px; min-height: 36px; margin-bottom: 4px; padding: 8px; border-radius: 8px; color: var(--text); cursor: pointer; min-width: 0; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #lanes { display: flex; flex-direction: column; width: 240px; flex-shrink: 0; padding: 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--corner, 12px); background: var(--side); overflow: hidden; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #lanes .ln { display: flex; align-items: center; gap: 10px; min-height: 36px; margin-bottom: 4px; padding: 8px; border-radius: var(--corner, 8px); color: var(--text); cursor: pointer; min-width: 0; }
   html:is([data-ui="kermach"], [data-ui="termius"]) #lanes .ln:hover { background: var(--selected); }
   html:is([data-ui="kermach"], [data-ui="termius"]) #lanes .ln.zero { color: var(--muted); cursor: default; }
   html:is([data-ui="kermach"], [data-ui="termius"]) #lanes .ln.zero .dot { opacity: .55; }
@@ -84,7 +84,7 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .chip + .chip::before { content: '·'; color: var(--muted); font-weight: 400; }
   html:is([data-ui="kermach"], [data-ui="termius"]) #upd { flex-shrink: 0; margin-left: auto; color: var(--muted); white-space: nowrap; }
   /* Плашки «нет связи» и «отказ» (Н9, Н10): над полосами, вне #bands — перерисовка их не стирает. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) :is(#link, #notice):not([hidden]) { display: flex; gap: 8px; margin: 8px 0; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line-strong, var(--line)); overflow-wrap: anywhere; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) :is(#link, #notice):not([hidden]) { display: flex; gap: 8px; margin: 8px 0; padding: 7px 12px; border-radius: var(--corner, 8px); border: 1px solid var(--line-strong, var(--line)); overflow-wrap: anywhere; }
   html:is([data-ui="kermach"], [data-ui="termius"]) :is(#link, #notice) > span { min-width: 0; }
   html:is([data-ui="kermach"], [data-ui="termius"]) :is(#link, #notice) > .k-sign { margin-top: 0.125rem; }
   html:is([data-ui="kermach"], [data-ui="termius"]) #notice:not([hidden]) { border-color: var(--c-err); }
@@ -95,13 +95,13 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) section > h2 .tw { color: var(--muted); }
   /* Три в ряд (по 356 в макете), в узком окне — две, потом одна (Н11). Наименьшая 280: при размере окна по умолчанию 1200 — три в ряд. */
   html:is([data-ui="kermach"], [data-ui="termius"]) .grid { gap: 12px; grid-template-columns: repeat(auto-fill, minmax(max(min(280px, 100%), calc((100% - 24px) / 3)), 1fr)); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .card { background: var(--side); border: 1px solid var(--line-strong, var(--line)); border-radius: 12px; padding: 14px 16px; gap: 8px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .card { background: var(--side); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--corner, 12px); padding: 14px 16px; gap: 8px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .card:hover { background: var(--selected); }
   /* Внимание — рамка целиком: ждёт — c-wait, ошибка — c-error (Н4, 1.5.2). */
   html:is([data-ui="kermach"], [data-ui="termius"]) .card[data-att="wait"] { border-color: var(--c-wait); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .card[data-att="err"] { border-color: var(--c-err); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .head { gap: 10px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .card .pic { width: 1.75rem; height: 1.75rem; border-radius: 7px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .card .pic { width: 1.75rem; height: 1.75rem; border-radius: var(--corner, 7px); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .card .pic svg { width: 1.125rem; height: 1.125rem; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .nm { font-size: 0.875rem; font-weight: 600; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .state { gap: 6px; }
@@ -114,7 +114,7 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .ask { font-size: 0.875rem; font-weight: 600; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ask .k { color: var(--c-wait); font-weight: 400; }
   /* Разрешение — риск: плашка с рамкой и знаком (Н6). */
-  html:is([data-ui="kermach"], [data-ui="termius"]) .ask.perm { display: flex; gap: 8px; border: 1px solid var(--line-strong, var(--line)); border-radius: 8px; padding: 6px 10px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .ask.perm { display: flex; gap: 8px; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--corner, 8px); padding: 6px 10px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ask.perm > span { min-width: 0; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ask.perm > .k-sign { margin-top: 0.125rem; }
   /* «папка не отвечает» — цветом ошибки со знаком (Н6). */
@@ -129,7 +129,7 @@
   /* Агенты строкой над подвалом, каждый — кнопка (Н7). */
   html:is([data-ui="kermach"], [data-ui="termius"]) .agents { gap: 4px 12px; border-top: 1px solid var(--line-strong, var(--line)); padding-top: 10px; margin-top: 2px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .agents.none { color: var(--muted); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .ag { gap: 6px; padding: 1px 4px; margin-left: -4px; border-radius: 6px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .ag { gap: 6px; padding: 1px 4px; margin-left: -4px; border-radius: var(--corner, 6px); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ag[data-sid] { cursor: pointer; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ag[data-sid]:hover { background: var(--selected); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ag .s { color: var(--muted); }

@@ -35,9 +35,6 @@ KINDS | color | #20A98C
 ic | fill: none
 ic | stroke: currentColor
 ic | color: $(c)
-batchPanel | cell | color: var(--$(color))
-batchPanel | note | color: var(--$(color))
-batchPanel | h | color: var(--danger)
 row | --tc: $(esc(color))
 pTile | --p: $()
 pTile | var(--muted)

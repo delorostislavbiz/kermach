@@ -27,9 +27,9 @@
   #title .btns #close:hover { background: var(--danger); color: #fff; }
   .app { flex: 1; min-height: 0; display: flex; }
   aside { width: 250px; flex: none; background: var(--side); border-right: 1px solid var(--line); padding: 8px 10px 14px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
-  .tadd { display: flex; align-items: center; border-radius: 8px; font-size: 0.875rem; }
+  .tadd { display: flex; align-items: center; border-radius: var(--corner, 8px); font-size: 0.875rem; }
   .tadd:hover, .nav:hover { background: var(--selected); }
-  .nav { display: flex; align-items: center; border-radius: 8px; color: var(--text); min-width: 0; }
+  .nav { display: flex; align-items: center; border-radius: var(--corner, 8px); color: var(--text); min-width: 0; }
   .nav .l { font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .nav.on { background: var(--selected); }
   .nav > svg { color: var(--muted); }
@@ -45,7 +45,7 @@
   .qa input::placeholder { color: var(--muted); }
   .tchips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
   .tchips:empty { display: none; }
-  .tchip { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8125rem; border-radius: 6px; color: var(--text); }
+  .tchip { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8125rem; border-radius: var(--corner, 6px); color: var(--text); }
   .tchip.p1 { color: var(--danger); } .tchip.p2 { color: var(--warn); } .tchip.p3 { color: var(--info); }
   .tmsg { font-size: 0.8125rem; min-height: 1.25rem; color: var(--muted); margin: 0 2px 4px; } .tmsg.err { color: var(--danger); }
   #tlist { flex: 1; overflow-y: auto; padding-bottom: 20px; margin-right: -20px; padding-right: 20px; }
@@ -54,7 +54,7 @@
   /* Дерево. Ветка = строка + дети. Полоса — ::before ветки на всю её высоту; отступ уровня 14 px. */
   .br { position: relative; }
   .br.st::before { content: ""; position: absolute; left: calc(var(--lv) * 14px + 1px); top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: var(--st); }
-  .task { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 8px 3px calc(var(--lv) * 14px + 8px); border-radius: 6px; margin: 1px 0; min-width: 0; }
+  .task { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 8px 3px calc(var(--lv) * 14px + 8px); border-radius: var(--corner, 6px); margin: 1px 0; min-width: 0; }
   .task:hover { background: var(--hover); }
   .task.hl { background: color-mix(in srgb, var(--hl) var(--hlk), transparent); }
   .tw { width: 16px; height: 16px; color: var(--faint); display: grid; place-items: center; flex: none; }
@@ -72,9 +72,9 @@
   .meta { margin-left: auto; display: flex; gap: 8px; align-items: center; font-size: 0.8125rem; color: var(--muted); flex: none; padding-left: 6px; }
   .meta span { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
   .cnt { font-size: 0.8125rem; padding: 0 6px; border-radius: 9px; background: var(--raised); color: var(--muted); }
-  .tcard { padding: 0 8px; border-radius: 6px; background: var(--raised); }
+  .tcard { padding: 0 8px; border-radius: var(--corner, 6px); background: var(--raised); }
   .bad .t { color: var(--danger); }
-  .missed { border: 1px solid var(--danger); border-radius: 8px; margin: 2px 0 12px; }
+  .missed { border: 1px solid var(--danger); border-radius: var(--corner, 8px); margin: 2px 0 12px; }
   .missed .mh { display: flex; align-items: center; gap: 8px; font-weight: 600; }
   .missed .mh span:first-of-type { flex: 1; }
   .tempty {color: var(--muted); font-size: 0.8125rem; padding: 18px 8px; }
@@ -87,7 +87,7 @@
   .frow svg { color: var(--muted); flex: none; } .frow .fn { font-size: 0.875rem; }
   .frow .fq { color: var(--faint); font-size: 0.8125rem; font-family: var(--mono, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .frow .n { margin-left: auto; color: var(--faint); font-size: 0.8125rem; }
-  .frow .fdel { color: var(--faint); display: flex; padding: 2px; border-radius: 6px; } .frow .fdel:hover { color: var(--danger); }
+  .frow .fdel { color: var(--faint); display: flex; padding: 2px; border-radius: var(--corner, 6px); } .frow .fdel:hover { color: var(--danger); }
   .t[data-act="openTask"]:hover { text-decoration: underline; text-decoration-color: rgba(var(--muted-rgb),.5); cursor: pointer; }
   /* Перетаскивание ветки (t1160): ветка бледнеет, линия показывает место и уровень. */
   #tlist { position: relative; }
@@ -98,34 +98,34 @@
   /* Окно дела (t1160) — макет t1156, состояние icons: слева дело и подзадачи, справа свойства; выбор иконки поверх. */
   #veil { position: fixed; inset: 48px 0 0; background: var(--overlay); z-index: 10; }
   #dlg { position: fixed; z-index: 11; left: 50%; top: calc(48px + max(10px, (100vh - 48px - 700px) / 2)); transform: translateX(-50%); width: min(880px, calc(100vw - 24px)); height: min(700px, calc(100vh - 68px));
-    display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.4); overflow: hidden; }
+    display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: var(--corner, 12px); box-shadow: 0 18px 50px rgba(0,0,0,.4); overflow: hidden; }
   #veil[hidden], #dlg[hidden], #pick[hidden], #help[hidden], #menu[hidden], #cmdk[hidden], #bulk[hidden] { display: none; }
   /* t1184: меню дела «⋯», выбор нескольких дел, Ctrl+K, избранное, сортировка. Всё вне #tlist и #tside: опрос раз в 2 с их не пересоздаёт. */
-  .task .more { visibility: hidden; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--muted); flex: none; cursor: pointer; }
+  .task .more { visibility: hidden; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--corner, 6px); color: var(--muted); flex: none; cursor: pointer; }
   .task:hover .more, .task.sel .more { visibility: visible; } .task .more:hover { background: rgba(var(--muted-rgb),.18); color: var(--text); }
   .task.sel { background: var(--selected); }
   main h1 .hbtns { margin-left: auto; display: flex; gap: 4px; flex: none; }
   .nav .star { margin-left: auto; display: none; color: var(--faint); } .nav .n + .star { margin-left: 4px; }
   .nav:hover .star, .nav .star.on { display: flex; } .nav .star.on { color: var(--muted); } .nav .star:hover { color: var(--text); }
   aside .cfg { margin-top: auto; color: var(--muted); }
-  #menu { position: fixed; z-index: 14; min-width: 210px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; background: var(--menu); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 5px; }
-  #menu .mi { display: flex; align-items: center; gap: 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  #menu { position: fixed; z-index: 14; min-width: 210px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; background: var(--menu); border: 1px solid var(--line); border-radius: var(--corner, 10px); box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 5px; }
+  #menu .mi { display: flex; align-items: center; gap: 10px; border-radius: var(--corner, 6px); cursor: pointer; white-space: nowrap; }
   #menu .mi:hover { background: var(--selected); } #menu .mi svg { color: var(--muted); flex: none; } #menu .mi .mi-i { width: 14px; flex: none; }
   #menu .mi.danger, #menu .mi.danger svg { color: var(--danger); } #menu .mi.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; }
   #menu .mi em { margin-left: auto; font-style: normal; color: var(--muted); padding-left: 14px; }
   #menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
   #bulk { position: fixed; z-index: 13; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center;
-    background: var(--menu); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 6px 8px; }
+    background: var(--menu); border: 1px solid var(--line); border-radius: var(--corner, 12px); box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 6px 8px; }
   #bulk b { font-size: 0.8125rem; padding: 0 8px; } #bulk .bb { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
   #bulk .bpop .bb:hover { background: var(--selected); }
   /* t2166: «Решить в новой вкладке» у дела без проекта — бледно, щелчок только объясняет; плашка «в работе у агента» — ссылка на вкладку. */
   #menu .mi.off, #bulk .bb.off { opacity: .5; cursor: default; } #menu .mi.off:hover, #bulk .bb.off:hover { background: none; }
   .tagent { cursor: pointer; } .tagent:hover { text-decoration: underline; }
-  #cmdk { position: fixed; z-index: 15; left: 50%; top: 80px; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); background: var(--menu); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.5); padding: 8px; }
+  #cmdk { position: fixed; z-index: 15; left: 50%; top: 80px; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); background: var(--menu); border: 1px solid var(--line); border-radius: var(--corner, 12px); box-shadow: 0 18px 50px rgba(0,0,0,.5); padding: 8px; }
   #cmdk .q { display: flex; align-items: center; gap: 8px; } #cmdk .q svg { color: var(--muted); }
   #cmdk .q input { flex: 1; }
   #cklist { max-height: min(420px, calc(100vh - 220px)); overflow-y: auto; margin-top: 6px; }
-  #cklist .ci2 { display: flex; align-items: center; gap: 10px; padding: 6px 9px; border-radius: 6px; cursor: pointer; font-size: 0.8125rem; min-width: 0; }
+  #cklist .ci2 { display: flex; align-items: center; gap: 10px; padding: 6px 9px; border-radius: var(--corner, 6px); cursor: pointer; font-size: 0.8125rem; min-width: 0; }
   #cklist .ci2 .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } #cklist .ci2 small { margin-left: auto; color: var(--faint); font-size: 0.8125rem; white-space: nowrap; padding-left: 10px; }
   #cklist .ci2:hover, #cklist .ci2.on { background: var(--selected); } #cklist .ci2.on { box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; } #cklist .ci2 small { font-weight: 400; } #cklist .ck-none { padding: 12px 9px; color: var(--muted); font-size: 0.8125rem; }
   a.tlink { color: var(--accent); text-decoration: underline; text-decoration-color: rgba(var(--accent-rgb),.5); cursor: pointer; }
@@ -138,7 +138,7 @@
   .months { margin-bottom: 4px; }
   .hist { color: var(--muted); font-size: 0.8125rem; padding: 3px 0; } .hist b { color: var(--faint); font-weight: 500; margin-right: 6px; }
   #help { position: fixed; z-index: 12; left: 50%; top: 80px; transform: translateX(-50%); width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 110px); overflow-y: auto;
-    background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.4); padding: 16px 20px; }
+    background: var(--bg); border: 1px solid var(--line); border-radius: var(--corner, 12px); box-shadow: 0 18px 50px rgba(0,0,0,.4); padding: 16px 20px; }
   #help h2 { font-size: 1rem; margin: 0 0 10px; } #help .k { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 0.8125rem; }
   #help kbd { min-width: 64px; font-family: var(--mono, monospace); font-size: 0.8125rem; }
   #dlg .x { position: absolute; z-index: 1; }
@@ -150,21 +150,21 @@
   .dh .c { width: 18px; height: 18px; }
   .dh.p1 .c { border-color: var(--danger); background: rgba(var(--danger-rgb),.12); } .dh.p2 .c { border-color: var(--warn); } .dh.p3 .c { border-color: var(--info); }
   .dh.done .c { background: var(--accent); border-color: var(--accent); }
-  .dtitle { flex: 0 1 auto; field-sizing: content; min-width: 60px; font: 600 1rem/1.25rem 'Segoe UI', system-ui, sans-serif; color: var(--text); background: none; border: 1px solid transparent; border-radius: 6px; padding: 2px 4px; margin-left: -5px; outline: 0; }
+  .dtitle { flex: 0 1 auto; field-sizing: content; min-width: 60px; font: 600 1rem/1.25rem 'Segoe UI', system-ui, sans-serif; color: var(--text); background: none; border: 1px solid transparent; border-radius: var(--corner, 6px); padding: 2px 4px; margin-left: -5px; outline: 0; }
   .dh.done .dtitle { text-decoration: line-through; color: var(--muted); }
   .dtitle:hover { border-color: var(--line); } .dtitle:focus { border-color: var(--focus); background: var(--input); }
   .ddesc { display: block; width: calc(100% - 28px); margin: 6px 0 10px 28px; min-height: 22px; resize: none; overflow: hidden; font: 0.8125rem/1.25rem 'Segoe UI', system-ui, sans-serif; color: var(--muted);
-    background: none; border: 1px solid transparent; border-radius: 6px; padding: 3px 5px; outline: 0; }
+    background: none; border: 1px solid transparent; border-radius: var(--corner, 6px); padding: 3px 5px; outline: 0; }
   .ddesc:hover { border-color: var(--line); } .ddesc:focus { border-color: var(--focus); background: var(--input); color: var(--text); }
   /* t1185: описание с форматированием и файлы дела */
   .ddesc[hidden], .dview[hidden] { display: none; }
-  .dview { margin: 6px 0 10px 28px; padding: 3px 5px; border: 1px solid transparent; border-radius: 6px; font: 0.8125rem/1.25rem 'Segoe UI', system-ui, sans-serif; color: var(--text); overflow-wrap: anywhere; cursor: text; user-select: text; }
+  .dview { margin: 6px 0 10px 28px; padding: 3px 5px; border: 1px solid transparent; border-radius: var(--corner, 6px); font: 0.8125rem/1.25rem 'Segoe UI', system-ui, sans-serif; color: var(--text); overflow-wrap: anywhere; cursor: text; user-select: text; }
   .dview:hover { border-color: var(--line); }
   .dview .fp { margin: 0 0 4px; } .dview ul, .dview ol { margin: 2px 0 4px; padding-left: 20px; } .dview blockquote { margin: 3px 0; padding-left: 8px; border-left: 3px solid var(--line); color: var(--muted); }
-  .dview code { font: 0.8125rem Consolas, monospace; background: var(--hover); padding: 0 4px; border-radius: 3px; } .dview .fh { font-weight: 600; margin: 4px 0 2px; } .dview .fh1 { font-size: 1rem; } .dview .fh2 { font-size: 0.875rem; }
+  .dview code { font: 0.8125rem Consolas, monospace; background: var(--hover); padding: 0 4px; border-radius: var(--corner, 3px); } .dview .fh { font-weight: 600; margin: 4px 0 2px; } .dview .fh1 { font-size: 1rem; } .dview .fh2 { font-size: 0.875rem; }
   .dview a.flink { color: var(--accent); cursor: pointer; text-decoration: underline; }
   .files { margin: 0 0 8px 28px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-  .files .fl { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 6px; background: var(--hover); font-size: 0.8125rem; max-width: 100%; }
+  .files .fl { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: var(--corner, 6px); background: var(--hover); font-size: 0.8125rem; max-width: 100%; }
   .files .fn { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .files .fn:hover { text-decoration: underline; }
   .files .rm { cursor: pointer; color: var(--muted); display: inline-flex; padding: 2px; } .files .rm:hover { color: var(--danger); }
   .due.dl { color: var(--muted); } .due.dl.late { color: var(--danger); }
@@ -182,12 +182,12 @@
   .val { display: flex; gap: 8px; align-items: center; min-width: 0; }
   .val input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; padding: 0; }
   .val.late, .val.late input { color: var(--danger); }
-  .val .pp { display: flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 6px; color: var(--muted); font-size: 0.8125rem; cursor: pointer; }
+  .val .pp { display: flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: var(--corner, 6px); color: var(--muted); font-size: 0.8125rem; cursor: pointer; }
   .val .pp:hover { background: var(--selected); } .val .pp.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); color: var(--text); font-weight: 600; }
   .val .pp.q1 { color: var(--danger); } .val .pp.q2 { color: var(--warn); } .val .pp.q3 { color: var(--info); }
-  .val .add { margin-left: auto; color: var(--muted); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; }
+  .val .add { margin-left: auto; color: var(--muted); display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--corner, 6px); }
   .val .add:hover { background: var(--selected); }
-  .val .one { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; }
+  .val .one { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--corner, 6px); }
   .val .one:hover { background: var(--selected); }
   .val .dim { color: var(--faint); font-size: 0.8125rem; }
   .sws { display: flex; flex-wrap: wrap; gap: 5px; margin: -4px 0 12px; }
@@ -196,27 +196,27 @@
   .sws i.none { border: 1.5px dashed var(--faint); box-sizing: border-box; }
   i.own { background: conic-gradient(#E5484D, #D99A1E, #2FA86A, #2B9FD9, #7A6FF0, #DB4B9C, #E5484D); }
   i.own input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; padding: 0; border: 0; }
-  .sw { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+  .sw { width: 14px; height: 14px; border-radius: var(--corner, 4px); flex: none; }
   /* A switch, as k-switch of ui-kermach.css: 32x18, its knob 14 px. */
   .tog { margin-left: auto; width: 32px; height: 18px; border-radius: 10px; background: var(--off); position: relative; flex: none; cursor: pointer; }
   .tog::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--knob); transition: left .12s; }
   .tog.on { background: var(--accent); } .tog.on::after { left: 16px; }
   .tog.off { opacity: .4; cursor: default; }
-  #pick { position: fixed; z-index: 12; width: 390px; max-width: calc(100vw - 16px); background: var(--menu); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 12px; }
+  #pick { position: fixed; z-index: 12; width: 390px; max-width: calc(100vw - 16px); background: var(--menu); border: 1px solid var(--line); border-radius: var(--corner, 12px); box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 12px; }
   #pick .q { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   #pick .q svg { color: var(--muted); }
   #pick .q input { flex: 1; }
   #pick .q small { font-size: 0.8125rem; color: var(--muted); }
   #pick .lab { font-size: 0.8125rem; color: var(--muted); margin: 8px 0 6px; }
   #pick .grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; max-height: 148px; overflow-y: auto; }
-  #pick .grid div { height: 32px; border-radius: 6px; display: grid; place-items: center; color: var(--text); cursor: pointer; }
+  #pick .grid div { height: 32px; border-radius: var(--corner, 6px); display: grid; place-items: center; color: var(--text); cursor: pointer; }
   #pick .grid div:hover { background: var(--hover); }
   #pick .grid div.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); }
   #pick .grid .none { grid-column: 1 / -1; height: auto; padding: 8px 0; color: var(--muted); font-size: 0.8125rem; cursor: default; }
   #pick .pal { display: flex; gap: 5px; flex-wrap: wrap; }
   #pick .pal i { width: 22px; height: 22px; }
   .chosen { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 0.8125rem; color: var(--muted); }
-  .chosen b { display: flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 6px; background: var(--hover); font-weight: 400; color: var(--text); cursor: pointer; }
+  .chosen b { display: flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: var(--corner, 6px); background: var(--hover); font-weight: 400; color: var(--text); cursor: pointer; }
   .chosen b.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); }
   .chosen b .rm { color: var(--faint); margin-left: 2px; } .chosen b:hover .rm { color: var(--danger); }
   .chosen .hint { margin-left: auto; }
@@ -244,11 +244,11 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .btn > svg { color: var(--muted); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .btn.pri > svg { color: inherit; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .ptile { width: 1.25rem; height: 1.25rem; border-radius: 6px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .ptile { width: 1.25rem; height: 1.25rem; border-radius: var(--corner, 6px); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .ptile svg { width: 0.875rem; height: 0.875rem; }
   /* Левая колонка — как в «Дашборде»: панель 240, пункт 36, виды без значков. */
   html:is([data-ui="kermach"], [data-ui="termius"]) .app { padding: 8px; gap: 8px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) aside { width: 240px; padding: 12px; gap: 4px; border: 1px solid var(--line-strong, var(--line)); border-radius: 12px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) aside { width: 240px; padding: 12px; gap: 4px; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--corner, 12px); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .tadd { flex: none; min-height: 36px; padding: 8px; gap: 10px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .tadd svg { width: 1rem; height: 1rem; color: var(--muted); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .nav { flex: none; min-height: 36px; padding: 8px; gap: 10px; }
@@ -262,7 +262,7 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) main { padding: 8px 12px 0; }
   html:is([data-ui="kermach"], [data-ui="termius"]) main h1 { gap: 10px; font-size: 1rem; line-height: 1.25rem; font-weight: 600; margin: 0; min-height: 2rem; }
   html:is([data-ui="kermach"], [data-ui="termius"]) main h1 > svg { display: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) main h1 > .ptile { width: 1.75rem; height: 1.75rem; border-radius: 7px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) main h1 > .ptile { width: 1.75rem; height: 1.75rem; border-radius: var(--corner, 7px); }
   html:is([data-ui="kermach"], [data-ui="termius"]) main h1 > .ptile svg { width: 1.125rem; height: 1.125rem; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .tsub { margin: 0 0 8px; min-height: 4px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) main h1 .hbtns { gap: 6px; }
@@ -296,11 +296,11 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .task > .tw { width: 14px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .task .t { font-size: 0.875rem; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .meta { gap: 6px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .meta > span { min-height: 1.5rem; padding: 0 8px; border-radius: 6px; background: var(--raised); color: var(--muted); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .meta > span { min-height: 1.5rem; padding: 0 8px; border-radius: var(--corner, 6px); background: var(--raised); color: var(--muted); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .meta > span:is(.today, .tcard, .tagent) { color: var(--text); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .meta > span.late { color: var(--danger); background: rgba(var(--danger-rgb),.12); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .meta > .tprio.q1 { color: var(--danger); } html:is([data-ui="kermach"], [data-ui="termius"]) .meta > .tprio.q2 { color: var(--warn); } html:is([data-ui="kermach"], [data-ui="termius"]) .meta > .tprio.q3 { color: var(--info); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .task .more { width: 1.75rem; height: 1.75rem; border-radius: 6px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .task .more { width: 1.75rem; height: 1.75rem; border-radius: var(--corner, 6px); }
   /* Панель выбора (Н23, вопрос 7 — ответ А): прямо под списком; «Срок» и «Приоритет» раскрывают свои пункты над полосой. */
   html:is([data-ui="kermach"], [data-ui="termius"]) main > #tlist { flex: 0 1 auto; padding-bottom: 0; }
   html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk { position: relative; left: auto; bottom: auto; transform: none; z-index: 13; flex: none; max-width: none; margin: 10px 0 8px; justify-content: flex-start; flex-wrap: wrap; gap: 6px;
@@ -310,9 +310,9 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk > .btn { padding: 5px 9px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk > .btn > svg { display: none; }
   html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bb[data-bp] { position: relative; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bpop { position: absolute; left: 0; bottom: calc(100% + 8px); min-width: 170px; background: var(--menu); color: var(--text); border: 1px solid var(--line-strong, var(--line)); border-radius: 10px; box-shadow: var(--shadow-pop); padding: 4px; z-index: 2; font-weight: 400; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bpop { position: absolute; left: 0; bottom: calc(100% + 8px); min-width: 170px; background: var(--menu); color: var(--text); border: 1px solid var(--line-strong, var(--line)); border-radius: var(--corner, 10px); box-shadow: var(--shadow-pop); padding: 4px; z-index: 2; font-weight: 400; }
   html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bpop[hidden] { display: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bpop .bb { display: flex; min-height: 2rem; padding: 4px 10px; border-radius: 6px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bpop .bb { display: flex; min-height: 2rem; padding: 4px 10px; border-radius: var(--corner, 6px); }
   html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bpop .bb svg { color: var(--muted); }
   /* Узкое окно: ширина значений групп и подсказка строки добавления уходят первыми; в панели выбора остаются слова. */
   @media (max-width: 900px) {
@@ -347,7 +347,7 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) :is(.ddesc, .dview) { font-family: inherit; margin-left: 26px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .files { margin-left: 26px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .dl h3 { border-bottom: 1px solid var(--line); margin-top: 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .val { min-height: 2.25rem; padding: 3px 12px; margin-bottom: 10px; border-radius: 8px; border: 1px solid var(--line-strong, var(--line)); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .val { min-height: 2.25rem; padding: 3px 12px; margin-bottom: 10px; border-radius: var(--corner, 8px); border: 1px solid var(--line-strong, var(--line)); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .val:focus-within { outline: 2px solid var(--focus); outline-offset: -1px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .sws { margin: -2px 0 10px; }
   /* Кнопки свойств: одна главная — «В роадмап проекта»; «Удалить» — последней, цветом ошибки: удаление можно отменить, поэтому без заливки. */
@@ -375,7 +375,7 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) #cklist .ci2 > :is(svg, img) { width: 1rem; height: 1rem; flex: none; }
   /* Пусто (Н24, образец «Пустое состояние»): одна фраза по центру области. Ошибка — плашкой: знак, рамка цветом ошибки. */
   html:is([data-ui="kermach"], [data-ui="termius"]) .tempty { text-align: center; padding: 48px 16px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .tempty.err { text-align: left; padding: 7px 12px; margin: 10px 0; border: 1px solid var(--danger); border-radius: 8px; color: var(--text); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .tempty.err { text-align: left; padding: 7px 12px; margin: 10px 0; border: 1px solid var(--danger); border-radius: var(--corner, 8px); color: var(--text); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .tempty.err::before, html:is([data-ui="kermach"], [data-ui="termius"]) .tmsg.err:not(:empty)::before { content: ""; display: inline-block; width: 1rem; height: 1rem; margin-right: 8px; vertical-align: -0.1875rem; background: var(--danger); mask: var(--k-stopped) center / contain no-repeat; }
   /* «Пропущено напоминаний» (Н21) — плашка над списком, «Понятно» — кнопка. */
   html:is([data-ui="kermach"], [data-ui="termius"]) .missed { padding: 6px 12px; }

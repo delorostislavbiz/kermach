@@ -204,8 +204,10 @@
    * If no limit is recorded, the field for it is right here and the "yes" button is locked. @param {any} a @param {any} b the auto:review answer (batch)
    */
   function batchPanel(a, b) {
-    const cell = (/** @type {string} */ id, /** @type {string} */ k, /** @type {string} */ v, /** @type {string} */ color = '') => `<div id="${id}">${esc(k)}<b${color ? ` style="color:var(--${color})"` : ''}>${esc(v)}</b></div>`;
-    const note = (/** @type {string} */ id, /** @type {string} */ color, /** @type {string} */ s) => `<div id="${id}" style="grid-column:1/-1;flex-basis:100%;color:var(--${color})">${esc(s)}</div>`;
+    // bwarn costs more or leaves something out, bbad stops the batch: the class has the colour (window.html), the sign says it without one.
+    const toned = (/** @type {string} */ tone) => (tone ? `<i class="k-sign" data-k="${tone === 'bbad' ? 'stopped' : 'warn'}"></i> ` : '');
+    const cell = (/** @type {string} */ id, /** @type {string} */ k, /** @type {string} */ v, /** @type {string} */ tone = '') => `<div id="${id}">${esc(k)}<b${tone ? ` class="${tone}"` : ''}>${toned(tone)}${esc(v)}</b></div>`;
+    const note = (/** @type {string} */ id, /** @type {string} */ tone, /** @type {string} */ s) => `<div id="${id}" class="bnote${tone ? ` ${tone}` : ''}">${toned(tone)}${esc(s)}</div>`;
     const num = (/** @type {number} */ n) => Number(n || 0).toLocaleString(I18n.lang() || 'ru');
     const c = a.cfg || {};
     let h = `<div class="lab" style="padding:4px 20px 4px">${b.recipeName && !(c.batch && c.batch.prompt) ? esc(t('bt.instrRecipe', 'Указание для каждого запроса — рецепт «{name}»', { name: b.recipeName })) : esc(t('bt.instr', 'Указание для каждого запроса'))}</div>
@@ -215,24 +217,24 @@
     if (b.files.length) h += cell('batchFiles', t('bt.masks', 'Маски файлов'), b.files.join(', ')) + cell('batchCount', t('bt.nowFiles', 'Подходит файлов сейчас'), b.fileCount === undefined ? '—' : b.fileTotal > b.fileCount ? t('bt.goFiles', '{n}, из них уйдёт {go}', { n: b.fileTotal, go: b.fileCount }) : String(b.fileCount));
     h += cell('batchChars', t('bt.volume', 'Объём'), b.chars === undefined ? '—' : t('bt.volumeN', 'запросов: {n}, знаков: {c}', { n: num(b.count), c: num(b.chars) }))
       + cell('batchModel', t('fModel', 'Модель'), b.modelId || b.model) + cell('batchWeb', t('bt.web', 'Веб-поиск'), b.web ? t('bt.yes', 'да') : t('bt.no', 'нет'));
-    if (b.skipped && b.skipped.length) h += note('batchSkipped', 'warn', t('bt.skipped', 'Не уйдут: {list}', { list: b.skipped.map((/** @type {any} */ s) => `${s.file} (${s.why})`).join(', ') + (b.skippedMore ? ` … +${b.skippedMore}` : '') }));
+    if (b.skipped && b.skipped.length) h += note('batchSkipped', 'bwarn', t('bt.skipped', 'Не уйдут: {list}', { list: b.skipped.map((/** @type {any} */ s) => `${s.file} (${s.why})`).join(', ') + (b.skippedMore ? ` … +${b.skippedMore}` : '') }));
     h += `</div><div class="card" id="batchCost">`;
     h += cell('batchTypical', t('bt.typical', 'Одна пачка обычно'), b.priced ? approx(b.typical) : '—')
-      + cell('batchWorst', t('bt.worst', 'В худшем случае'), b.priced ? bMoney(b.worst) : '—', b.priced && b.worst > b.cap ? 'danger' : '')
+      + cell('batchWorst', t('bt.worst', 'В худшем случае'), b.priced ? bMoney(b.worst) : '—', b.priced && b.worst > b.cap ? 'bbad' : '')
       + cell('batchCap', t('bt.cap', 'Порог одной пачки'), money(b.cap))
       + cell('batchMonth', t('bt.perMonth', 'По расписанию'), `${repeatText(c.repeat)} — ${b.once ? t('bt.onceN', 'одна пачка') : t('bt.perMonthN', 'пачек в месяц: {n}', { n: b.perMonth })}`)
       + cell('batchMonthCost', t('bt.monthCost', 'За месяц, обычно и в худшем случае'), b.priced ? `${approx(b.typical * b.perMonth)} / ${bMoney(b.worst * b.perMonth)}` : '—')
-      + cell('batchLimit', t('bt.limit', 'Месячный лимит на API-ключе'), b.limitSet ? t('bt.limitN', '{limit}, уже занято {busy}', { limit: money(b.limit), busy: money(b.busy) }) : t('bt.limitNo', 'не записан; уже занято {busy}', { busy: money(b.busy) }), b.limitSet ? '' : 'danger');
-    h += note('batchHow', 'muted', t('bt.how', 'Это оценка по длине текста, без обращения к серверу. Число файлов и цена считаются заново перед каждой отправкой. Дороже порога или остатка лимита — пачка не уйдёт, и вы получите уведомление.'));
-    if (b.web && b.searchUsd) h += note('batchWebNote', 'warn', t('bt.webNote', 'Веб-поиск платный и без скидки: {usd} за поиск. В цену «обычно» поиски не входят, в худший случай — входят.', { usd: bMoney(b.searchUsd) }));
-    if (b.error) h += note('batchErr', 'danger', b.error);
-    else if (!b.count) h += note('batchErr', 'danger', t('bt.empty', 'Сейчас под маски не подходит ни один файл: отправлять нечего.'));
-    else if (!b.priced) h += note('batchErr', 'danger', t('bt.unpriced', 'Цены модели {model} нет в таблице «Пачек»: оценить пачку нельзя, она не уйдёт. Попросите агента сменить модель: {models}.', { model: b.modelId, models: b.pricedModels }));
-    else if (b.worst > b.cap) h += note('batchErr', 'danger', t('bt.overCap', 'В худшем случае дороже порога: с такими файлами пачка не уйдёт.'));
-    else if (b.limitSet && b.worst > b.limit - b.busy) h += note('batchErr', 'danger', t('bt.overLimit', 'Остатка месячного лимита на такую пачку не хватит: она не уйдёт.'));
-    if (!b.keySet) h += note('batchKey', 'warn', t('payNoKey', 'Ключ не задан: «Настройки» → «Кредиты API». Без него прогон не начнётся'));
+      + cell('batchLimit', t('bt.limit', 'Месячный лимит на API-ключе'), b.limitSet ? t('bt.limitN', '{limit}, уже занято {busy}', { limit: money(b.limit), busy: money(b.busy) }) : t('bt.limitNo', 'не записан; уже занято {busy}', { busy: money(b.busy) }), b.limitSet ? '' : 'bbad');
+    h += note('batchHow', '', t('bt.how', 'Это оценка по длине текста, без обращения к серверу. Число файлов и цена считаются заново перед каждой отправкой. Дороже порога или остатка лимита — пачка не уйдёт, и вы получите уведомление.'));
+    if (b.web && b.searchUsd) h += note('batchWebNote', 'bwarn', t('bt.webNote', 'Веб-поиск платный и без скидки: {usd} за поиск. В цену «обычно» поиски не входят, в худший случай — входят.', { usd: bMoney(b.searchUsd) }));
+    if (b.error) h += note('batchErr', 'bbad', b.error);
+    else if (!b.count) h += note('batchErr', 'bbad', t('bt.empty', 'Сейчас под маски не подходит ни один файл: отправлять нечего.'));
+    else if (!b.priced) h += note('batchErr', 'bbad', t('bt.unpriced', 'Цены модели {model} нет в таблице «Пачек»: оценить пачку нельзя, она не уйдёт. Попросите агента сменить модель: {models}.', { model: b.modelId, models: b.pricedModels }));
+    else if (b.worst > b.cap) h += note('batchErr', 'bbad', t('bt.overCap', 'В худшем случае дороже порога: с такими файлами пачка не уйдёт.'));
+    else if (b.limitSet && b.worst > b.limit - b.busy) h += note('batchErr', 'bbad', t('bt.overLimit', 'Остатка месячного лимита на такую пачку не хватит: она не уйдёт.'));
+    if (!b.keySet) h += note('batchKey', 'bwarn', t('payNoKey', 'Ключ не задан: «Настройки» → «Кредиты API». Без него прогон не начнётся'));
     h += '</div>';
-    if (!b.limitSet) h += `<div class="card" id="batchNoLimit" style="color:var(--danger)"><div style="flex-basis:100%">${esc(t('bt.noLimit', 'Включить нельзя: не записан месячный лимит денег на API-ключе. Запишите его здесь или в списке автоматизаций — «Изменить лимит».'))}</div>
+    if (!b.limitSet) h += `<div class="card" id="batchNoLimit"><div class="bnote bbad">${toned('bbad')}${esc(t('bt.noLimit', 'Включить нельзя: не записан месячный лимит денег на API-ключе. Запишите его здесь или в списке автоматизаций — «Изменить лимит».'))}</div>
       <div class="rowf"><label for="revLimitIn">${esc(t('spend.limitLabel', 'Лимит в месяц, $'))}</label><input class="k-box" type="number" id="revLimitIn" min="0.01" step="0.5" style="width:90px"><button class="bbtn btn small" id="revLimitSave" style="width:auto">${esc(t('bt.limitSave', 'Записать лимит'))}</button><span class="msg" id="revLimitMsg"></span></div></div>`;
     return h;
   }
@@ -327,7 +329,7 @@
   const KEEP = 'kermach.auto.listFilter';
   /** The last run ended badly: an error, a refusal before start, or interrupted. Stops by a limit or by the person, and skips, are not a failure. @param {any} a */
   const lastBad = (a) => !!a.last && !a.running && !['done', 'budget', 'skipped', 'cancelled', 'stopped'].includes(a.last.status);
-  /** The red stripe: broken and will not pass by itself: a description with an error, switched itself off, or the last run ended with an error. @param {any} a */
+  /** Red: broken and will not pass by itself: a description with an error, switched itself off, or the last run ended with an error. @param {any} a */
   const badOf = (a) => !!a.error || !!a.selfOff || lastBad(a);
   /** "Need attention" (question 2, A): will not run or will not switch on without the person. @param {any} a */
   const needsOf = (a) => badOf(a) || !!a.foreign || !!a.agent || !!(a.script && a.script.code !== 'ok') || !!(a.perms && !a.perms.ok);
@@ -361,8 +363,10 @@
     const color = pr && pr.color ? pr.color : '';
     const p = rowLine(a);
     const bad = badOf(a), need = needsOf(a);
-    // Important things get a colour and a 3 px stripe on the left (N9): red means broken, orange means waiting for the person. A repeat is grey.
+    // Important things get a colour and a sign (N9): red means broken, orange means waiting for the person. A repeat is grey.
     const tone = bad ? ' bad' : need ? ' wait' : '';
+    // The sign before the reason, unless the row has it already: in the switch's cell (foreign) or beside the last run (it ended badly).
+    const sign = !need || a.foreign || (bad && !a.error && !a.selfOff) ? '' : `<i class="k-sign" data-k="${bad ? 'stopped' : 'needs'}"></i> `;
     const last = a.running ? `${glyphed(running(), 'working')}<div class="w">${when(new Date(a.running.start))}</div>`
       : a.last ? `${glyphed(status(a.last), glyphOf(a.last))}<div class="w">${when(stampDate(a.last.stamp))}</div>` : `<span class="st off">—</span><div class="w">${t('never', 'ещё не было')}</div>`;
     const next = !a.on ? `<span class="faint">${t('off', 'выключена')}</span>` : a.next ? when(new Date(a.next)) : '—';
@@ -373,7 +377,7 @@
     const where = `<div class="where" title="${esc(projectName(a.project))}">${a.project ? pTile(color) : ''}<span class="wn">${esc(projectName(a.project))}</span></div>`;
     return `<div class="row${a.foreign ? ' foreign' : ''}${a.on ? '' : ' disabled'}${a.error ? ' broken' : ''}${need ? ' att' : ''}${tone}" data-open="${esc(a.dir)}">
       <div class="csw">${sw}</div>
-      <div class="who"><div class="text"><span class="n">${a.unseen ? `<span class="dot new" title="${esc(t('unseen', 'Новый результат'))}" aria-label="${esc(t('unseen', 'Новый результат'))}"></span>` : ''}<span class="nm">${esc(nameOf(a))}</span>${a.batch ? `<span class="tag" data-batchtag>${esc(t('bt.tag', 'пачка'))}</span>` : ''}</span><span class="p">${esc(p)}</span>${a.batch ? `<span class="p" data-batchwhat title="${esc(batchWhat(a))}">${esc(batchWhat(a))}</span>` : ''}</div>${on}</div>
+      <div class="who"><div class="text"><span class="n">${a.unseen ? `<span class="dot new" title="${esc(t('unseen', 'Новый результат'))}" aria-label="${esc(t('unseen', 'Новый результат'))}"></span>` : ''}<span class="nm">${esc(nameOf(a))}</span>${a.batch ? `<span class="tag" data-batchtag>${esc(t('bt.tag', 'пачка'))}</span>` : ''}</span><span class="p">${sign}${esc(p)}</span>${a.batch ? `<span class="p" data-batchwhat title="${esc(batchWhat(a))}">${esc(batchWhat(a))}</span>` : ''}</div>${on}</div>
       ${where}<div class="col">${last}</div><div class="col2">${next}</div><div class="col3">${a.last ? runCost(a.last, budgetOf(a)) : '—'}</div></div>`;
   }
 
@@ -1363,16 +1367,16 @@
   // No theme draws the old autoScreen and runScreen any more. The screen stands to the right of the filter column (N31, N32).
   // The ids and classes the probes rely on are the same: .card, #agentCard, #scriptCard, #permsCard, #evCard, #scriptState, .runrow, #answer.
   /**
-   * The result sign as a shape (N23) follows the meaning of the result, while the colour is the old state class: done is a tick (both "done, with refusals" and "quiet"), everything that
-   * did not come to its end is the octagon (red after an error, orange after a limit or a stop), and a batch waiting for its result is the ring, as a running one. @param {any} r
+   * The result sign as a shape (N23) follows the meaning of the result, while the colour is the old state class: done is a tick (both "done, with refusals" and "quiet"), stopped by
+   * a limit or by the person is the square, an error or a refusal is the octagon, and a batch waiting for its result is the ring, as a running one. @param {any} r
    */
   function glyphOf(r) {
     const b = r && r.batch && typeof r.batch === 'object' ? r.batch : null;
     if (b && b.state === 'sent') return 'working';
     if (b && (['expired', 'lost', 'unknown'].includes(b.state) || (b.state === 'done' && !Number(b.ok) && Number(b.failed)))) return 'stopped';
-    if (b && ['canceled', 'removed'].includes(b.state)) return 'stopped';
+    if (b && ['canceled', 'removed'].includes(b.state)) return 'stop';
     if (b && b.state === 'done') return 'ready';
-    return r && r.status === 'done' ? 'ready' : 'stopped';
+    return !r ? 'stopped' : r.status === 'done' ? 'ready' : ['budget', 'skipped', 'cancelled', 'stopped'].includes(r.status) ? 'stop' : 'stopped';
   }
   /** The result in words with a sign instead of an icon. @param {string} html the answer of status() or running() @param {string} g the sign */
   const glyphed = (html, g) => html.replace(/^(<span class="st \w+">)(?:<svg[\s\S]*?<\/svg>|<span class="dot"><\/span>)/, (m, open) => `${open}<span class="gl" aria-hidden="true"><i class="k-sign" data-k="${g}"></i></span>`);
@@ -1621,7 +1625,7 @@
       ${open ? `<div class="lab" style="padding:4px 20px 4px">${t('scriptText', 'Текст скрипта')}</div><div class="panel" id="revScriptText">${sc.text ? esc(sc.text) : `<span class="faint">${esc(sc.error || t('scriptEmpty', 'файл пустой'))}</span>`}</div>` : ''}
       ${sc && sc.error ? `<div class="card" style="color:var(--danger)"><div style="grid-column:1/-1">${esc(sc.error)}</div></div>` : ''}
       ${net.length && sc.code !== 'ok' ? `<div class="card" id="scriptNetWarn" style="color:var(--danger)"><div style="grid-column:1/-1">${esc(t('scNetWarn', 'В скрипте есть команды, которые ходят в сеть: {list}. Такой скрипт может отправить данные с этого компьютера наружу. Разрешайте, только если вы знаете, куда и что он отправляет. Изменится текст — понадобится новое красное «да»', { list: net.join(', ') }))}</div></div>` : ''}
-      <details id="revMore" style="padding:4px 20px"><summary style="cursor:pointer">${t('rev.more', 'Показать подробно')}</summary>
+      <details id="revMore" style="padding:4px 20px"><summary>${t('rev.more', 'Показать подробно')}</summary>
       ${diffPanel(t('rev.cfg', 'Настройки (automation.json)'), x.was.cfg, x.now.cfg, 'revCfg')}
       ${diffPanel(t('rev.task', 'Задание (задание.md)'), x.was.task, x.now.task, 'revTask')}
       ${sc && sc.kind !== 'command' && !open ? `<div class="lab" style="padding:4px 20px 4px">${t('scriptText', 'Текст скрипта')}</div><div class="panel" id="revScriptText">${sc.text ? esc(sc.text) : `<span class="faint">${esc(sc.error || t('scriptEmpty', 'файл пустой'))}</span>`}</div>` : ''}
