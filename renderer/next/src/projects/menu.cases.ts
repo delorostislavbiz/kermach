@@ -27,8 +27,22 @@ const presets = {
   base: 'D:/work',
   fromFile: true,
   presets: [
-    { name: 'Site', desc: 'A site with its pages', color: '#3366cc', icon: 'globe', git: true, files: 3 },
-    { name: 'Research', desc: 'Texts and sources', color: '#996633', icon: 'search', git: false, files: 2 },
+    {
+      name: 'Site',
+      desc: 'A site with its pages',
+      color: '#3366cc',
+      icon: 'globe',
+      git: true,
+      files: 3,
+    },
+    {
+      name: 'Research',
+      desc: 'Texts and sources',
+      color: '#996633',
+      icon: 'search',
+      git: false,
+      files: 2,
+    },
   ],
 };
 const layer = pageOf(EMPTY, undefined, { 'projects:presets': () => presets });

@@ -16,13 +16,15 @@ const guard = require('../guard.cjs');
  * @param {string} probe the name of the file of the probe, without .cjs
  * @param {string} look kermach, termius, or the name of an older theme; light or dark; off
  * @param {'project' | 'projects'} [window] the window of the probe, SMOKE_WINDOW; `projects` has one project in its list
+ * @param {(project: string) => void} [fill] puts files into the folder of the project before the start
  */
-function start(probe, look, window = 'project') {
+function start(probe, look, window = 'project', fill) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-smoke-'));
   const data = path.join(base, 'data');
   const project = path.join(base, 'project');
   fs.mkdirSync(data);
   fs.mkdirSync(project);
+  if (fill) fill(project);
   const pipe = guard.mintPipe('smoke');
   guard.assertIsolated({ pipe, data }, probe);
   // The theme, light or dark, and whether the panel is hidden.
