@@ -1902,7 +1902,7 @@
   function alertLine(m, warn = false) {
     const el = document.getElementById('fMsg');
     if (el) { el.textContent = m; el.className = warn ? 'msg warn' : 'msg'; return; }
-    $('sub').textContent = m;
+    $('sub').textContent = `${t('name', 'Автоматизации')} — ${m}`;
   }
 
   document.addEventListener('click', async (e) => {
