@@ -471,7 +471,7 @@ roadmapView.css = `
   #plugin-roadmap-panel .bv .fx[data-ophase] { cursor: pointer; }
   /* The main button and its arrow are one shape of two parts. */
   #plugin-roadmap-panel .bv .go { position: relative; display: inline-flex; flex-shrink: 0; max-width: 100%; }
-  #plugin-roadmap-panel .bv .gob { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #plugin-roadmap-panel .bv .gob { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #plugin-roadmap-panel .bv .gob:is(.arr, .dots) { flex: none; display: flex; align-items: center; justify-content: center; width: 2rem; padding: 0; }
   #plugin-roadmap-panel .bv .go .gob:has(+ .arr) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
   #plugin-roadmap-panel .bv .gob.arr { border-left-color: color-mix(in srgb, var(--on-accent) 30%, transparent); border-top-left-radius: 0; border-bottom-left-radius: 0; }
@@ -539,7 +539,7 @@ roadmapView.css = `
   #plugin-roadmap-panel .bv .ph.sub .gos .go:last-child { margin-left: auto; }
   #plugin-roadmap-panel .bv .ph.sub.one { flex-flow: row wrap; align-items: center; }
   #plugin-roadmap-panel .bv .ph.sub.one .fx { flex: 1 1 8.75rem; }
-  #plugin-roadmap-panel .bv .ph.sub.one .gos { margin-left: auto; }
+  #plugin-roadmap-panel .bv .ph.sub.one .gos { max-width: 100%; min-width: 0; margin-left: auto; }
   #plugin-roadmap-panel .bv:not(.wide) .pbar, #plugin-roadmap-panel .bv:not(.wide) .phase .why, #plugin-roadmap-panel .bv:not(.wide) .phase .wnote, #plugin-roadmap-panel .bv:not(.wide) .phase .wave { margin-left: 16px; margin-right: 16px; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .tt { flex-direction: column; gap: 0; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .qs { flex: 0 0 auto; }

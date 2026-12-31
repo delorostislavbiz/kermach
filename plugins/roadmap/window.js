@@ -3864,7 +3864,7 @@ function roadmapSetup(host) {
     const hours = n ? Math.max(0, Math.round((Date.parse(`${n.expires}T23:59:59`) - Date.now()) / 3600000)) : 0;
     crEl.innerHTML = `<div class="ttl">${esc(T('cr.phaseHead', 'Phase {ph} on credits', { ph: r.phase }))}</div>`
       + `<div class="tx">${esc(T('cr.phaseText', '«Queued» cards in dependency order. Each goes as a separate «agent» task; the queue runs top to bottom. Kermach suggests the model, effort and cap — change them where needed.'))}</div>`
-      + (r.rows.length ? `<div class="tw"><table><thead><tr><th></th><th>№</th><th>${esc(T('cr.colCard', 'card'))}</th><th>${esc(T('cr.colTitle', 'title'))}</th><th>${esc(T('cr.model', 'Model and effort'))}</th><th>${esc(T('cr.colBudget', 'cap'))}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      + (r.rows.length ? `<div class="tw"><table><thead><tr><th></th><th>№</th><th>${esc(capital(T('cr.colCard', 'card')))}</th><th>${esc(capital(T('cr.colTitle', 'title')))}</th><th>${esc(T('cr.model', 'Model and effort'))}</th><th>${esc(capital(T('cr.colBudget', 'cap')))}</th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<div class="tx">${esc(T('cr.phaseEmpty', 'The phase has no «queued» cards.'))}</div>`)
       + '<div class="tiles">'
       + `<div class="tile"><div class="k">${esc(T('cr.tileSum', 'Sum of caps'))}</div><div class="v" data-tile="sum"></div><div class="s" data-tile="sumS"></div></div>`
