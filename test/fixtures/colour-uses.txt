@@ -59,7 +59,8 @@ html[data-mode="light"] .msg { color: var(--text) }
 .dl.add .dm { color: var(--ok) }
 .dl.del { background: rgba(var(--danger-rgb),0.14) }
 .dl.del .dm { color: var(--danger) }
-.extLine { color: var(--danger) !important }
+.extLine { color: var(--text) !important }
+.extLine:not(:empty)::before { background: var(--danger) }
 .ext { border: var(--danger) }
 .runrow:hover { background: var(--hover) }
 .panel { background: var(--input); border: var(--line) }
@@ -69,7 +70,7 @@ html[data-mode="light"] .msg { color: var(--text) }
 .tpl { background: var(--hover) }
 .tpl .td { color: var(--muted) }
 .tpl .tt span { background: var(--raised); color: var(--muted) }
-.tpl .tt span.red { color: var(--danger); background: rgba(var(--danger-rgb),0.12) }
+.tpl .tt span.red { color: var(--text); background: rgba(var(--danger-rgb),0.12) }
 .head .hs { color: var(--muted) }
 .spend { color: var(--muted) }
 .spend b { color: var(--text) }
@@ -162,6 +163,10 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl { background: var(--
 html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl .tt span.red::before { background: var(--danger) }
 @media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.navOpen .arail #navTgl { background: var(--selected); color: var(--text) }
 @media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.navOpen .anav:not(.enav) { background: var(--side); box-shadow: var(--shadow-pop) }
+@media (forced-colors: active) | .hint.warn:not(:empty)::before,.msg:not(:empty)::before,.extLine:not(:empty)::before { forced-color-adjust: none; background: CanvasText }
+@media (forced-colors: active) | html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revMore summary::before,html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl .tt span.red::before { forced-color-adjust: none; background: CanvasText }
+@media (forced-colors: active) | html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row .dot.new { forced-color-adjust: none }
+@media (forced-colors: active) | .sw::after { forced-color-adjust: none }
 
 ## plugins/browser/editor.html
 html,body { background: var(--bg,#141729); color: var(--text,#c9d0dc) }
@@ -485,6 +490,7 @@ html:is([data-ui="kermach"],[data-ui="termius"]) #pick .phd { border-bottom: var
 html:is([data-ui="kermach"],[data-ui="termius"]) #help h2 { border-bottom: var(--line-strong,var(--line)) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .tempty.err { border: var(--danger); color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .tempty.err::before,html:is([data-ui="kermach"],[data-ui="termius"]) .tmsg.err:not(:empty)::before { background: var(--danger) }
+@media (forced-colors: active) | html:is([data-ui="kermach"],[data-ui="termius"]) .tempty.err::before,html:is([data-ui="kermach"],[data-ui="termius"]) .tmsg.err:not(:empty)::before { forced-color-adjust: none; background: CanvasText }
 html:is([data-ui="kermach"],[data-ui="termius"]) .missed .br:last-child .task { border-bottom: 0 }
 @media (max-width: 640px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.sideopen .sidetg { background: var(--selected); color: var(--text) }
 @media (max-width: 640px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.sideopen aside { background: var(--side); box-shadow: var(--shadow-pop) }
