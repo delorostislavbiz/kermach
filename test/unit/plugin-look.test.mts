@@ -12,8 +12,6 @@ const read = (f: string) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 /** How many lines of a file still have capitals of a style sheet, and how many a character for a mark. */
 const LEFT: Readonly<Record<string, readonly [capitals: number, marks: number]>> = {
-  'plugins/automations/page.js': [0, 8],
-  'plugins/automations/window.html': [4, 0],
   'plugins/browser/window.js': [0, 1],
   'plugins/credits/window.js': [0, 8],
   'plugins/git/window.js': [1, 1],

@@ -2,18 +2,15 @@
 :root { --line: rgba(var(--muted-rgb),0.14) }
 html,body { background: var(--bg); color: var(--text) }
 ::-webkit-scrollbar-thumb { background: rgba(var(--muted-rgb),0.25) }
+#title { border-bottom: var(--line-strong,var(--line)) }
 #title .btns div:hover { background: rgba(var(--muted-rgb),0.14) }
 #title .btns #close:hover { background: var(--danger); color: #fff }
 .muted { color: var(--muted) }
 .faint { color: var(--faint) }
-.bbtn { border: var(--accent); color: var(--accent); background: none }
-.bbtn:hover { background: var(--hover); border-color: var(--accent-hover); color: var(--accent-hover) }
-.bbtn.plain { border-color: rgba(var(--muted-rgb),0.3); color: var(--text) }
-.bbtn.plain:hover { border-color: rgba(var(--muted-rgb),0.5) }
-.bbtn.danger { border-color: rgba(var(--danger-rgb),0.55); color: var(--danger) }
-.bbtn.fill { background: var(--accent); color: var(--on-accent) }
-.bbtn.fill:hover { background: var(--accent-hover); color: var(--on-accent) }
-.bbtn:disabled { opacity: 0.45; background: none }
+.btn svg { color: var(--muted) }
+.btn:is(.pri,.red) svg { color: inherit }
+.k-parts .btn.danger { color: var(--danger) }
+.k-parts .btn.on { background: var(--selected); box-shadow: var(--muted) }
 .count { color: var(--muted) }
 .group { color: var(--muted) }
 .group .gc { color: var(--faint) }
@@ -21,49 +18,43 @@ html,body { background: var(--bg); color: var(--text) }
 .row:hover { background: var(--hover) }
 .strip { background: var(--muted) }
 .text .p { color: var(--muted) }
-.ok { color: var(--accent) }
-.err { color: var(--danger) }
-.lim { color: var(--warn) }
-.run { color: var(--info) }
-.off { color: var(--faint) }
+.st { --sc: var(--muted); color: var(--sc) }
+.st .k-sign,.st svg { color: var(--sc) }
+.st:is(.ok,.run) { --sc: var(--ok) }
+.st.err { --sc: var(--danger) }
+.st.lim { --sc: var(--warn) }
+html[data-mode="light"] .st:not(.off) { color: var(--text) }
 .dot { background: currentColor }
-.new { color: var(--accent) }
 .col .w { color: var(--muted) }
 .col2 { color: var(--muted) }
 .col3 { color: var(--muted) }
-.tag { color: var(--muted); border: rgba(var(--muted-rgb),0.25) }
+.tag { color: var(--muted); background: var(--raised) }
 .row.foreign { background: rgba(236,168,85,0.08); box-shadow: var(--warn) }
 .row.foreign .p { color: var(--warn) }
 .row.disabled .n { color: var(--muted) }
 .row.broken .p { color: var(--danger) }
-.sw { background: rgba(var(--muted-rgb),0.3); border: 0 }
+.sw { background: var(--off); border: 0 }
 .sw::after { background: var(--knob,var(--text)) }
 .sw.on { background: var(--accent) }
-.sw.on::after { background: var(--on-accent) }
+.sw:focus-visible { outline: var(--focus) }
 .back { color: var(--muted) }
 .back:hover { color: var(--text) }
-.chip { border: rgba(var(--muted-rgb),0.2); color: var(--muted); background: none }
-.chip:hover { color: var(--text) }
-.chip.on { background: var(--raised); color: var(--text); border-color: rgba(var(--muted-rgb),0.4) }
 .fld > label:not(.cb),.lab { color: var(--muted) }
-input[type=text],input[type=number],input[type=date],input[type=time],select,textarea { background: var(--input); border: rgba(var(--muted-rgb),0.22); color: var(--text); outline: 0; color-scheme: var(--scheme,dark) }
-input:focus,select:focus,textarea:focus { border-color: var(--focus) }
+.k-box { color-scheme: var(--scheme,dark) }
 input:not([type=checkbox]):disabled,select:disabled,textarea:disabled { opacity: 0.45; color: var(--muted) }
 .hint { color: var(--faint) }
 .hint.warn { color: var(--warn) }
 .sec { color: var(--muted); border-top: var(--line) }
-.cb input { accent-color: var(--accent) }
 .cb.dis { color: var(--muted) }
 .foot { border-top: var(--line) }
 .msg { color: var(--danger) }
 .msg.warn { color: var(--warn) }
+html[data-mode="light"] .msg.warn { color: var(--text) }
 .card { background: var(--hover); color: var(--muted) }
 .card b { color: var(--text) }
-.bbtn.fill.danger { background: var(--danger); border-color: var(--danger); color: #fff }
-.bbtn.fill.danger:hover { background: rgba(var(--danger-rgb),0.85); color: #fff }
 .dl .dm { color: var(--faint) }
-.dl.add { background: rgba(46,160,67,0.16) }
-.dl.add .dm { color: var(--accent) }
+.dl.add { background: color-mix(in srgb,var(--ok) 16%,transparent) }
+.dl.add .dm { color: var(--ok) }
 .dl.del { background: rgba(var(--danger-rgb),0.14) }
 .dl.del .dm { color: var(--danger) }
 .extLine { color: var(--danger) !important }
@@ -76,75 +67,58 @@ input:not([type=checkbox]):disabled,select:disabled,textarea:disabled { opacity:
 .msg.ok { color: var(--ok,#4caf7d) }
 .tpl { background: var(--hover) }
 .tpl .td { color: var(--muted) }
-.tpl .tt span { border: rgba(var(--muted-rgb),0.3); color: var(--muted) }
-.tpl .tt span.red { color: var(--danger); border-color: var(--danger) }
-#appIcon { color: var(--muted) }
-#title .btns #close:hover { background: #e81123 }
+.tpl .tt span { background: var(--raised); color: var(--muted) }
+.tpl .tt span.red { color: var(--danger); background: rgba(var(--danger-rgb),0.12) }
 .head .hs { color: var(--muted) }
 .spend { color: var(--muted) }
 .spend b { color: var(--text) }
 .spend.warn b.k,.spend.warn .sw2 { color: var(--warn) }
 .spend.over b.k,.spend.over .sw2 { color: var(--danger) }
-.segs { background: var(--hover) }
-.segs .chip { border: 0; color: var(--text) }
-.segs .chip:hover:not(.on) { background: var(--hover) }
-.segs .chip.on { background: var(--accent); color: var(--on-accent); border: 0 }
-.chip.right { border-color: var(--line) }
-.chip.right.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent) }
 .tbl { background: var(--card,var(--hover)); border: var(--line) }
 #screen .row:hover { background: var(--hover) }
 #screen .tile { --tc: var(--muted); color: var(--tc); background: color-mix(in srgb,var(--tc) 18%,transparent) }
 .row .dot.new { background: var(--accent); color: var(--on-accent) }
 .row .col3 { color: var(--text) }
 .row.disabled .who { opacity: 0.55 }
-.sw { background: rgba(var(--muted-rgb),0.3) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .anav { border-right: var(--line) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .ah { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .anav { border: var(--line-strong,var(--line)); background: var(--side) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ai { border: 0; background: none; color: var(--text) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .ai:hover { background: var(--hover) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .ai.on { background: var(--raised,var(--hover)) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ai:hover { background: var(--selected) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ai.on { background: var(--selected); box-shadow: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ai:focus-visible { outline: var(--focus) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ai .ac { color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .ai.wait,html:is([data-ui="kermach"],[data-ui="termius"]) .ai.wait .ac { color: var(--warn) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .ai .wsq,html:is([data-ui="kermach"],[data-ui="termius"]) .where .wsq { background: var(--faint) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ai.wait .ac { color: var(--warn) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .afoot { border-top: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aspend { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aspend .sh { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aspend.warn .k { color: var(--warn) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aspend.over .k,html:is([data-ui="kermach"],[data-ui="termius"]) .aspend .sw2 { color: var(--danger) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .afoot .tplbtn { color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .afoot .tplbtn:hover { color: var(--text) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .agentDeleted { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amain :is(.agentDeleted,#regWarn) { color: var(--text); background: none; border: var(--line-strong,var(--line)) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .agentDeleted .thow { color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .fbar { background: var(--hover); box-shadow: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .fbar { border: var(--warn) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .fbar .ft { color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .fbar .ft b { color: var(--warn) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .fbar .bbtn.on { border-color: var(--accent); color: var(--accent) }
-html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .thead { background: var(--bg); color: var(--muted); border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .fbar .ft b { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .thead { background: var(--bg); border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .thead > span { color: inherit }
 html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row { border-bottom: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row:hover { background: var(--hover) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row.att.wait { box-shadow: var(--warn); background: none }
 html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row.att.bad { box-shadow: var(--danger); background: none }
 html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row.att.wait .text > .p:nth-child(2) { color: var(--warn) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row.att.bad .text > .p:nth-child(2) { color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"])[data-mode="light"] #screen .alist .row.att.wait .text > .p { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #screen .alist .row.att:hover { background: var(--hover) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row.disabled .who { opacity: 1 }
 html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row.disabled .nm { color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row .dot.new { background: var(--accent) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .alist .fmark { border: var(--warn); color: var(--warn) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .alist .where { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row .dot.new { background: var(--info) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .alist .where { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row.foreign { background: none }
 html:is([data-ui="kermach"],[data-ui="termius"]) .alist .empty .et { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .amodal { background: var(--overlay,rgba(0,0,0,0.5)) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .abox { background: var(--menu,var(--raised)); border: var(--line); box-shadow: rgba(0,0,0,0.35) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .amain .bbtn.fill:disabled { color: var(--accent); border-color: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox { background: var(--menu,var(--raised)); border: var(--line-strong,var(--line)); box-shadow: var(--shadow-pop) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2 { background: none; border: var(--line); color: var(--text) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2.risk { border: var(--warn); box-shadow: var(--warn) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2.risk.bad { border-color: var(--danger); box-shadow: var(--danger) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .abox2 .rmark { border: var(--warn); color: var(--warn) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .abox2.bad .rmark { border-color: var(--danger); color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2.risk { border-color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2.risk.bad { border-color: var(--danger) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .abox2 .rt { color: var(--text) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .abox2.risk .rt { color: var(--warn) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .abox2.risk.bad .rt { color: var(--danger) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .abox2 .rd { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .abox2 .permrow { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .abox2 .permrow > span:first-child { color: var(--text) }
@@ -153,8 +127,7 @@ html:is([data-ui="kermach"],[data-ui="termius"]) :is(.card.sum,.sum2) .rk { colo
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(.card.sum,.sum2) b.rv { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .acard .count { border-bottom: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .acard .runrow { border-bottom: var(--line) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .enav .ai .ac.wait { color: var(--warn) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .enav .ai .ac.bad { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .enav .ai .ac.wait { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .enav .afoot { border-top: 0 }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aedit:has(#form.script-only) .enav :is([data-sec="agent"],[data-sec="skills"]) { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aform .enote { color: var(--muted) }
@@ -162,35 +135,31 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .aform .fld.er { border-bottom:
 html:is([data-ui="kermach"],[data-ui="termius"]) .aform .er .en { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aform .er .hint { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aform .er .hint.warn { color: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"])[data-mode="light"] .aform .er .hint.warn { color: var(--text) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox .hint { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aform .er .hint.ev { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aform .er:has(.ec :disabled) .en { color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .aform .eg { color: var(--muted); border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .aform .eg { border-bottom: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aform .enone { border-bottom: var(--line) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .aform .cb input[type=checkbox] { background: rgba(var(--muted-rgb),0.3) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .aform .cb input[type=checkbox]::before { background: var(--knob,var(--text)) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .aform .cb input[type=checkbox]:checked { background: var(--accent) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .aform .cb input[type=checkbox]:checked::before { background: var(--on-accent) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .aform .cb input[type=checkbox]:disabled { opacity: 0.45 }
-html:is([data-ui="kermach"],[data-ui="termius"]) .aform .cb input[type=checkbox]:focus-visible { outline: var(--focus) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .aform .foot .dirty { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"])[data-mode="light"] .ayes #scriptOutside { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #scriptOutside { color: var(--warn) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .amain.ayes .card.abox2.risk.bad { color: var(--danger) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .amain.ayes .card.abox2.plainbox .rt { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ayes .lab { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .areview :is(#revSum,#revScript) { background: none; border: var(--line); color: var(--text) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revScript { color: var(--warn) !important; border-color: var(--warn); box-shadow: var(--warn) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revScript { color: var(--text) !important; border-color: var(--warn) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revMore { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revMore[open] summary { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ayes .card:has(> #batchFiles,> #batchChars),html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #batchCost { background: none; border: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #batchCost { border-color: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .ayes :is(#batchCost,.card:has(> #batchChars)) > div { color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #batchNoLimit { background: none; border: var(--danger); box-shadow: var(--danger) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .acompose #fMsg:not(:empty) { border: currentColor; box-shadow: currentColor }
+html:is([data-ui="kermach"],[data-ui="termius"]) .ayes #batchNoLimit { background: none; border: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .acompose #fMsg:not(:empty) { border: currentColor }
 html:is([data-ui="kermach"],[data-ui="termius"]) .tplbar { color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl { background: none; border: var(--line) }
-@media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) .arail { border-right: var(--line) }
-@media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.navOpen .arail #navTgl { background: var(--raised,var(--hover)) }
-@media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.navOpen .anav:not(.enav) { background: var(--bg); box-shadow: rgba(0,0,0,0.35) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl { background: var(--side); border: var(--line-strong,var(--line)) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl .tt span.red::before { background: var(--danger) }
+@media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.navOpen .arail #navTgl { background: var(--selected); color: var(--text) }
+@media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.navOpen .anav:not(.enav) { background: var(--side); box-shadow: var(--shadow-pop) }
 
 ## plugins/browser/editor.html
 html,body { background: var(--bg,#141729); color: var(--text,#c9d0dc) }
