@@ -30688,5 +30688,27 @@
         "roadmap.chk.all.press": "Загальної перевірки проєкту ще не було: частину карток фази закінчили не тут, тому вона почнеться, лише коли ви скажете."
       }
     }
+  },
+  {
+    "id": "D-107",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "insert": {
+      "field": "dict",
+      "after": "projects.newLeadBare",
+      "keys": {
+        "newproj.site": "Сайт",
+        "newproj.siteDesc": "сайт для клієнта — WordPress чи інший рушій, від ТЗ до здачі",
+        "newproj.shop": "Інтернет-магазин",
+        "newproj.shopDesc": "інтернет-магазин для клієнта — WooCommerce чи інший рушій, товари, оплата, доставка",
+        "newproj.research": "Дослідження",
+        "newproj.researchDesc": "дослідження питання — джерела, нотатки й підсумок одним файлом",
+        "newproj.app": "Програма",
+        "newproj.appDesc": "програма чи скрипт — код, проби, план із кроками й перевірками"
+      }
+    }
   }
 ]

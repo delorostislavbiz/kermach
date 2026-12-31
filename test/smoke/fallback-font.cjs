@@ -87,6 +87,42 @@ async function strangers(w) {
 }
 const told = (found) => found.map((f) => `${f.font} (${f.glyphs}): ${f.where} "${f.text}"`).join('; ');
 
+/** The panel Roadmap on a board with a phase (run-fallback-font.cjs makes it), its two menus open one after the other. */
+async function board(w, js) {
+  const panel = '#plugin-roadmap-panel';
+  const there = async (selector) => {
+    for (let i = 0; i < 160; i++) {
+      if (await js(`!!document.querySelector(${JSON.stringify(selector)})`)) return true;
+      await sleep(50);
+    }
+    return false;
+  };
+  await js(`(() => {
+    const p = document.querySelector('${panel}');
+    if (!p || !p.getClientRects().length) document.getElementById('plugin-roadmap').click();
+  })()`);
+  for (const menu of ['go', 'more']) {
+    const button = `${panel} .phase.on [data-menu="${menu}"]`;
+    const drawn = await there(button);
+    if (drawn) await js(`document.querySelector(${JSON.stringify(button)}).click()`);
+    const open = drawn && (await there(`${button}[aria-expanded="true"]`));
+    check(`Roadmap: the phase has its menu "${menu}", and it opens`, open);
+    if (!open) return;
+    const { found, elements } = await strangers(w);
+    // The signs of a state (done, start) are characters of the texts of the board. Windows has them in Segoe UI Symbol, which is
+    // much cheaper to open than Cambria Math (D-066).
+    const costly = found.filter((f) => f.font !== 'Segoe UI Symbol');
+    lines.push(
+      `Roadmap, "${menu}": ${elements} elements, of Segoe UI Symbol: ${told(found.filter((f) => !costly.includes(f)))}`,
+    );
+    check(
+      `Roadmap with a phase, its menu "${menu}" open: no font of the system but Segoe UI Symbol`,
+      !costly.length,
+      told(costly),
+    );
+  }
+}
+
 async function page(w, name) {
   const js = (code) => w.webContents.executeJavaScript(code);
   for (let i = 0; i < 300; i++) {
@@ -104,6 +140,7 @@ async function page(w, name) {
     start.elements > 30 && !start.found.length,
     told(start.found),
   );
+  if (name === 'project') await board(w, js);
   // The check sees such a font at all: a sign in a text and in the `content` of a sheet.
   await js(`(() => {
     const s = document.createElement('style');

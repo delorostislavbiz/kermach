@@ -112,6 +112,8 @@ export const projects = RpcGroup.make(
         presets: Schema.Array(
           Schema.Struct({
             name: Schema.String,
+            /** The words the window shows; `name` goes back to `projects:create`. */
+            label: Schema.String,
             desc: Schema.String,
             color: Schema.String,
             icon: Schema.String,

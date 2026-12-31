@@ -600,8 +600,16 @@ describe('the two ways to add a project (m05 S5, W12, W13)', () => {
     base: 'D:\\work',
     fromFile: true,
     presets: [
-      { name: 'Site', desc: 'A site', color: '#3366cc', icon: 'globe', git: true, files: 3 },
-      { name: 'Research', desc: 'Texts', color: '#996633', icon: 'search', git: false, files: 2 },
+      { name: 'Сайт', label: 'Site', desc: 'A site', color: '#3366cc', icon: 'globe', git: true, files: 3 },
+      {
+        name: 'Исследование',
+        label: 'Research',
+        desc: 'Texts',
+        color: '#996633',
+        icon: 'search',
+        git: false,
+        files: 2,
+      },
     ],
   };
   /** Main with a list that grows, as the real one. */
@@ -751,7 +759,7 @@ describe('the two ways to add a project (m05 S5, W12, W13)', () => {
         yield* input(page, 'projects.new-name', 'Fourth');
         expect(value(page, 'projects.new-folder')).toBe('E:\\else');
         yield* page.click('dialog.ok');
-        const made = { name: 'Fourth', dir: 'E:\\else', preset: 'Research', git: false };
+        const made = { name: 'Fourth', dir: 'E:\\else', preset: 'Исследование', git: false };
         expect(asked(page).at(-1)).toEqual(['create', made]);
         // The order of the keys too: the transcripts compare it.
         expect(Object.keys(asked(page).at(-1)?.[1] as object)).toEqual(['name', 'dir', 'preset', 'git']);
