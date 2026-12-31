@@ -6,6 +6,7 @@
   const w = /** @type {any} */ (window);
   const A = w.auto;
   const I18n = w.I18n;
+  const Icons = w.Icons;
   const t = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => I18n.t(`auto.${k}`, ru, v);
   const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
   const esc = (/** @type {any} */ s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -357,12 +358,11 @@
     view.fresh = k.fresh === true;
   }
 
-  /** The tile of a project in its colour (.ptile in ui-kermach.css; its size is given by the place). @param {string} color */
-  const pTile = (color) => `<span class="ptile" style="--p:${esc(color || 'var(--muted)')}">${ic('folder')}</span>`;
+  /** What stands for a project everywhere: its picture if it has one, otherwise the tile in its colour with its icon (.ptile in ui-kermach.css; the place gives the size). @param {any} p */
+  const pTile = (p) => (Icons.isImage(p.image) ? Icons.projectArt({ icon: p.icon || 'folder', image: p.image }, p.color, 20)
+    : `<span class="ptile" style="--p:${esc(p.color || 'var(--muted)')}">${Icons.svg(p.icon || 'folder', p.color || '', 14)}</span>`);
   /** A table row: the switch on the left, the name and the importance line, "Where", last, next, price (mockup a13; N7–N13). @param {any} a */
   function rowNew(a) {
-    const pr = a.project ? projectOf(a.project) : null;
-    const color = pr && pr.color ? pr.color : '';
     const p = rowLine(a);
     const bad = badOf(a), need = needsOf(a);
     // Important things get a colour and a sign (N9): red means broken, orange means waiting for the person. A repeat is grey.
@@ -376,7 +376,7 @@
     const sw = a.foreign ? `<span class="fmark" title="${esc(t('foreign', 'пришла с папкой проекта — включите на этом компьютере'))}"><i class="k-sign" data-k="needs"></i></span>`
       : `<button class="sw${a.on ? ' on' : ''}" data-toggle="${esc(a.dir)}" title="${a.on ? t('turnOff', 'Выключить') : t('turnOn', 'Включить')}"></button>`;
     const on = a.foreign ? `<button class="bbtn btn small" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>` : '';
-    const where = `<div class="where" title="${esc(projectName(a.project))}">${a.project ? pTile(color) : ''}<span class="wn">${esc(projectName(a.project))}</span></div>`;
+    const where = `<div class="where" title="${esc(projectName(a.project))}">${a.project ? pTile(projectOf(a.project) || {}) : ''}<span class="wn">${esc(projectName(a.project))}</span></div>`;
     return `<div class="row${a.foreign ? ' foreign' : ''}${a.on ? '' : ' disabled'}${a.error ? ' broken' : ''}${need ? ' att' : ''}${tone}" data-open="${esc(a.dir)}">
       <div class="csw">${sw}</div>
       <div class="who"><div class="text"><span class="n">${a.unseen ? `<span class="dot new" title="${esc(t('unseen', 'Новый результат'))}" aria-label="${esc(t('unseen', 'Новый результат'))}"></span>` : ''}<span class="nm">${esc(nameOf(a))}</span>${a.batch ? `<span class="tag" data-batchtag>${esc(t('bt.tag', 'пачка'))}</span>` : ''}</span><span class="p">${sign}${esc(p)}</span>${a.batch ? `<span class="p" data-batchwhat title="${esc(batchWhat(a))}">${esc(batchWhat(a))}</span>` : ''}</div>${on}</div>
@@ -449,7 +449,7 @@
     nav += navItem('data-chip=""', t('whereAll', 'Везде'), byPlace(''), on(!chip));
     nav += navItem('data-chip="_common"', t('commonGroup', 'Общие'), byPlace('_common'), on(chip === '_common'));
     for (const p of projs) {
-      nav += `<button class="ai${on(!!chip && chip.toLowerCase() === p.path.toLowerCase()) ? ' on' : ''}" data-chip="${esc(p.path)}" title="${esc(p.name)}">${pTile(p.color)}<span class="al">${esc(p.name)}</span><span class="ac">${byPlace(p.path)}</span></button>`;
+      nav += `<button class="ai${on(!!chip && chip.toLowerCase() === p.path.toLowerCase()) ? ' on' : ''}" data-chip="${esc(p.path)}" title="${esc(p.name)}">${pTile(p)}<span class="al">${esc(p.name)}</span><span class="ac">${byPlace(p.path)}</span></button>`;
     }
     nav += `</div><div class="afoot">${spendBlock()}<button class="ai tplbtn${mark === 'tpl' ? ' on' : ''}" id="toTpl" title="${esc(t('tmpl.hint', 'Готовые автоматизации: одна кнопка создаёт автоматизацию выключенной'))}">${ic('file')}<span class="al">${t('tmpl.btn', 'Шаблоны')}</span></button></div></nav>`;
     return nav;
@@ -2137,6 +2137,8 @@
   // The appearance was changed on the fly: the list, the card and the run change their look (with the filter column or the old one).
   // The "yes" screens, "New" and the templates (t2169) too: the redraw takes what is stored (the screen caches, the text typed into "New") and does not read again. The edit screen does not: people type in it.
   if (w.Theme && typeof w.Theme.onChange === 'function') w.Theme.onChange(() => { if (['list', 'auto', 'run', 'script', 'perm', 'review', 'tpl', 'create'].includes(view.name)) render(); });
+  // An own icon was added or removed: the tiles of the projects stand in the list and at the left.
+  window.addEventListener('kermach-icons', () => { if (view.name === 'list') render(); });
   document.addEventListener('input', (e) => {
     const el = /** @type {HTMLInputElement} */ (e.target);
     // Search from the card or a run (t2165) leads to the list: there is nowhere else to search.

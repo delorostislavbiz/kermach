@@ -43,7 +43,8 @@ function projectsOf(dataDir) {
     // A size limit (t1684): a file of hundreds of MB would hang the main process, so the list is empty then.
     if (fs.statSync(file).size > 8 * 1024 * 1024) return [];
     const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return Array.isArray(d.projects) ? d.projects.map((/** @type {any} */ p) => ({ path: String(p.path), name: String(p.name || path.basename(p.path)), color: String(p.color || '') })) : [];
+    return Array.isArray(d.projects) ? d.projects.map((/** @type {any} */ p) => ({ path: String(p.path), name: String(p.name || path.basename(p.path)), color: String(p.color || ''), icon: String(p.icon || ''),
+      ...(typeof p.image === 'string' && p.image ? { image: p.image } : {}) })) : [];
   } catch { return []; }
 }
 

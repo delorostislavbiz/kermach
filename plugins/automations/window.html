@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="../../renderer/theme.css">
 <script src="../../renderer/theme.js"></script>
 <script src="../../renderer/i18n.js"></script>
+<script src="../../renderer/icons.js"></script>
 <style>
   /* Окно автоматизаций (t252) — экраны 02–06 образца spikes\t252-auto\mockup\mockup.html. Цвета — переменные тем (renderer\theme.css). */
   :root { --line: rgba(var(--muted-rgb),.14); }
@@ -88,7 +89,8 @@
   .dl { white-space: pre-wrap; padding: 0 12px 0 0; } .dl .dm { display: inline-block; width: 22px; text-align: center; color: var(--faint); user-select: none; }
   .dl.add { background: color-mix(in srgb, var(--ok) 16%, transparent); } .dl.add .dm { color: var(--ok); }
   .dl.del { background: rgba(var(--danger-rgb),.14); } .dl.del .dm { color: var(--danger); }
-  .extLine { color: var(--danger) !important; font-weight: 600; font-family: var(--mono, Consolas, monospace); user-select: text; }
+  .extLine { color: var(--text) !important; font-weight: 600; font-family: var(--mono, Consolas, monospace); user-select: text; }
+  .extLine:not(:empty)::before { content: ''; display: inline-block; width: 1rem; height: 1rem; margin-right: 6px; vertical-align: -0.1875rem; background: var(--danger); mask: var(--k-needs) center / contain no-repeat; }
   .ext { border: 1px solid var(--danger); border-radius: var(--corner, 12px); padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; } .ext .extHead { font-size: 0.8125rem; }
   .runrow { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 14px 0 10px; border-radius: var(--corner, 4px); } .runrow:hover { background: var(--hover); }
   .panel { background: var(--input); border: 1px solid var(--line); border-radius: var(--corner, 6px); margin: 0 20px; padding: 10px 16px; user-select: text; line-height: 1.25rem; white-space: pre-wrap; overflow-y: auto; flex: 1; min-height: 80px; font-size: 0.8125rem; }
@@ -106,7 +108,7 @@
   .tpl { background: var(--hover); border-radius: var(--corner, 6px); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .tpl .tn { font-size: 0.875rem; font-weight: 600; } .tpl .td { font-size: 0.8125rem; color: var(--muted); line-height: 1.45; flex: 1; }
   .tpl .tt { display: flex; flex-wrap: wrap; gap: 4px; } .tpl .tt span { font-size: 0.8125rem; padding: 2px 8px; border-radius: var(--corner, 6px); background: var(--raised); color: var(--muted); }
-  .tpl .tt span.red { color: var(--danger); background: rgba(var(--danger-rgb),.12); } /* ssh и другие команды за пределами компьютера (t1914, п. 18) */
+  .tpl .tt span.red { color: var(--text); background: rgba(var(--danger-rgb),.12); } /* ssh и другие команды за пределами компьютера (t1914, п. 18) */
   .tpl .ta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; } .tpl .ta .faint { font-size: 0.8125rem; min-width: 0; }
   /* Список (Д-21, t671; spikes\t643-design\src-proto\template.html 150–190): заголовок окна 40 px со значком часов, заголовок 20/600 с подписью,
      главная кнопка акцентом, отбор сегментами, таблица в карточке — колонки 1fr 150 120 60 46, строка 56 px. */
@@ -447,6 +449,15 @@
     html:is([data-ui="kermach"], [data-ui="termius"]) .ayes .foot { padding: 10px 16px; }
     html:is([data-ui="kermach"], [data-ui="termius"]) :is(.acompose .compose, .atpl .tpls) { padding-left: 16px; padding-right: 16px; }
     html:is([data-ui="kermach"], [data-ui="termius"]) .areview #revMore { padding-left: 16px !important; padding-right: 16px !important; }
+  }
+</style>
+<style>
+  /* High contrast of Windows: a drawing made by a mask and our switch stay visible (docs/design/1.5.2/README.md). */
+  @media (forced-colors: active) {
+    .hint.warn:not(:empty)::before, .msg:not(:empty)::before, .extLine:not(:empty)::before { forced-color-adjust: none; background: CanvasText; }
+    html:is([data-ui="kermach"], [data-ui="termius"]) .areview #revMore summary::before, html:is([data-ui="kermach"], [data-ui="termius"]) .atpl .tpl .tt span.red::before { forced-color-adjust: none; background: CanvasText; }
+    html:is([data-ui="kermach"], [data-ui="termius"]) .alist .row .dot.new { forced-color-adjust: none; background: Highlight; }
+    .sw { border: 1px solid ButtonText; } .sw::after { top: 1px; left: 1px; forced-color-adjust: none; background: ButtonText; } .sw.on::after { left: 15px; }
   }
 </style>
 <link rel="stylesheet" href="../../renderer/ui.css">

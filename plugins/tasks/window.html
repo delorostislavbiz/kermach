@@ -377,6 +377,9 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .tempty { text-align: center; padding: 48px 16px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .tempty.err { text-align: left; padding: 7px 12px; margin: 10px 0; border: 1px solid var(--danger); border-radius: var(--corner, 8px); color: var(--text); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .tempty.err::before, html:is([data-ui="kermach"], [data-ui="termius"]) .tmsg.err:not(:empty)::before { content: ""; display: inline-block; width: 1rem; height: 1rem; margin-right: 8px; vertical-align: -0.1875rem; background: var(--danger); mask: var(--k-stopped) center / contain no-repeat; }
+  @media (forced-colors: active) {
+    html:is([data-ui="kermach"], [data-ui="termius"]) .tempty.err::before, html:is([data-ui="kermach"], [data-ui="termius"]) .tmsg.err:not(:empty)::before { forced-color-adjust: none; background: CanvasText; }
+  }
   /* «Пропущено напоминаний» (Н21) — плашка над списком, «Понятно» — кнопка. */
   html:is([data-ui="kermach"], [data-ui="termius"]) .missed { padding: 6px 12px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .missed .mh { min-height: 34px; }
