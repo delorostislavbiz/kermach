@@ -231,7 +231,11 @@ const site = async () => {
   await until(async () => (await hit('#panes > .lslot')) && (await layout()).focus === 1);
   const COLOR = [18, 52, 86];
   const html = `<title>site</title><style>html{background:rgb(${COLOR})}input{position:fixed;inset:0;width:100%;height:100%;opacity:0}</style><input>`;
-  const server = require('http').createServer((_q, res) => res.end(html));
+  let asked = false;
+  const server = require('http').createServer((_q, res) => {
+    asked = true;
+    res.end(html);
+  });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}/`;
   await pick('addBrowser');
@@ -241,18 +245,20 @@ const site = async () => {
     i.value = ${JSON.stringify(url)};
     i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   })()`);
-  const guest = await until(() =>
-    webContents.getAllWebContents().find((x) => x.getType() === 'webview' && x.getURL() === url && !x.isLoading()),
-  );
+  const guests = () => webContents.getAllWebContents().filter((x) => x.getType() === 'webview');
+  // The first page of a site starts a process for it: on a slow machine that may take more than the 8 s of the other steps (#484).
+  const guest = await until(() => guests().find((x) => x.getURL() === url && !x.isLoading()), 300);
+  const sites = guests().map((x) => ({ address: x.getURL(), loading: x.isLoading() }));
+  check('the page of the site tab has come', !!guest, JSON.stringify({ asked, sites }));
+  if (!guest) return;
   const page = await js("document.querySelector('#panes > .pane.page').dataset.sid");
   // The file of the layout is written 300 ms after a change.
   const before = await settled(layout, (l) => l.parts[1]?.sid === page);
   check(
     'a site tab opens a page of 127.0.0.1 in the part that has the focus',
-    !!guest && before.parts[0]?.sid === shell && before.parts[1]?.sid === page && before.focus === 1,
+    before.parts[0]?.sid === shell && before.parts[1]?.sid === page && before.focus === 1,
     JSON.stringify(before),
   );
-  if (!guest) return;
 
   // 1. A press inside the site. First the terminal has the focus and the keys. In this hidden window the page is not told
   // `focusin` when the site takes the focus by a press: the window has `blur` first, then the tag has `focus` (the legacy page

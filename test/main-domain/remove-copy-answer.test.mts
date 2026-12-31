@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { fromProjectsWindow, misfit, serveProjectsWindow } from './projects-window-harness.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-remove-copy-'));
 const MAIN = path.join(root, 'alpha');
@@ -51,7 +52,7 @@ afterAll(() => {
     // the folder goes below anyway
   }
   try {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeFolder(root);
   } catch {
     // a file still held on Windows: the system cleans its temporary folder
   }

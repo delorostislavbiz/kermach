@@ -1,6 +1,7 @@
 // `node scripts/dev.mjs [electron arguments]`: the app of this tree on the sandbox of `pnpm start` (scripts/start.cjs), with
 // its two pages from Vite. An edit in renderer/next/ is in the window at once, every page has the inspector of Effect UI,
 // and agents reach it at http://127.0.0.1:4775/mcp (4774 is the workbench's, so both can run).
+// KERMACH_DEV_DEVTOOLS_PORT sets another port, for two trees at once.
 //
 // It builds nothing. Main and the daemon run from dist/, so `pnpm run build` comes first; the app refuses to start and says
 // so when dist/ is older than the sources. The pages keep their address kermach-app://app/…, the preload and their CSP,
@@ -12,6 +13,7 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { portOf } from '../renderer/next/vite.dev.ports.mts';
 import { dev } from './electron-effect-ui-devtools/index.mjs';
 
 const { plan } = createRequire(import.meta.url)('./start.cjs');
@@ -30,5 +32,5 @@ process.exitCode = await dev({
   configFile: 'renderer/next/vite.config.ts',
   args: p.electron.args,
   env: p.electron.env,
-  devtools: { port: 4775 },
+  devtools: { port: portOf('devDevtools', process.env) },
 });

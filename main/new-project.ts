@@ -6,6 +6,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import * as i18n from './i18n.ts';
 
 type Look = { icon: string; color: string; git: boolean };
 
@@ -17,17 +18,36 @@ export const LOOK: Record<string, Look> = {
   Программа: { icon: 'code', color: '#8B5CF6', git: true },
 };
 
-/** Descriptions for when the starter file is absent: the same "Description:" lines as in project-setup.md of 20.10. */
-const FALLBACK: Array<[string, string]> = [
-  ['Сайт', 'сайт для клиента — WordPress или другой движок, от ТЗ до сдачи'],
-  ['Интернет-магазин', 'интернет-магазин для клиента — WooCommerce или другой движок, товары, оплата, доставка'],
-  ['Исследование', 'исследование вопроса — источники, заметки и итог одним файлом'],
-  ['Программа', 'программа или скрипт — код, пробы, план со шагами и проверками'],
+/** The variants for when the starter file is absent: the name as in LOOK, and the words the person sees, in the language of the program. */
+const bare = (): Array<[string, string, string]> => [
+  [
+    'Сайт',
+    i18n.t('newproj.site', 'Website'),
+    i18n.t('newproj.siteDesc', 'a client website — WordPress or another engine, from brief to handover'),
+  ],
+  [
+    'Интернет-магазин',
+    i18n.t('newproj.shop', 'Online store'),
+    i18n.t('newproj.shopDesc', 'a client online store — WooCommerce or another engine, products, payment, shipping'),
+  ],
+  [
+    'Исследование',
+    i18n.t('newproj.research', 'Research'),
+    i18n.t('newproj.researchDesc', 'researching a question — sources, notes and a summary in one file'),
+  ],
+  [
+    'Программа',
+    i18n.t('newproj.app', 'Program'),
+    i18n.t('newproj.appDesc', 'a program or script — code, experiments, a plan with steps and checks'),
+  ],
 ];
 
 export type PresetFile = { path: string; text: string };
 export type Preset = {
+  /** What the window sends back to create the project; the same in every language. */
   name: string;
+  /** What the window shows: the words of the program, or the name as the starter file has it. */
+  label: string;
   desc: string;
   icon: string;
   color: string;
@@ -58,7 +78,7 @@ export function parse(md: string): Preset[] {
     let m = /^## Пресет:\s*(.+?)\s*$/.exec(l);
     if (m) {
       const look = LOOK[m[1]!] || { icon: 'folder', color: '#8D91A5', git: true };
-      out.push((cur = { name: m[1]!, desc: '', ...look, files: [] }));
+      out.push((cur = { name: m[1]!, label: m[1]!, desc: '', ...look, files: [] }));
       file = null;
       continue;
     }
@@ -98,7 +118,7 @@ export function list(file: string = presetFile()): { presets: Preset[]; fromFile
     // no starter file: the four variants
   }
   return {
-    presets: FALLBACK.map(([name, desc]) => ({ name, desc, ...(LOOK[name] as Look), files: [] })),
+    presets: bare().map(([name, label, desc]) => ({ name, label, desc, ...(LOOK[name] as Look), files: [] })),
     fromFile: false,
   };
 }

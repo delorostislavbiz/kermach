@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { fromProjectsWindow, misfit } from './projects-window-harness.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const adapter = require('../../dist/main/ipc/adapter.js') as typeof import('../../main/ipc/adapter.ts');
@@ -34,7 +35,7 @@ beforeAll(() => {
 
 afterAll(() => {
   try {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeFolder(root);
   } catch {
     // a file still held on Windows: the system cleans its temporary folder
   }

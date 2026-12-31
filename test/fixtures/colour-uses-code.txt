@@ -600,6 +600,8 @@ color | var(--text)
 color | var(--muted)
 
 ## plugins/roadmap/board-view.js
+roadmapView | drawn | fill: none
+roadmapView | drawn | stroke: currentColor
 roadmapView | html | color: var(--muted)
 css | #plugin-roadmap-panel .bv button { color: inherit }
 css | #plugin-roadmap-panel .bv button:focus-visible { outline: var(--focus,var(--rm-info)) }

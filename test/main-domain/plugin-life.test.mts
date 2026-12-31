@@ -23,6 +23,7 @@ import { execWorkers, IDLE_MS, SETTLE_MS, STOP_MS, type LaunchThread } from '../
 import { fibers, sleepMs, timer, useHost } from '../../main/main-clock.ts';
 import { makeMainRuntime, type MainRuntime } from '../../main/runtime.ts';
 import type { Project } from '../../main/projects.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 // The build, as the app loads it: main's sources require TypeScript siblings that only the build resolves (S8).
@@ -118,7 +119,7 @@ beforeAll(() => {
 
 afterAll(() => {
   try {
-    fs.rmSync(data, { recursive: true, force: true });
+    removeFolder(data);
   } catch {
     // a folder of the system temp: left for the system
   }
