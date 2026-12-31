@@ -922,7 +922,6 @@ html:is([data-ui="kermach"],[data-ui="termius"]) #search:focus-within { border-c
 html:is([data-ui="kermach"],[data-ui="termius"]) #search .kbd { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #addMenu { border: 0; background: var(--accent); color: var(--on-accent) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #addMenu:hover { background: var(--accent-hover); color: var(--on-accent) }
-html:is([data-ui="kermach"],[data-ui="termius"]) #addMenu .dd { opacity: 0.8 }
 html:is([data-ui="kermach"],[data-ui="termius"]) #barTools { border-left: var(--line); border-right: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #barTools .bbtn { border: 0; background: none; color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #barTools .bbtn:hover,html:is([data-ui="kermach"],[data-ui="termius"]) #barTools .bbtn.on { background: var(--selected); color: var(--text) }
@@ -973,7 +972,6 @@ html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list.tbl .group {
 @container plist (min-width: 0px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list :is(.trow,.thead) .text .p { color: var(--muted) }
 @container plist (min-width: 0px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .trow .c .st.waiting { border: 0 }
 @container plist (min-width: 0px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .trow .cb { color: var(--muted) }
-@container plist (min-width: 0px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .trow .cr > i { background: currentColor }
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .thead .c .hg { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #views { background: var(--selected); border: 0 }
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #views button { color: var(--muted) }
@@ -994,9 +992,10 @@ html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .emptyBox :i
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .emptyBox .bbtn { border: var(--line-strong); color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .emptyBox .bbtn:hover { background: var(--selected) }
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error { border: var(--danger); color: var(--text) }
-html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error::before { color: var(--danger) }
+html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error::before { background: var(--danger) }
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error #errorX { border: 0; background: none }
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error #errorX:hover { background: var(--selected) }
+html[data-mode="light"] body.projwin :is(#allNeed,.group .need,.st > span,.cr.cs > span,#secList .si.wait,#secList .si.wait .cn) { color: var(--text) }
 
 ## renderer/ui-kermach.css
 html[data-ui="termius"]:not([data-theme]) { --side: #1a1d2f; --tab-active: #1e2a33; --menu: #20243a; --line: rgba(33,181,104,0.16); --hover: rgba(141,145,165,0.13); --selected: rgba(141,145,165,0.13); --card: #1a1d2f; --term: #11142a; --line-strong: rgba(33,181,104,0.26); --off: rgba(141,145,165,0.3); --knob: #c9d0dc; --ok: #41d68a; --text: var(--term-fg); --tab-active-fg: var(--term-fg); --muted: #5e9c7e; --tab-fg: #5e9c7e; --status-fg: #5e9c7e; --faint: #3f6b57 }

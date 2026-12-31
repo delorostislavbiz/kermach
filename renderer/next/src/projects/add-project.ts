@@ -187,7 +187,9 @@ export const addButtons = <M>(
       .attrs({ 'data-testid': TESTID.projectsAddMenu, 'aria-haspopup': 'menu' })
       .on('click', act.menu)
       .children(
-        h.span.id('addMenuName').children(t('projects.addMenu', '+ Project')),
+        sign(h, 'plus', 16),
+        // The plus of the words is drawn beside them.
+        h.span.id('addMenuName').children(t('projects.addMenu', '+ Project').replace(/^\+\s*/, '')),
         h.span.class('dd').children(sign(h, 'chevD', 9)),
       ),
     h.button

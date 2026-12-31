@@ -1332,6 +1332,7 @@ tableHead | stateIcon(done)
 tableHead | tinted(eye, muted, #8D91A5)
 tableHead | tinted(bot, muted, #8D91A5)
 cells | style | color: stateColor(d.look, "working")
+cells | stateIcon(working)
 
 ## renderer/next/src/projects/search.ts
 searchBar | tinted(search, muted, #8D91A5)

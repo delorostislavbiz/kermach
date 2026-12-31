@@ -77,16 +77,16 @@ export const waitBadge = <M>(h: Html.H<M>, d: Draw, id: string) => {
     )
     .style({
       flexShrink: '0',
-      minWidth: '16px',
-      height: '16px',
+      minWidth: '1.25rem',
+      height: '1.25rem',
       padding: '0 5px',
       boxSizing: 'border-box',
-      borderRadius: '8px',
+      borderRadius: '0.625rem',
       background: '#F59E0B',
       color: '#111',
-      fontSize: '10.5px',
+      fontSize: '0.8125rem',
       fontWeight: '600',
-      lineHeight: '16px',
+      lineHeight: '1.25rem',
       textAlign: 'center',
     })
     .children(n > 99 ? '99+' : `${n}`);
@@ -144,7 +144,7 @@ export const state = <M>(h: Html.H<M>, d: Draw, id: string, name: StateName, as:
     .attr('title', `${n} ${word}`)
     .children(
       stateIcon(h, d, name),
-      as === 'cell' ? h.span.class('k').children(`${n}`) : `${n}`,
+      h.span.class(as === 'cell' ? 'k' : 'num').children(`${n}`),
       as !== 'short' && h.span.class('w').children(` ${word}`),
     );
 };
