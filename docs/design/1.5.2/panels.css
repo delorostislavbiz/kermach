@@ -1,0 +1,86 @@
+/* 1.5.2, a drawing: History, Git and Files. Goes with new-look-roadmap.css, which has the tabs of the panel. */
+:root{--k-down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");--k-right:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");--k-work:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-6.219-8.56'/%3E%3C/svg%3E");--k-check:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");--k-tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");--k-branch:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='18' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M6 3v12M18 9a9 9 0 0 1-9 9'/%3E%3C/svg%3E");--k-error:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15.3 2H8.7L2 8.7v6.6L8.7 22h6.6l6.7-6.7V8.7zM15 9l-6 6M9 9l6 6'/%3E%3C/svg%3E");--k-needs:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M5 2h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7.4l-3.7 3.7A1 1 0 0 1 2 21V5a3 3 0 0 1 3-3zm6 4v5h2V6zm0 6.8v2h2v-2z'/%3E%3C/svg%3E")}
+/* History */
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel{font-size:.875rem;line-height:1.25rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel:focus,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel:focus-visible{outline:0}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .hq{padding:12px 12px 8px;gap:8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .hs{height:auto;min-height:36px;border:1px solid var(--line-strong,var(--line));border-radius:8px;background:var(--bg);padding:0 12px;font-size:.875rem;box-shadow:none}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .hs:focus-within{outline:2px solid var(--focus);outline-offset:-1px;box-shadow:none}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .hmore{width:36px;height:36px;border-radius:8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .seg{padding:0 12px 10px;gap:8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .seg>div{gap:4px}
+
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .seg span:not(.k-s){height:auto;min-height:32px;padding:5px 12px;border:0;border-radius:8px;display:flex;align-items:center;font-size:.8125rem;line-height:1.25rem;font-weight:400;color:var(--text)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .seg span.on{background:var(--selected);color:var(--text);font-weight:600;box-shadow:inset 0 0 0 1px var(--muted)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .seg select{appearance:none;height:auto;min-height:32px;padding:5px 30px 5px 12px;border:1px solid var(--line-strong,var(--line));border-radius:8px;background:var(--bg);color:var(--text);font-size:.8125rem;line-height:1.25rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .seg .k-s{height:auto;padding:0;background:none;position:relative;display:flex;flex:1} html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .seg .k-s::after{content:'';position:absolute;right:10px;top:50%;width:1rem;height:1rem;margin-top:-.5rem;background:var(--muted);mask:var(--k-down) center/contain no-repeat;pointer-events:none}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .grp,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .grp.wg{padding:12px 16px 4px;font-size:.8125rem;line-height:1.25rem;font-weight:600;letter-spacing:0;text-transform:none;color:var(--muted)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .hl{padding:0 8px 12px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .it{min-height:0;margin-bottom:4px;padding:8px;border:0;border-radius:8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .it.sel{background:var(--selected);box-shadow:inset 0 0 0 1px var(--muted)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .t1{line-height:1.25rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .t1 .tt{font-weight:400;font-size:.875rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .it:has(.wst.s-wait) .tt{font-weight:600}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .t1 .ib{border-radius:8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .t1 .wst,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .t1 .live{display:inline-flex;align-items:center;gap:6px;font-size:.8125rem;font-weight:400}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .seg>div+div{margin-left:0;flex:0 1 180px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .t1 .wst.s-wait{display:none}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .t2 .wst.s-wait.od{display:inline-flex;align-items:center;gap:6px;order:-1;font-size:.8125rem;color:var(--warn)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .t2:has(.wst.s-wait) .ag::before{content:'·';padding:0 4px;color:var(--muted)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .t2 .wst.s-wait.od::before{content:'';display:inline-block;width:1rem;height:1rem;border-radius:0;box-shadow:none;background:var(--warn);mask:var(--k-needs) center/contain no-repeat;flex:none}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .t2 .wst.s-wait.od::before{padding:0}
+html[data-mode=light] #plugin-history-panel .wst.s-wait{color:var(--text)!important}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .t2,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .hit,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .wl{font-size:.8125rem;line-height:1.125rem;margin-top:1px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .t2 .ag{font-weight:400;color:var(--muted)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .det{font-size:.8125rem;line-height:1.25rem;gap:4px;margin-top:6px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .det .acts{gap:8px;margin-top:8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .btn{height:auto;min-height:32px;padding:5px 14px;border:1px solid var(--line-strong,var(--line));border-radius:8px;background:none;font-size:.8125rem;line-height:1.25rem;font-weight:600}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .det .acts .btn{height:auto;min-height:32px;padding:5px 14px;border:1px solid var(--line-strong,var(--line));border-radius:8px;background:none;font-size:.8125rem;line-height:1.25rem;font-weight:600}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .btn.pri,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .det .acts .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .btn.red{background:var(--danger);border-color:var(--danger)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .menu{border-radius:10px;padding:6px;font-size:.875rem} html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .menu div{border-radius:6px;padding:6px 10px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .modal{border-radius:12px;padding:20px} html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-history-panel .toast{border-radius:8px;font-size:.8125rem}
+/* Git */
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel:not([hidden]){font-size:.875rem;line-height:1.25rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gtop{padding:12px 16px 8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gtop b{display:flex;align-items:center;gap:8px;font-size:.875rem;font-weight:600}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gtop b::before{content:'';display:inline-block;width:1rem;height:1rem;border-radius:0;box-shadow:none;background:var(--muted);mask:var(--k-branch) center/contain no-repeat;flex:none}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gtop .n{padding:0;font-size:.8125rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gtabs{padding:0 12px 6px;gap:4px}
+
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gtabs span{height:auto;min-height:32px;padding:5px 12px;border:0;border-radius:8px;display:flex;align-items:center;font-size:.8125rem;line-height:1.25rem;font-weight:400;color:var(--text)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gtabs span.on{background:var(--selected);color:var(--text);font-weight:600;box-shadow:inset 0 0 0 1px var(--muted)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gbody{padding:4px 8px 12px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .grow{height:auto;min-height:32px;border-radius:8px;gap:8px;padding:2px 8px 2px calc(8px + var(--d) * 16px)!important;font-size:.875rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .grow.dir{gap:6px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel :is(.grow.dir,.gcm,.gpt)::before{width:1rem;height:1rem;background:var(--muted);mask-image:var(--k-down)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .grow.dir[data-shut="1"]::before,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel :is(.gcm:not([data-open]),.gpt:not(.sel))::before{mask-image:var(--k-right)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .grow.sel,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gpt.sel{box-shadow:inset 0 0 0 1px var(--muted)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .st{width:1rem;font:600 .8125rem var(--font-mono,Consolas,monospace)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .grow .p,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .st.A,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gpt .s .p{color:var(--ok)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .grow .n,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gcm .w{font-size:.8125rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gsec{padding:10px 8px 4px;font-size:.8125rem;line-height:1.25rem;font-weight:600;letter-spacing:0;text-transform:none}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gcm{min-height:36px;border-radius:8px;padding:2px 8px;gap:8px;font-size:.875rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gcm code{font:.8125rem var(--font-mono,Consolas,monospace);color:var(--muted)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gcf{min-height:28px;padding:0 8px 0 32px;font-size:.8125rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gpt{height:auto;min-height:48px;border-radius:8px;padding:6px 8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .ghint,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gnone,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .gempty{padding:8px;font-size:.8125rem;line-height:1.25rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel .btn{height:auto;min-height:32px;padding:5px 14px;border:1px solid var(--line-strong,var(--line));border-radius:8px;background:none;font-size:.8125rem;line-height:1.25rem;font-weight:600}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-git-panel button{height:auto;min-height:32px;padding:5px 14px;border:1px solid var(--line-strong,var(--line));border-radius:8px;background:none;font-size:.8125rem;line-height:1.25rem;font-weight:600}
+/* Files */
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel{font-size:.875rem;line-height:1.25rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .fs{padding:12px 12px 4px;gap:10px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .fq{gap:8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .fs input[type=text]{height:auto;min-height:36px;border:1px solid var(--line-strong,var(--line));border-radius:8px;background:var(--bg);padding:0 12px;font-size:.875rem;box-shadow:none}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .fs input[type=text]:focus{outline:2px solid var(--focus);outline-offset:-1px;border-color:transparent}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .fmore{width:36px;height:36px;border-radius:8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .fs label{font-size:.8125rem;gap:8px;padding:0 4px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .fs label span{display:inline-block} html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .fs label span::first-letter{text-transform:uppercase}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel input[type=checkbox]{appearance:none;width:1rem;height:1rem;margin:0;border:1.5px solid var(--muted);border-radius:4px;display:grid;place-items:center;flex:none}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel input[type=checkbox]:checked::after{content:'';width:.75rem;height:.75rem;background:var(--on-accent);mask:var(--k-tick) center/contain no-repeat}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .ftree,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .fres{padding:4px 8px 12px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .frow{min-height:32px;border-radius:8px;font-size:.875rem;padding-top:2px;padding-bottom:2px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .frow>svg{width:1rem;height:1rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .frow:hover{background:var(--selected)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .frow .sub,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .frow.hit .line,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .fstat,html:is([data-ui="kermach"],[data-ui="termius"]) #plugin-files-panel .fnote{font-size:.8125rem;line-height:1.25rem}
