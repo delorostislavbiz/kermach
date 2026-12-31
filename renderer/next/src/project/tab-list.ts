@@ -1,5 +1,5 @@
 // The list of the tabs on the left (plan 1.5.0 §4.3, docs/design/README.md; docs/renderer-inventory.md P13, P14, P16, P22, P38):
-// the groups "Needs you", "Working", "Quiet", then "Pages" and "In background"; an empty one is not drawn. A row has the sign of
+// the groups "Waiting for you", "Working", "Quiet", then "Pages" and "In background"; an empty one is not drawn. A row has the sign of
 // the state, the name with its marks, the state in words, and at the right the name of the agent with the tab's own colour and icon.
 // - What a row says and in which group it belongs is tab-words.ts; that no row jumps under the hand, tab-places.ts (`ListRows`).
 // - Every row has `data-sid`: main looks for it before `term:show` (P38, main/project-window.ts). A row of a tab in the
@@ -245,7 +245,7 @@ const row = <M>(h: Html.H<M>, look: TabLook, p: Pane, g: string, now: number, ac
     );
 };
 
-/** The row of a tab in the background: in "Needs you" it says where it is; a click brings the tab back. */
+/** The row of a tab in the background: in "Waiting for you" it says where it is; a click brings the tab back. */
 const bgRow = <M>(
   h: Html.H<M>,
   { tr, look, mate }: TabLook,
@@ -292,7 +292,7 @@ const headByKeys = <M>(head: ReturnType<Html.H<M>['div']['key']>, g: string, key
   return stop ? line.ref(ListStop) : line;
 };
 
-/** The head of a group: its name and the count; a press folds it. "Needs you" cannot be folded. */
+/** The head of a group: its name and the count; a press folds it. "Waiting for you" cannot be folded. */
 const group = <M>(
   h: Html.H<M>,
   { t }: Translator,
@@ -340,7 +340,7 @@ export const tabList = <M>(
 ) => {
   const { t } = look.tr;
   const names: Readonly<Record<GroupName, string>> = {
-    you: t('page.grpNeed', 'Needs you'),
+    you: t('page.grpNeed', 'Waiting for you'),
     work: t('page.grpWork', 'Working'),
     quiet: t('page.grpQuiet', 'Quiet'),
     pages: t('page.grpPages', 'Pages'),
