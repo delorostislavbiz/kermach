@@ -17,6 +17,7 @@ import { AppClient } from '../../adapter/clients.ts';
 import { EventHub } from '../../adapter/events.ts';
 import { errorText } from '../error-text.ts';
 import { Lang, translator } from '../i18n.ts';
+import { errorSign } from '../sign.ts';
 import { TESTID } from '../testids.ts';
 
 export const FooterEvents = UiSchema.TaggedEnum({ Reset: {}, Close: {} });
@@ -360,6 +361,7 @@ const FooterView = Html.component({
           .class('hint', 'stoph', model.stopText && 'bad')
           .attr('data-testid', TESTID.settingsStopNote)
           .children(
+            model.stopText && errorSign(h),
             model.stopText ||
               t(
                 'projects.zakrytProgrammuVseVkladki',

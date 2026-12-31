@@ -775,6 +775,7 @@ html,body { background: var(--bg); color: var(--text) }
 .dlg .stopr button:disabled { opacity: 0.45; background: none }
 .dlg .stopr .hint { color: var(--muted) }
 .dlg .stopr .hint.bad { color: var(--danger) }
+html[data-mode="light"] .dlg :is(.stopr .hint.bad,.dirs .dire) { color: var(--text) }
 .dlg .set-nav button { border: 0; background: none; color: var(--muted) }
 .dlg .set-nav button:hover { background: var(--hover); color: var(--text) }
 .dlg .set-nav button.on { background: var(--selected); box-shadow: var(--muted); color: var(--text) }
@@ -830,6 +831,7 @@ html .dlg-menu.rich { border-color: var(--muted) }
 html .dlg-menu.rich .item > svg { color: var(--muted) }
 html .dlg-menu.rich .note { color: var(--muted) }
 html .dlg-menu.rich .item.warn > svg,html .dlg-menu.rich .item.warn .note { color: var(--warn) }
+html[data-mode="light"] .dlg-menu.rich .item.warn .note { color: var(--text) }
 html .dlg-menu.rich .item > svg.to { color: var(--muted) }
 html .dlg-menu.rich .item:focus { outline: none }
 html .dlg-menu.rich .item:focus-visible { outline: var(--focus) }
@@ -844,6 +846,7 @@ html .dlg-menu.rich .item:focus-visible { outline: var(--focus) }
 .dlg.np .fl .cap { color: var(--muted) }
 .dlg.np .pick { border: rgba(var(--muted-rgb),0.18); background: var(--hover) }
 .dlg.np .err { color: var(--danger) }
+html[data-mode="light"] .dlg.np .err { color: var(--text) }
 .dlg.np .chk input { accent-color: var(--button,var(--accent)) }
 .dlg.np .hint { color: var(--muted) }
 

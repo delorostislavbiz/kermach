@@ -71,8 +71,14 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg.np .pick {
 }
 .dlg.np .err {
   color: var(--danger);
-  font-size: 12px;
+  font-size: 0.8125rem;
   min-height: 0;
+}
+.dlg.np .err > .k-sign {
+  margin-right: 6px;
+}
+html[data-mode='light'] .dlg.np .err {
+  color: var(--text);
 }
 .dlg.np .err:empty {
   display: none;

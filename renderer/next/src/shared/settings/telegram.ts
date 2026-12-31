@@ -13,6 +13,7 @@ import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { TelegramOp } from '../../adapter/settings.ts';
 import { Lang, translator } from '../i18n.ts';
+import { errorSign } from '../sign.ts';
 import { TESTID } from '../testids.ts';
 import { SectionProps, onLeave, pane, whyOf } from './section.ts';
 
@@ -196,7 +197,7 @@ const TelegramView = Html.component({
         h.div
           .class('dire', 'ter')
           .attrs({ 'data-testid': TESTID.settingsTgError, hidden: model.error ? undefined : '' })
-          .children(model.error),
+          .children(model.error && errorSign(h), model.error),
         h.div
           .class('dirh', 'tkh')
           .children(
@@ -253,6 +254,7 @@ const TelegramView = Html.component({
           .attr('hidden', state?.code && state.codeChanged ? undefined : '')
           .attr('data-testid', TESTID.settingsTgCodeChanged)
           .children(
+            state?.code && state.codeChanged && errorSign(h),
             state?.code && state.codeChanged
               ? t(
                   'dialogs.tgCodeChanged',

@@ -15,6 +15,9 @@ const OWN = {
 /** A chevron fills half of its drawing; without the edges it is as big as the triangle was. */
 export const CHEVRON_BOX = '5 5 14 14';
 
+/** The sign of an error before its words, in its own colour: the shared part .k-sign (ui-kermach.css). */
+export const errorSign = <M>(h: Html.H<M>) => h.i.class('k-sign').attrs({ 'data-k': 'stopped', 'aria-hidden': 'true' });
+
 export const sign = <M>(h: Html.H<M>, name: Sign, size: number, style = '') =>
   h
     .el('svg')

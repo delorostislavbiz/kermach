@@ -520,11 +520,18 @@
 }
 .dlg .stopr .hint {
   min-width: 0;
-  font-size: 12px;
+  font-size: 0.8125rem;
   color: var(--muted);
 }
 .dlg .stopr .hint.bad {
   color: var(--danger);
+}
+/* The sign before the words of an error; in Light only the sign has the colour. */
+.dlg :is(.stopr .hint.bad, .dirs .dire) > .k-sign {
+  margin-right: 6px;
+}
+html[data-mode='light'] .dlg :is(.stopr .hint.bad, .dirs .dire) {
+  color: var(--text);
 }
 .dlg .set-wrap {
   flex: 1;
@@ -650,7 +657,7 @@
 .dlg .dirs .dire {
   margin-top: 4px;
   color: var(--danger, #e5484d);
-  font-size: 12px;
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 .dlg .dirs .dirs-gap {
@@ -1223,6 +1230,9 @@ html .dlg-menu.rich .note {
 html .dlg-menu.rich .item.warn > svg,
 html .dlg-menu.rich .item.warn .note {
   color: var(--warn);
+}
+html[data-mode='light'] .dlg-menu.rich .item.warn .note {
+  color: var(--text);
 }
 html .dlg-menu.rich .item > svg.to {
   width: 1rem;
