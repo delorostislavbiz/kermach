@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { connect, IMPL, shellTab, startDaemon, teardown, waitFor, type Client } from '../harness.ts';
+import { removeFolder } from '../../remove-folder.ts';
 
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-order-'));
 const LINES = 3000;
@@ -55,7 +56,7 @@ describe(`the order of output, exit and state for a window (${IMPL})`, { timeout
     c.close();
     await teardown();
     try {
-      fs.rmSync(DIR, { recursive: true, force: true });
+      removeFolder(DIR);
     } catch {
       // a folder in TEMP
     }

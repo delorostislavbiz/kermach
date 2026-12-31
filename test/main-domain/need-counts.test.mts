@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vite-plus/test';
 import { fromProjectsWindow, misfit, serveProjectsWindow } from './projects-window-harness.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const sound = require('../../dist/main/sound.js') as typeof import('../../main/sound.ts');
@@ -56,7 +57,7 @@ beforeEach(() => {
 });
 afterAll(() => {
   try {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeFolder(root);
   } catch {
     // a file still held on Windows: the system cleans its temporary folder
   }

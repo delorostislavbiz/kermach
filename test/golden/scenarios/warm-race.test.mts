@@ -18,6 +18,7 @@ import {
   waitFor,
   type Client,
 } from '../harness.ts';
+import { removeFolder } from '../../remove-folder.ts';
 
 const ID_HAND = '44444444-5555-4666-8777-888888888888';
 const FAKE = path.join(ROOT, 'test', 'golden', 'ported', 't-warm-tab', 'fake-claude.js');
@@ -53,7 +54,7 @@ describe.skipIf(!OUT)(`warm-hand race (${IMPL})`, { timeout: 180000 }, () => {
     c.close();
     await teardown();
     try {
-      fs.rmSync(LOGS, { recursive: true, force: true });
+      removeFolder(LOGS);
     } catch {
       // a folder in TEMP
     }

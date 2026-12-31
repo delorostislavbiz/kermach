@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { IMPL, keepJournalsOf, PIPE, sleep, startDaemon, teardown, waitFor } from '../harness.ts';
+import { removeFolder } from '../../remove-folder.ts';
 
 const APPDATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-appdata-'));
 const OWN = path.join(APPDATA, 'Kermach-Next');
@@ -25,7 +26,7 @@ describe(`channel next (${IMPL})`, { timeout: 60000 }, () => {
   afterAll(async () => {
     await teardown();
     try {
-      fs.rmSync(APPDATA, { recursive: true, force: true });
+      removeFolder(APPDATA);
     } catch {
       // a folder in TEMP
     }

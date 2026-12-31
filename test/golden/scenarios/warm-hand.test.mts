@@ -21,6 +21,7 @@ import {
   waitFor,
   type Client,
 } from '../harness.ts';
+import { removeFolder } from '../../remove-folder.ts';
 
 const ID_HAND = '44444444-5555-4666-8777-888888888888';
 const ID_TAB = '55555555-6666-4777-8888-999999999999';
@@ -78,7 +79,7 @@ describe(`cache warm: claude started by hand, the skip mark (${IMPL})`, { timeou
     c.close();
     await teardown();
     try {
-      fs.rmSync(LOGS, { recursive: true, force: true });
+      removeFolder(LOGS);
     } catch {
       // a folder in TEMP
     }
