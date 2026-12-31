@@ -703,6 +703,14 @@ describe('the mark in the row', () => {
     }
   });
 
+  // A card "on check" has the sign "check" above the field "check": taken for the field, it reads as an emptied one.
+  it('a sign is never taken for a field of the form with the same name', () => {
+    const src = fs.readFileSync(path.join(PLUGIN, 'window.js'), 'utf8');
+    const finders = src.split('\n').filter((l) => /querySelector(All)?\(`[^`]*\[data-k=/.test(l));
+    expect(finders).toHaveLength(1);
+    expect(finders[0]).toContain(']:not(.k-sign)`');
+  });
+
   type Row = Record<string, unknown> & { id: string; status: string };
   /** The board as board-view.js draws it. */
   const picture = (rows: Row[], more: { waves?: unknown[]; stalls?: Record<string, unknown> } = {}) => {

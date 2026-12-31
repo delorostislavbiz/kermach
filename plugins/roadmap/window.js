@@ -330,7 +330,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .cbar .saved { color: var(--muted); white-space: nowrap; }
     #plugin-roadmap-panel .cbar .plang { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; color: var(--muted); white-space: nowrap; }
     #plugin-roadmap-panel .cbar .grow { flex: 1 0 0; }
-    /* The buttons go to a line of their own together; when four of them do not fit there either, the last ones go on, so that "Save" is never cut; it does not go alone. */
+    /* The buttons go to a line of their own together; when four of them do not fit there either, the last ones go on, so that "Save" is never cut. It goes with the button beside it while the two fit in one line. */
     #plugin-roadmap-panel .cbar .cbtns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; min-width: 0; margin-left: auto; }
     #plugin-roadmap-panel .cbar .cbtns .two { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
     #plugin-roadmap-panel .btn { white-space: nowrap; }
@@ -1215,7 +1215,8 @@ function roadmapSetup(host) {
     }).filter(Boolean);
     return out.length ? T('refuse', 'Not saved: {list}. Your input is kept — fix it and save again.', { list: out.join('; ') }) : null;
   };
-  const inp =(/** @type {string} */ k) => /** @type {any} */ (cardEl.querySelector(`[data-k="${k}"]`));
+  /** The field of the form. A sign has a `data-k` too, and its name can be the name of a field ("check"). */
+  const inp = (/** @type {string} */ k) => /** @type {any} */ (cardEl.querySelector(`[data-k="${k}"]:not(.k-sign)`));
   const getV = (/** @type {string} */ k) => { const e = inp(k); return k === 'human' ? e.dataset.v || '' : e.value; };
   const dirty = (/** @type {string} */ k) => !!cur && nv(getV(k)) !== nv(cur.base[k]);
   /** The field height by text: no own scroll, the text is fully visible. @param {HTMLTextAreaElement} e */
