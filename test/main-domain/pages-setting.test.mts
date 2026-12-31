@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { removeFolder } from '../remove-folder.ts';
 
 const req = createRequire(import.meta.url);
 const settings = req('../../dist/main/settings.js') as typeof import('../../main/settings.ts');
@@ -20,7 +21,7 @@ const settings = req('../../dist/main/settings.js') as typeof import('../../main
 }
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-pages-'));
-afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+afterAll(() => removeFolder(tmp));
 let n = 0;
 /** A data folder with this settings.json (or none), loaded. */
 const loaded = (json?: unknown): string => {

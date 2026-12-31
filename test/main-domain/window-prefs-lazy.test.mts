@@ -9,11 +9,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { removeFolder } from '../remove-folder.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-prefs-lazy-'));
-afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+afterAll(() => removeFolder(tmp));
 
 describe('main/settings.ts: window-prefs.ts at the first call', () => {
   // divergence: D-036

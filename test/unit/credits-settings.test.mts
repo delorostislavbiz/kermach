@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
@@ -15,7 +16,7 @@ const { creditsSetup } = require('../../plugins/credits/window.js');
 const CLI = path.join(import.meta.dirname, '..', '..', 'dist', 'bin', 'kermach.cjs');
 
 const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-credits-settings-')));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
+afterAll(() => removeFolder(work));
 
 const NOW = new Date(2026, 10, 20, 12).getTime();
 const EVERYTHING_ON = { topup: true, days: 60, reserve: 0, batchAgents: true, batchThreshold: 1000 };
