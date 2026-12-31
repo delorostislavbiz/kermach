@@ -93,6 +93,10 @@ function start(cards: Record<string, string>, more: Record<string, unknown> = {}
       fs.writeFileSync(file(id), cardFile(id, 'в очереди', cards[id]));
       if (at) fs.utimesSync(file(id), at / 1000, at / 1000);
     },
+    head: (job: string) => credits.get(project, job).head,
+    /** The words of the card name this command. */
+    names: (id: string, command: string) =>
+      fs.writeFileSync(file(id), fs.readFileSync(file(id), 'utf8').replace(`type ${id}.txt`, command)),
     job: (job: string, head: Record<string, string>) =>
       credits.patchHead(path.join(project, credits.DIR, `${job}.md`), head),
     wave: async (mode: string, ids: string[] = []) => {
@@ -208,6 +212,15 @@ describe('a card whose job on credits holds it', { timeout: 20000 }, () => {
     await expect.poll(p.started, { timeout: 5000 }).toEqual(['t1', 't3']);
     expect((await p.handle('run', 't2')).error).toBeUndefined();
     expect(p.started()).toEqual(['t1', 't3', 't2']);
+  });
+
+  it('gets the check command that the form has shown before', async () => {
+    const p = start({ t1: '' });
+    p.names('t1', 'node check.cjs');
+    const { check } = await p.handle('creditsCheck', 't1');
+    expect(check).toBe('node check.cjs');
+    expect(p.head(await p.send('t1')).check).toBe(check);
+    expect(await p.handle('creditsCheck', 't9')).toEqual({ error: 'gone' });
   });
 
   it.each([

@@ -19,6 +19,7 @@ const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const guard = require('../guard.cjs');
 const board = require('../../plugins/roadmap/board.js');
 const allow = require('../../plugins/roadmap/check-allow.js');
+const rule = require('../../plugins/roadmap/check-close.js');
 const checkRun = require('../../plugins/roadmap/check-run.js');
 const phaseWatch = require('../../plugins/roadmap/check-phase-watch.js');
 
@@ -123,7 +124,12 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
   passport(o.line ?? LINE);
   for (const [id, st] of Object.entries(o.phases ?? { f1: 'идёт' }))
     fs.writeFileSync(path.join(root, `${id}.md`), phaseFile(id, st));
-  for (const [id, c] of Object.entries(cards)) fs.writeFileSync(path.join(root, `${id}.md`), cardFile(id, c));
+  for (const [id, c] of Object.entries(cards)) {
+    fs.writeFileSync(path.join(root, `${id}.md`), cardFile(id, c));
+    // The cards that are done from the start were closed on this computer too.
+    const done = board.oneCard(project, id);
+    if (done?.status === 'готово') rule.closedHere(data, project, done);
+  }
   if (o.git) fast.gitInit(project);
   const allowed = o.allowed ?? LINE;
   if (o.approved !== false)
@@ -201,7 +207,13 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
     /** The load flag of the project: a heavy check waits for its removal. */
     load: (on: boolean) =>
       on ? fs.writeFileSync(path.join(project, FLAG), '') : fs.rmSync(path.join(project, FLAG), { force: true }),
-    put: (status: string, id = 't1') =>
+    /** A card is closed on this computer, as kermach roadmap close does it, or gets another status. */
+    put: (status: string, id = 't1') => {
+      if (status === 'готово') rule.closedHere(data, project, { ...board.oneCard(project, id), closed: board.stamp() });
+      p.comes(status, id);
+    },
+    /** Only the file is another one, as after a pull. */
+    comes: (status: string, id = 't1') =>
       fs.writeFileSync(
         file(id),
         p
@@ -383,6 +395,82 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
     expect(p.runs()).toBe(1);
   });
 
+  it('a card that was finished elsewhere: the check waits for the person, and one press is enough', async () => {
+    const p = start({ t1: {}, t2: {} }, { code: 0 });
+    await p.open();
+    p.put('готово');
+    p.comes('готово', 't2');
+    await until(async () => (await p.said())?.st === 'press');
+    await p.still(250);
+    expect(await p.said()).toMatchObject({ st: 'press', line: LINE });
+    expect(p.runs(), 'nothing starts by itself').toBe(0);
+    expect((await p.handle('phaseCheck', 'f1')).error).toBeUndefined();
+    await until(() => p.head('check_result'));
+    expect(p.runs()).toBe(1);
+    expect(await p.said()).toMatchObject({ st: 'passed' });
+  });
+
+  it('a card that was started here and finished elsewhere: the check waits for the person', async () => {
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0 });
+    await p.open();
+    await p.launch();
+    p.shut();
+    p.tabs.splice(0);
+    p.comes('готово');
+    // The launch record is still there when the check asks for the tabs.
+    p.silent(true);
+    await p.open();
+    await until(async () => (await p.said())?.st === 'blind');
+    p.silent(false);
+    await until(async () => (await p.said())?.st !== 'blind');
+    await p.still(250);
+    expect([p.runs(), (await p.said()).st]).toEqual([0, 'press']);
+  });
+
+  it.each([
+    ['is closed: the check waits', false, 0],
+    ['is alive: the check goes', true, 1],
+  ])('a card with a launch record, and the tab of its agent %s', async (_what, alive, runs) => {
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0 });
+    p.comes('готово');
+    const w = phaseWatch.watch({
+      dataDir: p.data,
+      project: p.project,
+      retryMs: 200,
+      tellMs: 200,
+      log: () => {},
+      stopped: () => false,
+      changed: () => {},
+      read: async () => board.read(p.project),
+      held: () => false,
+      recs: () => ({ t1: { sid: 's1', started: 100, title: 't1', kind: 'claude', grade: { st: 'done', round: 1 } } }),
+      terminals: async () => ({
+        tabs: alive ? [{ sid: 's1', kind: 'claude', ownTitle: 't1', state: 'done', alive: true }] : [],
+        waiting: [],
+      }),
+      tell: () => {},
+    });
+    try {
+      w.pass(board.read(p.project));
+      if (alive) await until(() => p.head('check_result'));
+      await p.still(400);
+      expect([p.runs(), w.view(board.read(p.project)).f1.st]).toEqual([runs, alive ? 'passed' : 'press']);
+    } finally {
+      w.stop();
+    }
+  });
+
+  it('while the daemon has not told the tabs the check of a card that was started here waits, with no button', async () => {
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0 });
+    await p.open();
+    await p.launch();
+    p.silent(true);
+    p.comes('готово');
+    await until(async () => (await p.said())?.st === 'blind');
+    await p.still(250);
+    expect([p.runs(), (await p.said()).st]).toEqual([0, 'blind']);
+  });
+
   it('a card at work in another phase holds the check, and it goes after that card', async () => {
     const p = start({ t1: {}, t2: { phase: 'f2' } }, { code: 0, phases: { f1: 'идёт', f2: 'идёт' } });
     await p.open();
@@ -462,7 +550,7 @@ describe('the check of the project at the end of a phase', { timeout: 60000 }, (
       expect(shown.at(-1)).toEqual({ st: 'blind', line: LINE });
       expect(JSON.stringify(w.sig()), 'the window shows something else now').not.toBe(before);
       // The checker agent of a card has started: no file of the board says so.
-      recs.t2 = { grade: { st: 'wait' } };
+      recs.t2 = { grade: { st: 'run' } };
       await until(() => shown.at(-1).st === 'busy', 5000);
       expect(shown.at(-1)).toEqual({ st: 'busy', line: LINE, ids: ['t2'] });
     } finally {
@@ -742,6 +830,28 @@ describe('the way out of a red check', { timeout: 60000 }, () => {
     expect(p.status('f1')).toBe('готова');
   });
 
+  it('the word given to kermach roadmap accept is enough for the file of the phase', async () => {
+    fast.powershell(true);
+    const p = start(red);
+    await p.open();
+    expect(await until(() => p.head('check_result'))).toBe(true);
+    expect((await p.accept('f1', '--without-check')).code).toBe(0);
+    p.put('готова', 'f1');
+    expect(await until(() => p.head('check_result').startsWith('принято'))).toBe(true);
+  });
+
+  it('a phase accepted elsewhere keeps its file as it came: nobody has agreed here to go without the check', async () => {
+    fast.powershell(true);
+    const p = start(red);
+    await p.open();
+    expect(await until(() => p.head('check_result'))).toBe(true);
+    const told = p.head('check_result');
+    p.put('готова', 'f1');
+    await p.handle('sync');
+    await p.still();
+    expect([p.status('f1'), p.head('check_result'), p.runs()]).toEqual(['готова', told, 1]);
+  });
+
   it.each(['t1', 't1,t2', 'compose'])('an agent (%s) may not accept without the check', async (card) => {
     const p = start(red);
     await p.open();
@@ -907,6 +1017,24 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
     await p.still();
     expect(p.runs()).toBe(0);
     expect(p.head('check_result')).toBe('');
+  });
+
+  it('the last card was finished elsewhere and nobody has approved its command: the project is not checked by itself', async () => {
+    const p = start({ t1: {}, t2: {} }, { code: 0 });
+    const own = 'node own.cjs';
+    fs.writeFileSync(path.join(p.project, 'own.cjs'), '');
+    fs.writeFileSync(path.join(p.root, 't2.md'), p.text('t2').replace('\nkind: ', `\ncheck_run: ${own}\nkind: `));
+    await p.open();
+    p.put('готово');
+    p.comes('готово', 't2');
+    await p.handle('sync');
+    await p.still(400);
+    const t2 = async () => (await p.handle('board')).cards.find((c: any) => c.id === 't2');
+    expect([(await t2()).chk, p.status('t2'), p.runs(), p.head('check_result')]).toEqual(['ask', 'готово', 0, '']);
+    // The consent runs its command here, so the phase is over and goes on by itself.
+    expect((await p.handle('checkAllow', 't2', { line: own, pattern: own })).error).toBeUndefined();
+    await until(() => p.head('check_result'));
+    expect([p.runs(), (await p.said()).st]).toEqual([1, 'passed']);
   });
 
   it('a red check at the end of another phase shuts this one too, and the main session is told', async () => {
@@ -1091,20 +1219,26 @@ describe('the project is a copy (a work tree)', { timeout: 60000 }, () => {
     ['of a copy that is elsewhere', 'copy', LINE],
     ['of a copy that is not there', 'none', LINE],
     ['and names no command', 'copy', ''],
-  ])('a folder from elsewhere that says it is a copy (%s) has no consent of the project', async (_what, name, line) => {
-    const p = start(done, { code: 0, git: true });
-    const c = p.copy();
-    const at = path.join(c.at, '..', 'foreign');
-    c.passport(line);
-    fs.cpSync(c.at, at, { recursive: true });
-    // The file git makes is a hidden one: it is not written over on Windows.
-    fs.rmSync(path.join(at, '.git'));
-    fs.writeFileSync(path.join(at, '.git'), `gitdir: ${p.project}/.git/worktrees/${name}\n`);
-    await p.open(at);
-    await until(async () => (await p.said())?.st === 'ask', 10000);
-    const r = await p.cli(['accept', 'f1'], { cwd: at });
-    expect([(await p.said()).st, r.code, p.runs()], r.out).toEqual(['ask', 4, 0]);
-  });
+    ['with a file .git that git does not write so', 'copy', LINE, 'gitdir: .own\n'],
+  ])(
+    'only a copy that git knows has the consent of the project, not a folder %s',
+    async (_what, name, line, first = '') => {
+      const p = start(done, { code: 0, git: true });
+      const c = p.copy();
+      const at = path.join(c.at, '..', 'foreign');
+      c.passport(line);
+      fs.cpSync(c.at, at, { recursive: true });
+      // The file git makes is a hidden one: it is not written over on Windows.
+      fs.rmSync(path.join(at, '.git'));
+      fs.writeFileSync(path.join(at, '.git'), `${first}gitdir: ${p.project}/.git/worktrees/${name}\n`);
+      fs.mkdirSync(path.join(at, '.own'));
+      fs.writeFileSync(path.join(at, '.own', 'gitdir'), '../.git');
+      await p.open(at);
+      await until(async () => (await p.said())?.st === 'ask', 10000);
+      const r = await p.cli(['accept', 'f1'], { cwd: at });
+      expect([(await p.said()).st, r.code, p.runs()], r.out).toEqual(['ask', 4, 0]);
+    },
+  );
 
   it('the load flag of the project holds the check of its window', async () => {
     const p = start(done, { git: true });

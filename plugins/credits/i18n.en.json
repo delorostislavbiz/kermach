@@ -185,5 +185,9 @@
   "credits.former": "Was on in the project folder: {what}. These settings are now kept on this computer and are off. Switch them on again if you need them.",
   "credits.topupName": "“Use up the balance”",
   "credits.batchAgentsName": "“Card agents may send batches”",
-  "credits.busyUnknown": "{id} is already running (process {pid}): Windows did not report when this process started, so the task is treated as still running — a second run would be paid twice. Wait a minute and try again; if the task is stuck, press “Stop”: the process is left alone and the task stops being “running”"
+  "credits.busyUnknown": "{id} is already running (process {pid}): Windows did not report when this process started, so the task is treated as still running — a second run would be paid twice. Wait a minute and try again; if the task is stuck, press “Stop”: the process is left alone and the task stops being “running”",
+  "credits.waits": "Waits for you: it came with the project folder, or an agent queued or changed it. It starts only when you press “Run”.",
+  "credits.waitsCheck": "check: {c}",
+  "credits.waitsAllow": "allowed commands: {c}",
+  "credits.waitsBudget": "limit: ${b}"
 }

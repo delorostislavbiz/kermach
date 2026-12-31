@@ -10,6 +10,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vite-plus/test';
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
 const credits = require('../../plugins/credits/main.js');
+const origin = require('../../plugins/credits/origin.js');
 const { creditsSetup } = require('../../plugins/credits/window.js');
 const CLI = path.join(import.meta.dirname, '..', '..', 'dist', 'bin', 'kermach.cjs');
 
@@ -38,8 +39,12 @@ const newProject = (written?: object) => {
   if (written) fs.writeFileSync(settingsFile(dir), JSON.stringify(written));
   return dir;
 };
-/** The main part of the plugin for a window of this project; `started` is what it would have run. */
+/**
+ * The main part of the plugin for a window of this project; `started` is what it would have run. The person has queued the jobs of
+ * the folder here, so only the settings can hold them back.
+ */
 const openWindow = (dir: string, data: string) => {
+  for (const j of credits.read(dir)) origin.send(dir, data, j);
   const started: string[] = [];
   const part = credits({
     project: { path: dir },

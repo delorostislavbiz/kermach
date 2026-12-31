@@ -47,12 +47,21 @@ function keyOf(project) {
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && !!a && !!b && (asWritten(a) === asWritten(b) || keyOf(a) === keyOf(b));
 
 /**
+ * The folder the file .git names, by the one line that git writes there. Whoever needs that folder asks here.
+ * @param {string} project @returns {string} '' if it names none; throws if .git is a folder or is not there
+ */
+function named(project) {
+  const m = /^gitdir:\s*(.+?)\s*$/.exec(fs.readFileSync(path.join(project, '.git'), 'utf8'));
+  return m ? m[1] : '';
+}
+
+/**
  * The main folder of the project, if this one is a copy of it (a work tree): there .git is a file with the line "gitdir: <project>/.git/worktrees/<name>". '' for no copy.
  * @param {string} project @returns {string}
  */
 function mainOf(project) {
   try {
-    const m = /^gitdir:\s*(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$/m.exec(fs.readFileSync(path.join(project, '.git'), 'utf8'));
+    const m = /^(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/.exec(named(project));
     return m ? path.resolve(project, m[1]) : '';
   } catch { return ''; /* .git is a folder, or there is none */ }
 }
@@ -63,8 +72,8 @@ function mainOf(project) {
  */
 function linked(project) {
   try {
-    const [, to] = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(path.join(project, '.git'), 'utf8')) || [];
-    const own = path.resolve(project, to || '');
+    const to = named(project);
+    const own = path.resolve(project, to);
     return !!to && same(path.dirname(path.resolve(own, fs.readFileSync(path.join(own, 'gitdir'), 'utf8').trim())), project);
   } catch { return false; }
 }

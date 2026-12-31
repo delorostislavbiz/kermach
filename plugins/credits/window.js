@@ -201,6 +201,15 @@ function creditsSetup(host) {
     return a;
   };
 
+  /** A job in the queue that does not start by itself: why, and what it would start. @param {any} j */
+  const waitsHtml = (j) => {
+    if (!j.waits) return '';
+    const cmds = String(j.allow || '').replace(/^\[|\]$/g, '');
+    const what = [j.check ? T('waitsCheck', 'check: {c}', { c: j.check }) : '', cmds ? T('waitsAllow', 'allowed commands: {c}', { c: cmds }) : '',
+      j.budget ? T('waitsBudget', 'limit: ${b}', { b: j.budget }) : ''].filter(Boolean).join(' · ');
+    return `<span class="res warn" data-waits>${esc(T('waits', 'Waits for you: it came with the project folder, or an agent queued or changed it. It starts only when you press “Run”.'))}${what ? ` ${esc(what)}` : ''}</span>`;
+  };
+
   const paintRow = () => {
     /** @type {HTMLElement} */ (row.querySelector('.lb')).textContent = T('title', 'Credits');
     const q = data && data.jobs ? data.jobs.filter((/** @type {any} */ j) => j.status === 'в очереди' || j.status === 'идёт').length : 0;
@@ -270,7 +279,7 @@ function creditsSetup(host) {
       const b = busy.get(j.id);
       const sub = [j.kind_by === 'программа' ? T('byProgram', 'kind chosen by the program') : '', j.batch === 'да' ? T('batch', 'batch') : '', j.branch ? T('copy', 'copy {b}', { b: j.branch }) : '', j.created || ''].filter(Boolean).join(' · ');
       h += `<div class="cr-row${sel === j.id ? ' sel' : ''}" data-id="${esc(j.id)}"><span class="muted">${esc(j.id)}</span>`
-        + `<span class="t" data-act="select"><span>${esc(j.title || '—')}</span><span class="muted">${esc(sub)}</span></span>`
+        + `<span class="t" data-act="select"><span>${esc(j.title || '—')}</span><span class="muted">${esc(sub)}</span>${waitsHtml(j)}</span>`
         + `<span>${esc(kindName(j.kind))}</span><span>${esc([j.model, effortName(j.effort)].filter(Boolean).join(' · ') || '—')}</span>`
         + `<span>${j.cost ? usd(Number(j.cost)) : '<span class="muted">—</span>'}</span>`
         + `<span class="res ${r.cls}">${esc(r.text)}</span><span class="acts">`

@@ -261,6 +261,7 @@ describe.each(Object.keys(WAYS))('the project is opened by %s', { timeout: 60000
     rule.patch(p.data, p.full, 't1', () => ({ open: LINE }));
     if (!there) fs.rmSync(path.join(copy.full, '.git'));
     byHand(p.full);
+    rule.closedHere(p.data, p.full, board.oneCard(p.full, 't1'));
     const passed: string[] = [];
     const asked: string[] = [];
     const w = watch({

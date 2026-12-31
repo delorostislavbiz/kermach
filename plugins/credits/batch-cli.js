@@ -49,13 +49,9 @@ function die(msg, code) {
   process.exit(code);
 }
 
-/** A card agent: the environment has KERMACH_CARD like t12. */
-const cardAgent = () => /^t\d{1,6}$/.test(String(require('../../daemon/platform').envOf(process.env, 'CARD') || '').trim());
-/**
- * An automation run (t2134): KERMACH_AUTOMATION like a-1234abcd, set by run.js for both the agent and the script. Scheduled batches are the "batch" kind
- * with a threshold and a monthly limit; batches are always forbidden to an automation agent and script, and the batchAgents flag does not open them.
- */
-const autoRun = () => /^a-[0-9a-f]{8}$/.test(String(require('../../daemon/platform').envOf(process.env, 'AUTOMATION') || '').trim());
+// Scheduled batches are the "batch" kind with a threshold and a monthly limit; batches are always forbidden to an automation agent and
+// script (t2134), and the batchAgents flag does not open them.
+const { cardAgent, autoRun } = require('./caller.js');
 
 /**
  * Flags to fields; allow-secret may be repeated. @param {string[]} rest @param {string[]} vals flags with a value @param {string[]} bools flags without a value

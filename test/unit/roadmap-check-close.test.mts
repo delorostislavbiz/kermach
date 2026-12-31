@@ -118,8 +118,8 @@ function start(
   const typed: { sid: string; text: string }[] = [];
   const notes: string[] = [];
   const sent: { type: string; data: any }[] = [];
-  /** While it is lost, a message to an agent waits. */
-  const daemon = { lost: false };
+  /** While it is lost, a message to an agent waits. waiting: the tabs it still brings back after a restart. */
+  const daemon = { lost: false, waiting: [] as string[] };
   const make = () =>
     require('../../plugins/roadmap/main.js')({
       id: 'roadmap',
@@ -136,7 +136,8 @@ function start(
         typed.push({ sid, text });
         return { ok: true };
       },
-      terminals: async () => (daemon.lost ? { error: 'lost' } : { tabs: structuredClone(tabs), waiting: [] }),
+      terminals: async () =>
+        daemon.lost ? { error: 'lost' } : { tabs: structuredClone(tabs), waiting: [...daemon.waiting] },
       onState: () => () => {},
       openTab: async (t: any) => {
         const sid = `s${tabs.length + 1}`;
@@ -209,6 +210,12 @@ function start(
     /** The launches as the program keeps them on the disk: close reads them there. */
     save: () => fs.writeFileSync(path.join(data, 'run-state.json'), JSON.stringify(bag)),
     set: (v: Record<string, unknown>) => (bag = { ...bag, ...v }),
+    /** The launch records of the cards; with v they become these. */
+    launches: (v?: Record<string, any>): Record<string, any> => {
+      const [key] = Object.keys(bag.runs);
+      if (v) bag.runs = { [key!]: v };
+      return bag.runs[key!];
+    },
     /** "Done" written into the file, past the program. */
     edit: (id = 't1', more = '') =>
       fs.writeFileSync(
@@ -218,6 +225,16 @@ function start(
           .replace(/^closed: .*\n/m, '')
           .replace(/^status: .*$/m, () => `status: готово\nclosed: ${board.stamp()}${more}`),
       ),
+    /** "Done" of a card nobody has worked on here waits, and the person presses "Check" in the window. */
+    press: async (id = 't1') => {
+      let seen: string[] = [];
+      for (let i = 0; i < 200 && !seen.length; i++) {
+        seen = (await api.handle('checkState', id)).press ?? [];
+        if (!seen.length) await new Promise((done) => setTimeout(done, 25));
+      }
+      expect(seen, `${id} waits for the press`).toEqual([expect.stringContaining(`${id}|`)]);
+      expect((await api.handle('checkGo', id, seen)).error).toBeUndefined();
+    },
     /** The launch of the card and "done" from its agent. */
     launch: async (id = 't1') => {
       const r = await api.handle('run', id, {});
@@ -287,11 +304,14 @@ const WAYS: [way: string, cards: Record<string, Card>, done: (p: Plugin) => Prom
     },
   ],
   [
-    'an edit of the file, with no agent of the program',
+    'an edit of the file, with no agent of the program, and the press of the person',
     { t1: {} },
     async (p) => {
       await p.open();
       p.edit();
+      await p.still();
+      expect([p.status(), p.runs()], 'nothing starts before the press').toEqual(['готово', 0]);
+      await p.press();
     },
   ],
   [
@@ -480,6 +500,7 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     const p = start();
     await p.open();
     p.edit('t1', '\ncheck_result: прошла — 2026-12-26 10:00');
+    await p.press();
     await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
     expect(p.head('check_result')).toMatch(/^не прошла/);
@@ -503,15 +524,12 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
     expect(p.runs()).toBe(0);
   });
 
-  it.each([
-    ['close', async (p: Plugin) => expect((await p.close()).code).toBe(4)],
-    ['an edit of the file', async (p: Plugin) => p.edit()],
-  ])('a command taken out of a card the program has not started: %s asks the person', async (_how, done) => {
+  it('a command taken out of a card the program has not started: close asks the person', async () => {
     const p = start({ t1: {} }, { code: 0 });
     await p.open();
     fs.writeFileSync(p.file('t1'), p.text().replace(`check_run: ${LINE}\n`, ''));
     await p.still();
-    await done(p);
+    expect((await p.close()).code).toBe(4);
     await until(() => p.status() === 'ждёт ответа');
     expect(p.status()).toBe('ждёт ответа');
     expect(p.head('check_result')).toMatch(
@@ -563,8 +581,9 @@ describe('a result cannot be written by hand', { timeout: 60000 }, () => {
 
   it('a command nobody has approved is not run, and after the consent the card is checked and done', async () => {
     fast.powershell(true);
-    const p = start({ t1: {} }, { code: 0, approved: false });
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0, approved: false });
     await p.open();
+    await p.launch();
     p.edit();
     await until(() => p.status() === 'ждёт ответа');
     expect(p.status()).toBe('ждёт ответа');
@@ -620,6 +639,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     await p.still();
     p.code(1);
     p.edit('t1', ' (2)');
+    await p.press();
     await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
   });
@@ -630,21 +650,23 @@ describe('the window and the others', { timeout: 60000 }, () => {
     fs.writeFileSync(p.file('t2'), cardFile('t2', {}));
     await p.still();
     p.edit('t2');
+    await p.press('t2');
     await until(() => p.status('t2') !== 'готово');
     expect(p.status('t2')).not.toBe('готово');
   });
 
-  it('a card that became done while the window was closed is checked when it opens', async () => {
+  it('a card that became done while the window was closed is checked after the press', async () => {
     const p = start();
     await p.open();
     p.shut();
     p.edit();
     await p.open();
+    await p.press();
     await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
   });
 
-  it('a new card that became done while the window was closed is checked by an approved command', async () => {
+  it('a new card that became done while the window was closed is checked by an approved command after the press', async () => {
     const p = start();
     await p.open();
     p.shut();
@@ -653,6 +675,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
       cardFile('t2', { status: 'готово', created: board.stamp(), head: `closed: ${board.stamp()}\n` }),
     );
     await p.open();
+    await p.press('t2');
     await until(() => p.runs() > 0 && p.status('t2') !== 'готово');
     expect([p.status('t2'), p.runs()]).toEqual(['ждёт ответа', 1]);
   });
@@ -661,10 +684,10 @@ describe('the window and the others', { timeout: 60000 }, () => {
     const p = start({ t1: { status: 'в очереди' }, t2: { status: 'в очереди' } });
     await p.open();
     p.put('в работе', 't1');
-    p.put('в работе', 't2');
-    await p.still();
+    await p.launch('t2');
     p.hold(true);
     p.edit('t1');
+    await p.press('t1');
     await until(() => p.runs() === 1);
     p.edit('t2');
     await until(() => p.log.some((l) => l.includes('t2: проверка ждёт')));
@@ -718,6 +741,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     if (w.error) w = await p.handle('waveForce', 'f1');
     expect(w.error).toBeUndefined();
     p.edit('t1');
+    await p.press('t1');
     await until(() => p.status('t1') !== 'готово');
     await p.still();
     expect(p.status('t2')).toBe('в очереди');
@@ -913,8 +937,11 @@ describe('red checks in a row', { timeout: 60000 }, () => {
     const p = start({ t1: { status: 'в очереди' } });
     await p.open();
     await p.launch();
-    p.daemon.lost = true;
+    p.hold(true);
     p.edit();
+    await until(() => p.runs() === 1);
+    p.daemon.lost = true;
+    p.hold(false);
     // Without git the files have no print, so the second window runs the command again.
     await until(() => p.kept().fails === 1);
     await p.still();
@@ -950,6 +977,14 @@ describe('a card that close has returned', { timeout: 60000 }, () => {
     expect((await p.cli(['solo', 'f1'])).out).not.toContain('Все карты фазы готовы: предложи');
     expect((await p.cli(['accept', 'f1'])).out).toContain('карт готово 0 из 1');
     await p.open();
+    if (!approved) {
+      // It is not a card of this window: the board alone says what it waits for.
+      const chk = async () => (await p.handle('board')).cards[0].chk;
+      await until(async () => (await chk()) === 'ask');
+      expect([await chk(), p.runs()]).toEqual(['ask', 0]);
+      return;
+    }
+    await p.press();
     await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
   });
@@ -974,6 +1009,7 @@ describe('a card that close has returned', { timeout: 60000 }, () => {
     p.put('готово');
     expect((await p.cli(['status'])).out).toContain('0/2 готово');
     await p.open();
+    await p.press();
     await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
   });
@@ -1082,6 +1118,7 @@ describe('the word of the person', { timeout: 60000 }, () => {
     p.put('в работе');
     await p.still();
     p.put('готово');
+    await p.press();
     await until(() => p.status() !== 'готово');
     expect(p.status()).not.toBe('готово');
     expect(p.runs()).toBe(1);
@@ -1359,6 +1396,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
         report(p);
         p.edit();
         await p.open();
+        await p.press();
         await until(() => p.runs() === 1 && p.status() !== 'готово');
         await p.still();
         commit(git, 'three');
@@ -1429,6 +1467,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
       if (commits === 'both') commit(git, 'three');
       await seen(p);
       fs.writeFileSync(p.file('t1'), was);
+      await p.press();
       await until(() => p.runs() > 0 && p.status() !== 'готово');
       expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 1]);
     },
@@ -1517,6 +1556,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     await p.open();
     expect(p.kept().past).toBeUndefined();
     fs.writeFileSync(p.file('t1'), done);
+    await p.press();
     await until(() => p.runs() > 0 && p.status() !== 'готово');
     expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 1]);
   });
@@ -1674,6 +1714,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
   /** An agent that has forgotten "closed": the program accepts its "done" after a green check. */
   const unnamed = async (p: Plugin) => {
     p.put('готово');
+    await p.press();
     await until(() => p.head('check_result') && p.kept().ok);
     await p.still();
   };
@@ -1747,6 +1788,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     p.work('another try');
     await seen(p);
     await done(git, p, was);
+    await p.press();
     await until(() => p.runs() > runs && p.status() !== 'готово');
     expect([p.status() === 'готово', p.runs()]).toEqual([false, runs + 1]);
   });
@@ -1767,6 +1809,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     await seen(p);
     expect([p.status(), p.head('closed'), p.runs()]).toEqual(['в работе', DAY, 0]);
     fs.writeFileSync(p.file('t1'), was);
+    await p.press();
     await until(() => p.runs() > 0 && p.status() !== 'готово');
     expect([p.status(), p.runs()]).toEqual(['ждёт ответа', 1]);
   });
@@ -1802,6 +1845,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     if (more) report(p);
     const runs = p.runs();
     p.put('готово');
+    await p.press();
     await until(() => p.runs() > runs && p.status() !== 'готово');
     expect([p.status() === 'готово', p.runs()]).toEqual([false, runs + 1]);
   });
@@ -1828,6 +1872,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     await seen(p);
     const runs = p.runs();
     p.put('готово');
+    await p.press();
     await until(() => p.runs() > runs && p.status() !== 'готово');
     expect([p.status() === 'готово', p.runs()]).toEqual([false, runs + 1]);
   });
@@ -1863,6 +1908,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     await inWork(p);
     await seen(p);
     p.put('готово');
+    await p.press();
     await until(() => p.runs() > 0 && p.status() !== 'готово');
     expect([p.status() === 'готово', p.runs()]).toEqual([false, 1]);
   });
@@ -2048,10 +2094,13 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     if (tab) await p.launch();
     p.hold(true);
     p.edit();
+    if (!tab) await p.press();
     await until(() => p.runs() === 1);
     await p.still();
     expect(p.log.filter((l) => l.includes(CHECKER))).toEqual([]);
     p.hold(false);
+    // It was finished elsewhere: the press for the command is not one for the checker.
+    if (!tab) await until(async () => !(await p.handle('firstCheck', 't1')).error);
     await until(() => p.log.some((l) => l.includes(CHECKER)));
     const at = (s: string) => p.log.findIndex((l) => l.includes(s));
     expect(at(CHECKER)).toBeGreaterThan(at('команда проверки прошла'));
@@ -2063,6 +2112,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     await p.open();
     p.hold(true);
     p.edit('t1');
+    await p.press('t1');
     await until(() => p.runs() === 1);
     let w = await p.handle('wave', 'f1', 'all', []);
     if (w.error) w = await p.handle('waveForce', 'f1');
@@ -2087,6 +2137,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     await p.open();
     p.hold(true);
     p.edit('t1');
+    await p.press('t1');
     await until(() => p.runs() === 1);
     expect((await p.handle('wave', 'f2', 'all', [])).error).toBeUndefined();
   });
@@ -2097,6 +2148,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     await p.open();
     p.hold(true);
     p.edit();
+    await p.press();
     await until(() => p.runs() === 1);
     await p.handle('board');
     await rest(1000);
@@ -2110,6 +2162,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     await p.open();
     p.hold(true);
     p.edit();
+    await p.press();
     await until(() => p.runs() === 1);
     expect((await p.handle('board')).reports).toEqual({});
     await p.still();
@@ -2126,6 +2179,7 @@ describe('nothing goes before the command has passed', { timeout: 60000 }, () =>
     p.code(0);
     p.work('corrected');
     p.edit();
+    await p.press();
     await until(() => fs.existsSync(report));
     expect(fs.existsSync(report), 'after a green one').toBe(true);
     expect((await p.handle('accept', 'f1')).text).toContain('Вид проверки, готовых карт');
@@ -2176,6 +2230,7 @@ describe('what is run, where and when', { timeout: 60000 }, () => {
     await p.open();
     fs.writeFileSync(flag, '');
     p.edit();
+    await p.press();
     await until(() => p.log.some((l) => l.includes('проверка тяжёлая и ждёт')));
     await p.still();
     expect(p.runs()).toBe(0);
@@ -2214,5 +2269,456 @@ rule.patch(process.argv[2], process.argv[3], 't2', () => {
     expect(rule.patch(p.data, p.project, 't1', () => ({ fails: 1 }))).toBe(true);
     await ended;
     expect([p.kept('t1').fails, p.kept('t2').fails]).toEqual([1, 2]);
+  });
+});
+
+describe('a "done" starts something by itself only if it was finished here', { timeout: 60000 }, () => {
+  const CHECKER = 'проверяющий, круг';
+  const checked = (p: Plugin) =>
+    p.log.filter((l) => l.includes(CHECKER) || l.includes('проверяющий не запускается (')).length;
+  const mark = async (p: Plugin, id = 't1') => (await p.handle('board')).cards.find((c: any) => c.id === id).chk ?? '';
+  const queued = (o: Card = {}) => ({ t1: { status: 'в очереди', ...o } });
+
+  /** What has become of the tab the program has opened for the card. */
+  const GONE: [what: string, act: (p: Plugin) => Promise<void> | void][] = [
+    ['its tab was closed', (p) => void p.tabs.splice(0)],
+    [
+      'its tab was closed while the window was closed',
+      async (p) => {
+        p.shut();
+        p.tabs.splice(0);
+      },
+    ],
+    [
+      'the card was seen paused after that',
+      async (p) => {
+        p.tabs.splice(0);
+        await p.handle('sync');
+        await until(() => p.status() === 'пауза');
+      },
+    ],
+    [
+      'its tab was given to another card',
+      (p) => {
+        const runs = p.launches();
+        p.launches({ ...runs, t2: { ...runs.t1, started: Date.now() } });
+      },
+    ],
+  ];
+  it.each(GONE)('its command and the checker wait: started here, %s, and done elsewhere', async (what, act) => {
+    const p = start({ ...queued(), t2: {} }, { code: 0 });
+    await p.open();
+    await p.launch();
+    await act(p);
+    p.edit();
+    if (what.includes('while the window')) await p.open();
+    else await p.handle('sync');
+    await p.still(250);
+    expect([p.runs(), checked(p), p.status()]).toEqual([0, 0, 'готово']);
+    expect(await mark(p)).toBe('press');
+    await p.press();
+    await until(() => p.head('check_result'));
+    expect(p.runs()).toBe(1);
+  });
+
+  it('while the daemon has not told the tabs nothing starts, and there is no button yet', async () => {
+    const p = start(queued(), { code: 0 });
+    await p.open();
+    await p.launch();
+    p.shut();
+    p.daemon.lost = true;
+    p.edit();
+    await p.open();
+    await p.handle('sync');
+    await p.still(250);
+    expect([p.runs(), await mark(p), (await p.handle('checkState', 't1')).press]).toEqual([0, '', undefined]);
+    p.daemon.lost = false;
+    await p.handle('sync');
+    await until(() => p.head('check_result'));
+    expect(p.runs()).toBe(1);
+  });
+
+  it('a tab that the daemon still brings back is waited for', async () => {
+    const p = start(queued(), { code: 0 });
+    await p.open();
+    await p.launch();
+    const [tab] = p.tabs.splice(0);
+    p.daemon.waiting = [tab.sid];
+    p.edit();
+    await p.handle('sync');
+    await p.still(250);
+    expect([p.runs(), await mark(p)]).toEqual([0, '']);
+    p.daemon.waiting = [];
+    p.tabs.push(tab);
+    await p.handle('sync');
+    await until(() => p.head('check_result'));
+    expect(p.runs()).toBe(1);
+  });
+
+  it.each([
+    ['with a command', {}],
+    ['without a command', { line: '' }],
+  ])('kermach roadmap close and the tab closed at once: the checker goes by itself, a card %s', async (_what, o) => {
+    const p = start(queued(o), { code: 0 });
+    await p.open();
+    await p.launch();
+    p.shut();
+    const r = await p.close();
+    expect(r.code, r.out).toBe(0);
+    p.tabs.splice(0);
+    await p.open();
+    await p.handle('sync');
+    expect(await until(() => checked(p) > 0)).toBe(true);
+    expect([p.status(), (await mark(p)) === 'press']).toEqual(['готово', false]);
+  });
+
+  it('the mark of close is of that "done" and that command only', async () => {
+    const c = { closed: '2026-12-29 10:00', check_run: LINE, id: 't1', status: 'готово' };
+    const p = start();
+    rule.closedHere(p.data, p.project, c);
+    const here = (x: object) => rule.finishedHere(p.data, p.project, { ...c, ...x }, false);
+    expect([here({}), here({ check_run: 'node other.cjs' }), here({ closed: '2026-12-29 11:00' })]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    // A "done" without its time is told by the report of the card.
+    const bare = { ...c, closed: '', fields: { done: 'made here' } };
+    rule.closedHere(p.data, p.project, bare);
+    expect([here(bare), here({ ...bare, fields: { done: 'made elsewhere' } })]).toEqual([true, false]);
+  });
+
+  it('"Repeat" and the consent keep it a card of this computer', async () => {
+    const p = start(queued(), { code: 0, approved: false });
+    await p.open();
+    await p.launch();
+    p.edit();
+    await until(() => p.status() === 'ждёт ответа');
+    await p.still();
+    p.tabs.splice(0);
+    const { line } = await p.handle('checkState', 't1');
+    expect((await p.handle('checkAllow', 't1', { line, pattern: line })).error).toBeUndefined();
+    expect(await until(() => p.head('check_result').startsWith('прошла') && checked(p) > 0)).toBe(true);
+    expect(p.runs()).toBe(1);
+  });
+
+  it('its file stays as it is while nobody has approved its command, and the consent is the only press', async () => {
+    const p = start({ t1: {}, t2: {} }, { code: 0, approved: false });
+    await p.open();
+    p.edit('t1');
+    p.edit('t2');
+    const files = [p.text('t1'), p.text('t2')];
+    await p.handle('sync');
+    await p.still(250);
+    expect([p.text('t1'), p.text('t2')]).toEqual(files);
+    expect([await mark(p), await mark(p, 't2'), p.runs()]).toEqual(['ask', 'ask', 0]);
+    const { view } = await p.handle('board');
+    expect(view.phases.f1.wait.map((r: any) => [r.id, r.why, r.act])).toEqual([
+      ['t1', 'ask', 'open'],
+      ['t2', 'ask', 'open'],
+    ]);
+    p.save();
+    expect((await p.cli(['status'])).out).toContain('команда проверки ждёт вашего согласия');
+
+    expect((await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE })).error).toBeUndefined();
+    await until(() => p.head('check_result').startsWith('прошла'));
+    // The other card has the same command: it waits for its press.
+    await p.still(250);
+    expect([p.runs(), p.text('t2'), await mark(p, 't2')]).toEqual([1, files[1], 'press']);
+  });
+
+  const NO_LINE = (t: string) => t.replace(/^check_run: .*\n/m, '');
+  const OTHER = 'node other.cjs';
+  const as = (line: string) => (t: string) => NO_LINE(t).replace('\nkind: ', `\ncheck_run: ${line}\nkind: `);
+  /** What came with the "done" of another computer, and what the card then waits for here. launched: its agent was started here. */
+  const CAME: [what: string, was: string, came: (t: string) => string, launched: boolean, waits: string][] = [
+    ['the command is gone', LINE, NO_LINE, false, 'ask'],
+    ['the command is gone, its agent was started here', LINE, NO_LINE, true, 'ask'],
+    ['another command, not approved', LINE, as(OTHER), false, 'ask'],
+    ['another command, its agent was started here', LINE, as(OTHER), true, 'ask'],
+    ['a command that was not there before, its agent was started here', '', as(LINE), true, 'ask'],
+    // Seen at work without a command it is not kept in mind, so it is like a card of a foreign board: nothing is asked of it.
+    ['a command that was not there before, approved', '', as(LINE), false, ''],
+    ['a command that was not there before, not approved', '', as(OTHER), false, ''],
+    ['the same command', LINE, (t) => t, false, 'press'],
+  ];
+  it.each(CAME)('its file stays as it came: %s', async (_what, line, came, launched, waits) => {
+    const p = start({ t1: { line, ...(launched ? { status: 'в очереди' } : {}) } }, { code: 0 });
+    await p.open();
+    if (launched) {
+      await p.launch();
+      p.tabs.splice(0);
+    }
+    fs.writeFileSync(p.file('t1'), came(p.text()));
+    p.edit();
+    const file = p.text();
+    await p.handle('sync');
+    await p.still(250);
+    expect([p.text(), p.runs(), await mark(p)]).toEqual([file, 0, waits]);
+  });
+
+  /** What an earlier work on the card may have left in its record here. */
+  const LEFT: [what: string, rec: object][] = [
+    ['a red check', { fails: 2, red: '2020-01-01 10:00' }],
+    ['a red check beside another card', { fails: 2, near: '+' }],
+    [
+      'a "done" that git has taken away',
+      { back: [{ closed: '2020-01-01 10:00', at: '2020-01-01 10:00', by: 'program', line: LINE, text: 'x' }] },
+    ],
+    ['a question of close', { fails: 0, mine: true, stop: { at: 1, text: 'look', by: 'red' } }],
+    ['a question about the consent', { consent: true, mine: true }],
+  ];
+  it.each(LEFT.flatMap(([what, rec]) => [[what, 'gone', rec, 'ask'] as const, [what, 'there', rec, 'press'] as const]))(
+    'its file stays as it came after %s, the command is %s',
+    async (_what, line, rec, waits) => {
+      const p = start({ t1: {} }, { code: 0 });
+      await p.open();
+      p.shut();
+      rule.patch(p.data, p.project, 't1', (x: object) => ({ ...x, ...rec }));
+      if (line === 'gone') fs.writeFileSync(p.file('t1'), NO_LINE(p.text()));
+      p.edit();
+      const file = p.text();
+      await p.open();
+      await p.handle('sync');
+      await p.still(250);
+      expect([p.text(), p.runs(), await mark(p)]).toEqual([file, 0, waits]);
+    },
+  );
+
+  it('its file stays as it came, and nothing runs: a job on credits of this computer has left its copy', async () => {
+    const p = start(queued({ line: '' }), { code: 0 });
+    await p.open();
+    await p.launch();
+    p.shut();
+    p.tabs.splice(0);
+    const copy = path.join(p.project, '..', 'copy');
+    const { t1 } = p.launches();
+    p.launches({ t1: { ...t1, sid: '', credits: 'c1', copy } });
+    rule.ran(p.data, p.project, 't1', LINE, { st: 'failed', code: 1, out: '', why: '' }, { root: copy, job: 'c1' });
+    // It was looked at before, when it had no command.
+    rule.patch(p.data, p.project, 't1', (x: object) => ({ ...x, open: '' }));
+    p.edit();
+    const file = p.text();
+    await p.open();
+    await p.handle('sync');
+    await p.still(250);
+    expect([p.text(), p.runs(), await mark(p)]).toEqual([file, 0, 'press']);
+  });
+
+  it('the person agrees that the command is gone: the card is done, its file stays as it came', async () => {
+    const p = start({ t1: {} }, { code: 0 });
+    await p.open();
+    fs.writeFileSync(p.file('t1'), NO_LINE(p.text()));
+    p.edit();
+    const file = p.text();
+    expect(await until(async () => (await mark(p)) === 'ask')).toBe(true);
+    expect(await p.handle('checkState', 't1')).toMatchObject({ st: 'changed', was: LINE, line: '' });
+    expect((await p.handle('checkAllow', 't1', { line: '', pattern: '' })).error).toBeUndefined();
+    await p.still(250);
+    const card = (await p.handle('board')).cards[0];
+    expect([p.text(), p.runs(), !!card.grading, (await p.handle('checkState', 't1')).st]).toEqual([
+      file,
+      0,
+      false,
+      'none',
+    ]);
+  });
+
+  it('the consent is taken back while the check waits for the load flag: nothing runs, the file stays as it came', async () => {
+    const p = start({ t1: { head: 'check_heavy: да\n' } }, { code: 0 });
+    await p.open();
+    const flag = path.join(p.project, checkRun.LOAD_FLAG);
+    fs.writeFileSync(flag, '');
+    p.edit();
+    const file = p.text();
+    await p.press();
+    await until(async () => (await p.handle('checkState', 't1')).going === 'load');
+    expect((await p.handle('checkForget', 't1')).error).toBeUndefined();
+    fs.rmSync(flag);
+    await until(async () => (await mark(p)) === 'ask');
+    await p.still(250);
+    expect([p.text(), p.runs(), await mark(p)]).toEqual([file, 0, 'ask']);
+  });
+
+  it('the mark of close stays when close writes "done" while the board of before is looked at', async () => {
+    const p = start();
+    const old = board.oneCard(p.project, 't1');
+    rule.closedHere(p.data, p.project, { ...old, status: 'готово', closed: '2020-01-01 10:00' });
+    const b = board.read(p.project);
+    vi.spyOn(board, 'oneCard').mockImplementationOnce(() => {
+      p.edit();
+      rule.closedHere(p.data, p.project, board.read(p.project).cards[0]);
+      return old;
+    });
+    rule.look(p.data, p.project, b, () => false);
+    expect(rule.isHere(p.data, p.project, board.oneCard(p.project, 't1'))).toBe(true);
+  });
+
+  it('kermach roadmap status asks for the tabs too', async () => {
+    const p = start(queued(), { code: 0 });
+    await p.open();
+    await p.launch();
+    p.shut();
+    p.edit();
+    p.save();
+    rule.patch(p.data, p.project, 't1', (r: object) => ({ ...r, open: LINE }));
+    // No daemon runs here, so there is no tab.
+    expect((await p.cli(['status'])).out).toContain('команда проверки ждёт кнопки «Проверить»');
+  });
+
+  const SOLO = { phase: PHASE.replace('id: f1', 'id: f1\nsolo: да') };
+  const three = (o: Card) => ({ t1: { ...o }, t2: { ...o }, t3: { ...o } });
+  const asksFor = async (p: Plugin) => Object.keys((await p.handle('board')).firstSight).sort();
+
+  it.each([
+    ['seen in the queue before', { status: 'в очереди', line: '' }],
+    ['seen at work before', { line: '' }],
+  ])(
+    'three cards of a phase the main session makes came done, %s: no checker, and one press each',
+    async (_what, o) => {
+      const p = start(three(o), SOLO);
+      await p.open();
+      for (const id of ['t1', 't2', 't3']) p.edit(id);
+      await p.handle('sync');
+      await p.still(250);
+      expect(checked(p)).toBe(0);
+      expect(await asksFor(p)).toEqual(['t1', 't2', 't3']);
+      // It is the same after the window was opened anew.
+      p.shut();
+      await p.open();
+      await p.handle('sync');
+      await p.still(250);
+      expect([checked(p), await asksFor(p)]).toEqual([0, ['t1', 't2', 't3']]);
+      expect(await p.handle('firstCheck', 't2')).toEqual({ ok: true });
+      expect(await until(() => checked(p) > 0)).toBe(true);
+      await p.still(250);
+      expect(p.log.filter((l) => /^t[13]: проверяющий/.test(l))).toEqual([]);
+      expect(await asksFor(p)).toEqual(['t1', 't3']);
+    },
+  );
+
+  it.each([
+    ['of a phase the main session makes', false],
+    ['with a launch record', true],
+  ])('the consent runs the command of a card %s, and the checker waits for its own press', async (_what, record) => {
+    const p = start(record ? queued() : { t1: {} }, { code: 0, approved: false, ...(record ? {} : SOLO) });
+    await p.open();
+    if (record) {
+      await p.launch();
+      p.tabs.splice(0);
+    }
+    p.edit();
+    await p.handle('sync');
+    await p.still(250);
+    expect([p.runs(), checked(p), await mark(p)]).toEqual([0, 0, 'ask']);
+    expect((await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE })).error).toBeUndefined();
+    await until(() => p.head('check_result').startsWith('прошла'));
+    await p.handle('sync');
+    await p.still(250);
+    expect([p.runs(), checked(p), await asksFor(p)]).toEqual([1, 0, ['t1']]);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    expect(await until(() => checked(p) > 0)).toBe(true);
+    expect(p.runs()).toBe(1);
+  });
+
+  it('the person closes a card with a launch record in the window, its tab is closed: it needs no checker and no press', async () => {
+    const p = start(queued());
+    await p.open();
+    await p.launch();
+    p.tabs.splice(0);
+    expect((await p.handle('update', 't1', { status: 'готово' })).error).toBeUndefined();
+    await p.handle('sync');
+    await p.still(250);
+    expect([p.status(), p.runs(), checked(p), await mark(p), await asksFor(p)]).toEqual(['готово', 0, 0, 'person', []]);
+  });
+
+  it('the person closes a card of a phase the main session makes: the checker goes by itself', async () => {
+    const p = start({ t1: {} }, SOLO);
+    await p.open();
+    expect((await p.handle('update', 't1', { status: 'готово' })).error).toBeUndefined();
+    await p.handle('sync');
+    expect(await until(() => checked(p) > 0)).toBe(true);
+    expect([p.runs(), await asksFor(p)]).toEqual([0, []]);
+  });
+
+  it('the program closes a card after its job on credits: the checker goes by itself, also in such a phase', async () => {
+    const p = start(queued(), { code: 0, ...SOLO });
+    await p.open();
+    const r = await p.handle('creditsSend', 't1');
+    expect(r.error).toBeUndefined();
+    jobPassed(p, r.id);
+    p.shut();
+    await p.open();
+    await p.handle('sync');
+    expect(await until(() => checked(p) > 0)).toBe(true);
+    expect([p.tabs.length, await asksFor(p)]).toEqual([0, []]);
+  });
+
+  it('a card of the main session that kermach roadmap close has closed goes to the checker by itself', async () => {
+    const p = start({ t1: { line: '' } }, SOLO);
+    await p.open();
+    const r = await p.close();
+    expect(r.code, r.out).toBe(0);
+    await p.handle('sync');
+    expect(await until(() => checked(p) > 0)).toBe(true);
+    expect(await asksFor(p)).toEqual([]);
+  });
+
+  it.each(GONE.filter(([what]) => !what.includes('paused')))(
+    'the checker waits for the press, a card without a command: started here, %s, and done elsewhere',
+    async (what, act) => {
+      const p = start({ ...queued({ line: '' }), t2: {} });
+      await p.open();
+      await p.launch();
+      await act(p);
+      p.edit();
+      if (what.includes('while the window')) await p.open();
+      else await p.handle('sync');
+      await p.still(250);
+      expect([checked(p), await asksFor(p)]).toEqual([0, ['t1']]);
+      expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+      expect(await until(() => checked(p) > 0)).toBe(true);
+      expect(await asksFor(p)).toEqual([]);
+    },
+  );
+
+  it('a check of the checker that was cut off by the window goes on only for a card of this computer', async () => {
+    const p = start(queued({ line: '' }));
+    await p.open();
+    await p.launch();
+    p.shut();
+    p.tabs.splice(0);
+    p.edit();
+    const { t1 } = p.launches();
+    p.launches({ t1: { ...t1, grade: { st: 'run', round: 1, at: Date.now() - 1000 } } });
+    await p.open();
+    await p.handle('sync');
+    await p.still(250);
+    expect([checked(p), await asksFor(p)]).toEqual([0, ['t1']]);
+  });
+
+  it('a launch record counts while the tab of its agent is alive', () => {
+    const rec = { sid: 's1', started: 100, title: 't1 x', kind: 'claude' };
+    const tab = { sid: 's1', kind: 'claude', ownTitle: 't1 x', alive: true };
+    const told = (tabs: object[], more = {}) => ({ asked: 200, list: { tabs, waiting: [], ...more } });
+    const say = (recs: object, by: unknown) => rule.tabHere(recs, 't1', by);
+    expect(say({ t1: rec }, told([tab]))).toBe(true);
+    // It came back under another number: by the word of the daemon, and by its title.
+    expect(say({ t1: rec }, told([{ ...tab, sid: 's7', ownTitle: '' }], { moved: { s1: 's7' } }))).toBe(true);
+    expect(say({ t1: rec }, told([{ ...tab, sid: 's7' }]))).toBe(true);
+    const batch = { ...rec, batch: ['t1', 't2'] };
+    expect(say({ t1: batch, t2: { ...batch, started: 101 } }, told([tab]))).toBe(true);
+
+    expect(say({ t1: rec }, null)).toBe(null);
+    expect(say({ t1: rec }, { asked: 200, list: { error: 'no answer' } })).toBe(null);
+    expect(say({ t1: rec }, { ...told([]), asked: 100 })).toBe(null);
+    expect(say({ t1: rec }, told([], { waiting: ['s1'] }))).toBe(null);
+
+    expect(say({}, null)).toBe(false);
+    expect(say({ t1: rec }, told([]))).toBe(false);
+    expect(say({ t1: rec }, told([{ ...tab, alive: false }]))).toBe(false);
+    for (const x of [{ gone: true }, { solo: true }, { sid: '' }])
+      expect(say({ t1: { ...rec, ...x } }, told([tab]))).toBe(false);
+    expect(say({ t1: rec, t2: { ...rec, started: 150 } }, told([tab]))).toBe(false);
   });
 });

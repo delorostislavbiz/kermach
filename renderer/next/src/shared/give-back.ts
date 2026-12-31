@@ -49,17 +49,24 @@ export const giveBackTo = (doc: Document): readonly Element[] => {
   return (takesLetters(from) ? [from, now] : [now, from]).filter((el) => !!el);
 };
 
+/** The listener of `dropRepeats` that the page has, or had last. */
+const dropping = new WeakMap<Document, (ev: KeyboardEvent) => void>();
+
 /**
  * The repeats of a key that is still down when the menu or the dialog comes or goes are for nobody: they would choose the
  * first item of a menu, go on into the terminal, or answer the dialog that an item opens. The next press ends it.
+ * One listener a page: whoever opens and closes menus by the mouse alone presses no key, and they would pile up.
  */
-const dropRepeats = (doc: Document): void => {
+export const dropRepeats = (doc: Document): void => {
   const win = doc.defaultView;
+  const before = dropping.get(doc);
+  if (before) win?.removeEventListener('keydown', before, { capture: true });
   const key = (ev: KeyboardEvent): void => {
     if (!ev.repeat) return win?.removeEventListener('keydown', key, { capture: true });
     ev.preventDefault();
     ev.stopPropagation();
   };
+  dropping.set(doc, key);
   win?.addEventListener('keydown', key, { capture: true });
 };
 

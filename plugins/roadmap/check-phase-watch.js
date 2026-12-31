@@ -3,6 +3,7 @@
 /**
  * The window side of the check of the whole project (check-phase.js): it sees that all cards of a phase are done, waits until no agent
  * is at work, runs the command and tells the result. While it is not green, shut() keeps the phase from acceptance.
+ * A phase with cards that were finished elsewhere, as after a pull, waits until the person presses "Check" (rule.starts).
  */
 const board = require('./board.js');
 const rule = require('./check-phase.js');
@@ -38,6 +39,19 @@ function watch(d) {
   /** Asked for every phase of a board: the approvals are read once for it. @type {WeakMap<any, import('./check-allow.js').Verdict>} */
   const seen = new WeakMap();
   const verdictFor = (/** @type {any} */ b) => { let v = seen.get(b); if (!v) { v = verdict(); seen.set(b, v); } return v; };
+  /** What the daemon has told of the tabs last. @type {import('./check-close.js').Told | null} */
+  let told = null;
+  /** The check of this phase may start by itself, as far as it is known; null: it is not. @param {any} b @param {any} f @param {string} line */
+  const starts = (b, f, line) => rule.starts(dataDir, project, b, f, line, (id) => checkClose.tabHere(d.recs(), id, told));
+  /** The same before the start: the tabs are asked for if the answer depends on them. @param {any} b @param {any} f @param {string} line */
+  const startsNow = async (b, f, line) => {
+    const may = rule.starts(dataDir, project, b, f, line, (id) => checkClose.tabHere(d.recs(), id, null));
+    if (may !== null) return may;
+    const asked = Date.now();
+    const list = await d.terminals();
+    if (list && Array.isArray(list.tabs)) told = { list, asked };
+    return rule.starts(dataDir, project, b, f, line, (id) => checkClose.tabHere(d.recs(), id, { list, asked }));
+  };
   const wake = (/** @type {number} */ ms) => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => { timer = null; look(); }, ms);
@@ -67,7 +81,7 @@ function watch(d) {
     going = g;
     try {
       const r = await rule.settle({
-        dataDir, project, main: mainOf(project), read: d.read, held: d.held, again: mine, force: !!mine, signal: g.ctl.signal, met: () => g.met, log: d.log,
+        dataDir, project, main: mainOf(project), read: d.read, held: d.held, again: mine, force: !!mine, starts: startsNow, signal: g.ctl.signal, met: () => g.met, log: d.log,
         busy: atWork,
         onRun: (line) => { g.st = 'run'; g.met = false; d.log(`общая проверка проекта: запускаю ${line}`); d.changed(); },
         onWait: (what) => { g.st = what; d.log(`общая проверка проекта: ${checkClose.say(what, 'ru', { flag: '' }).trim()}`); d.changed(); },
@@ -101,8 +115,9 @@ function watch(d) {
   const self = {
     /** The project has a command to check it: the board is watched for it. */
     any: () => verdict().st !== 'none',
-    /** Looks at the board that was just read. @param {any} b */
-    pass(b) {
+    /** Looks at the board that was just read. @param {any} b @param {import('./check-close.js').Told | null} [now] what the daemon has just told of the tabs */
+    pass(b, now = null) {
+      if (now) told = now;
       if (d.stopped() || b.errors.some((/** @type {any} */ e) => e.file === board.DIR)) return;
       const v = verdict();
       if (v.st === 'none') { if (going) going.ctl.abort(); return; }
@@ -118,7 +133,13 @@ function watch(d) {
         more = true;
         return;
       }
-      const due = b.phases.some((/** @type {any} */ f) => { const w = rule.viewOf(dataDir, project, b, f, d.held, v); return w && (w.st === 'due' || w.st === 'ask' || f.id === again); });
+      const due = b.phases.some((/** @type {any} */ f) => {
+        const w = rule.viewOf(dataDir, project, b, f, d.held, v);
+        if (!w) return false;
+        // The press holds over a restart of the window.
+        if (w.st === 'due' && f.id === again && !starts(b, f, v.line)) rule.letRun(dataDir, project, b, [f], v.line);
+        return w.st === 'ask' || f.id === again || (w.st === 'due' && starts(b, f, v.line) !== false);
+      });
       if (!due) { busy = []; blind = false; again = ''; return; }
       // The cards say it already: no need to ask for the tabs.
       if (near.length && v.st === 'ok') { busy = near; blind = false; return; }
@@ -139,6 +160,7 @@ function watch(d) {
         const w = rule.viewOf(dataDir, project, b, f, d.held, v);
         if (!w) continue;
         const ask = w.st === 'ask' ? { st: 'ask', line: v.line, was: v.was || '', ...(rule.isBad(w) ? { bad: true } : {}) } : null;
+        if (w.st === 'due' && f.id !== again && starts(b, f, v.line) === false) { out[f.id] = { st: 'press', line: v.line, ...(rule.isSkipped(dataDir, project, b, f) ? { skipped: true } : {}) }; continue; }
         const waits = w.st === 'due' || f.id === again;
         out[f.id] = ask || (waits && going && going.st !== 'look' ? { st: going.st, line: v.line } : waits && busy.length ? { st: 'busy', line: v.line, ids: busy } : waits && blind ? { st: 'blind', line: v.line } : w);
         // The person accepts the phase without it.
@@ -165,6 +187,13 @@ function watch(d) {
       again = id;
       later = 0;
       if (going) { more = true; d.changed(); } else look(was);
+    },
+    /** The person has approved the command of the passport: that is a press too, for the phases that are over now. @param {any} b */
+    consented(b) {
+      const v = verdict();
+      const over = v.st === 'ok' ? b.phases.filter((/** @type {any} */ f) => (rule.viewOf(dataDir, project, b, f, d.held, v) || {}).st === 'due') : [];
+      if (over.length) rule.letRun(dataDir, project, b, over, v.line);
+      look();
     },
     stop() { if (timer) clearTimeout(timer); timer = null; if (going) going.ctl.abort(); },
   };

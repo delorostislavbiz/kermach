@@ -46,6 +46,7 @@ function roadmapCheckForm(kit) {
     if (s.going === 'turn') return res('quiet', '◉', T('chk.res.turn', 'The check waits: another one goes on this computer.'));
     if (s.going === 'load') return res('warn', '◉', T('chk.res.load', 'The check is heavy and waits: the load flag is there.'));
     if (s.going) return res('quiet', '◉', T('chk.res.run', 'The check is running.'));
+    if (s.press) return res('warn', '●', T('chk.res.press', 'The card came as done: it was finished elsewhere. The program will run its command only when you say so.'));
     const r = s.result;
     if (!r) return '';
     if (r.st === 'passed') return res('good', '✓', T('chk.res.passed', 'The check has passed.'));
@@ -102,8 +103,9 @@ function roadmapCheckForm(kit) {
     if (msg) out += `<div class="err">${esc(msg)}</div>`;
     if (ask) out += `<div class="acts"><button type="button" class="btn pri" data-act="chkOk">${esc(s.line ? T('chk.ok', 'Approve') : T('chk.okErased', 'I agree, no command'))}</button></div>`;
     const again = s.again ? `<button type="button" class="btn pri" data-act="chkAgain" title="${esc(T('chk.againTitle', 'Run the command once more. If it passes, the card becomes done'))}">${esc(T('chk.again', 'Repeat'))}</button>` : '';
+    const go = s.press ? `<button type="button" class="btn pri" data-act="chkGo" title="${esc(T('chk.goTitle', 'Run the check commands of all cards that wait for this: {ids}', { ids: s.press.map((/** @type {string} */ k) => k.split('|')[0]).join(', ') }))}">${esc(s.press.length > 1 ? T('chk.goAll', 'Check · {n}', { n: s.press.length }) : T('chk.go', 'Check'))}</button>` : '';
     const drop = s.st === 'ok' ? `<button type="button" class="btn" data-act="chkDrop">${esc(T('chk.drop', 'Take back'))}</button>` : '';
-    if (drop || again) out += `<div class="acts">${drop}${again}</div>`;
+    if (drop || again || go) out += `<div class="acts">${drop}${again}${go}</div>`;
     return out;
   };
 
@@ -140,7 +142,7 @@ function roadmapCheckForm(kit) {
     busy = true;
     let r;
     try {
-      r = act === 'chkOk' ? await api('checkAllow', id, { line: s.line, pattern }) : await api(act === 'chkAgain' ? 'checkAgain' : 'checkForget', id);
+      r = act === 'chkOk' ? await api('checkAllow', id, { line: s.line, pattern }) : act === 'chkGo' ? await api('checkGo', id, s.press) : await api(act === 'chkAgain' ? 'checkAgain' : 'checkForget', id);
     } catch (e) { r = { error: 'unsaved', what: String(e) }; } finally { busy = false; }
     if (now.id !== id || card() !== id) return;
     if (r && r.st) { now = { id, s: r, msg: '' }; paint(); return; }
@@ -181,19 +183,25 @@ function roadmapPhaseCheck(kit) {
     if (s.st === 'ask' && s.bad) return T('chk.all.bad', 'The whole project has not been checked yet: the program never runs such a command. Write it anew in the passport, the reason is named there.');
     if (s.st === 'ask') return T('chk.all.ask', 'The check of the whole project waits for you: read its command in the passport and approve it.');
     if (s.st === 'passed') return T('chk.all.passed', 'The check of the whole project has passed.');
+    if (s.st === 'press') return T('chk.all.press', 'The whole project has not been checked yet: some cards of the phase were finished elsewhere, so the check starts only when you say so.');
     return T('chk.all.due', 'The whole project has not been checked yet.');
   };
   const button = (/** @type {string} */ act, /** @type {string} */ text, /** @type {string} */ title = '') => `<button type="button" class="btn" data-zact="${act}"${title ? ` title="${esc(title)}"` : ''}>${esc(text)}</button>`;
 
   return {
-    /** The row under the name of a phase on the board; '' if there is nothing to say. @param {any} s */
-    row: (s) => (s && s.st !== 'passed' ? `<div class="wnote">${esc(words(s))}</div>` : ''),
+    /** The row under the name of a phase on the board; '' if there is nothing to say. A check that waits for a press has its button here too. @param {any} s @param {string} id */
+    row: (s, id) => {
+      if (!s || s.st === 'passed') return '';
+      const go = s.st === 'press' ? ` <button type="button" class="btn" data-phcheck="${esc(id)}">${esc(T('chk.go', 'Check'))}</button>` : '';
+      return `<div class="wnote">${esc(words(s))}${go}</div>`;
+    },
     /** The box of acceptance while the check has not passed. more: the text for the main session, if the person accepts without it. @param {any} s @param {string} more */
     box: (s, more) => {
       let h = `<div class="box cbox acc chk"><div class="cap">${esc(T('chk.all.wait', 'All cards are done, but it is too early to accept the phase'))}</div><div class="says">${esc(words(s))}</div>`;
       if (s.line) h += `<div class="rows"><div class="k">${esc(T('chk.line', 'Command'))}</div><pre>${esc(s.line)}</pre>${s.out ? `<div class="k">${esc(T('chk.all.out', 'End of the output'))}</div><pre class="out">${esc(s.out)}</pre>` : ''}</div>`;
       h += '<div class="acts">';
       if (s.st === 'ask') h += button('passport', T('chk.all.open', 'Open the passport'));
+      if (s.st === 'press') h += button('check', T('chk.go', 'Check'));
       if (['failed', 'timeout', 'start'].includes(s.st)) h += button('check', T('chk.all.again', 'Check again'));
       h += button('without', T('chk.all.without', 'Accept without the check'), T('chk.all.withoutTitle', 'Your decision is above the check. The file of the phase will say that it was accepted without a check'));
       return `${h}</div>${more}</div>`;
@@ -210,6 +218,7 @@ function roadmapCheckMark(code) {
   const I18n = /** @type {any} */ (window).I18n;
   const T = (/** @type {string} */ k, /** @type {string} */ ru) => I18n.t(`roadmap.${k}`, ru);
   const mark = (/** @type {'bad' | 'warn' | 'quiet'} */ tone, /** @type {string} */ sign, /** @type {string} */ text) => ({ tone, sign, words: text, text: `${sign} ${text}` });
+  if (code === 'press') return mark('warn', '●', T('chk.mark.press', 'press “Check”'));
   if (code === 'ask') return mark('warn', '●', T('chk.mark.ask', 'consent needed'));
   if (code === 'failed') return mark('bad', '✕', T('chk.mark.failed', 'failed'));
   if (code === 'timeout') return mark('bad', '✕', T('chk.mark.timeout', 'timed out'));

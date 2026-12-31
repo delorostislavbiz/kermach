@@ -898,7 +898,7 @@ function decodeOut(buf, oem) {
   if (oemCp === null) {
     oemCp = '';
     try {
-      const r = require('child_process').spawnSync('reg', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage', '/v', 'OEMCP'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+      const r = require('child_process').spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'), ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage', '/v', 'OEMCP'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
       const m = /OEMCP\s+REG_SZ\s+(\d+)/.exec(r.stdout || '');
       if (m) oemCp = m[1];
     } catch { /* not learned, so latin1 */ }

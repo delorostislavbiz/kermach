@@ -1501,17 +1501,19 @@ describe('the questions to git when a copy is removed', { timeout: 120000 }, () 
           const where = path.basename(options.cwd);
           return `${where === copy.name ? 'copy' : where}: ${args.join(' ')}`;
         });
-        const status = 'copy: -c core.quotePath=false status --porcelain --ignored';
-        const common = 'copy: rev-parse --path-format=absolute --git-common-dir';
+        // Every call of git says this first (D-105).
+        const pre = '-c core.fsmonitor=false';
+        const status = `copy: ${pre} -c core.quotePath=false status --porcelain --ignored`;
+        const common = `copy: ${pre} rev-parse --path-format=absolute --git-common-dir`;
         expect(said).toEqual([
           status,
           common,
           common,
           status,
           common,
-          'copy: rev-parse --abbrev-ref HEAD',
-          `${name}: worktree prune`,
-          `${name}: branch -d ${copy.branch}`,
+          `copy: ${pre} rev-parse --abbrev-ref HEAD`,
+          `${name}: ${pre} worktree prune`,
+          `${name}: ${pre} branch -d ${copy.branch}`,
         ]);
       } finally {
         asked.mockRestore();
