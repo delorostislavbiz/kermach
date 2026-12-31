@@ -30710,5 +30710,22 @@
         "newproj.appDesc": "програма чи скрипт — код, проби, план із кроками й перевірками"
       }
     }
+  },
+  {
+    "id": "D-110",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "change": {
+      "field": "dict",
+      "keys": {
+        "history.groupCount": {
+          "from": "{name} · {n}",
+          "to": "{name}, {n}"
+        }
+      }
+    }
   }
 ]

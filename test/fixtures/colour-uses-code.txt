@@ -383,101 +383,48 @@ historySetup | ICON | stroke: currentColor
 historySetup | TAB_COLOR | #5B8DEF
 historySetup | textContent | #plugin-history-panel { color: var(--text); outline: 0 }
 historySetup | textContent | .pane.page > #plugin-history-panel { outline: 0 }
-historySetup | textContent | #plugin-history-panel .hh { border-bottom: var(--line,rgba(141,145,165,0.14)) }
-historySetup | textContent | #plugin-history-panel .ib { color: var(--muted) }
-historySetup | textContent | #plugin-history-panel .ib:hover { background: var(--hover); color: var(--text) }
-historySetup | textContent | #plugin-history-panel .hs { background: var(--input,transparent); border: var(--line,rgba(141,145,165,0.2)); color: var(--faint,var(--muted)) }
-historySetup | textContent | #plugin-history-panel .hs:focus-within { border-color: var(--accent) }
-historySetup | textContent | #plugin-history-panel .hs input { background: none; border: 0; color: var(--text); outline: none }
-historySetup | textContent | #plugin-history-panel .seg span { color: var(--muted); border: var(--line,rgba(141,145,165,0.2)) }
-historySetup | textContent | #plugin-history-panel .seg span:hover { color: var(--text) }
-historySetup | textContent | #plugin-history-panel .seg select { color: var(--text); background: var(--bg,#1e1f26); border: var(--line,rgba(141,145,165,0.2)) }
-historySetup | textContent | #plugin-history-panel .seg select:hover,#plugin-history-panel .seg select:focus { border-color: var(--accent); outline: none }
-historySetup | textContent | #plugin-history-panel .seg span.on { color: var(--text); background: var(--hover); border-color: var(--accent) }
-historySetup | textContent | #plugin-history-panel .st { color: var(--faint,var(--muted)) }
-historySetup | textContent | #plugin-history-panel .st .bar { background: var(--line,rgba(141,145,165,0.2)) }
-historySetup | textContent | #plugin-history-panel .st .bar i { background: var(--accent) }
-historySetup | textContent | #plugin-history-panel .grp { color: var(--faint,var(--muted)) }
-historySetup | textContent | #plugin-history-panel .grp.wg { color: var(--text) }
-historySetup | textContent | #plugin-history-panel .msg { color: var(--muted) }
-historySetup | textContent | #plugin-history-panel .msg.bad { color: var(--danger,#e5534b) }
-historySetup | textContent | #plugin-history-panel .it { border-top: var(--line,rgba(141,145,165,0.14)) }
-historySetup | textContent | #plugin-history-panel .it:hover,#plugin-history-panel .it.sel { background: var(--hover) }
-historySetup | textContent | #plugin-history-panel .t2 { color: var(--muted) }
-historySetup | textContent | #plugin-history-panel .badge { border: currentColor }
-historySetup | textContent | #plugin-history-panel .b-claude { color: var(--claude,#d97757) }
-historySetup | textContent | #plugin-history-panel .b-codex { color: var(--codex,#8d91a5) }
-historySetup | textContent | #plugin-history-panel .b-agy { color: var(--agy,#4f8ff7) }
-historySetup | textContent | #plugin-history-panel .b-grok { color: var(--grok,#a371f7) }
-historySetup | textContent | #plugin-history-panel .live { color: var(--ok,#3fb37f) }
-historySetup | textContent | #plugin-history-panel .live.out { color: var(--warn,#e3b341) }
-historySetup | textContent | #plugin-history-panel .hit { color: var(--muted) }
-historySetup | textContent | #plugin-history-panel .wl { color: var(--text) }
-historySetup | textContent | #plugin-history-panel .wst.s-wait { color: var(--warn,#e3b341) }
-historySetup | textContent | #plugin-history-panel .wst.s-next { color: var(--ok,#3fb37f) }
-historySetup | textContent | #plugin-history-panel .wst.s-stale { color: var(--faint,var(--muted)) }
-historySetup | textContent | #plugin-history-panel .modal input[type="date"] { background: var(--input,transparent); color: var(--text); border: var(--line,rgba(141,145,165,0.25)); color-scheme: dark light }
-historySetup | textContent | #plugin-history-panel .hit mark { background: none; color: var(--text); text-decoration-color: var(--accent) }
-historySetup | textContent | #plugin-history-panel .det { background: var(--card,transparent); border: var(--line,rgba(141,145,165,0.2)) }
-historySetup | textContent | #plugin-history-panel .det .k { color: var(--faint,var(--muted)) }
-historySetup | textContent | #plugin-history-panel .det .v { color: var(--text) }
-historySetup | textContent | #plugin-history-panel .det .turn { color: var(--muted) }
-historySetup | textContent | #plugin-history-panel .det .turn b { color: var(--text) }
-historySetup | textContent | #plugin-history-panel .det .why { color: var(--warn,#e3b341) }
-historySetup | textContent | #plugin-history-panel .btn { border: var(--line,rgba(141,145,165,0.25)); color: var(--text); background: var(--hover) }
-historySetup | textContent | #plugin-history-panel .btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent,#fff) }
-historySetup | textContent | #plugin-history-panel .btn.red { background: var(--danger,#e5534b); border-color: var(--danger,#e5534b); color: #fff }
-historySetup | textContent | #plugin-history-panel .btn[aria-disabled="true"] { opacity: 0.45 }
-historySetup | textContent | #plugin-history-panel .more { color: var(--accent); border: 0; border-top: var(--line,rgba(141,145,165,0.14)); background: none }
-historySetup | textContent | #plugin-history-panel .menu { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.45) }
-historySetup | textContent | #plugin-history-panel .menu div { color: var(--text) }
-historySetup | textContent | #plugin-history-panel .menu div:hover { background: var(--hover) }
-historySetup | textContent | #plugin-history-panel .menu div[aria-disabled="true"] { opacity: 0.45; background: none }
-historySetup | textContent | #plugin-history-panel .menu hr { border: 0; border-top: var(--line,rgba(141,145,165,0.2)) }
-historySetup | textContent | #plugin-history-panel .menu .red { color: var(--danger,#e5534b) }
-historySetup | textContent | #plugin-history-panel .shade { background: rgba(0,0,0,0.35) }
-historySetup | textContent | #plugin-history-panel .modal { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.55) }
-historySetup | textContent | #plugin-history-panel .modal .w { color: var(--muted) }
-historySetup | textContent | #plugin-history-panel .modal .why { color: var(--danger,#e5534b) }
-historySetup | textContent | #plugin-history-panel .toast { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); color: var(--text) }
-historySetup | textContent | $(FRAME) .hs { border: 0; background: var(--selected) }
-historySetup | textContent | $(FRAME) .hs:focus-within { box-shadow: var(--accent) }
-historySetup | textContent | $(FRAME) .hs input::placeholder { color: var(--muted); opacity: 1 }
-historySetup | textContent | $(FRAME) .hmore { color: var(--muted) }
-historySetup | textContent | $(FRAME) .hmore:hover,$(FRAME) .hmore.open { background: var(--selected); color: var(--text) }
-historySetup | textContent | $(FRAME) .seg span { border: 0; color: var(--text) }
-historySetup | textContent | $(FRAME) .seg span:hover { background: var(--selected) }
-historySetup | textContent | $(FRAME) .seg span.on { background: var(--accent); color: var(--on-accent,#fff) }
-historySetup | textContent | $(FRAME) .seg select { border-color: var(--line-strong,var(--line)); background: var(--bg) }
-historySetup | textContent | $(FRAME) .grp,$(FRAME) .grp.wg { color: var(--muted) }
-historySetup | textContent | $(FRAME) .it { border-top: 0; border-bottom: var(--line,rgba(141,145,165,0.14)) }
+historySetup | textContent | $(FRAME) .st { color: var(--muted) }
+historySetup | textContent | $(FRAME) .st .bar { background: var(--line,rgba(141,145,165,0.2)) }
+historySetup | textContent | $(FRAME) .st .bar i { background: var(--ok) }
+historySetup | textContent | $(FRAME) .grp.gn { color: var(--muted) }
+historySetup | textContent | $(FRAME) .msg { color: var(--muted) }
+historySetup | textContent | $(FRAME) .msg.bad { color: var(--danger) }
 historySetup | textContent | $(FRAME) .it:hover,$(FRAME) .it.sel,$(FRAME) .it.ctx { background: var(--selected) }
-historySetup | textContent | $(FRAME) .t1 .live.out { color: var(--text) }
-historySetup | textContent | $(FRAME) .wst.s-stale { color: var(--muted) }
+historySetup | textContent | $(FRAME) .it.sel { box-shadow: var(--muted) }
+historySetup | textContent | $(FRAME) .t2 { color: var(--muted) }
 historySetup | textContent | $(FRAME) .t2 > span + span::before { color: var(--muted) }
-historySetup | textContent | $(FRAME) .b-agy,$(FRAME) .b-grok { color: var(--agent,var(--muted)) }
-historySetup | textContent | $(FRAME) .btn { border-color: var(--line-strong,var(--line)); background: none }
-historySetup | textContent | $(FRAME) .btn:hover { background: var(--hover) }
-historySetup | textContent | $(FRAME) .btn.pri { background: var(--accent); border-color: var(--accent) }
-historySetup | textContent | $(FRAME) .btn.red { background: var(--danger); border-color: var(--danger) }
-historySetup | textContent | $(FRAME) .det { border: 0; background: none }
+historySetup | textContent | $(FRAME) .wst.s-wait { color: var(--warn) }
+historySetup | textContent | $(FRAME) :is(.wst.s-next,.live:not(.out)),$(FRAME) .wst.s-next .k-sign { color: var(--ok) }
+historySetup | textContent | $(FRAME) .live.out { color: var(--text) }
+historySetup | textContent | html[data-mode="light"] #plugin-history-panel .t2 > :is(.wst.s-wait,.wst.s-next,.live) { color: var(--text) }
+historySetup | textContent | $(FRAME) .hit { color: var(--muted) }
+historySetup | textContent | $(FRAME) .hit mark { background: none; color: var(--text) }
 historySetup | textContent | $(FRAME) .det .k { color: var(--muted) }
+historySetup | textContent | $(FRAME) .det .turn { color: var(--muted) }
+historySetup | textContent | $(FRAME) .det .turn b { color: var(--text) }
 historySetup | textContent | $(FRAME) .det .kv.fb > .v { color: var(--muted) }
-historySetup | textContent | $(FRAME) .more { border-top: 0 }
+historySetup | textContent | $(FRAME) .det .why { color: var(--warn) }
+historySetup | textContent | html[data-mode="light"] #plugin-history-panel .det .why { color: var(--text) }
+historySetup | textContent | $(FRAME) .menu { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.45) }
+historySetup | textContent | $(FRAME) .menu div:hover { background: var(--selected) }
+historySetup | textContent | $(FRAME) .menu div[aria-disabled="true"] { opacity: 0.45; background: none }
+historySetup | textContent | $(FRAME) .menu hr { border: 0; border-top: var(--line,rgba(141,145,165,0.2)) }
+historySetup | textContent | $(FRAME) .menu .red { color: var(--danger,#e5534b) }
+historySetup | textContent | $(FRAME) .toast { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)) }
 historySetup | textContent | $(FRAME) .shade { background: rgba(0,0,0,0.45) }
+historySetup | textContent | $(FRAME) .modal { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.55) }
+historySetup | textContent | $(FRAME) .modal .w { color: var(--muted) }
+historySetup | textContent | $(FRAME) .modal .why { color: var(--danger,#e5534b) }
+historySetup | textContent | $(FRAME) .modal input[type="date"] { color-scheme: dark light }
 historySetup | textContent | #right > :not([hidden]) ~ #plugin-history-panel:not([hidden]) { border-top: var(--line,rgba(141,145,165,0.14)) }
 historySetup | textContent | #plugin-history-handoff { color: var(--text) }
 historySetup | textContent | #plugin-history-handoff .shade { background: rgba(0,0,0,0.45) }
-historySetup | textContent | #plugin-history-handoff .box { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.55) }
+historySetup | textContent | #plugin-history-handoff .box { outline: 0; background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.55) }
 historySetup | textContent | #plugin-history-handoff .w { color: var(--muted) }
 historySetup | textContent | #plugin-history-handoff label { color: var(--muted) }
-historySetup | textContent | #plugin-history-handoff select,#plugin-history-handoff textarea { background: var(--input,var(--bg,#1e1f26)); color: var(--text); border: var(--line,rgba(141,145,165,0.25)) }
-historySetup | textContent | #plugin-history-handoff select:focus,#plugin-history-handoff textarea:focus { border-color: var(--accent); outline: none }
 historySetup | textContent | #plugin-history-handoff .warn { border: var(--warn,#d29922); color: var(--warn,#d29922) }
+historySetup | textContent | html[data-mode="light"] #plugin-history-handoff .warn { color: var(--text) }
 historySetup | textContent | #plugin-history-handoff .why { color: var(--danger,#e5534b) }
-historySetup | textContent | #plugin-history-handoff .btn { border: var(--line,rgba(141,145,165,0.25)); color: var(--text); background: var(--hover) }
-historySetup | textContent | #plugin-history-handoff .btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent,#fff) }
-historySetup | textContent | #plugin-history-handoff .btn[aria-disabled="true"] { opacity: 0.45 }
 historySetup | cssText | color: var(--muted)
 historySetup | cssText | border-top: rgba(var(--muted-rgb),.14)
 historySetup | innerHTML | background: var(--wait-badge)

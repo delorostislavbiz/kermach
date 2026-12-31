@@ -1780,7 +1780,7 @@
   "{n} разговора ждут внимания",
   "{n} разговоров ждут внимания"
  ],
- "history.groupCount": "{name} · {n}",
+ "history.groupCount": "{name}, {n}",
  "history.found": "Найдено {n} · по совпадению",
  "history.showMore": "Показать ещё",
  "history.copied": "Скопировано",
