@@ -476,7 +476,7 @@ roadmapView.css = `
   #plugin-roadmap-panel .bv .go .gob:has(+ .arr) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
   #plugin-roadmap-panel .bv .gob.arr { border-left-color: color-mix(in srgb, var(--on-accent) 30%, transparent); border-top-left-radius: 0; border-bottom-left-radius: 0; }
   #plugin-roadmap-panel .bv .gob.dots { color: var(--muted); }
-  #plugin-roadmap-panel .bv .menu2 { position: absolute; z-index: 6; top: calc(100% + 4px); right: 0; box-sizing: border-box; width: min(20rem, calc(100cqw - 24px)); padding: 6px; background: var(--menu); border: 1px solid var(--line-strong); border-radius: var(--corner, 10px); box-shadow: var(--shadow-pop); }
+  #plugin-roadmap-panel .bv .menu2 { position: absolute; z-index: 6; top: calc(100% + 4px); right: 0; box-sizing: border-box; width: min(20rem, calc(100cqw - 36px)); padding: 6px; background: var(--menu); border: 1px solid var(--line-strong); border-radius: var(--corner, 10px); box-shadow: var(--shadow-pop); }
   #plugin-roadmap-panel .bv .mi { display: block; width: 100%; padding: 6px 10px; border: 0; border-radius: var(--corner, 6px); background: transparent; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; }
   #plugin-roadmap-panel .bv .mi b { display: block; font-weight: 600; }
   #plugin-roadmap-panel .bv .mi span { display: block; margin-top: 1px; color: var(--muted); font-size: 0.8125rem; line-height: 1.125rem; }
