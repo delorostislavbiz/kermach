@@ -223,8 +223,10 @@ function roadmapView(kit) {
   const phaseNarrow = (f, g, byId, on) => {
     const cards = f.cards.map((/** @type {string} */ id) => byId.get(id)).filter(Boolean);
     const nsel = nselOf(f);
+    // Without the buttons to start, the one button that is left stands beside the facts and not in a line of its own.
+    const start = on ? startButtons(f, g, cards, nsel) : '';
     return `<div class="phase${on ? ' on' : ''}" data-phase="${esc(f.id)}"><div class="ph fold" data-fold="${esc(f.id)}">${chevron(on)}<span class="n" title="${esc(phaseName(f))}">${esc(phaseName(f))}</span>${marks(f, g, !on)}<span class="c">${count(f, g)}</span></div>`
-      + `${on ? `<div class="ph sub"><div class="fx" data-ophase="${esc(f.id)}" title="${esc(T('fz.openTitle', 'Open the phase: goal, readiness criteria, health'))}">${facts(f, g, nsel)}</div><div class="gos">${startButtons(f, g, cards, nsel)}${moreButton(f)}</div></div>${phaseBody(f, g, byId)}` : alarms(f)}</div>`;
+      + `${on ? `<div class="ph sub${start ? '' : ' one'}"><div class="fx" data-ophase="${esc(f.id)}" title="${esc(T('fz.openTitle', 'Open the phase: goal, readiness criteria, health'))}">${facts(f, g, nsel)}</div><div class="gos">${start}${moreButton(f)}</div></div>${phaseBody(f, g, byId)}` : alarms(f)}</div>`;
   };
   const count = (/** @type {any} */ f, /** @type {any} */ g) => (phDone(f) && g.done.length === f.cards.length ? sign('ready') : `${g.done.length} / ${f.cards.length}`);
   /** Marks of a phase that is not open: somebody waits for the person, somebody works, a wave or a check asks for a decision. @param {any} f @param {any} g @param {boolean} on */
@@ -535,6 +537,9 @@ roadmapView.css = `
   #plugin-roadmap-panel .bv .ph.sub .gos { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
   #plugin-roadmap-panel .bv .ph.sub .gos .go:first-child:not(:last-child) .menu2 { left: 0; right: auto; }
   #plugin-roadmap-panel .bv .ph.sub .gos .go:only-child { margin-left: auto; }
+  #plugin-roadmap-panel .bv .ph.sub.one { flex-flow: row wrap; align-items: center; }
+  #plugin-roadmap-panel .bv .ph.sub.one .fx { flex: 1 1 8.75rem; }
+  #plugin-roadmap-panel .bv .ph.sub.one .gos { margin-left: auto; }
   #plugin-roadmap-panel .bv:not(.wide) .pbar, #plugin-roadmap-panel .bv:not(.wide) .phase .why, #plugin-roadmap-panel .bv:not(.wide) .phase .wnote, #plugin-roadmap-panel .bv:not(.wide) .phase .wave { margin-left: 16px; margin-right: 16px; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .tt { flex-direction: column; gap: 0; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .qs { flex: 0 0 auto; }
