@@ -652,6 +652,9 @@ function redoBlocks(body) {
 /** A rework waiting to run; null if none. @param {Job} j */
 const redoPending = (j) => { const b = redoBlocks(j.body); const last = b[b.length - 1]; return last && !last.done ? last : null; };
 
+/** The number of a conversation, as the program makes it; a rework takes only such a one. @param {string} s */
+const isTalk = (s) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
+
 /** Why the job cannot be reworked; '' means it can. here is false for a job that did not run on this computer: its folder is not asked for. @param {Job} j @param {boolean} [here] */
 function redoBlocked(j, here = true) {
   const h = j.head;
@@ -661,6 +664,7 @@ function redoBlocked(j, here = true) {
   if (h.decision) return `${j.id}: правки уже ${h.decision === 'принято' ? 'приняты' : 'отклонены'}, копии нет — заведите новое задание`;
   if (!h.copy || (here && !folder.there(h.copy, path.dirname(j.file)))) return `${j.id}: копии задания нет${h.copy ? ` (${h.copy})` : ''} — дорабатывать нечего`;
   if (!h.session) return `${j.id}: разговора прошлого запуска нет — доработка продолжает его`;
+  if (!isTalk(h.session)) return `${j.id}: в файле задания не номер разговора — заведите новое задание`;
   return '';
 }
 
@@ -813,7 +817,9 @@ async function run(dir, id, opt) {
   const mine = h.pid === String(process.pid);
   if (!mine && running(h)) throw new Error(busyText(id, h));
   const redo = opt.redo ? redoPending(j) : null;
-  const other = opt.dataDir ? origin.refusal(dir, opt.dataDir, j) : '';
+  const other = (opt.dataDir ? origin.refusal(dir, opt.dataDir, j) : '')
+    || (opt.redo && h.session && !isTalk(h.session) ? `${id}: в файле задания не номер разговора — заведите новое задание` : '')
+    || (opt.redo && opt.dataDir ? origin.otherTalk(dir, opt.dataDir, j) : '');
   const at = other ? null : await folder.find(dir, id, h.copy, h.branch);
   if (opt.redo || other || (at && at.is === 'unknown')) {
     // The bridge already wrote "running" with its own pid and checked the state before that (redoAdd); here we check the copy, the conversation, the remarks.
@@ -1176,7 +1182,8 @@ function balance(gs, entries, now) {
 
 /**
  * The "Use up the remainder" decision for now. A pure function: the clock, the journal, the flag and the jobs are inputs.
- * @param {{ nearest: any, jobs: Job[], days?: number, reserve?: number, flag?: boolean, alive?: (pid: string) => boolean }} o
+ * mine: the job may start by itself (origin.queued); the others wait for the person.
+ * @param {{ nearest: any, jobs: Job[], mine: (j: Job) => boolean, days?: number, reserve?: number, flag?: boolean, alive?: (pid: string) => boolean }} o
  * @returns {{ act: 'run' | 'wait' | 'idle' | 'done', reason: string, job?: Job, low?: boolean }}
  *   run means start job; wait means a job is running or the load flag is set; idle means not the time (outside the window, no grants); done means "Use up" finished (low means the remainder reached the reserve)
  */
@@ -1191,8 +1198,9 @@ function plan(o) {
   const going = o.jobs.find((j) => !j.error && j.head.status === 'идёт' && isAlive(j.head.pid));
   if (going) return { act: 'wait', reason: `идёт ${going.id}` };
   if (o.flag) return { act: 'wait', reason: `флаг нагрузки ${LOAD_FLAG} — пауза` };
-  const job = o.jobs.find((j) => !j.error && j.head.status === 'в очереди');
-  if (!job) return { act: 'done', reason: `очередь пуста, остаток $${n.left}` };
+  const inQueue = o.jobs.filter((j) => !j.error && j.head.status === 'в очереди');
+  const job = inQueue.find(o.mine);
+  if (!job) return { act: 'done', reason: inQueue.length ? `ждут вашего нажатия «Запустить»: ${inQueue.map((j) => j.id).join(', ')}; остаток $${n.left}` : `очередь пуста, остаток $${n.left}` };
   return { act: 'run', job, reason: `остаток $${n.left} выше запаса $${reserve}, до ${n.expires} ${n.days} дн.` };
 }
 
@@ -1280,6 +1288,14 @@ function dict(lang) {
   } catch { return null; }
 }
 
+/** The runner is started by the program, not by an agent: the marks of a tab the program itself was started from are not for it (caller.js). */
+function runnerEnv() {
+  /** @type {NodeJS.ProcessEnv} */
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+  for (const k of ['CARD', 'AUTOMATION']) { delete env[`KERMACH_${k}`]; delete env[`TERMINALUS_${k}`]; }
+  return env;
+}
+
 /**
  * Run kermach credits run|retry cN as a separate process without a console window; the window does not wait for it.
  * @param {string} dir @param {string} cmd @param {string} id @returns {number}
@@ -1287,7 +1303,7 @@ function dict(lang) {
 function spawnRunner(dir, cmd, id) {
   const { spawn } = require('child_process');
   const c = spawn(process.execPath, [path.join(__dirname, '..', '..', 'dist', 'bin', 'kermach.cjs'), 'credits', cmd, ...(id ? [id] : [])],
-    { cwd: dir, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, detached: true, stdio: 'ignore' });
+    { cwd: dir, env: runnerEnv(), windowsHide: true, detached: true, stdio: 'ignore' });
   c.on('error', () => { /* the launch failed: the header stays "queued" and the window will show it */ });
   c.unref();
   return c.pid || 0;
@@ -1321,7 +1337,7 @@ function killTree(pid) {
   }
   const { execFile } = require('child_process');
   return new Promise((resolve) => {
-    try { execFile('taskkill', ['/T', '/F', '/PID', String(pid)], { windowsHide: true, timeout: 15000 }, () => resolve()); } catch { resolve(); }
+    try { execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(pid)], { windowsHide: true, timeout: 15000 }, () => resolve()); } catch { resolve(); }
   });
 }
 
@@ -1546,7 +1562,7 @@ function make(ctx) {
     const n = b.nearest;
     if (n && n.left <= st.reserve) tell(n.expires, 'low', `Кредиты: остаток $${n.left} дошёл до запаса $${st.reserve} (начисление до ${n.expires})`);
     if (!st.topup) return { act: 'off', reason: '«Добрать остаток» выключен', nearest: n };
-    const p = plan({ nearest: n, jobs: read(dir), days: st.days, reserve: st.reserve, flag: loadFlag(dir) });
+    const p = plan({ nearest: n, jobs: read(dir), mine: (j) => origin.queued(dir, dataDir, j), days: st.days, reserve: st.reserve, flag: loadFlag(dir) });
     /** @type {any} */
     const out = { act: p.act, reason: p.reason, nearest: n };
     if (p.act === 'run' && p.job) {
@@ -1586,7 +1602,7 @@ function make(ctx) {
       let packs = [];
       try { packs = batch.view(dir, dataDir, now()); } catch (e) { say(`пачки: ${e instanceof Error ? e.message : e}`); }
       const was = former(dir, dataDir);
-      return { jobs: read(dir).map((j) => view(j, !j.error && origin.known(dir, dataDir, j))), spent, grants: grants(dataDir), balance: balanceNow(dataDir, now()), settings: settings(dir, dataDir), now: now(), packs, ...(was.length ? { former: was } : {}) };
+      return { jobs: read(dir).map((j) => ({ ...view(j, !j.error && origin.known(dir, dataDir, j)), ...(!j.error && j.head.status === 'в очереди' && !origin.queued(dir, dataDir, j) ? { waits: true } : {}) })), spent, grants: grants(dataDir), balance: balanceNow(dataDir, now()), settings: settings(dir, dataDir), now: now(), packs, ...(was.length ? { former: was } : {}) };
     },
     /** The whole queue one job at a time from top to bottom, as a separate process kermach credits run (without an id). */
     async runQueue() {
@@ -1624,8 +1640,11 @@ function make(ctx) {
     /** @param {{ title: string, text?: string, kind?: string, model?: string, effort?: string, check?: string }} f */
     add(f) {
       const kind = f.kind && KINDS.includes(f.kind) ? f.kind : '';
-      return { id: add(dir, { title: String(f.title || '').trim(), body: String(f.text || ''), kind: kind || undefined, model: f.model || undefined,
-        effort: f.effort || undefined, check: f.check || undefined, allow: [] }) };
+      const id = add(dir, { title: String(f.title || '').trim(), body: String(f.text || ''), kind: kind || undefined, model: f.model || undefined,
+        effort: f.effort || undefined, check: f.check || undefined, allow: [] });
+      // Not kept: the job stays, and it waits for "Run".
+      try { origin.send(dir, dataDir, get(dir, id)); } catch (e) { say(`${id}: запись о задании не сохранена: ${e instanceof Error ? e.message : e}`); }
+      return { id };
     },
     /** "Run" and "Run again"; after a failed or crashed rework, its repeat (t1842). @param {string} id */
     async run(id) {

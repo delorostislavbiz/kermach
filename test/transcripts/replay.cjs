@@ -61,7 +61,8 @@
 //       the text there, is refused. declare-texts.cjs writes both for a dictionary. And the other way,
 //       "remove": { "field", "keys": [...] } (D-090): these keys are gone; one the baseline has not is refused. Or [{ "id": "D-0xx",
 //       "session", "size": ["term:list", …] }] (D-094): the size of a terminal in these calls of the project windows is not compared
-//       (page-size.cjs); one that finds no size in the baseline is refused. "pages": "next" in an entry is a note: the
+//       (page-size.cjs); one that finds no size in the baseline is refused. Or [{ "id": "D-0xx", "session", "gitFirst": [<args>] }]
+//       (D-105): every call of git in that session has these arguments first (git-first.cjs). "pages": "next" in an entry is a note: the
 //       difference is of the new pages, not of main. A divergence is visible here, never made by editing a baseline.
 //   test/transcripts/folded.json — [{ "ch": "<sync ch>", "field" }]: the sync read of the legacy page
 //       and the field of the new page's settings:first it is compared with (next-pages.cjs fold).
@@ -81,6 +82,7 @@ const { normalize, TIME, WIN_PATH } = require('./normalize.cjs');
 const { meaning, limitsLists, MAIN_CONN } = require('./meaning.cjs');
 const { isNext, twinNames, twinProblems, fold, TWINS } = require('./next-pages.cjs');
 const { withoutSizes, isSize } = require('./page-size.cjs');
+const { withGitFirst, isGitFirst } = require('./git-first.cjs');
 
 const HERE = __dirname;
 const WORKTREE = path.join(HERE, '..', '..');
@@ -257,7 +259,7 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
     if (
       !/^D-\d{3}$/.test(String(d.id)) ||
       typeof d.session !== 'string' ||
-      !(isSize(d) || ('steps' in d ? severalSteps(d) : typeof d.step === 'string'))
+      !(isSize(d) || isGitFirst(d) || ('steps' in d ? severalSteps(d) : typeof d.step === 'string'))
     )
       throw new Error(`divergences.json: an entry without id, session and step: ${JSON.stringify(d).slice(0, 200)}`);
     if ('pages' in d && d.pages !== 'next')
@@ -266,8 +268,8 @@ function adjusted(session, records, moved = readJson('moved.json'), all = readJs
   // Every entry's files are read, also of the other sessions: a name that leads nowhere is refused in any run.
   const filled = (o) => (o && 'answer' in o ? { ...o, answer: withFiles(o.answer) } : o);
   const divs = all
-    // The sizes are left out of both sides at once (withoutSizes).
-    .filter((d) => !isSize(d))
+    // The sizes are left out of both sides at once (withoutSizes), and the calls of git are written anew after this (withGitFirst).
+    .filter((d) => !isSize(d) && !isGitFirst(d))
     .map((d) => (d.add?.k === 'ipc' ? { ...filled(d), add: filled(d.add) } : filled(d)));
   const adds = divs.filter((d) => d.session === session && d.add);
   const drops = divs.filter((d) => d.session === session && d.drop);
@@ -726,7 +728,14 @@ async function main() {
       continue;
     }
     const onNext = twin ? isNext : () => false;
-    const sizes = twin ? withoutSizes(name, base, records, readJson('divergences.json')) : { base, now: records };
+    const sizes = twin
+      ? withoutSizes(
+          name,
+          withGitFirst(name, base, readJson('divergences.json')),
+          records,
+          readJson('divergences.json'),
+        )
+      : { base, now: records };
     const sides = twin ? fold(sizes.base, sizes.now, readJson('folded.json'), onNext) : sizes;
     const baseline = meaning(sides.base, onNext);
     const mine = meaning(sides.now, onNext);

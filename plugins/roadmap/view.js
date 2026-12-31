@@ -84,6 +84,8 @@ function place(c, opens, x) {
   const stands = it && it.run ? it.st : '';
 
   if (c.status === 'готово' && !c.grading) return ['done', { id: c.id }];
+  // It was finished elsewhere: its command goes only when the person says so.
+  if (c.status === 'готово' && (c.chk === 'press' || c.chk === 'ask')) return ['wait', { id: c.id, why: c.chk, act: 'open' }];
   if (c.status === 'готово' || c.status === 'на проверке') return ['work', { id: c.id, why: 'check', ...go, ...(grades.has(c.id) ? at(grades.get(c.id).since) : started) }];
   if (c.status === 'на ревью') return ['work', { id: c.id, why: 'review', ...go, ...started }];
   if (c.status === 'ждёт ответа') {

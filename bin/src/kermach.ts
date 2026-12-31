@@ -1611,7 +1611,9 @@ function noteLines(board: any, b: any, all: boolean, whole: boolean = false): st
 function question(c: any) {
   const line = String(c.body || '')
     .split('\n')
-    .find((l) => /^Вопрос/.test(l));
+    .find((l) => l.startsWith('Вопрос'));
+  if (c.press === 'ask') return 'команда проверки ждёт вашего согласия в карте, в окне «Роадмапа»';
+  if (c.press) return 'команда проверки ждёт кнопки «Проверить» в карте, в окне «Роадмапа»';
   return cut((line || c.fields.done || c.title).replace(/^Вопрос[^:]*:\s*/, ''), 110);
 }
 
@@ -1629,10 +1631,24 @@ function review(b: any, f: any) {
 }
 
 /** "Done" whose check command has not passed yet is not done: the counts take such a card as one being checked. Its file does not change. */
-function withoutHeld(b: any, project: string) {
+async function withoutHeld(b: any, project: string) {
   const rule = require('../../plugins/roadmap/check-close.js');
   const home = copyMain(project) || project;
-  for (const c of b.cards) if (rule.held(roadmapDataDir(), home, c)) c.status = 'на проверке';
+  const recs = require('../../plugins/roadmap/accept.js').recsOf(home, roadmapDataDir());
+  let told: any = null;
+  for (const c of b.cards) {
+    if (!rule.held(roadmapDataDir(), home, c)) continue;
+    let here = rule.isHere(roadmapDataDir(), home, c) || rule.tabHere(recs, c.id, told);
+    // The daemon is asked once, and only for a card that is known by its launch record.
+    if (here === null && !told) {
+      const asked = Date.now();
+      told = { list: { tabs: await tabsNow(home) }, asked };
+      here = rule.tabHere(recs, c.id, told);
+    }
+    // It was finished elsewhere: the person starts its check in the window. While the tabs are not known the window waits too.
+    c.press = here === false ? rule.waitsFor(roadmapDataDir(), home, c) : '';
+    c.status = c.press ? 'ждёт ответа' : 'на проверке';
+  }
   return b;
 }
 
@@ -1650,6 +1666,7 @@ async function tabsNow(project: string): Promise<any[] | null> {
         kind: String((s.meta && s.meta.kind) || 'shell'),
         state: String(s.state || ''),
         ownTitle: String(s.title || ''),
+        ...(s.alive === false ? { alive: false } : {}),
       }));
   } catch {
     return null;
@@ -1958,7 +1975,7 @@ function notesAllow(project: string, ref: string, off: boolean) {
   const m = /^---(\r?\n)([\s\S]*?)\r?\n---/.exec(text);
   if (!m) return die(`roadmap note allow: у карты ${ref} нет шапки между строками ---`, 4);
   const eol = m[1];
-  const head = m[2].split(/\r?\n/).filter((l) => !/^notes:/.test(l));
+  const head = m[2].split(/\r?\n/).filter((l) => !l.startsWith('notes:'));
   if (!off) head.push('notes: да');
   const next = `---${eol}${head.join(eol)}${eol}---${text.slice(m[0].length)}`;
   const f = notesAllowFile();
@@ -2110,7 +2127,7 @@ function statsRow(
   const tries = Number.isInteger(n) && n >= 1 ? n : 0;
   const ch = String((c.extra && c.extra.checked) || '');
   const round = Number((/круг (\d+)/.exec(ch) || [])[1] || 0);
-  const back = round > 1 || /^нужна доработка/.test(ch.trim());
+  const back = round > 1 || ch.trim().startsWith('нужна доработка');
   return { kind: String(c.kind || '').trim() || 'сделать', agent, pick, tries, back, first: tries === 1 && !back };
 }
 
@@ -2285,7 +2302,7 @@ async function roadmap(o: any) {
   if (o.start) return roadmapWindow('start', project, o);
   if (o.wave) return roadmapWindow('wave', project, o);
   if (o.status) {
-    const lines = statusLines(withoutHeld(board.read(project), project), project, o.phase);
+    const lines = statusLines(await withoutHeld(board.read(project), project), project, o.phase);
     // t1682: the load flag goes on the second line so that it is not lost when the output is folded to MAX_LINES: without it the "in progress: none" line explains nothing while the flag is up.
     const flag = flagNote(project, 'status');
     if (flag) lines.splice(1, 0, flag);
@@ -2308,7 +2325,7 @@ async function roadmap(o: any) {
     return;
   }
   if (o.stats) {
-    const b = withoutHeld(board.read(project), project);
+    const b = await withoutHeld(board.read(project), project);
     if (o.phase && !b.phases.some((f: any) => f.id === o.phase))
       return die(`roadmap stats: фазы ${o.phase} на доске нет`, 4);
     const size = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'size.js'));
@@ -2691,7 +2708,11 @@ async function roadmap(o: any) {
       note = v.note;
     }
     const accept = (closed: string) => {
-      if (verdict) for (const p of new Set([home, project])) rule.accept(results, p, checked, closed, verdict.by);
+      if (!verdict) return;
+      for (const p of new Set([home, project])) {
+        rule.accept(results, p, checked, closed, verdict.by);
+        rule.closedHere(results, p, { ...checked, closed });
+      }
     };
     // After the check, which goes in the copy: the folder is the project from here on.
     if (at) project = proofsHome(at, board, o);
@@ -2897,7 +2918,7 @@ function print(o: any, r: any) {
             : `${t.active ? '*' : ' '} ${t.n}  ${t.title || '(без заголовка)'} — ${t.url || '(пустая вкладка, адрес не открыт)'}${tags(t)}`,
         );
     }
-  } else if (o.cmd === 'marks' || /^marks-/.test(o.cmd)) {
+  } else if (o.cmd === 'marks' || o.cmd.startsWith('marks-')) {
     // If the project window is closed there is no project name (cli.js knows it only from the window), but the bookmarks are there.
     // add | edit | move (t1960) print what was done, then the whole list, as marks does.
     if (r.say) out.push(`готово: ${r.say}`);

@@ -133,7 +133,8 @@ function onCredits(project) {
 function ungraded(rec) {
   if (!rec || rec.gone) return false;
   const st = rec.grade && rec.grade.st;
-  return st !== 'done' && !(rec.solo && st === 'stop');
+  // wait: it starts only when the person says so.
+  return st !== 'done' && st !== 'wait' && !(rec.solo && st === 'stop');
 }
 
 /** @param {string[]} ids */
@@ -222,6 +223,26 @@ function viewOf(dataDir, project, b, f, held, known) {
   return v.st === 'ok' ? { st: 'due', line: v.line } : { st: 'ask', v };
 }
 
+/**
+ * The check of such a phase starts by itself: every card of it was finished on this computer, or a person here has let it run. Else it waits for the person.
+ * null: it is not known yet.
+ * @param {string} dataDir @param {string} project @param {any} b @param {any} f @param {string} line @param {(id: string) => boolean | null} tabHere the tab of the agent of the card is alive @returns {boolean | null}
+ */
+function starts(dataDir, project, b, f, line, tabHere) {
+  if (((rule.read(dataDir, project).phases || {})[f.id] || {}).go === keyOf(b, f, line)) return true;
+  /** @type {boolean | null} */
+  let out = true;
+  for (const c of cardsOf(b, f)) {
+    if (rule.finishedHere(dataDir, project, c)) continue;
+    const one = tabHere(c.id);
+    if (one === false) return false;
+    if (one === null) out = null;
+  }
+  return out;
+}
+/** A person lets the check run for these phases. @param {string} dataDir @param {string} project @param {any} b @param {any[]} phases @param {string} line */
+const letRun = (dataDir, project, b, phases, line) => change(dataDir, project, (all) => Object.fromEntries(phases.map((f) => [f.id, { ...(all[f.id] || { key: '', st: 'wait', at: board.stamp() }), go: keyOf(b, f, line) }])));
+
 /** The records of phases, on a file read anew; null removes one. @param {string} dataDir @param {string} project @param {(phases: Record<string, PhaseRec>) => Record<string, PhaseRec | null>} fn @param {import('./check-close.js').Whole} [whole] */
 function change(dataDir, project, fn, whole) {
   try {
@@ -237,7 +258,7 @@ function change(dataDir, project, fn, whole) {
 
 /**
  * Looks at the board: a phase that is over gets a record, so that its acceptance without a check is seen later; a phase with an open card
- * loses it, since its next end is another one. The answer: which phases were accepted now without a check that passed.
+ * loses it, since its next end is another one. The answer: which phases were accepted now without a check that passed, by the word given here.
  * @param {string} dataDir @param {string} project @param {any} b @param {(c: any) => boolean} held @param {string} line @returns {string[]}
  */
 function mark(dataDir, project, b, held, line) {
@@ -251,7 +272,8 @@ function mark(dataDir, project, b, held, line) {
     if (f.status === 'готова') {
       if (!r) continue;
       ch[f.id] = null;
-      if (r.st !== 'passed' || r.key !== keyOf(b, f, line)) without.push(f.id);
+      // Only the word given here is written: the phase may have been accepted elsewhere, and other people have its file too.
+      if ((r.st !== 'passed' || r.key !== keyOf(b, f, line)) && r.skip === keyOf(b, f, '')) without.push(f.id);
     } else if (!over(b, f, held)) { if (r) ch[f.id] = null; } else if (!r) ch[f.id] = { key: '', st: 'wait', at: board.stamp() };
   }
   if (Object.keys(ch).length) change(dataDir, project, () => ch);
@@ -268,9 +290,10 @@ const skip = (dataDir, project, b, f) => change(dataDir, project, (phases) => ({
 /**
  * Makes the check if a phase waits for it. One run answers for all phases that are over by then: the command is about the whole project.
  * So a phase that has passed earlier and is not accepted yet gets the new answer too.
+ * starts: whether the check of a phase that is over may start by itself, null: nobody knows, so it waits; without it somebody here has asked for it.
  * again: the phase whose red check is to be made once more; the same files give the same answer without a run, unless the person wants one (force).
  * busy: who is at work; null: nobody knows, so the check waits as if somebody were. met: an agent has been seen at work since the start of the command. main: the main folder of a copy, for its consent and its load flag.
- * @param {{ dataDir: string, project: string, main?: string, read: () => any, held: (c: any) => boolean, busy: (b: any) => string[] | null | Promise<string[] | null>, again?: string, force?: boolean, met?: () => boolean, signal?: AbortSignal,
+ * @param {{ dataDir: string, project: string, main?: string, read: () => any, held: (c: any) => boolean, busy: (b: any) => string[] | null | Promise<string[] | null>, again?: string, force?: boolean, starts?: (b: any, f: any, line: string) => Promise<boolean | null>, met?: () => boolean, signal?: AbortSignal,
  *   onRun?: (line: string) => void, onWait?: (what: 'turn' | 'load') => void, log?: (m: string) => void }} o
  * @returns {Promise<Outcome>} none: no phase waits for it; stopped: it was called off, or the board has changed meanwhile; ids: the phases for which the answer is news
  */
@@ -291,6 +314,12 @@ async function settle(o) {
     });
     if (!due.length) return { st: 'none' };
     if (v.st !== 'ok') return { st: 'ask', v, ids: due.map((/** @type {any} */ x) => x.id) };
+    // One run answers for all of them, so one that may start is enough.
+    if (o.starts && !due.some((/** @type {any} */ x) => x.id === o.again)) {
+      const may = [];
+      for (const x of due) may.push(await o.starts(b, b.phases.find((/** @type {any} */ f) => f.id === x.id), v.line));
+      if (!may.includes(true)) return { st: may.includes(null) ? 'blind' : 'none' };
+    }
     const ids = await o.busy(b);
     if (!ids) return { st: 'blind' };
     return ids.length ? { st: 'busy', ids } : { st: 'go', line: v.line, due };
@@ -467,4 +496,4 @@ async function forAccept(o) {
   return { view: now(), busy: who.work, judged: who.judged, same, blind };
 }
 
-module.exports = { ID, cardOf, standOf, verdictOf, approve, forget, isBad, busyOf, viewOf, standing, mark, skip, isSkipped, skippedHead, settle, note, say, whyOf, refusal, factOf, message, forAccept, change };
+module.exports = { ID, cardOf, standOf, verdictOf, approve, forget, isBad, busyOf, viewOf, starts, letRun, standing, mark, skip, isSkipped, skippedHead, settle, note, say, whyOf, refusal, factOf, message, forAccept, change };

@@ -593,11 +593,13 @@ function start(asked: string) {
       });
       if (asText) {
         if (!st.isFile()) return { error: i18n.t('link.program', 'not launching a program: {t}', { t }) };
-        // Notepad is launched by name, with the path as one argument without a shell: a file name cannot become a command.
+        // Notepad is launched by its full path, with the path as one argument without a shell: a file name cannot become a command.
         const cp = require('child_process');
         const child = MAC
           ? cp.spawn('open', ['-t', t], { stdio: 'ignore' })
-          : cp.spawn('notepad.exe', [t], { stdio: 'ignore' });
+          : cp.spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'notepad.exe'), [t], {
+              stdio: 'ignore',
+            });
         child.on('error', (err: Error) => log(`текстовый редактор не запустился: ${String(err)}`));
         child.unref();
         log(`скрипт на чтение ${by}: ${t}`);

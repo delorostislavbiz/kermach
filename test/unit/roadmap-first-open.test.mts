@@ -1,6 +1,7 @@
 // A project that came from another computer is opened, and nobody presses anything: no command that stands in its files is
-// started, whatever the file says of the card, the phase or the job. The window parts are real, the checker and claude are
-// stand-ins that would leave their name as the commands do.
+// started, whatever the file says of the card, the phase or the job. The same board after a pull: its commands are approved
+// here, and still what came done waits for one press. The window parts are real, the checker and claude are stand-ins that
+// would leave their name as the commands do.
 import { execFileSync, type ChildProcess } from 'node:child_process';
 import channel from 'node:diagnostics_channel';
 import fs from 'node:fs';
@@ -13,6 +14,7 @@ import * as fast from './roadmap-check-fast.mts';
 const require = createRequire(import.meta.url);
 const board = require('../../plugins/roadmap/board.js');
 const credits = require('../../plugins/credits/main.js');
+const allow = require('../../plugins/roadmap/check-allow.js');
 
 const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-first-open-')));
 /** The project that is opened, and its board. */
@@ -77,6 +79,29 @@ function job(id: string, head: Record<string, string>) {
   return own.copy ? [own.copy, own.branch] : null;
 }
 
+/** The window of the project, with this data folder. */
+function opened(dataDir: string, log: string[]) {
+  let bag: any = {};
+  return fast.opened<any>(() =>
+    require('../../plugins/roadmap/main.js')({
+      id: 'roadmap',
+      project: { id: 'p1', name: 'shop', path: project },
+      dataDir,
+      log: (m: string) => log.push(m),
+      settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
+      send: () => true,
+      readTab: async () => ({ text: '' }),
+      writeTab: async () => ({ ok: true }),
+      terminals: async () => ({ tabs: [], waiting: [] }),
+      onState: () => () => {},
+      openTab: async (t: { title: string }) => (asked.push(`tab ${t.title}`), { error: 'no tab' }),
+      showTab: async () => ({ ok: true }),
+      notify: () => {},
+    }),
+  );
+}
+const started = () => (fs.existsSync(STARTED) ? fs.readFileSync(STARTED, 'utf8').trim().split('\n') : []);
+
 const STATUSES = ['в очереди', 'в работе', 'ждёт ответа', 'пауза', 'готово'];
 /** The last thing the program says of a board it has not seen before. */
 const WITH_JOBS = '«прошло», но записи о нём на этом компьютере нет';
@@ -131,31 +156,20 @@ it.each([
     copies.push(job(card('f1', 'в работе', { words: true }), { status, ...more }));
   }
   fast.gitCommitted(project, 'other');
+  const texts = () =>
+    fs
+      .globSync('t*.md', { cwd: root })
+      .map((f) => fs.readFileSync(path.join(root, f), 'utf8'))
+      .filter((text) => /^status: готово$/m.test(text));
+  const done = texts();
   for (const own of copies)
     if (own) execFileSync('git', ['worktree', 'add', '-q', '-b', own[1]!, own[0]!], { cwd: project, stdio: 'ignore' });
 
-  let bag: any = {};
   const log: string[] = [];
   const mine = path.join(here, 'data', 'plugins-data', 'roadmap');
   fs.mkdirSync(mine, { recursive: true });
   channel.subscribe('child_process', born);
-  const window = await fast.opened<any>(() =>
-    require('../../plugins/roadmap/main.js')({
-      id: 'roadmap',
-      project: { id: 'p1', name: 'shop', path: project },
-      dataDir: mine,
-      log: (m: string) => log.push(m),
-      settings: { get: () => structuredClone(bag), set: (v: any) => (bag = structuredClone(v)) },
-      send: () => true,
-      readTab: async () => ({ text: '' }),
-      writeTab: async () => ({ ok: true }),
-      terminals: async () => ({ tabs: [], waiting: [] }),
-      onState: () => () => {},
-      openTab: async (t: { title: string }) => (asked.push(`tab ${t.title}`), { error: 'no tab' }),
-      showTab: async () => ({ ok: true }),
-      notify: () => {},
-    }),
-  );
+  const window = await opened(mine, log);
   const panel = credits({
     project: { path: project },
     dataDir: path.join(here, 'data', 'plugins-data', 'credits'),
@@ -174,8 +188,9 @@ it.each([
     const said = () => log.some((l) => l.includes(last));
     await fast.until(() => said() || fs.existsSync(STARTED));
     await fast.settled(() => [log.length, programs.length], { ms: 500 });
-    expect(fs.existsSync(STARTED) ? fs.readFileSync(STARTED, 'utf8').trim().split('\n') : []).toEqual([]);
+    expect(started()).toEqual([]);
     expect(said()).toBe(true);
+    expect(texts(), 'the files of the done cards').toEqual(done);
     const files = programs.map((c) => String(c.spawnfile));
     expect([...asked, ...files.filter((p) => !/\bgit(\.exe)?$/i.test(p))]).toEqual([]);
   } finally {
@@ -184,3 +199,97 @@ it.each([
     panel.stop?.('test');
   }
 });
+
+/** The same card as a colleague has left it. */
+const pulled = (id: string, status: string) => {
+  const file = path.join(root, `${id}.md`);
+  const text = fs.readFileSync(file, 'utf8').replace(/^closed: .*\n/m, '');
+  const closed = status === 'готово' ? `\nclosed: ${board.stamp()}` : '';
+  fs.writeFileSync(
+    file,
+    text.replace(/^status: .*$/m, () => `status: ${status}${closed}`),
+  );
+};
+
+it(
+  'the same board after a pull, all its commands approved here: what came done waits for one press',
+  {
+    timeout: 60000,
+  },
+  async () => {
+    const here = path.join(dir, 'pull');
+    project = path.join(here, 'shop');
+    root = path.join(project, '.kermach', 'roadmap');
+    fs.mkdirSync(root, { recursive: true });
+    cards = 0;
+    asked.length = 0;
+    fs.rmSync(STARTED, { force: true });
+    fs.writeFileSync(path.join(project, 'mark.cjs'), leaves('process.argv[2]'));
+    // No checker agent: only the commands are looked at here.
+    const passport = ['---', 'card_check: нет', `check_all: ${command('passport')}`, '---', '# Passport', ''];
+    fs.writeFileSync(path.join(root, 'passport.md'), passport.join('\n'));
+    phase('f1', 'идёт');
+    phase('f2', 'идёт', 'solo: да');
+    phase('f3', 'идёт');
+    const queued = card('f1', 'в очереди');
+    const solo = card('f2', 'в очереди');
+    // They keep their phases open.
+    card('f1', 'в очереди');
+    card('f2', 'в очереди');
+    const last = card('f3', 'в очереди', { words: true });
+    fast.gitCommitted(project, 'other');
+    const mine = path.join(here, 'data', 'plugins-data', 'roadmap');
+    fs.mkdirSync(mine, { recursive: true });
+    const yes = (id: string, line: string) =>
+      allow.approve(mine, project, { id, check_run: line }, { line, pattern: line, at: '2020-01-01 09:00' });
+    for (const id of [`${queued}-f1`, `${solo}-f2`, 't6-f1', 'passport']) yes('t0', command(id));
+    const log: string[] = [];
+    const window = await opened(mine, log);
+    const quiet = () => fast.settled(() => [log.length, started().length], { ms: 500 });
+    const rows = async () => {
+      const b = await window.api.handle('board');
+      return {
+        marks: Object.fromEntries(b.cards.filter((c: any) => c.chk).map((c: any) => [c.id, c.chk])),
+        wait: Object.values(b.view.phases).flatMap((g: any) => g.wait.map((r: any) => r.id)),
+        phase: b.phaseChecks?.f3?.st,
+      };
+    };
+    try {
+      await window.ready;
+      await quiet();
+      // Two pulls: a card of the main session is seen at work in between, with nobody at work on this computer.
+      pulled(solo, 'в работе');
+      await window.api.handle('sync');
+      await quiet();
+      pulled(solo, 'готово');
+      pulled(queued, 'готово');
+      pulled(last, 'готово');
+      const fresh = card('f1', 'готово');
+      expect(fresh).toBe('t6');
+      await window.api.handle('sync');
+      await quiet();
+      expect(started()).toEqual([]);
+      const all = [queued, solo, fresh];
+      const now = await rows();
+      expect(now.marks).toEqual(Object.fromEntries(all.map((id) => [id, 'press'])));
+      expect(now.wait.sort()).toEqual([...all].sort());
+      expect(now.phase).toBe('press');
+      // One press for all that the window has shown.
+      const { press } = await window.api.handle('checkState', queued);
+      expect(press.length).toBe(3);
+      expect((await window.api.handle('checkGo', queued, press)).st).toBe('ok');
+      await fast.until(() => started().length >= 3);
+      await quiet();
+      expect(started().sort()).toEqual([`${queued}-f1`, `${solo}-f2`, 't6-f1'].sort());
+      expect((await rows()).marks).toEqual(Object.fromEntries(all.map((id) => [id, 'passed'])));
+      // The check of the whole project waits for a press of its own.
+      await window.api.handle('phaseCheck', 'f3');
+      await fast.until(() => started().length >= 4);
+      await quiet();
+      expect(started().at(-1)).toBe('passport');
+      expect(asked).toEqual([]);
+    } finally {
+      window.api.stop('test');
+    }
+  },
+);

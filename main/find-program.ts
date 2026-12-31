@@ -26,14 +26,20 @@ export function cmdExe(env: NodeJS.ProcessEnv = process.env): string {
 
 let gitFound: Found | null = null;
 
+/** What every call of git says first (D-105). */
+const GIT_PRE = ['-c', 'core.fsmonitor=false'];
+
 /**
  * git by full path, once per process (t1280): execFile('git') with the project's cwd on Windows would run a git.exe or git.cmd from the project folder.
  * If not found, not the short name either (t1281): for a person without Git it would also find a fake in the project folder. A path inside the
  * program's own file cannot exist, so the launch fails with ENOENT, as before without Git. A miss is not remembered: once Git is installed, it will be found.
  */
 export function gitExe(): Found {
-  if (!gitFound) gitFound = findProgram('git');
-  return gitFound || { file: path.join(process.execPath, 'git'), pre: [] };
+  if (!gitFound) {
+    const g = findProgram('git');
+    if (g) gitFound = { file: g.file, pre: [...g.pre, ...GIT_PRE] };
+  }
+  return gitFound || { file: path.join(process.execPath, 'git'), pre: GIT_PRE };
 }
 
 /**

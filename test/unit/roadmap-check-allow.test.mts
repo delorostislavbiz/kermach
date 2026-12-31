@@ -123,10 +123,12 @@ function start(lines: Lines, o: { dir?: string; name?: string; solo?: boolean } 
         fs.readdirSync(folder).find((n) => n.endsWith('.json'))!,
       );
     },
-    /** Looks at the board until the line of the card is kept; of a card that is done, only after its command has run. */
+    /** Looks at the board until the line of the card is kept; of a card that is done, only after its command has run: the person lets it run. */
     kept: async (id: string) => {
       const look = async () => {
         await p.handle('sync');
+        const { press } = await p.state(id);
+        if (press) await p.handle('checkGo', id, press);
         return JSON.parse(fs.readFileSync(p.store(), 'utf8')).lines;
       };
       await expect.poll(look, { timeout: 30000 }).toHaveProperty(id);
@@ -790,6 +792,24 @@ const form = () => {
     },
   };
 };
+
+describe('the row of the check of the whole project on the board', () => {
+  const row = (s: any) => {
+    const page: any = { I18n };
+    vm.runInNewContext(fs.readFileSync(FORM, 'utf8'), { window: page });
+    return page.kermachCheckForm.phase({ esc: (x: unknown) => String(x) }).row(s, 'f3');
+  };
+  it('a check that waits for the person has its button in the row, with the phase it is for', () => {
+    expect(row({ st: 'press' })).toMatch(/<button[^>]* data-phcheck="f3">/);
+  });
+  it('no other state has the button, and a passed check has no row', () => {
+    for (const st of ['due', 'ask', 'failed', 'timeout', 'load', 'blind', 'start']) {
+      expect(row({ st })).toContain('class="wnote"');
+      expect(row({ st })).not.toContain('<button');
+    }
+    expect(row({ st: 'passed' })).toBe('');
+  });
+});
 
 describe('the form of the card', () => {
   it('shows the command whole, the folder and what the command does', async () => {

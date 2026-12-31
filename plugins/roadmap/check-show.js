@@ -45,7 +45,7 @@ function card(dataDir, project, c, v, going, uses) {
 }
 
 /**
- * The mark of one card: ask (waits for the consent), failed, timeout, start (did not start), passed, person (closed without
+ * The mark of one card (press and ask, from marks(): a card finished elsewhere waits for the person to start its command or to approve it): ask (waits for the consent), failed, timeout, start (did not start), passed, person (closed without
  * the check), none (no command); '' means nothing to say.
  * @param {any} c @param {any} r its record @param {any} shown its last answer @param {boolean} uses @param {any} [job] its last job on credits
  */
@@ -65,12 +65,12 @@ function markOf(c, r, shown, uses, job) {
   return waits && !shown.asks ? '' : shown.st;
 }
 
-/** Puts the mark on every card of a board that was just read. @param {string} dataDir @param {string} project @param {any[]} cards @param {(id: string) => string} going @param {Record<string, any>} jobs the last job on credits of each card */
-function marks(dataDir, project, cards, going, jobs) {
+/** Puts the mark on every card of a board that was just read. @param {string} dataDir @param {string} project @param {any[]} cards @param {(id: string) => string} going @param {Record<string, any>} jobs the last job on credits of each card @param {(c: any) => string} [waits] what a card finished elsewhere waits for */
+function marks(dataDir, project, cards, going, jobs, waits) {
   const s = rule.read(dataDir, project);
   const uses = cards.some((c) => !!c.check_run);
   for (const c of cards) {
-    const m = going(c.id) ? '' : markOf(c, s.cards[c.id], (s.shown || {})[c.id], uses, jobs[c.id]);
+    const m = going(c.id) ? '' : (waits && waits(c)) || markOf(c, s.cards[c.id], (s.shown || {})[c.id], uses, jobs[c.id]);
     if (m) c.chk = m; else delete c.chk;
   }
 }

@@ -8,6 +8,7 @@
 // The API address for probes on a fake server is the variable KERMACH_CREDITS_API (default https://api.anthropic.com).
 'use strict';
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const origin = require('./origin.js');
 
@@ -72,6 +73,7 @@ function price(model, u, batch) {
 
 /**
  * The key from "API credits": the helper command prints it to stdout. The Kermach window is not needed.
+ * It works in the home folder of the person, as "Check" in Settings does.
  * @param {string} dataDir @returns {Promise<string>}
  */
 function apiKey(dataDir) {
@@ -81,7 +83,7 @@ function apiKey(dataDir) {
   if (!cmd) return Promise.reject(new Error('ключ API не задан: «Настройки» → «Кредиты API»'));
   const { exec } = require('child_process');
   return new Promise((resolve, reject) => {
-    exec(cmd, { windowsHide: true, timeout: 30000, env: ak.cleanEnv(), maxBuffer: 1024 * 1024 }, (e, out) => {
+    exec(cmd, { cwd: os.homedir(), windowsHide: true, timeout: 30000, env: ak.cleanEnv(), maxBuffer: 1024 * 1024 }, (e, out) => {
       const k = String(out || '').trim();
       if (e || !k) reject(new Error(`команда ключа «Кредиты API» не выдала ключ${e ? `: ${String(e.message).split('\n')[0].slice(0, 200)}` : ''}`));
       else resolve(k);
@@ -249,6 +251,7 @@ async function askLocked(store, dir, id, opt) {
   const model = modelId(h.model);
   const params = { model, max_tokens: MAX_TOKENS, ...effortParam(model, h.effort), messages: [{ role: 'user', content: userText(dir, j, store.list) }] };
   const key = await apiKey(opt.dataDir);
+  origin.ran(dir, opt.dataDir, id, { queued: false });
   store.patchHead(j.file, { status: 'идёт', result: '', closed: '' });
   try {
     if (!batch) {

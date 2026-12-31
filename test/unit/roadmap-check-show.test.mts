@@ -161,12 +161,16 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
         ],
         { ms, held: fs.existsSync(path.join(dir, 'hold')) },
       ),
-    /** "Done" written into the file, past the program. */
-    edit: (id = 't1') =>
+    /** "Done" written into the file, past the program: it waits for the press of the person, and here it gets it. */
+    edit: async (id = 't1') => {
       fs.writeFileSync(
         file(id),
         p.text(id).replace(/^status: .*$/m, () => `status: готово\nclosed: ${board.stamp()}`),
-      ),
+      );
+      const keys = async () => ((await p.state(id)).press ?? []).filter((k: string) => k.startsWith(`${id}|`));
+      await until(async () => (await keys()).length);
+      expect((await p.handle('checkGo', id, await keys())).error).toBeUndefined();
+    },
     put: (status: string, id = 't1') =>
       fs.writeFileSync(
         file(id),
@@ -234,8 +238,8 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
   it('a check that did not start and one that failed are told apart', async () => {
     const p = start({ t1: {}, t2: { line: GONE } });
     await p.open();
-    p.edit('t1');
-    p.edit('t2');
+    await p.edit('t1');
+    await p.edit('t2');
     await until(() => p.status('t1') === 'ждёт ответа' && p.status('t2') === 'ждёт ответа');
     const failed = await p.state('t1');
     expect(failed.result).toMatchObject({ st: 'failed', code: 1 });
@@ -255,7 +259,7 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     fast.powershell(true);
     const p = start();
     await p.open();
-    p.edit();
+    await p.edit();
     await until(() => p.status() === 'ждёт ответа');
     expect(p.runs()).toBe(1);
     p.code(0);
@@ -272,7 +276,7 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     const p = start({ t1: {} }, { code: 0 });
     p.hold(true);
     await p.open();
-    p.edit();
+    await p.edit();
     await until(async () => (await p.state()).going === 'run');
     const s = await p.state();
     expect([s.going, !!s.again, s.result]).toEqual(['run', false, undefined]);
@@ -299,7 +303,7 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
   it('a question the agent asks after a red check was handed back is only a question', async () => {
     const p = start();
     await p.open();
-    p.edit();
+    await p.edit();
     await until(async () => p.status() === 'ждёт ответа' && (await p.state()).again);
     expect(rowOf(await p.snapshot(), 't1')).toMatchObject({ chk: 'failed', act: 'open' });
     // The person has answered, the agent is at work again and then asks something of its own.
@@ -401,7 +405,7 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     await p.open();
     expect([p.status(), (await p.state()).folder]).toEqual(['в работе', c.copy]);
     p.hold(true);
-    p.edit();
+    await p.edit();
     await until(async () => (await p.state()).going === 'run' && p.runs() === 1);
     expect((await p.state()).folder).toBe(p.project);
     p.hold(false);
@@ -463,7 +467,7 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
   it('the answer to another command is not shown beside this one', async () => {
     const p = start();
     await p.open();
-    p.edit();
+    await p.edit();
     await until(async () => (await p.state()).again);
     fs.writeFileSync(
       p.file('t1'),
@@ -480,10 +484,10 @@ describe('what the window is told of a check', { timeout: 60000 }, () => {
     fs.writeFileSync(flag, '');
     p.hold(true);
     await p.open();
-    p.edit('t1');
+    await p.edit('t1');
     await until(() => p.runs() === 1);
-    p.edit('t2');
-    p.edit('t3');
+    await p.edit('t2');
+    await p.edit('t3');
     await until(async () => (await p.state('t2')).going === 'turn' && (await p.state('t3')).going === 'load');
     const going = [];
     for (const id of ['t1', 't2', 't3']) going.push((await p.state(id)).going);
