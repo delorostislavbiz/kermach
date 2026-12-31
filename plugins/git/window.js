@@ -124,8 +124,8 @@ const GIT_CSS = `
   .gitdlg h2 { margin: 0 0 8px; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
   .gitdlg p { margin: 8px 0; color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
   .gitdlg p.warn { color: var(--warn); } html[data-mode="light"] .gitdlg p.warn { color: var(--text); }
-  .gitdlg p.warn .k-sign { margin-right: 4px; }
-  .gitdlg p.err { color: var(--danger); }
+  .gitdlg :is(p.warn, p.err) .k-sign, .gitmulti :is(.msay, .mst) .k-sign { margin-right: 4px; }
+  .gitdlg p.err { color: var(--danger); } html[data-mode="light"] :is(.gitdlg p.err, .gitmulti .msay.bad, .gitmulti .mst.err) { color: var(--text); }
   .gitdlg ul { margin: 8px 0; padding: 8px 12px 8px 28px; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); font: 0.8125rem/1.25rem Consolas, monospace; max-height: 220px; overflow: auto; overflow-wrap: anywhere; }
   .gitdlg .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   .gitdlg label { display: block; margin: 12px 0 4px; font-weight: 600; }
@@ -257,7 +257,7 @@ function gitMultiSetup(host, icon, esc) {
     const go = /** @type {HTMLButtonElement} */ (d.ov.querySelector('.go'));
     const text = /** @type {HTMLTextAreaElement} */ (d.ov.querySelector('.mtext'));
     const err = /** @type {HTMLElement} */ (d.ov.querySelector('.err'));
-    const say = (/** @type {string} */ m) => { err.textContent = m; err.hidden = !m; };
+    const say = (/** @type {string} */ m) => { err.innerHTML = `<i class="k-sign" data-k="stopped"></i>${esc(m)}`; err.hidden = !m; };
     const count = () => {
       const n = box.children.length;
       go.textContent = I18n.t('git.multiGo', 'Start, copies: {n}', { n });
@@ -443,14 +443,14 @@ function gitMultiSetup(host, icon, esc) {
       + `<span class="sp"></span><button class="btn mrefresh">${esc(I18n.t('git.multiRefresh', 'Refresh'))}</button>`
       + `<button class="btn mforget">${esc(I18n.t('git.multiForget', 'Remove the run from the list'))}</button></div>`
       + `<p class="mtask">${esc(run.task)}</p><p class="mline">${esc(line)}</p>`
-      + (p.say ? `<p class="msay${p.bad ? ' bad' : ''}">${esc(p.say)}</p>` : '') + '</div><div class="mgrid mcols">';
+      + (p.say ? `<p class="msay${p.bad ? ' bad' : ''}">${p.bad ? '<i class="k-sign" data-k="stopped"></i>' : ''}${esc(p.say)}</p>` : '') + '</div><div class="mgrid mcols">';
     run.items.forEach((/** @type {any} */ it, /** @type {number} */ i) => {
       const s = p.states[i] || '';
       const f = p.files[i];
       const gone = s === 'removed';
-      html += `<div class="mcol" data-i="${i}"><div class="mname">${esc(it.label)}</div><div class="mst${s === 'error' ? ' err' : ''}">${esc(stateWord(s, it))} · ${esc(it.branch)}</div>`;
+      html += `<div class="mcol" data-i="${i}"><div class="mname">${esc(it.label)}</div><div class="mst${s === 'error' ? ' err' : ''}">${s === 'error' ? '<i class="k-sign" data-k="stopped"></i>' : ''}${esc(stateWord(s, it))} · ${esc(it.branch)}</div>`;
       if (!f) html += `<div class="mst">${esc(I18n.t('git.multiReading', 'Reading changes…'))}</div>`;
-      else if (f.error) html += `<div class="mst err">${esc(I18n.t('git.neProchitano', 'Changes not read: {why}', { why: f.error }))}</div>`;
+      else if (f.error) html += `<div class="mst err"><i class="k-sign" data-k="stopped"></i>${esc(I18n.t('git.neProchitano', 'Changes not read: {why}', { why: f.error }))}</div>`;
       else if (!gone) {
         html += `<div class="msum">${esc(I18n.t('git.multiFilesN', 'Files: {n}', { n: f.files.length }))} <span class="p">+${f.add}</span><span class="m">−${f.del}</span></div>`;
         html += `<div class="mfiles">${f.files.map((/** @type {any} */ x) => `<div class="mf${x.path === p.sel ? ' sel' : ''}" data-path="${esc(x.path)}" title="${esc(x.path)}"><span>${esc(x.path)}</span><span>${x.binary ? '' : `<span class="p">+${x.add}</span><span class="m">−${x.del}</span>`}</span></div>`).join('')}</div>`;

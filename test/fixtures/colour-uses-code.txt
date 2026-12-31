@@ -305,6 +305,7 @@ GIT_CSS | .gitdlg p { color: var(--muted) }
 GIT_CSS | .gitdlg p.warn { color: var(--warn) }
 GIT_CSS | html[data-mode="light"] .gitdlg p.warn { color: var(--text) }
 GIT_CSS | .gitdlg p.err { color: var(--danger) }
+GIT_CSS | html[data-mode="light"] :is(.gitdlg p.err,.gitmulti .msay.bad,.gitmulti .mst.err) { color: var(--text) }
 GIT_CSS | .gitdlg ul { background: var(--bg); border: var(--line-strong) }
 GIT_CSS | .gitdlg .mmodel:disabled { opacity: 0.45 }
 GIT_CSS | .gitdiff { background: var(--bg); color: var(--text); outline: none }
@@ -366,6 +367,7 @@ historySetup | textContent | $(FRAME) .det .turn b { color: var(--text) }
 historySetup | textContent | $(FRAME) .det .kv.fb > .v { color: var(--muted) }
 historySetup | textContent | $(FRAME) .det .why { color: var(--warn) }
 historySetup | textContent | html[data-mode="light"] #plugin-history-panel .det .why { color: var(--text) }
+historySetup | textContent | html[data-mode="light"] :is(#plugin-history-panel .modal,#plugin-history-handoff) .why { color: var(--text) }
 historySetup | textContent | $(FRAME) .menu { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.45) }
 historySetup | textContent | $(FRAME) .menu div:hover { background: var(--selected) }
 historySetup | textContent | $(FRAME) .menu div[aria-disabled="true"] { opacity: 0.45; background: none }

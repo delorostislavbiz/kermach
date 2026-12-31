@@ -17,6 +17,8 @@
 function historySetup(host) {
   const w = /** @type {any} */ (window);
   const esc = (/** @type {any} */ s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  /** The words of an error with the sign before them. @param {any} s */
+  const fault = (s) => `<i class="k-sign" data-k="stopped"></i>${esc(s)}`;
   const ICON = (/** @type {string} */ d, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   /** A shared sign (renderer/ui-kermach.css). @param {string} k */
   const SIGN = (k) => `<i class="k-sign" data-k="${k}"></i>`;
@@ -93,6 +95,8 @@ function historySetup(host) {
     ${FRAME} .det .kv.fb { order: 1; }
     ${FRAME} .det .why { order: 2; color: var(--warn); overflow-wrap: anywhere; }
     html[data-mode="light"] #plugin-history-panel .det .why { color: var(--text); }
+    ${FRAME} .det .why > .k-sign, ${FRAME} .modal .why > .k-sign, #plugin-history-handoff :is(.why, .warn) > .k-sign { margin-right: 6px; }
+    html[data-mode="light"] :is(#plugin-history-panel .modal, #plugin-history-handoff) .why { color: var(--text); }
     ${FRAME} .det .acts { order: 3; margin-top: 4px; }
     ${FRAME} .det .dmore { display: none; order: 4; }
     ${FRAME} .det.full .dmore { display: block; margin-top: 6px; }
@@ -357,7 +361,7 @@ function historySetup(host) {
     let rest = !mine(it);
     let h = `<div class="det${k === full ? ' full' : ''}">`;
     if (!d) h += `<div class="k">${esc(I18n.t('history.loading', 'Loading…'))}</div>`;
-    else if (d.error) h += `<div class="why">${esc(I18n.t('history.detailsFailed', 'Details did not arrive: {why}', { why: d.error }))}</div><button class="btn redo" data-do="redetails">${esc(I18n.t('history.refresh', 'Refresh'))}</button>`;
+    else if (d.error) h += `<div class="why"><i class="k-sign" data-k="warn"></i>${esc(I18n.t('history.detailsFailed', 'Details did not arrive: {why}', { why: d.error }))}</div><button class="btn redo" data-do="redetails">${esc(I18n.t('history.refresh', 'Refresh'))}</button>`;
     else {
       if (d.first) h += `<div class="kv"><div class="k">${esc(I18n.t('history.firstPrompt', 'First message'))}</div><div class="v">${esc(d.first)}</div></div>`;
       const turns = Array.isArray(d.turns) ? d.turns : [];
@@ -374,9 +378,9 @@ function historySetup(host) {
       if (turns.length || subs.length) h += '</div>';
     }
     h += `<div class="kv fb"><div class="k">${esc(I18n.t('history.folderBranch', 'Folder · branch'))}</div><div class="v">${esc(it.cwd || '')}${it.branch ? ` · ${esc(it.branch)}` : ''}</div></div>`;
-    if (!mine(it)) h += `<div class="why oth">${esc(I18n.t('history.otherProject', 'This conversation belongs to another folder — open it from that project or copy the command'))}</div>`;
+    if (!mine(it)) h += `<div class="why oth"><i class="k-sign" data-k="warn"></i>${esc(I18n.t('history.otherProject', 'This conversation belongs to another folder — open it from that project or copy the command'))}</div>`;
     const e = why.get(k);
-    if (e) h += `<div class="why">${esc(e)}</div>`;
+    if (e) h += `<div class="why"><i class="k-sign" data-k="warn"></i>${esc(e)}</div>`;
     h += `<div class="acts">${mainButton(it)}<button class="btn od" data-do="copyCmd">${esc(I18n.t('history.copyCommand', 'Copy command'))}</button>`
       + (rest ? `<button class="btn" data-do="details">${esc(k === full ? I18n.t('history.detailsLess', 'Less') : I18n.t('history.detailsMore', 'More…'))}</button>` : '') + '</div></div>';
     return h;
@@ -715,7 +719,7 @@ function historySetup(host) {
       if (stopped || modalEl !== m) return;
       if (r && r.error) {
         const e = /** @type {HTMLElement} */ (m.querySelector('.why'));
-        e.textContent = I18n.t('history.trashFailed', 'Failed: {why}', { why: r.error });
+        e.innerHTML = fault(I18n.t('history.trashFailed', 'Failed: {why}', { why: r.error }));
         e.hidden = false;
         b.removeAttribute('aria-disabled');
         return;
@@ -764,7 +768,7 @@ function historySetup(host) {
       if (stopped || modalEl !== m) return;
       if (r && r.error) {
         const e = /** @type {HTMLElement} */ (m.querySelector('.why'));
-        e.textContent = String(r.error);
+        e.innerHTML = fault(String(r.error));
         e.hidden = false;
         return;
       }
@@ -785,7 +789,7 @@ function historySetup(host) {
   const closeHand = () => { if (handEl) { handEl.remove(); handEl = null; } };
   /** A dialog with an error and a "Close" button. @param {HTMLElement} box @param {string} text */
   const handFail = (box, text) => {
-    box.innerHTML = `<div class="q">${esc(I18n.t('history.handoffTitle', 'Hand off to another agent'))}</div><div class="why">${esc(text)}</div>`
+    box.innerHTML = `<div class="q">${esc(I18n.t('history.handoffTitle', 'Hand off to another agent'))}</div><div class="why">${fault(text)}</div>`
       + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.close', 'Close'))}</button></div>`;
     /** @type {HTMLElement} */ (box.querySelector('[data-do="no"]')).focus();
   };
@@ -827,7 +831,7 @@ function historySetup(host) {
       + `</select></label><label>${esc(I18n.t('history.handoffModel', 'Model'))}<select data-k="model"></select></label></div>`
       + `<div class="hrow"><label>${esc(I18n.t('history.handoffText', 'First message. The program wrote it — add your own text if needed'))}<textarea class="k-box" data-k="text" spellcheck="false"></textarea></label></div>`
       + `<div class="w">${esc(I18n.t('history.handoffWhere', 'The new tab will open in {cwd}. The conversation summary will be saved to {rel}.', { cwd: info.cwd, rel: info.excerpt }))}</div>`
-      + (warn ? `<div class="warn">${esc(warn)}</div>` : '')
+      + (warn ? `<div class="warn"><i class="k-sign" data-k="warn"></i>${esc(warn)}</div>` : '')
       + '<div class="why" hidden></div>'
       + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.cancel', 'Cancel'))}</button><button class="btn pri" data-do="yes">${esc(I18n.t('history.handoffOk', 'Hand off'))}</button></div>`;
     const to = /** @type {HTMLSelectElement} */ (box.querySelector('[data-k="to"]'));
@@ -846,7 +850,7 @@ function historySetup(host) {
     };
     paintModels();
     to.addEventListener('change', paintModels);
-    if (!targets.length) { errEl.textContent = I18n.t('history.handoffNoTargets', 'No agent is found and turned on — turn them on in the “Agents” window'); errEl.hidden = false; yes.setAttribute('aria-disabled', 'true'); }
+    if (!targets.length) { errEl.innerHTML = fault(I18n.t('history.handoffNoTargets', 'No agent is found and turned on — turn them on in the “Agents” window')); errEl.hidden = false; yes.setAttribute('aria-disabled', 'true'); }
     to.focus();
     yes.addEventListener('click', async () => {
       if (yes.getAttribute('aria-disabled') === 'true') return;
@@ -855,7 +859,7 @@ function historySetup(host) {
       const r = await api('handoff', { agent: info.agent, id: info.id, to: to.value, model: model.value, text: text.value });
       if (stopped || handEl !== m) return;
       if (!r || r.error) {
-        errEl.textContent = I18n.t('history.handoffFailed', 'Cannot hand off: {why}', { why: String((r && r.error) || '—') });
+        errEl.innerHTML = fault(I18n.t('history.handoffFailed', 'Cannot hand off: {why}', { why: String((r && r.error) || '—') }));
         errEl.hidden = false;
         yes.removeAttribute('aria-disabled');
         return;
