@@ -6,7 +6,7 @@ import { Html } from 'effect/ui/html';
 import { agentId, logoOf, logoView } from '../shared/agents.ts';
 import type { Translator } from '../shared/i18n.ts';
 import { iconView } from '../shared/icons.ts';
-import { toneOf, type LookValue } from '../shared/look.ts';
+import { modeOf, toneOf, type LookValue } from '../shared/look.ts';
 import { stateColor, stateSign, stateWord, type StateName } from '../shared/states.ts';
 import { TESTID } from '../shared/testids.ts';
 import type { Waiting } from './asks.ts';
@@ -137,16 +137,19 @@ export const agents = <M>(h: Html.H<M>, d: Draw, id: string) => {
 export const state = <M>(h: Html.H<M>, d: Draw, id: string, name: StateName, as: 'cell' | 'line' | 'short') => {
   const n = statesOf(d.list, id)[name] ?? 0;
   const word = stateWord(d.tr, name, n);
-  return h.span
-    .key(name)
-    .class('st', name)
-    .style({ color: stateColor(d.look, name) })
-    .attr('title', `${n} ${word}`)
-    .children(
-      stateIcon(h, d, name),
-      h.span.class(as === 'cell' ? 'k' : 'num').children(`${n}`),
-      as !== 'short' && h.span.class('w').children(` ${word}`),
-    );
+  return (
+    h.span
+      .key(name)
+      .class('st', name)
+      // In Light the words are in the colour of the text; the sign has the colour of the state itself.
+      .style({ color: modeOf(d.look) === 'light' ? 'var(--text)' : stateColor(d.look, name) })
+      .attr('title', `${n} ${word}`)
+      .children(
+        stateIcon(h, d, name),
+        as === 'cell' ? h.span.class('k').children(`${n}`) : `${n}`,
+        as !== 'short' && h.span.class('w').children(` ${word}`),
+      )
+  );
 };
 /** The states of a project in a line; `short` is for a tile, without the words. */
 export const states = <M>(h: Html.H<M>, d: Draw, id: string, short = false) =>
