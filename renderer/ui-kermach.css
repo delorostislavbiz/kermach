@@ -118,6 +118,13 @@ html[data-mode="light"] .ptile svg { color: color-mix(in oklab, var(--p) 35%, bl
   --k-ready: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E");
   --k-working: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-6.219-8.56'/%3E%3C/svg%3E");
   --k-stopped: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86zM15 9l-6 6M9 9l6 6'/%3E%3C/svg%3E");
+  --k-go: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M12 5l7 7-7 7'/%3E%3C/svg%3E");
+  --k-stop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='2'/%3E%3C/svg%3E");
+  --k-queue: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
+  --k-pause: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M10 15V9M14 15V9'/%3E%3C/svg%3E");
+  --k-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4M8 11l2 2 4-4'/%3E%3C/svg%3E");
+  --k-review: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+  --k-warn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3zM12 9v4M12 17h.01'/%3E%3C/svg%3E");
   --k-needs: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000'%3E%3Cpath d='M5 2h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7.41l-3.7 3.7A1 1 0 0 1 2 21V5a3 3 0 0 1 3-3zM12 6a1 1 0 0 0-1 1v2a1 1 0 0 0 2 0V7a1 1 0 0 0-1-1zM12 12a1 1 0 0 0 0 2a1 1 0 0 0 0-2z' fill-rule='evenodd'/%3E%3C/svg%3E");
 }
 .k-sign { display: inline-block; flex: none; width: 1rem; height: 1rem; vertical-align: -0.1875rem; background: currentColor; mask: var(--k-sign) center / contain no-repeat; }
@@ -133,10 +140,18 @@ html[data-mode="light"] .ptile svg { color: color-mix(in oklab, var(--p) 35%, bl
 .k-sign[data-k="ready"] { --k-sign: var(--k-ready); }
 .k-sign[data-k="working"] { --k-sign: var(--k-working); }
 .k-sign[data-k="stopped"] { --k-sign: var(--k-stopped); }
+.k-sign[data-k="go"] { --k-sign: var(--k-go); }
+.k-sign[data-k="stop"] { --k-sign: var(--k-stop); }
+.k-sign[data-k="queue"] { --k-sign: var(--k-queue); }
+.k-sign[data-k="pause"] { --k-sign: var(--k-pause); }
+.k-sign[data-k="check"] { --k-sign: var(--k-check); }
+.k-sign[data-k="review"] { --k-sign: var(--k-review); }
+.k-sign[data-k="warn"] { --k-sign: var(--k-warn); }
 .k-sign[data-k="needs"] { --k-sign: var(--k-needs); }
 /* The signs of a state have its colour, the words beside them do not have to: in Light they take --text. */
 .k-sign[data-k="needs"] { color: var(--warn); }
 .k-sign[data-k="working"] { color: var(--ok); }
+.k-sign[data-k="warn"] { color: var(--warn); }
 .k-sign[data-k="stopped"] { color: var(--danger); }
 
 /* A button; .pri does the main thing, .red cannot be taken back, .wait answers somebody who waits. .k-ib has only a sign. */
