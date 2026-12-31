@@ -202,27 +202,21 @@ layout | background | var(--view-back)
 creditsSetup | ICON | fill: none
 creditsSetup | ICON | stroke: currentColor
 creditsSetup | textContent | #plugin-credits-panel { color: var(--text,#c9d0dc); outline: 0 }
-creditsSetup | textContent | #plugin-credits-panel button { background: transparent; color: var(--text,#c9d0dc); border: var(--line,rgba(141,145,165,0.25)) }
-creditsSetup | textContent | #plugin-credits-panel button:hover { background: var(--hover,rgba(141,145,165,0.12)) }
-creditsSetup | textContent | #plugin-credits-panel button:disabled { opacity: 0.5 }
-creditsSetup | textContent | #plugin-credits-panel button.ok { background: var(--ok,#21b568); color: #0d1a14; border-color: transparent }
-creditsSetup | textContent | #plugin-credits-panel button.bad { color: var(--danger,#f0a3a8); border-color: rgba(240,90,100,0.35) }
-creditsSetup | textContent | #plugin-credits-panel button.warn { color: var(--warn,#f2c777); border-color: rgba(242,199,119,0.45) }
 creditsSetup | textContent | #plugin-credits-panel .cr-head { border-bottom: var(--line,rgba(141,145,165,0.18)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-card { border: var(--line,rgba(141,145,165,0.22)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-card .l,#plugin-credits-panel .muted { color: var(--muted,#8d91a5) }
 creditsSetup | textContent | #plugin-credits-panel .cr-card.soon { border-color: rgba(242,199,119,0.5) }
 creditsSetup | textContent | #plugin-credits-panel .cr-form { border: var(--line,rgba(141,145,165,0.22)) }
-creditsSetup | textContent | #plugin-credits-panel .cr-form input,#plugin-credits-panel .cr-form textarea,#plugin-credits-panel .cr-form select { color: var(--text,#c9d0dc); background: var(--input,rgba(0,0,0,0.15)); border: var(--line,rgba(141,145,165,0.25)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-tbl { border: var(--line,rgba(141,145,165,0.22)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-row { border-bottom: var(--line,rgba(141,145,165,0.12)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-row:last-child { border-bottom: 0 }
 creditsSetup | textContent | #plugin-credits-panel .cr-row.th { color: var(--muted,#8d91a5) }
-creditsSetup | textContent | #plugin-credits-panel .cr-row.sel { background: var(--hover,rgba(141,145,165,0.1)) }
-creditsSetup | textContent | #plugin-credits-panel .res.ok { color: var(--ok,#7fdca8) }
-creditsSetup | textContent | #plugin-credits-panel .res.bad { color: var(--danger,#f0a3a8) }
-creditsSetup | textContent | #plugin-credits-panel .res.warn { color: var(--warn,#f2c777) }
-creditsSetup | textContent | #plugin-credits-panel .res.run { color: var(--accent,#9cc3ff) }
+creditsSetup | textContent | #plugin-credits-panel .cr-row.sel { background: var(--selected); box-shadow: var(--muted) }
+creditsSetup | textContent | #plugin-credits-panel .res:is(.ok,.run) { color: var(--ok) }
+creditsSetup | textContent | #plugin-credits-panel .res.bad { color: var(--danger) }
+creditsSetup | textContent | #plugin-credits-panel .res.warn { color: var(--warn) }
+creditsSetup | textContent | html[data-mode="light"] #plugin-credits-panel .res:is(.ok,.run,.bad,.warn):has(> .k-sign) { color: var(--text) }
+creditsSetup | textContent | #plugin-credits-panel .res.ok > .k-sign { color: var(--ok) }
 creditsSetup | textContent | #plugin-credits-panel .cr-log { border: var(--line,rgba(141,145,165,0.22)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-log pre { color: var(--muted,#aeb4c6) }
 creditsSetup | textContent | #plugin-credits-panel .cr-msg { color: var(--danger,#f0a3a8) }
@@ -230,8 +224,7 @@ creditsSetup | textContent | #plugin-credits-panel .empty { color: var(--muted,#
 creditsSetup | textContent | #plugin-credits-panel .cr-pk { border-bottom: var(--line,rgba(141,145,165,0.12)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-pk:last-child { border-bottom: 0 }
 creditsSetup | textContent | #plugin-credits-panel .cr-pk.th { color: var(--muted,#8d91a5) }
-creditsSetup | textContent | #plugin-credits-panel .cr-pk.sel { background: var(--hover,rgba(141,145,165,0.1)) }
-creditsSetup | textContent | #plugin-credits-panel .pk-steps button.cur { border-color: var(--accent,#9cc3ff); color: var(--accent,#9cc3ff) }
+creditsSetup | textContent | #plugin-credits-panel .cr-pk.sel { background: var(--selected); box-shadow: var(--muted) }
 creditsSetup | textContent | #plugin-credits-panel .pk-cards { border: var(--line,rgba(141,145,165,0.18)) }
 creditsSetup | textContent | #plugin-credits-panel .pk-review { border: var(--line,rgba(141,145,165,0.22)) }
 creditsSetup | textContent | #plugin-credits-panel .pk-send-to b { color: var(--warn,#f2c777) }
@@ -517,27 +510,11 @@ limitsSetup | cssText | color: var(--text)
 limitsSetup | cssText | background: var(--menu)
 limitsSetup | cssText | border: var(--line)
 limitsSetup | cssText | box-shadow: rgba(0,0,0,.35)
-limitsSetup | cssText | var(--corner, 10px)
+limitsSetup | cssText | var(--corner, 12px)
 limitsSetup | cssText | color: var(--muted)
-limitsSetup | cssText | background: var(--input)
-limitsSetup | cssText | color: var(--text)
-limitsSetup | cssText | border: var(--line)
-limitsSetup | cssText | var(--corner, 6px)
-limitsSetup | cssText | border: var(--line)
-limitsSetup | cssText | color: var(--text)
-limitsSetup | cssText | background: var(--raised)
-limitsSetup | cssText | var(--corner, 6px)
 limitsSetup | cssText | color: var(--muted)
 limitsSetup | cssText | color: var(--warn, var(--text))
-limitsSetup | cssText | background: var(--input)
-limitsSetup | cssText | color: var(--text)
-limitsSetup | cssText | border: var(--line)
-limitsSetup | cssText | var(--corner, 6px)
 limitsSetup | cssText | color: var(--muted)
-limitsSetup | cssText | background: var(--input)
-limitsSetup | cssText | color: var(--text)
-limitsSetup | cssText | border: var(--line)
-limitsSetup | cssText | var(--corner, 6px)
 
 ## plugins/markdown/window.js
 COLOR | #E0A458
@@ -1116,17 +1093,11 @@ hud | innerHTML | --c: $(s.col)
 streamSetup | textContent | #plugin-stream-panel { color: var(--text) }
 streamSetup | textContent | #right > :not([hidden]) ~ #plugin-stream-panel:not([hidden]) { border-top: var(--line,rgba(141,145,165,0.14)) }
 streamSetup | textContent | #plugin-stream-panel .sh { border-bottom: var(--line,rgba(141,145,165,0.14)) }
-streamSetup | textContent | #plugin-stream-panel .sx { color: var(--muted) }
-streamSetup | textContent | #plugin-stream-panel .sx:hover { background: var(--hover); color: var(--text) }
 streamSetup | textContent | #plugin-stream-panel .sl { color: var(--muted) }
-streamSetup | textContent | #plugin-stream-panel button { border: var(--line,rgba(141,145,165,0.3)); background: none; color: var(--text) }
-streamSetup | textContent | #plugin-stream-panel button:hover { background: var(--hover) }
 streamSetup | textContent | #plugin-stream-panel .sn { color: var(--muted) }
 streamSetup | textContent | #plugin-stream-panel .sn.bad { color: var(--danger,#e5534b) }
 streamSetup | cssText | color: var(--muted)
 streamSetup | cssText | border-top: rgba(var(--muted-rgb),.14)
-streamSetup | innerHTML | fill: none
-streamSetup | innerHTML | stroke: currentColor
 streamSetup | innerHTML | fill: none
 streamSetup | innerHTML | stroke: currentColor
 streamSetup | color = on ? "var(--text)" : "var(--muted)"
@@ -1326,7 +1297,7 @@ waitBadge | background | #F59E0B
 waitBadge | color | #111
 agents | tinted(terminal, faint, #5E6278)
 agents | tinted(bot, muted, #8D91A5)
-state | style | color: stateColor(d.look, name)
+state | style | color: modeOf(d.look) === "light" ? "var(--text)" : stateColor(d.look, name)
 
 ## renderer/next/src/projects/row.ts
 picture | style | --p: safeColor(p.color)

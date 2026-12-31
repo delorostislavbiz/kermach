@@ -42,67 +42,56 @@ function creditsSetup(host) {
   const style = document.createElement('style');
   style.textContent = `
     #plugin-credits-panel { flex: 1 1 0; min-height: 0; overflow: auto; box-sizing: border-box; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;
-      color: var(--text, #C9D0DC); font-size: 13px; outline: 0; }
+      color: var(--text, #C9D0DC); font-size: 0.8125rem; line-height: 1.25rem; outline: 0; }
     #plugin-credits-panel[hidden], #plugin-credits-panel [hidden] { display: none !important; }
-    #plugin-credits-panel button { font: inherit; cursor: pointer; border-radius: var(--corner, 6px); padding: 5px 11px; min-height: 30px; background: transparent; color: var(--text, #C9D0DC);
-      border: 1px solid var(--line, rgba(141,145,165,.25)); }
-    #plugin-credits-panel button:hover { background: var(--hover, rgba(141,145,165,.12)); }
-    #plugin-credits-panel button:disabled { opacity: .5; cursor: default; }
-    #plugin-credits-panel button.ok { background: var(--ok, #21B568); color: #0D1A14; border-color: transparent; font-weight: 600; }
-    #plugin-credits-panel button.bad { color: var(--danger, #F0A3A8); border-color: rgba(240,90,100,.35); }
-    #plugin-credits-panel button.warn { color: var(--warn, #F2C777); border-color: rgba(242,199,119,.45); }
     #plugin-credits-panel .cr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-bottom: 1px solid var(--line, rgba(141,145,165,.18)); padding-bottom: 12px; }
-    #plugin-credits-panel .cr-head b { font-size: 16px; font-weight: 600; flex: 1; min-width: 0; }
+    #plugin-credits-panel .cr-head b { font-size: 1rem; font-weight: 600; flex: 1; min-width: 0; }
     #plugin-credits-panel .cr-cards { display: flex; flex-wrap: wrap; gap: 10px; }
-    #plugin-credits-panel .cr-card { flex: 1 1 180px; border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 8px); padding: 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-    #plugin-credits-panel .cr-card .l, #plugin-credits-panel .muted { color: var(--muted, #8D91A5); font-size: 12px; }
-    #plugin-credits-panel .cr-card .v { font-size: 20px; font-weight: 600; }
+    #plugin-credits-panel .cr-card { flex: 1 1 180px; border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 12px); padding: 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    #plugin-credits-panel .cr-card .l, #plugin-credits-panel .muted { color: var(--muted, #8D91A5); }
+    #plugin-credits-panel .cr-card .v { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; }
     #plugin-credits-panel .cr-card.soon { border-color: rgba(242,199,119,.5); }
     #plugin-credits-panel .cr-card label { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
-    #plugin-credits-panel .cr-form { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 8px); padding: 12px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    #plugin-credits-panel .cr-form { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 12px); padding: 12px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
     #plugin-credits-panel .cr-form .wide { grid-column: 1 / -1; }
-    #plugin-credits-panel .cr-form input, #plugin-credits-panel .cr-form textarea, #plugin-credits-panel .cr-form select { font: inherit; color: var(--text, #C9D0DC);
-      background: var(--input, rgba(0,0,0,.15)); border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: var(--corner, 6px); padding: 5px 8px; min-width: 0; }
     #plugin-credits-panel .cr-form textarea { min-height: 60px; resize: vertical; }
-    #plugin-credits-panel .cr-tbl { overflow-x: auto; border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 8px); }
+    #plugin-credits-panel .cr-tbl { overflow-x: auto; border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 12px); }
     #plugin-credits-panel .cr-row { display: grid; grid-template-columns: 40px minmax(160px, 1fr) 70px 140px 70px minmax(150px, 230px) minmax(200px, 270px); gap: 10px;
       padding: 9px 12px; align-items: center; border-bottom: 1px solid var(--line, rgba(141,145,165,.12)); min-width: 900px; }
     #plugin-credits-panel .cr-row:last-child { border-bottom: 0; }
-    #plugin-credits-panel .cr-row.th { color: var(--muted, #8D91A5); font-size: 12px; }
-    #plugin-credits-panel .cr-row.sel { background: var(--hover, rgba(141,145,165,.1)); }
+    #plugin-credits-panel .cr-row.th { color: var(--muted, #8D91A5); font-weight: 600; }
+    #plugin-credits-panel .cr-row.sel { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); }
     #plugin-credits-panel .cr-row .t { display: flex; flex-direction: column; gap: 2px; min-width: 0; cursor: pointer; }
     #plugin-credits-panel .cr-row .t span:first-child { overflow-wrap: anywhere; }
     #plugin-credits-panel .cr-row .acts { display: flex; flex-wrap: wrap; gap: 5px; }
-    #plugin-credits-panel .res { overflow-wrap: anywhere; font-size: 12.5px; }
-    #plugin-credits-panel .res.ok { color: var(--ok, #7FDCA8); }
-    #plugin-credits-panel .res.bad { color: var(--danger, #F0A3A8); }
-    #plugin-credits-panel .res.warn { color: var(--warn, #F2C777); }
-    #plugin-credits-panel .res.run { color: var(--accent, #9CC3FF); }
-    #plugin-credits-panel .cr-log { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 8px); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-    #plugin-credits-panel .cr-log pre { margin: 0; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere;
+    #plugin-credits-panel .res { overflow-wrap: anywhere; }
+    #plugin-credits-panel .res > .k-sign { margin-right: 6px; }
+    #plugin-credits-panel .res:is(.ok, .run) { color: var(--ok); } #plugin-credits-panel .res.bad { color: var(--danger); } #plugin-credits-panel .res.warn { color: var(--warn); }
+    /* In Light the words of a state are in the colour of the text, and its sign keeps the colour. */
+    html[data-mode="light"] #plugin-credits-panel .res:is(.ok, .run, .bad, .warn):has(> .k-sign) { color: var(--text); } #plugin-credits-panel .res.ok > .k-sign { color: var(--ok); }
+    #plugin-credits-panel .cr-log { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 12px); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    #plugin-credits-panel .cr-log pre { margin: 0; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 0.8125rem; line-height: 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere;
       max-height: 360px; overflow: auto; color: var(--muted, #AEB4C6); }
     #plugin-credits-panel .cr-msg { color: var(--danger, #F0A3A8); overflow-wrap: anywhere; }
     #plugin-credits-panel .empty { padding: 18px 12px; color: var(--muted, #8D91A5); }
     #plugin-credits-panel .cr-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    #plugin-credits-panel .cr-sub b { font-size: 14px; font-weight: 600; flex: 1; min-width: 0; }
+    #plugin-credits-panel .cr-sub b { font-size: 0.875rem; font-weight: 600; flex: 1; min-width: 0; }
     #plugin-credits-panel .cr-pk { display: grid; grid-template-columns: minmax(180px, 1fr) 90px 150px 90px minmax(220px, 300px); gap: 10px;
       padding: 9px 12px; align-items: center; border-bottom: 1px solid var(--line, rgba(141,145,165,.12)); min-width: 780px; }
     #plugin-credits-panel .cr-pk:last-child { border-bottom: 0; }
-    #plugin-credits-panel .cr-pk.th { color: var(--muted, #8D91A5); font-size: 12px; }
-    #plugin-credits-panel .cr-pk.sel { background: var(--hover, rgba(141,145,165,.1)); }
+    #plugin-credits-panel .cr-pk.th { color: var(--muted, #8D91A5); font-weight: 600; }
+    #plugin-credits-panel .cr-pk.sel { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); }
     #plugin-credits-panel .cr-pk .t { display: flex; flex-direction: column; gap: 2px; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
     #plugin-credits-panel .cr-pk .acts { display: flex; flex-wrap: wrap; gap: 5px; }
     #plugin-credits-panel .cr-form label.chk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    #plugin-credits-panel .pk-steps { display: flex; flex-wrap: wrap; gap: 6px; }
-    #plugin-credits-panel .pk-steps button.cur { border-color: var(--accent, #9CC3FF); color: var(--accent, #9CC3FF); font-weight: 600; }
     #plugin-credits-panel .pk-sec { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; min-width: 0; }
     #plugin-credits-panel .pk-cards { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; margin-top: 6px;
-      border: 1px solid var(--line, rgba(141,145,165,.18)); border-radius: var(--corner, 6px); padding: 6px 8px; }
+      border: 1px solid var(--line, rgba(141,145,165,.18)); border-radius: var(--corner, 8px); padding: 6px 8px; }
     #plugin-credits-panel .pk-cards label.chk span:nth-child(3) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     #plugin-credits-panel .pk-instr { min-height: 120px; }
     #plugin-credits-panel .pk-nav { display: flex; flex-wrap: wrap; gap: 8px; }
-    #plugin-credits-panel .pk-review { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 8px); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-    #plugin-credits-panel .pk-names, #plugin-credits-panel .pk-secret { display: flex; flex-wrap: wrap; gap: 4px 12px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12px; overflow-wrap: anywhere; }
+    #plugin-credits-panel .pk-review { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 12px); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    #plugin-credits-panel .pk-names, #plugin-credits-panel .pk-secret { display: flex; flex-wrap: wrap; gap: 4px 12px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 0.8125rem; overflow-wrap: anywhere; }
     #plugin-credits-panel .pk-send-to b { color: var(--warn, #F2C777); display: block; margin-bottom: 4px; }
     #plugin-credits-panel .pk-secret b { font-family: inherit; width: 100%; color: var(--danger, #F0A3A8); }
   `;
@@ -120,6 +109,7 @@ function creditsSetup(host) {
 
   const panel = document.createElement('div');
   panel.id = 'plugin-credits-panel';
+  panel.className = 'k-parts';
   panel.tabIndex = -1;
   panel.hidden = true;
 
@@ -170,15 +160,17 @@ function creditsSetup(host) {
     return { amount: x.amount, left: x.left, expires: x.expires, days: x.days, next: live[0] || null };
   };
 
-  /** The job result in words and color. @param {any} j */
+  /** The sign of a state (ui-kermach.css), before its words. @param {string} k */
+  const sign = (k) => (k ? `<i class="k-sign" data-k="${k}"></i>` : '');
+  /** The job result: its sign, its words and color; what waits for its turn has no sign, as in the list of tabs. @param {any} j */
   const resultOf = (j) => {
-    if (j.error) return { cls: 'bad', text: T('broken', 'file unreadable: {e}', { e: j.error }) };
-    if (j.status === 'идёт') return j.running ? { cls: 'run', text: T('running', '◐ running') } : { cls: 'bad', text: T('lost', 'running, but the process is gone — run again') };
-    if (j.decision === 'принято') return { cls: 'ok', text: T('accepted', '✓ accepted') };
-    if (j.decision === 'отклонено') return { cls: 'muted', text: T('rejected', '✕ rejected') };
-    if (j.status === 'прошло') return { cls: 'ok', text: `✓ ${j.result || T('passed', 'passed')}` };
-    if (j.status === 'не прошло') return { cls: j.need ? 'warn' : 'bad', text: `! ${j.result || T('failed', 'failed')}` };
-    return { cls: 'muted', text: T('queued', '○ queued') };
+    if (j.error) return { cls: 'bad', k: 'stopped', text: T('broken', 'file unreadable: {e}', { e: j.error }) };
+    if (j.status === 'идёт') return j.running ? { cls: 'run', k: 'working', text: T('running', 'running') } : { cls: 'bad', k: 'stopped', text: T('lost', 'running, but the process is gone — run again') };
+    if (j.decision === 'принято') return { cls: 'ok', k: 'ready', text: T('accepted', 'accepted') };
+    if (j.decision === 'отклонено') return { cls: 'muted', k: 'x', text: T('rejected', 'rejected') };
+    if (j.status === 'прошло') return { cls: 'ok', k: 'ready', text: j.result || T('passed', 'passed') };
+    if (j.status === 'не прошло') return { cls: j.need ? 'warn' : 'bad', k: j.need ? 'needs' : 'stopped', text: j.result || T('failed', 'failed') };
+    return { cls: 'muted', k: '', text: T('queued', 'queued') };
   };
 
   /** Job buttons by state. @param {any} j */
@@ -187,16 +179,16 @@ function creditsSetup(host) {
     /** @type {[string, string, string][]} */
     const a = [];
     const hasCopy = !!(j.copy && j.branch);
-    if (j.status === 'в очереди') a.push(['run', 'ok', T('run', 'Run')]);
-    if (j.status === 'идёт' && j.running) a.push(['log', '', T('log', 'Log')], ['stop', 'bad', T('stop', 'Stop')]);
+    if (j.status === 'в очереди') a.push(['run', 'pri', T('run', 'Run')]);
+    if (j.status === 'идёт' && j.running) a.push(['log', '', T('log', 'Log')], ['stop', '', T('stop', 'Stop')]);
     if (j.status === 'идёт' && !j.running) a.push(['run', '', T('runAgain', 'Run again')]);
-    if (j.status === 'прошло' && j.kind === 'агент' && hasCopy && !j.decision) a.push(['accept', 'ok', T('accept', 'Accept')], ['diff', '', T('diff', 'Changes')]);
-    if (j.status === 'не прошло' && j.need) a.push(['retry', 'warn', T('retry', 'Allow and retry')]);
+    if (j.status === 'прошло' && j.kind === 'агент' && hasCopy && !j.decision) a.push(['accept', 'pri', T('accept', 'Accept')], ['diff', '', T('diff', 'Changes')]);
+    if (j.status === 'не прошло' && j.need) a.push(['retry', 'wait', T('retry', 'Allow and retry')]);
     else if (j.status === 'не прошло') a.push(['run', '', T('runAgain', 'Run again')]);
     if (j.status === 'не прошло' && hasCopy) a.push(['diff', '', T('diff', 'Changes')]);
     if (j.canRedo) a.push(['redo', '', T('redo', 'Rework')]);
     if (j.hasAnswer) a.push(['answer', '', T('answer', 'Answer')]);
-    if ((j.status === 'прошло' || j.status === 'не прошло') && hasCopy && !j.decision) a.push(['reject', 'bad', confirmRej === j.id ? T('rejectSure', 'Really delete the changes?') : T('reject', 'Reject')]);
+    if ((j.status === 'прошло' || j.status === 'не прошло') && hasCopy && !j.decision) a.push(['reject', confirmRej === j.id ? 'red' : '', confirmRej === j.id ? T('rejectSure', 'Really delete the changes?') : T('reject', 'Reject')]);
     if (j.hasLog && !a.some((x) => x[0] === 'log')) a.push(['log', '', T('log', 'Log')]);
     return a;
   };
@@ -207,7 +199,7 @@ function creditsSetup(host) {
     const cmds = String(j.allow || '').replace(/^\[|\]$/g, '');
     const what = [j.check ? T('waitsCheck', 'check: {c}', { c: j.check }) : '', cmds ? T('waitsAllow', 'allowed commands: {c}', { c: cmds }) : '',
       j.budget ? T('waitsBudget', 'limit: ${b}', { b: j.budget }) : ''].filter(Boolean).join(' · ');
-    return `<span class="res warn" data-waits>${esc(T('waits', 'Waits for you: it came with the project folder, or an agent queued or changed it. It starts only when you press “Run”.'))}${what ? ` ${esc(what)}` : ''}</span>`;
+    return `<span class="res warn" data-waits>${sign('needs')}${esc(T('waits', 'Waits for you: it came with the project folder, or an agent queued or changed it. It starts only when you press “Run”.'))}${what ? ` ${esc(what)}` : ''}</span>`;
   };
 
   const paintRow = () => {
@@ -238,7 +230,7 @@ function creditsSetup(host) {
     const agentsPack = !!(data && data.settings && data.settings.batchAgents);
     const pname = (host.project && host.project.name) || '';
     let h = `<div class="cr-head"><b>${esc(T('title', 'Credits'))}${pname ? ` · ${esc(pname)}` : ''}</b>`
-      + `<button data-act="queue">${esc(T('queue', 'Run queue'))}</button><button data-act="form">${esc(formOpen ? T('formClose', 'Hide form') : T('add', 'Add job'))}</button></div>`;
+      + `<button class="btn" data-act="queue">${esc(T('queue', 'Run queue'))}</button><button class="btn" data-act="form">${esc(formOpen ? T('formClose', 'Hide form') : T('add', 'Add job'))}</button></div>`;
     h += '<div class="cr-cards">';
     h += `<div class="cr-card" data-card="spent"><span class="l">${esc(T('spentLabel', 'Spent this month'))}</span>`
       + `<span class="v">${spent && typeof spent.month === 'number' ? usd(spent.month) : '—'}</span>`
@@ -260,13 +252,13 @@ function creditsSetup(host) {
       + `<span class="l">${esc(T('batchAgentsNote', 'A card agent sends a batch of requests itself with kermach batch new — paid from the API key. Off — only a person sends batches.'))}</span></div>`;
     h += `</div>${formerHtml()}`;
     if (formOpen) {
-      h += `<form class="cr-form" data-form="add"><input class="wide" name="title" placeholder="${esc(T('fTitle', 'What to do — one line'))}">`
-        + `<textarea class="wide" name="text" placeholder="${esc(T('fText', 'Details (optional)'))}"></textarea>`
+      h += `<form class="cr-form" data-form="add"><input class="wide k-box" name="title" placeholder="${esc(T('fTitle', 'What to do — one line'))}">`
+        + `<textarea class="wide k-box" name="text" placeholder="${esc(T('fText', 'Details (optional)'))}"></textarea>`
         + `<select name="kind"><option value="">${esc(T('fKindAuto', 'Kind — chosen by the program'))}</option><option value="агент">${esc(kindName('агент'))}</option><option value="запрос">${esc(kindName('запрос'))}</option></select>`
-        + `<input name="model" placeholder="${esc(T('fModel', 'Model (sonnet, haiku…)'))}">`
+        + `<input class="k-box" name="model" placeholder="${esc(T('fModel', 'Model (sonnet, haiku…)'))}">`
         + `<select name="effort"><option value="">${esc(T('fEffort', 'Effort — default'))}</option><option value="низкое">${esc(effortName('низкое'))}</option><option value="среднее">${esc(effortName('среднее'))}</option><option value="высокое">${esc(effortName('высокое'))}</option></select>`
-        + `<input class="wide" name="check" placeholder="${esc(T('fCheck', 'How to check — command (for an agent)'))}">`
-        + `<div class="wide"><button type="submit" class="ok" data-act="save">${esc(T('save', 'Add'))}</button></div></form>`;
+        + `<input class="wide k-box" name="check" placeholder="${esc(T('fCheck', 'How to check — command (for an agent)'))}">`
+        + `<div class="wide"><button type="submit" class="btn pri" data-act="save">${esc(T('save', 'Add'))}</button></div></form>`;
     }
     if (msg) h += `<div class="cr-msg">${esc(msg)}</div>`;
     if (failed && !data) h += `<div class="cr-msg">${esc(T('loadFail', 'List not loaded: {e}', { e: failed }))}</div>`;
@@ -282,8 +274,8 @@ function creditsSetup(host) {
         + `<span class="t" data-act="select"><span>${esc(j.title || '—')}</span><span class="muted">${esc(sub)}</span>${waitsHtml(j)}</span>`
         + `<span>${esc(kindName(j.kind))}</span><span>${esc([j.model, effortName(j.effort)].filter(Boolean).join(' · ') || '—')}</span>`
         + `<span>${j.cost ? usd(Number(j.cost)) : '<span class="muted">—</span>'}</span>`
-        + `<span class="res ${r.cls}">${esc(r.text)}</span><span class="acts">`
-        + actsOf(j).map(([act, cls, label]) => `<button data-act="${act}" class="${cls}"${b ? ' disabled' : ''}>${esc(b === act ? `${label}…` : label)}</button>`).join('')
+        + `<span class="res ${r.cls}">${sign(r.k)}${esc(r.text)}</span><span class="acts">`
+        + actsOf(j).map(([act, cls, label]) => `<button data-act="${act}" class="btn ${cls}"${b ? ' disabled' : ''}>${esc(b === act ? `${label}…` : label)}</button>`).join('')
         + '</span></div>';
     }
     h += '</div>';
@@ -292,9 +284,9 @@ function creditsSetup(host) {
     if (rj) {
       h += `<form class="cr-form" data-form="redo" data-redo="${esc(rj.id)}"><b class="wide">${esc(T('redoHead', 'Rework {id} · {t}', { id: rj.id, t: rj.title || '' }))}</b>`
         + `<span class="wide muted">${esc(T('redoNote', 'Your notes go to the agent in the same conversation; it fixes things in the same copy. The result and cost are added to the job.'))}</span>`
-        + `<textarea class="wide" name="text" placeholder="${esc(T('redoText', 'What to fix in the result'))}"></textarea>`
-        + `<div class="wide"><button type="submit" class="ok"${busy.has(rj.id) ? ' disabled' : ''}>${esc(T('redoSend', 'Send for rework'))}</button>`
-        + `<button type="button" data-act="redoCancel">${esc(T('redoCancel', 'Cancel'))}</button></div></form>`;
+        + `<textarea class="wide k-box" name="text" placeholder="${esc(T('redoText', 'What to fix in the result'))}"></textarea>`
+        + `<div class="wide"><button type="submit" class="btn pri"${busy.has(rj.id) ? ' disabled' : ''}>${esc(T('redoSend', 'Send for rework'))}</button>`
+        + `<button type="button" class="btn" data-act="redoCancel">${esc(T('redoCancel', 'Cancel'))}</button></div></form>`;
     }
     h += packsHtml();
     if (sel) {
@@ -346,27 +338,27 @@ function creditsSetup(host) {
 
   /** The batch state in words and color. @param {any} p */
   const packState = (p) => {
-    if (p.state === 'идёт') return { cls: 'run', text: T('pkRun', '◐ running · {ok} of {n}', { ok: p.ok, n: p.total }) };
-    if (p.state === 'отменяется') return { cls: 'warn', text: T('pkCanceling', '◐ canceling') };
+    if (p.state === 'идёт') return { cls: 'run', k: 'working', text: T('pkRun', 'running · {ok} of {n}', { ok: p.ok, n: p.total }) };
+    if (p.state === 'отменяется') return { cls: 'warn', k: 'working', text: T('pkCanceling', 'canceling') };
     const c = p.counts || {};
     // The counter keys are data (in Russian), and the label is in the window language.
     const stLabel = { 'ошибка': T('pkStError', 'error'), 'истёк': T('pkStExpired', 'expired'), 'отменён': T('pkStCanceled', 'canceled'),
       'не закончен': T('pkStPaused', 'unfinished'), 'отказ': T('pkStRefused', 'refused'), 'обрезан': T('pkStTruncated', 'truncated') };
     const rest = Object.keys(stLabel).filter((k) => c[k]).map((k) => `${stLabel[/** @type {'ошибка'} */ (k)]} ${c[k]}`).join(', ');
-    const head = p.state === 'отменена' ? T('pkCanceled', '✕ canceled') : '✓';
-    return { cls: rest ? 'warn' : p.state === 'отменена' ? 'muted' : 'ok', text: `${head} ${T('pkDone', '{ok} of {n}', { ok: p.ok, n: p.total })}${rest ? ` · ${rest}` : ''}` };
+    const head = p.state === 'отменена' ? `${T('pkCanceled', 'canceled')} ` : '';
+    return { cls: rest ? 'warn' : p.state === 'отменена' ? 'muted' : 'ok', k: p.state === 'отменена' ? 'x' : rest ? 'stopped' : 'ready', text: `${head}${T('pkDone', '{ok} of {n}', { ok: p.ok, n: p.total })}${rest ? ` · ${rest}` : ''}` };
   };
 
   /** Batch buttons. @param {any} p */
   const packActs = (p) => {
     /** @type {[string, string, string][]} */
     const a = [['pkSummary', '', T('pkSummary', 'Summary')]];
-    if (p.can.cancel) a.push(['pkCancel', 'bad', confirmCancel === p.id ? T('pkCancelSure', 'Really cancel?') : T('pkCancel', 'Cancel')]);
-    if (p.can.errored) a.push(['pkErrored', 'warn', T('pkErrored', 'Retry errors')]);
-    if (p.can.expired) a.push(['pkExpired', 'warn', T('pkExpired', 'Retry expired')]);
-    if (p.can.paused) a.push(['pkPaused', 'warn', T('pkPaused', 'Continue unfinished')]);
+    if (p.can.cancel) a.push(['pkCancel', confirmCancel === p.id ? 'red' : '', confirmCancel === p.id ? T('pkCancelSure', 'Really cancel?') : T('pkCancel', 'Cancel')]);
+    if (p.can.errored) a.push(['pkErrored', '', T('pkErrored', 'Retry errors')]);
+    if (p.can.expired) a.push(['pkExpired', '', T('pkExpired', 'Retry expired')]);
+    if (p.can.paused) a.push(['pkPaused', '', T('pkPaused', 'Continue unfinished')]);
     // Truncated ones (t1563): again with a twice larger limit; for old batches, also with the effort low.
-    if (p.can.truncated) a.push(['pkTruncated', 'warn', T('pkTruncated', 'Retry truncated (limit ×2)')]);
+    if (p.can.truncated) a.push(['pkTruncated', '', T('pkTruncated', 'Retry truncated (limit ×2)')]);
     if (p.can.remove) a.push(['pkRemove', '', T('pkRemove', 'Remove from list')]);
     return a;
   };
@@ -404,7 +396,7 @@ function creditsSetup(host) {
   /** Steps 1-3 as a form and step 4 as a check. */
   function wizardHtml() {
     const steps = [T('pkStep1', 'What to process'), T('pkStep2', 'Instruction'), T('pkStep3', 'Model and tools'), T('pkStep4', 'Review')];
-    let h = `<div class="pk-steps">${steps.map((t, i) => `<button type="button" data-act="pkStep" data-step="${i + 1}" class="${packStep === i + 1 ? 'cur' : ''}">${i + 1}. ${esc(t)}</button>`).join('')}</div>`;
+    let h = `<div class="pk-steps k-tabs">${steps.map((t, i) => `<button type="button" data-act="pkStep" data-step="${i + 1}" class="${packStep === i + 1 ? 'cur on' : ''}">${i + 1}. ${esc(t)}</button>`).join('')}</div>`;
     const sec = (/** @type {number} */ n) => `<div class="wide pk-sec" data-sec="${n}"${packStep === n ? '' : ' hidden'}>`;
     const src = (/** @type {string} */ k) => (packSrc === k ? '' : ' hidden');
     const ph = (cardsData && cardsData.phases) || [];
@@ -412,32 +404,32 @@ function creditsSetup(host) {
     // On step 4 the form is hidden: the fields of steps 1-3 stay in the document for sending, and there is no empty frame above the estimate.
     h += `<form class="cr-form" data-form="pack"${packStep === 4 ? ' hidden' : ''}>`;
     // 1. What to process
-    h += `${sec(1)}<input class="wide" name="name" placeholder="${esc(T('pkName', 'Batch name — the results folder gets this name'))}">`
+    h += `${sec(1)}<input class="wide k-box" name="name" placeholder="${esc(T('pkName', 'Batch name — the results folder gets this name'))}">`
       + `<label class="wide muted">${esc(T('pkSource', 'What to process'))}</label>`
       + `<select class="wide" name="source" data-act="pkSource"><option value="files"${packSrc === 'files' ? ' selected' : ''}>${esc(T('pkSrcFiles', 'Project files by mask'))}</option>`
       + `<option value="cards"${packSrc === 'cards' ? ' selected' : ''}>${esc(T('pkSrcCards', 'Board cards'))}</option>`
       + `<option value="lines"${packSrc === 'lines' ? ' selected' : ''}>${esc(T('pkSrcLines', 'List of lines: one line — one request'))}</option></select>`
-      + `<input class="wide" name="files" data-src="files"${src('files')} placeholder="${esc(T('pkFiles', 'Files: mask from the project folder, e.g. docs/*.md (comma-separated)'))}">`
+      + `<input class="wide k-box" name="files" data-src="files"${src('files')} placeholder="${esc(T('pkFiles', 'Files: mask from the project folder, e.g. docs/*.md (comma-separated)'))}">`
       + `<div class="wide pk-sec" data-src="cards"${src('cards')}>`
       + `<select name="cPhase" data-act="pkFilter">${optsOf(ph, cardFilter.phase, T('pkAllPhases', 'All phases'))}</select>`
       + `<select name="cStatus" data-act="pkFilter">${optsOf(stt, cardFilter.status, T('pkAllStatuses', 'All statuses'))}</select>`
       + `<select name="cDraft" data-act="pkFilter"><option value="">${esc(T('pkDraftAll', 'With drafts'))}</option>`
       + `<option value="no"${cardFilter.draft === 'no' ? ' selected' : ''}>${esc(T('pkDraftNo', 'Without drafts'))}</option>`
       + `<option value="only"${cardFilter.draft === 'only' ? ' selected' : ''}>${esc(T('pkDraftOnly', 'Drafts only'))}</option></select>`
-      + `<input class="wide" name="cQ" data-act="pkFilter" placeholder="${esc(T('pkCardQ', 'Number or words of the title — Enter'))}">`
-      + `<div class="wide"><button type="button" data-act="pkAll">${esc(T('pkAll', 'Select shown'))}</button> <button type="button" data-act="pkClear">${esc(T('pkClear', 'Clear all'))}</button></div>`
+      + `<input class="wide k-box" name="cQ" data-act="pkFilter" placeholder="${esc(T('pkCardQ', 'Number or words of the title — Enter'))}">`
+      + `<div class="wide"><button type="button" class="btn" data-act="pkAll">${esc(T('pkAll', 'Select shown'))}</button> <button type="button" class="btn" data-act="pkClear">${esc(T('pkClear', 'Clear all'))}</button></div>`
       + `<div class="wide" data-pk-cards>${cardsHtml()}</div></div>`
-      + `<textarea class="wide" name="lines" data-src="lines"${src('lines')} placeholder="${esc(T('pkLines', 'Or lines: each line is a separate request'))}"></textarea></div>`;
+      + `<textarea class="wide k-box" name="lines" data-src="lines"${src('lines')} placeholder="${esc(T('pkLines', 'Or lines: each line is a separate request'))}"></textarea></div>`;
     // 2. The instruction and recipe
     const rs = recipes || [];
     h += `${sec(2)}<select class="wide" name="recipe" data-act="pkRecipe"><option value="">${esc(T('pkRecipe', 'Recipe — fills in the wizard, you can edit the text'))}</option>`
       + rs.map((/** @type {any} */ r) => `<option value="${esc(r.id)}"${r.error ? ' disabled' : ''}>${esc(r.name)}${r.own ? ` · ${esc(T('pkOwn', 'own'))}` : ''}${r.error ? ` — ${esc(r.error)}` : ''}</option>`).join('')
       + '</select>'
-      + `<textarea class="wide pk-instr" name="instruction" placeholder="${esc(T('pkInstr', 'Instruction — shared by all requests'))}"></textarea>`
+      + `<textarea class="wide k-box pk-instr" name="instruction" placeholder="${esc(T('pkInstr', 'Instruction — shared by all requests'))}"></textarea>`
       + `<div class="wide muted">${esc(T('pkInstrHint', 'One instruction for all requests, placed at the start of each — the server caches it. Your own recipes are .md files in the project’s .kermach\\batch\\recipes\\.'))}</div></div>`;
     // 3. The model and tools
     h += `${sec(3)}<select name="model"><option value="haiku">Haiku</option><option value="sonnet" selected>Sonnet</option><option value="opus">Opus</option></select>`
-      + `<input name="maxTokens" type="number" min="1" placeholder="${esc(T('pkMax2', 'Answer length incl. thinking, tokens (8000)'))}">`
+      + `<input class="k-box" name="maxTokens" type="number" min="1" placeholder="${esc(T('pkMax2', 'Answer length incl. thinking, tokens (8000)'))}">`
       + `<select name="effort" title="${esc(T('pkEffortHint', 'How deeply the model thinks. Thinking counts toward the answer length: on high the limit runs out sooner'))}">`
       + `<option value="low" selected>${esc(T('pkEffLow', 'Effort: low — thinks briefly'))}</option><option value="medium">${esc(T('pkEffMid', 'Effort: medium'))}</option>`
       + `<option value="high">${esc(T('pkEffHigh', 'Effort: high — thinks long, needs a bigger limit'))}</option></select>`
@@ -446,9 +438,9 @@ function creditsSetup(host) {
       + `<label class="chk wide"><input type="checkbox" name="web">${esc(T('pkWeb', 'Web search'))}<span class="muted">${esc(T('pkWebHint', 'up to 5 searches per request, $0.01 per search — no batch discount'))}</span></label>`
       + `<label class="chk wide"><input type="checkbox" name="fetch">${esc(T('pkFetch', 'Page reading'))}<span class="muted">${esc(T('pkFetchHint', 'up to 5 pages per request, up to 20,000 tokens each — counted as input'))}</span></label>`
       + `<label class="chk wide"><input type="checkbox" name="code">${esc(T('pkCode', 'Code execution'))}<span class="muted">${esc(T('pkCodeHint', 'Anthropic sandbox: 1,550 hours a month free, then $0.05 per hour — not in the estimate'))}</span></label></div>`;
-    h += `<div class="wide pk-nav">${packStep > 1 && packStep < 4 ? `<button type="button" data-act="pkBack">${esc(T('pkBack', '← Back'))}</button>` : ''}`
-      + `${packStep < 3 ? `<button type="button" data-act="pkNext">${esc(T('pkNext', 'Next →'))}</button>` : ''}`
-      + `${packStep === 3 ? `<button type="button" class="ok" data-act="pkEstimate">${esc(T('pkEstimate', 'Estimate'))}</button>` : ''}</div>`;
+    h += `<div class="wide pk-nav">${packStep > 1 && packStep < 4 ? `<button type="button" class="btn" data-act="pkBack">${esc(T('pkBack', '← Back'))}</button>` : ''}`
+      + `${packStep < 3 ? `<button type="button" class="btn" data-act="pkNext">${esc(T('pkNext', 'Next →'))}</button>` : ''}`
+      + `${packStep === 3 ? `<button type="button" class="btn pri" data-act="pkEstimate">${esc(T('pkEstimate', 'Estimate'))}</button>` : ''}</div>`;
     h += '</form>';
     if (packStep === 4) h += reviewHtml();
     return h;
@@ -458,7 +450,7 @@ function creditsSetup(host) {
   const lineName = (n) => { const m = /^строка (\d+)$/.exec(n); return m ? T('pkLineN', 'line {n}', { n: m[1] }) : n; };
   /** Step 4: the number of requests, the price, what goes to the server, what was skipped, and the "Send" button. */
   function reviewHtml() {
-    const back = `<button type="button" data-act="pkBack">${esc(T('pkBack', '← Back'))}</button>`;
+    const back = `<button type="button" class="btn" data-act="pkBack">${esc(T('pkBack', '← Back'))}</button>`;
     if (!est) return `<div class="pk-review muted">${esc(T('pkCounting', 'estimating…'))}</div>`;
     if (est.error) return `<div class="pk-review"><div class="cr-msg">${esc(est.error)}</div><div>${back}</div></div>`;
     const lines = !!(lastO && lastO.source === 'lines');
@@ -486,7 +478,7 @@ function creditsSetup(host) {
     if (other.length) h += `<div class="muted">${esc(T('pkSkipped', 'Skipped: {list}', { list: other.map((/** @type {any} */ s) => `${s.file} (${whyText(s.why)})`).join(', ') }))}</div>`;
     const label = !est.priced ? T('pkSendNoPrice', 'Send without a price estimate') : est.needConfirm ? T('pkSendSure', 'Send — I agree to {usd}', { usd: usd(est.worst) }) : T('pkSend', 'Send');
     const sending = busy.has('pack:send');
-    h += `<div class="pk-nav">${back}<button type="button" class="ok" data-act="pkSend"${names.length && !sending ? '' : ' disabled'}>${esc(sending ? `${label}…` : label)}</button></div>`;
+    h += `<div class="pk-nav">${back}<button type="button" class="btn pri" data-act="pkSend"${names.length && !sending ? '' : ' disabled'}>${esc(sending ? `${label}…` : label)}</button></div>`;
     return `${h}</div>`;
   }
 
@@ -537,8 +529,8 @@ function creditsSetup(host) {
   /** The "Batches" section: the new batch button, the form, the estimate, the list. */
   function packsHtml() {
     const packs = (data && data.packs) || [];
-    let h = `<div class="cr-sub"><b>${esc(T('packs', 'Batches'))}</b><button data-act="pkCheck">${esc(T('pkCheck', 'Check now'))}</button>`
-      + `<button data-act="pkForm">${esc(packOpen ? T('formClose', 'Hide form') : T('pkNew', 'New batch'))}</button></div>`;
+    let h = `<div class="cr-sub"><b>${esc(T('packs', 'Batches'))}</b><button class="btn" data-act="pkCheck">${esc(T('pkCheck', 'Check now'))}</button>`
+      + `<button class="btn" data-act="pkForm">${esc(packOpen ? T('formClose', 'Hide form') : T('pkNew', 'New batch'))}</button></div>`;
     if (packOpen) h += wizardHtml();
     h += '<div class="cr-tbl">';
     h += `<div class="cr-pk th"><span>${esc(T('pkCol', 'Batch'))}</span><span>${esc(T('cModel', 'Model'))}</span><span>${esc(T('cResult', 'Result'))}</span><span>${esc(T('cCost', 'Cost'))}</span><span></span></div>`;
@@ -550,9 +542,9 @@ function creditsSetup(host) {
         p.web ? T('pkWebOn', 'searches: {n}', { n: p.searches }) : '', p.folder].filter(Boolean).join(' · ');
       h += `<div class="cr-pk${sel === p.id ? ' sel' : ''}" data-pack="${esc(p.id)}"><span class="t" data-act="pkSummary"><span>${esc(p.name)}</span><span class="muted">${esc(sub)}</span>`
         + `${p.warn ? `<span class="res warn">${esc(p.warn)}</span>` : ''}${p.error ? `<span class="res bad">${esc(p.error)}</span>` : ''}</span>`
-        + `<span>${esc(p.model)}</span><span class="res ${st.cls}">${esc(st.text)}</span>`
+        + `<span>${esc(p.model)}</span><span class="res ${st.cls}">${sign(st.k)}${esc(st.text)}</span>`
         + `<span>${p.state === 'идёт' && !p.cost ? '<span class="muted">—</span>' : usd(Number(p.cost) || 0)}${p.priced ? '' : '<span class="muted"> ?</span>'}</span><span class="acts">`
-        + packActs(p).map(([a, cls, label]) => `<button data-act="${a}" class="${cls}"${b ? ' disabled' : ''}>${esc(b === a ? `${label}…` : label)}</button>`).join('')
+        + packActs(p).map(([a, cls, label]) => `<button data-act="${a}" class="btn ${cls}"${b ? ' disabled' : ''}>${esc(b === a ? `${label}…` : label)}</button>`).join('')
         + '</span></div>';
     }
     h += '</div>';
