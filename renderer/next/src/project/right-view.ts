@@ -78,7 +78,10 @@ export const rightStrip = <M>(h: Html.H<M>, p: StripProps<M>) => {
         .class(x.on && 'on')
         .attr('title', p.step.ellipsis ? caption : undefined)
         .on('click', p.tab(x.op))
-        .children(caption, x.op === 'plugin-history' && p.rows.badge ? badgeOf(h, p.rows.badge, p.badge) : null);
+        .children(
+          h.span.class('cap').children(caption),
+          x.op === 'plugin-history' && p.rows.badge ? badgeOf(h, p.rows.badge, p.badge) : null,
+        );
     }),
     h.div
       .key('more')

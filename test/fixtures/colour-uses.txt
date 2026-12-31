@@ -1038,9 +1038,17 @@ html[data-mode="light"] .ptile svg { color: color-mix(in oklab,var(--p) 35%,blac
 .k-sign[data-k="ready"] { --k-sign: var(--k-ready) }
 .k-sign[data-k="working"] { --k-sign: var(--k-working) }
 .k-sign[data-k="stopped"] { --k-sign: var(--k-stopped) }
+.k-sign[data-k="go"] { --k-sign: var(--k-go) }
+.k-sign[data-k="stop"] { --k-sign: var(--k-stop) }
+.k-sign[data-k="queue"] { --k-sign: var(--k-queue) }
+.k-sign[data-k="pause"] { --k-sign: var(--k-pause) }
+.k-sign[data-k="check"] { --k-sign: var(--k-check) }
+.k-sign[data-k="review"] { --k-sign: var(--k-review) }
+.k-sign[data-k="warn"] { --k-sign: var(--k-warn) }
 .k-sign[data-k="needs"] { --k-sign: var(--k-needs) }
 .k-sign[data-k="needs"] { color: var(--warn) }
 .k-sign[data-k="working"] { color: var(--ok) }
+.k-sign[data-k="warn"] { color: var(--warn) }
 .k-sign[data-k="stopped"] { color: var(--danger) }
 .k-parts .btn { border: var(--line-strong); background: none; color: var(--text) }
 .k-parts .btn.pri { border-color: var(--accent); background: var(--accent); color: var(--on-accent) }
