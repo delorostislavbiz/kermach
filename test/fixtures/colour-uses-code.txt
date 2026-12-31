@@ -255,35 +255,16 @@ filesSetup | ICON | stroke: currentColor
 filesSetup | chevron | fill: none
 filesSetup | chevron | stroke: currentColor
 filesSetup | textContent | #plugin-files-panel { color: var(--text) }
-filesSetup | textContent | #plugin-files-panel .fh { border-bottom: var(--line,rgba(141,145,165,0.14)) }
-filesSetup | textContent | #plugin-files-panel .fbtn { color: var(--muted) }
-filesSetup | textContent | #plugin-files-panel .fbtn:hover { background: var(--hover); color: var(--text) }
-filesSetup | textContent | #plugin-files-panel .fs input[type=text] { background: var(--hover); border: rgba(var(--muted-rgb),0.18); color: var(--text); outline: none }
-filesSetup | textContent | #plugin-files-panel .fs input[type=text]:focus { border-color: rgba(var(--accent-rgb),0.6) }
-filesSetup | textContent | #plugin-files-panel .fs label { color: var(--muted) }
-filesSetup | textContent | #plugin-files-panel .frow:hover { background: var(--hover) }
-filesSetup | textContent | #plugin-files-panel .frow svg { color: var(--muted) }
 filesSetup | textContent | #plugin-files-panel .frow .sub { color: var(--muted) }
-filesSetup | textContent | #plugin-files-panel .frow.hit .line mark { background: rgba(var(--accent-rgb),0.3); color: var(--text) }
 filesSetup | textContent | #plugin-files-panel .frow.hit .line { color: var(--muted) }
+filesSetup | textContent | #plugin-files-panel .frow.hit .line mark { background: none; color: var(--text) }
 filesSetup | textContent | #plugin-files-panel .fstat,#plugin-files-panel .fnote { color: var(--muted) }
 filesSetup | textContent | #plugin-files-panel .fnote { border-top: var(--line,rgba(141,145,165,0.14)) }
 filesSetup | textContent | #right > #plugin-files-panel:not([hidden]) ~ #plugin-git-panel:not([hidden]) { border-top: var(--line,rgba(141,145,165,0.14)) }
-filesSetup | textContent | $(FRAME) .fs input[type=text] { border: 0; background: var(--selected) }
-filesSetup | textContent | $(FRAME) .fs input[type=text]::placeholder { color: var(--muted); opacity: 1 }
-filesSetup | textContent | $(FRAME) .fs input[type=text]:focus { box-shadow: var(--accent) }
-filesSetup | textContent | $(FRAME) .fmore { color: var(--muted) }
-filesSetup | textContent | $(FRAME) .fmore:hover,$(FRAME) .fmore.open { background: var(--selected); color: var(--text) }
 filesSetup | textContent | $(FRAME) .fs label { color: var(--text) }
-filesSetup | textContent | $(FRAME) .fs input[type=checkbox] { border: var(--muted); background: none }
-filesSetup | textContent | $(FRAME) .fs input[type=checkbox]:checked { border-color: var(--accent); background: var(--accent) }
-filesSetup | textContent | $(FRAME) .fs input[type=checkbox]:checked::before { border: var(--on-accent,#fff) }
-filesSetup | textContent | $(FRAME) .fs input[type=checkbox]:focus-visible { outline: var(--accent) }
 filesSetup | textContent | $(FRAME) .frow:hover,$(FRAME) .frow.ctx { background: var(--selected) }
-filesSetup | textContent | $(FRAME) .ftree .frow[data-dir="1"]::before { background: currentColor }
+filesSetup | textContent | $(FRAME) .ftree .frow[data-dir="1"]::before { background: var(--muted) }
 filesSetup | textContent | $(FRAME) .fempty { color: var(--muted) }
-filesSetup | textContent | $(FRAME) .fact { border: var(--line-strong,var(--line)); background: none; color: var(--text) }
-filesSetup | textContent | $(FRAME) .fact:hover { background: var(--selected) }
 filesSetup | cssText | color: var(--muted)
 filesSetup | cssText | border-top: rgba(var(--muted-rgb),.14)
 filesSetup | background = open ? "var(--hover)" : ""

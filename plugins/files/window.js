@@ -7,8 +7,8 @@
 // A right click on a folder gives "Open in terminal" (a new tab of this window, with this working folder) and "Show in Explorer".
 // Search is by name as you type, and the "search in text" checkbox searches lines inside files; both are in the main part, and a new request cancels the previous one.
 // Next to Git: both panels are in one column with "Files" on top; the Git list under them is at most 40% high (the style below), and each opens with its own button.
-// Under the new frame (data-ui kermach and termius, t2144) the look follows the mockup: no headers or icons, "..." to the right of the field, a row of 28. The markup is one for all
-// themes, and the new look is only the FRAME style below; both themes left since D-090 have it.
+// Under the new frame (data-ui kermach and termius, t2144) the look follows the mockup: no headers or icons, "..." to the right of the field, the rows of
+// docs/design/1.5.2/README.md. The three themes left since D-090 all have it.
 // The row is in the left panel, not the bottom one: the bottom row of Git and "Limits" hides when both are off.
 const FILES_DOC = /\.(?:md|markdown|txt)$/i;
 /** The pause after typing before a search: almost none for a name search, longer for a text search so files are not read on every letter. */
@@ -22,7 +22,6 @@ function filesSetup(host) {
   const D = w.Dialogs;
   const POSIX = host.project.path.startsWith('/');
   const SEP = POSIX ? '/' : '\\';
-  const I_MORE = '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>';
   const ICON = (/** @type {string} */ d, size = 14) => `<svg class="fi" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const I_FOLDER = '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>';
   const I_FILE = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
@@ -39,62 +38,44 @@ function filesSetup(host) {
   const style = document.createElement('style');
   style.id = 'plugin-files-style';
   style.textContent = `
-    #plugin-files-panel { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; font-size: 12.5px; color: var(--text); }
+    #plugin-files-panel { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; color: var(--text); }
     #plugin-files-panel[hidden] { display: none; }
-    #plugin-files-panel .fh { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); }
-    #plugin-files-panel .fh .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-    #plugin-files-panel .fbtn { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: var(--corner, 4px); color: var(--muted); cursor: default; }
-    #plugin-files-panel .fbtn:hover { background: var(--hover); color: var(--text); }
-    #plugin-files-panel .fs { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 6px; }
-    #plugin-files-panel .fs input[type=text] { height: 28px; padding: 0 8px; background: var(--hover); border: 1px solid rgba(var(--muted-rgb),.18); border-radius: var(--corner, 4px); color: var(--text); font: inherit; outline: none; }
-    #plugin-files-panel .fs input[type=text]:focus { border-color: rgba(var(--accent-rgb),.6); }
-    #plugin-files-panel .fs label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; width: max-content; }
-    #plugin-files-panel .ftree, #plugin-files-panel .fres { flex: 1; min-height: 0; overflow: auto; padding: 2px 0 8px; }
-    #plugin-files-panel .frow { min-height: 24px; display: flex; align-items: center; gap: 6px; padding-right: 10px; white-space: nowrap; cursor: default; }
-    #plugin-files-panel .frow:hover { background: var(--hover); }
-    #plugin-files-panel .frow svg { flex-shrink: 0; color: var(--muted); }
+    #plugin-files-panel .fs { flex-shrink: 0; display: flex; flex-direction: column; }
+    #plugin-files-panel .fs label { display: flex; align-items: center; width: max-content; max-width: 100%; box-sizing: border-box; }
+    #plugin-files-panel .ftree, #plugin-files-panel .fres { flex: 1; min-height: 0; overflow: auto; }
+    #plugin-files-panel .frow { display: flex; align-items: center; white-space: nowrap; cursor: default; }
     #plugin-files-panel .frow .n { overflow: hidden; text-overflow: ellipsis; }
-    #plugin-files-panel .frow .sub { overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11.5px; }
-    #plugin-files-panel .frow.hit { flex-wrap: wrap; row-gap: 0; padding-top: 3px; padding-bottom: 3px; }
-    #plugin-files-panel .frow.hit .line mark { background: rgba(var(--accent-rgb),.3); color: var(--text); border-radius: var(--corner, 2px); }
-    #plugin-files-panel .frow.hit .line {flex-basis: 100%; padding-left: 20px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11.5px; }
-    #plugin-files-panel .fstat, #plugin-files-panel .fnote { flex-shrink: 0; padding: 4px 14px; color: var(--muted); font-size: 11.5px; white-space: normal; }
+    #plugin-files-panel .frow .sub { overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+    #plugin-files-panel .frow.hit { flex-wrap: wrap; row-gap: 0; }
+    #plugin-files-panel .frow.hit .line { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+    #plugin-files-panel .frow.hit .line mark { background: none; color: var(--text); font-weight: 600; }
+    #plugin-files-panel .fstat, #plugin-files-panel .fnote { flex-shrink: 0; color: var(--muted); white-space: normal; }
     #plugin-files-panel .fnote { border-top: 1px solid var(--line, rgba(141,145,165,.14)); }
     #right > #plugin-files-panel:not([hidden]) ~ #plugin-git-panel:not([hidden]) { max-height: 40%; flex-shrink: 0; border-top: 1px solid var(--line, rgba(141,145,165,.14)); }
-    /* Обёртка поля для старых оформлений не существует: поле остаётся прямым участником колонки .fs. */
-    #plugin-files-panel .fq { display: contents; }
-    #plugin-files-panel .fmore, #plugin-files-panel .fact, #plugin-files-panel .fempty { display: none; }
-    /* Новый каркас (макет w23, t2144). Шрифты 12 и 11 — от --fs-btn, как у полосы вкладок панели. */
-    ${FRAME} { font-size: calc(var(--fs-btn, 12.5px) - .5px); }
+    /* The look of 1.5.2 (docs/design/1.5.2/README.md): the field, the tick and the buttons are the shared parts, here is only their place. */
+    ${FRAME} { font-size: 0.875rem; line-height: 1.25rem; }
     ${FRAME} .fh, ${FRAME} .frow svg.fi { display: none; }
-    ${FRAME} .fs { gap: 6px; padding: 10px 10px 0; }
-    ${FRAME} .fq { display: flex; gap: 4px; }
-    ${FRAME} .fs input[type=text] { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 0; background: var(--selected); }
-    ${FRAME} .fs input[type=text]::placeholder { color: var(--muted); opacity: 1; }
-    ${FRAME} .fs input[type=text]:focus { box-shadow: inset 0 0 0 1px var(--accent); }
-    ${FRAME} .fmore { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0; color: var(--muted); font-size: 15px; cursor: default; }
-    ${FRAME} .fmore:hover, ${FRAME} .fmore.open { background: var(--selected); color: var(--text); }
-    ${FRAME} .fs label { gap: 4px; color: var(--text); font-size: calc(var(--fs-btn, 12.5px) - 1.5px); }
-    ${FRAME} .fs input[type=checkbox] { appearance: none; width: 13px; height: 13px; margin: 0; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--muted); background: none; }
-    ${FRAME} .fs input[type=checkbox]:checked { border-color: var(--accent); background: var(--accent); }
-    ${FRAME} .fs input[type=checkbox]:checked::before { content: ''; width: 3px; height: 6px; margin-top: -2px; border: solid var(--on-accent, #fff); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-    ${FRAME} .fs input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    ${FRAME} .ftree, ${FRAME} .fres { padding: 4px 10px 8px; }
-    ${FRAME} .frow { min-height: 28px; gap: 4px; padding-right: 4px; }
+    ${FRAME} .fs { gap: 10px; padding: 12px 12px 4px; }
+    ${FRAME} .fq { display: flex; align-items: center; gap: 8px; }
+    ${FRAME} .fs input[type=text] { flex: 1; min-width: 0; }
+    ${FRAME} .fs label { gap: 8px; padding: 0 4px; color: var(--text); font-size: 0.8125rem; }
+    ${FRAME} .ftree, ${FRAME} .fres { padding: 4px 8px 12px; }
+    ${FRAME} .frow { min-height: 2rem; box-sizing: border-box; padding-top: 2px; padding-bottom: 2px; padding-right: 8px; border-radius: var(--corner, 8px); }
     ${FRAME} .frow:hover, ${FRAME} .frow.ctx { background: var(--selected); }
-    ${FRAME} .ftree .frow { padding-left: calc(4px + var(--d) * 14px + 12px) !important; }
-    ${FRAME} .ftree .frow[data-dir="1"] { padding-left: calc(4px + var(--d) * 14px) !important; }
-    ${FRAME} .ftree .frow[data-dir="1"]::before { content: ''; width: 8px; height: 8px; background: currentColor; mask: var(--sign-r) center / contain no-repeat; flex-shrink: 0; }
-    ${FRAME} .ftree .frow[data-open="1"]::before { mask-image: var(--sign-d); }
-    ${FRAME} .ftree .frow[data-open="1"] .n { font-weight: 700; }
-    ${FRAME} .ftree .fstat { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 28px; padding: 2px 4px 2px calc(4px + var(--d) * 14px + 12px) !important; overflow-wrap: anywhere; box-sizing: border-box; }
-    ${FRAME} .fres .frow { padding-left: 4px !important; }
-    ${FRAME} .frow.hit .line { padding-left: 0; }
-    ${FRAME} .frow .sub, ${FRAME} .frow.hit .line, ${FRAME} .fstat, ${FRAME} .fnote { font-size: calc(var(--fs-btn, 12.5px) - 1.5px); }
+    /* The arrow has the width of the place before a name without one. */
+    ${FRAME} .ftree .frow { padding-left: calc(var(--d) * 14px + 1rem) !important; }
+    ${FRAME} .ftree .frow[data-dir="1"] { padding-left: calc(var(--d) * 14px) !important; }
+    ${FRAME} .ftree .frow[data-dir="1"]::before { content: ''; width: 1rem; height: 1rem; background: var(--muted); mask: var(--k-right) center / contain no-repeat; flex-shrink: 0; }
+    ${FRAME} .ftree .frow[data-open="1"]::before { mask-image: var(--k-down); }
+    ${FRAME} .ftree .frow[data-open="1"] .n { font-weight: 600; }
+    ${FRAME} .ftree .fstat { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 2rem; padding: 2px 8px 2px calc(var(--d) * 14px + 1rem) !important; overflow-wrap: anywhere; box-sizing: border-box; }
+    ${FRAME} .fres .frow { column-gap: 8px; padding-left: 8px !important; }
+    ${FRAME} .frow.hit { padding-top: 6px; padding-bottom: 6px; }
+    ${FRAME} .frow .sub, ${FRAME} .frow.hit .line, ${FRAME} .fstat, ${FRAME} .fnote { font-size: 0.8125rem; }
+    ${FRAME} > .fstat, ${FRAME} > .fnote { padding: 8px 16px; overflow-wrap: anywhere; }
     ${FRAME} > .fstat.dup { display: none; }
-    ${FRAME} .fempty { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 4px; color: var(--muted); overflow-wrap: anywhere; }
-    ${FRAME} .fact { display: inline-flex; align-items: center; max-width: 100%; min-height: 26px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--line-strong, var(--line)); border-radius: 0; background: none; color: var(--text); font: inherit; white-space: normal; cursor: default; }
-    ${FRAME} .fact:hover { background: var(--selected); }
+    ${FRAME} .fempty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
+    ${FRAME} .fact { max-width: 100%; overflow-wrap: anywhere; }
   `;
   document.head.appendChild(style);
 
@@ -111,9 +92,10 @@ function filesSetup(host) {
 
   const panel = document.createElement('div');
   panel.id = 'plugin-files-panel';
+  panel.className = 'k-parts';
   panel.hidden = true;
   panel.innerHTML = `<div class="fh"><div class="t"></div><div class="fbtn" data-act="refresh">${ICON(I_REFRESH)}</div><div class="fbtn" data-act="close">${ICON(I_CLOSE)}</div></div>
-    <div class="fs"><div class="fq"><input type="text" spellcheck="false"><div class="fmore" role="button">${ICON(I_MORE, 16)}</div></div><label><input type="checkbox"><span></span></label></div>
+    <div class="fs"><div class="fq"><input class="k-box" type="text" spellcheck="false"><div class="fmore k-ib" role="button"><i class="k-sign" data-k="more"></i></div></div><label><input type="checkbox"><span></span></label></div>
     <div class="ftree"></div><div class="fres" hidden></div><div class="fstat" hidden></div><div class="fnote" hidden></div>`;
   // At the top of the column: the Git list (if open) goes under "Files".
   host.right.insertBefore(panel, host.right.firstChild);
@@ -178,15 +160,16 @@ function filesSetup(host) {
     $('[data-act="close"]').title = I18n.t('files.close', 'Close panel');
     input.placeholder = frameOn() ? I18n.t('files.searchShort', 'File name…') : I18n.t('files.searchPh', 'Search by file name');
     moreEl.title = I18n.t('page.more', 'More');
-    /** @type {HTMLElement} */ ($('.fs label span')).textContent = I18n.t('files.inText', 'search in text');
+    const inWord = I18n.t('files.inText', 'search in text');
+    /** @type {HTMLElement} */ ($('.fs label span')).textContent = inWord.charAt(0).toUpperCase() + inWord.slice(1);
   };
   // The class on is for the interface themes (renderer\ui-*.css, t506): themes use it to draw an open panel their own way.
   const paintRow = () => { row.classList.toggle('on', open); row.style.background = open ? 'var(--hover)' : ''; row.style.color = open ? 'var(--text)' : 'var(--muted)'; };
   row.onmouseenter = () => { row.style.background = 'var(--hover)'; row.style.color = 'var(--text)'; };
   row.onmouseleave = paintRow;
 
-  /** A "what to do" button next to the "empty" or "error" phrase; visible only under the new frame. @param {string} act @param {string} text @param {string} [rel] */
-  const factBtn = (act, text, rel = '') => `<button type="button" class="fact" data-fact="${act}" data-rel="${esc(rel)}">${esc(text)}</button>`;
+  /** A "what to do" button next to the "empty" or "error" phrase. @param {string} act @param {string} text @param {string} [rel] */
+  const factBtn = (act, text, rel = '') => `<button type="button" class="btn fact" data-fact="${act}" data-rel="${esc(rel)}">${esc(text)}</button>`;
   /** What to do about an error: "Refresh"; for a folder outside the project, a hung folder and a hung search (d190) a retry will not help, so only the phrase. @param {any} r */
   const errBtn = (r, rel = '') => (r.error === 'outside' || r.error === 'noProject' || r.error === 'stuck' || r.why === 'stuck' ? '' : factBtn('refresh', I18n.t('files.refresh', 'Refresh'), rel));
   const paintCtx = () => {
