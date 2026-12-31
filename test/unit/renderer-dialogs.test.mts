@@ -17,7 +17,7 @@ import { CtxWin, ctxValue } from '../../renderer/next/src/shared/ctx-win.ts';
 import { langAtom } from '../../renderer/next/src/shared/i18n.ts';
 import { BUILTIN, PALETTE, acceptOwn, ownAtom } from '../../renderer/next/src/shared/icons.ts';
 import * as cases from '../../renderer/next/src/shared/dialogs.cases.ts';
-import { giveBackTo, rememberPresses } from '../../renderer/next/src/shared/give-back.ts';
+import { dropRepeats, giveBackTo, rememberPresses } from '../../renderer/next/src/shared/give-back.ts';
 import { Menu, Place, placeOf, placeUnder } from '../../renderer/next/src/shared/menu.ts';
 import { IMAGE_MAX, readPicture } from '../../renderer/next/src/shared/picture.ts';
 import { Modal } from '../../renderer/next/src/shared/modal.ts';
@@ -923,6 +923,46 @@ describe('renderer/next: where the focus goes after a menu or a dialog (divergen
   it('a press in another part of a layout does not bring the first one back', () => {
     const other = spot('DIV', paneOf());
     expect(after(TERMINAL, { on: other, to: BODY })).toEqual([BODY]);
+  });
+});
+
+describe('renderer/next: the repeats of a key that is still down when a menu or a dialog comes or goes', () => {
+  const window = () => {
+    const win = new EventTarget();
+    const live = new Set<unknown>();
+    const doc = {
+      defaultView: {
+        addEventListener: (type: string, fn: EventListener, at: object) => {
+          live.add(fn);
+          win.addEventListener(type, fn, at);
+        },
+        removeEventListener: (type: string, fn: EventListener, at: object) => {
+          live.delete(fn);
+          win.removeEventListener(type, fn, at);
+        },
+      },
+    } as unknown as Document;
+    /** Whether the page hears the key. */
+    const heard = (repeat: boolean): boolean =>
+      win.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { repeat }));
+    return { doc, live, heard };
+  };
+
+  it('they are for nobody, until the next press', () => {
+    const { doc, heard } = window();
+    expect(heard(true)).toBe(true);
+    dropRepeats(doc);
+    expect([heard(true), heard(true), heard(false), heard(true)]).toEqual([false, false, true, true]);
+  });
+  it('menus that come and go by the mouse alone, with no key pressed, leave one listener and not one each', () => {
+    const { doc, live, heard } = window();
+    for (let i = 0; i < 20; i++) dropRepeats(doc);
+    expect(live.size).toBe(1);
+    expect(heard(true)).toBe(false);
+    heard(false);
+    expect(live.size).toBe(0);
+    dropRepeats(doc);
+    expect([live.size, heard(true)]).toEqual([1, false]);
   });
 });
 

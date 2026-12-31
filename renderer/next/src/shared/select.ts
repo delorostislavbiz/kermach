@@ -10,6 +10,7 @@ import { Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Select as KitSelect } from 'effect/ui/kit';
+import { dropRepeats } from './give-back.ts';
 import { OwnIcons, iconView } from './icons.ts';
 import { Look } from './look.ts';
 import { sign } from './sign.ts';
@@ -48,14 +49,12 @@ const Listen = Mount.makeStream('Listen', { args: { button: Schema.String } }, (
         const doc = node.ownerDocument;
         const win = doc.defaultView;
         const first = { capture: true };
-        let gone = false;
         const key = (ev: KeyboardEvent): void => {
-          if (gone && !ev.repeat) return win?.removeEventListener('keydown', key, first);
           const chooses = ev.key === 'Enter' || (ev.key === 'Tab' && !(ev.ctrlKey || ev.altKey || ev.metaKey));
-          if (!gone && ev.key !== 'Escape' && !(chooses && node.contains(doc.activeElement))) return;
+          if (ev.key !== 'Escape' && !(chooses && node.contains(doc.activeElement))) return;
           ev.preventDefault();
           ev.stopPropagation();
-          // Of a key that was down when the list opened, or closed.
+          // Of a key that was down when the list opened.
           if (ev.repeat) return;
           const option = chooses && node.querySelector<HTMLElement>('[data-highlighted]');
           if (option) option.click();
@@ -86,7 +85,8 @@ const Listen = Mount.makeStream('Listen', { args: { button: Schema.String } }, (
         win?.addEventListener('pointerleave', still, heard);
         win?.addEventListener('pointermove', move, heard);
         return () => {
-          gone = true;
+          win?.removeEventListener('keydown', key, first);
+          dropRepeats(doc);
           pointer.abort();
           queueMicrotask(() => {
             const at = doc.activeElement;
