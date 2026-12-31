@@ -50,7 +50,10 @@ input:not([type=checkbox]):disabled,select:disabled,textarea:disabled { opacity:
 .foot { border-top: var(--line) }
 .msg { color: var(--danger) }
 .msg.warn { color: var(--warn) }
-html[data-mode="light"] .msg.warn { color: var(--text) }
+html[data-mode="light"] .msg { color: var(--text) }
+.msg:not(:empty)::before { background: var(--danger) }
+.msg.warn:not(:empty)::before { background: var(--warn) }
+.msg.ok:not(:empty)::before { background: var(--ok) }
 .card { background: var(--hover); color: var(--muted) }
 .card b { color: var(--text) }
 .dl .dm { color: var(--faint) }

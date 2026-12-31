@@ -74,7 +74,10 @@
   .cb { display: inline-flex; align-items: center; gap: 8px; }
   .cb.dis { color: var(--muted); }
   .foot { display: flex; gap: 10px; justify-content: flex-end; align-items: center; padding: 12px 20px; border-top: 1px solid var(--line); flex-shrink: 0; }
-  .foot .sp { flex: 1; } .msg { color: var(--danger); font-size: 0.8125rem; } .msg.warn { color: var(--warn); } html[data-mode="light"] .msg.warn { color: var(--text); }
+  .foot .sp { flex: 1; } .msg { color: var(--danger); font-size: 0.8125rem; } .msg.warn { color: var(--warn); } html[data-mode="light"] .msg { color: var(--text); }
+  .msg:not(:empty)::before { content: ''; display: inline-block; width: 1rem; height: 1rem; margin-right: 4px; vertical-align: -0.1875rem; background: var(--danger); mask: var(--k-stopped) center / contain no-repeat; }
+  .msg.warn:not(:empty)::before { background: var(--warn); mask-image: var(--k-warn); }
+  .msg.ok:not(:empty)::before { background: var(--ok); mask-image: var(--k-check); }
   .card { margin: 0 20px 10px; padding: 12px 14px; background: var(--hover); border-radius: var(--corner, 6px); display: flex; gap: 28px; font-size: 0.8125rem; color: var(--muted); flex-shrink: 0; flex-wrap: wrap; }
   .card b { display: block; color: var(--text); font-weight: 400; font-size: 0.8125rem; margin-top: 2px; }
   /* Права с «да» человека (t1912): строки скиллов и команд; команды за пределами компьютера — красные. */
