@@ -1,0 +1,46 @@
+/* 1.5.2, a drawing: the Dashboard. */
+:root{--k-down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");--k-right:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");--k-work:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-6.219-8.56'/%3E%3C/svg%3E");--k-check:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");--k-tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");--k-branch:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='18' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M6 3v12M18 9a9 9 0 0 1-9 9'/%3E%3C/svg%3E");--k-error:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15.3 2H8.7L2 8.7v6.6L8.7 22h6.6l6.7-6.7V8.7zM15 9l-6 6M9 9l6 6'/%3E%3C/svg%3E");--k-needs:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M5 2h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7.4l-3.7 3.7A1 1 0 0 1 2 21V5a3 3 0 0 1 3-3zm6 4v5h2V6zm0 6.8v2h2v-2z'/%3E%3C/svg%3E")}
+/* The Dashboard */
+html:is([data-ui="kermach"],[data-ui="termius"]) body{font-size:.875rem;line-height:1.25rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #title{height:auto;min-height:48px;padding-left:20px;border-bottom:1px solid var(--line-strong,var(--line))}
+html:is([data-ui="kermach"],[data-ui="termius"]) #title .name{font-size:1rem;font-weight:600;color:var(--text)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #title .btns{align-self:stretch;height:auto}
+html:is([data-ui="kermach"],[data-ui="termius"]) #main{padding:8px;gap:8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes{width:240px;padding:12px;border:1px solid var(--line-strong,var(--line));border-radius:12px;background:var(--side)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .ln{height:auto;min-height:36px;padding:8px;gap:10px;border-radius:8px;margin-bottom:4px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .ln .nm2{font-size:.875rem} html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .ln .cn,html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .hint{font-size:.8125rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .ln.on{box-shadow:inset 0 0 0 1px var(--muted)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .sep{margin:8px 0 12px;background:var(--line-strong,var(--line))}
+html:is([data-ui="kermach"],[data-ui="termius"]) #scroll{padding:8px 12px 24px}
+html:is([data-ui="kermach"],[data-ui="termius"]) #scroll{scrollbar-width:thin;scrollbar-color:var(--line-strong,var(--line)) transparent}
+html:is([data-ui="kermach"],[data-ui="termius"]) #band-done .nm,html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .ln.done:not(.zero) .nm2{font-weight:600}
+html:is([data-ui="kermach"],[data-ui="termius"]) #top{margin-bottom:0;min-height:1.25rem} html:is([data-ui="kermach"],[data-ui="termius"]) #upd{font-size:.8125rem;margin-left:auto}
+@media (min-width:900px){html:is([data-ui="kermach"],[data-ui="termius"]) .sum{display:none}}
+html:is([data-ui="kermach"],[data-ui="termius"]) .dot{content:'';display:inline-block;width:1.25rem;height:1.25rem;border-radius:0;box-shadow:none;background:var(--muted);mask:var(--k-check) center/contain no-repeat;flex:none}
+html:is([data-ui="kermach"],[data-ui="termius"]) :is(.wait,.work,.done,.quiet,.err)>.dot{width:1.25rem;height:1.25rem;border-radius:0;box-shadow:none;background:var(--muted);mask:var(--k-check) center/contain no-repeat}
+html:is([data-ui="kermach"],[data-ui="termius"]) .wait>.dot{background:var(--warn);mask-image:var(--k-needs)}
+html:is([data-ui="kermach"],[data-ui="termius"]) .work>.dot{background:var(--ok);mask-image:var(--k-work)}
+html:is([data-ui="kermach"],[data-ui="termius"]) .err>.dot{background:var(--danger);mask-image:var(--k-error)}
+html:is([data-ui="kermach"],[data-ui="termius"]) .done>.dot{background:var(--ok)}
+html:is([data-ui="kermach"],[data-ui="termius"]) #lanes .zero .dot{opacity:.55}
+html:is([data-ui="kermach"],[data-ui="termius"]) .card .dot,html:is([data-ui="kermach"],[data-ui="termius"]) .ag .dot{width:1rem!important;height:1rem!important}
+html:is([data-ui="kermach"],[data-ui="termius"]) section>h2{gap:8px;font-size:.8125rem;line-height:1.25rem;font-weight:600;color:var(--muted);margin:4px 0 8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) section>h2 .n{color:inherit;font-weight:600;margin-left:-8px} html:is([data-ui="kermach"],[data-ui="termius"]) section>h2 .n::before{content:', '}
+html:is([data-ui="kermach"],[data-ui="termius"]) section.wait>h2{color:var(--warn)}
+html:is([data-ui="kermach"],[data-ui="termius"]) section>h2 .tw{font-size:0;width:1rem;height:1rem;background:var(--muted);mask:var(--k-down) center/contain no-repeat}
+html:is([data-ui="kermach"],[data-ui="termius"]) .grid{gap:12px}
+html:is([data-ui="kermach"],[data-ui="termius"]) .card{background:var(--side);border-radius:12px;padding:14px 16px;gap:8px}
+html:is([data-ui="kermach"],[data-ui="termius"]) .card[data-att]{border-left-width:1px;padding-left:16px}
+html:is([data-ui="kermach"],[data-ui="termius"]) .card[data-att=wait]{border-color:var(--warn)} html:is([data-ui="kermach"],[data-ui="termius"]) .card[data-att=err]{border-color:var(--danger)}
+html:is([data-ui="kermach"],[data-ui="termius"]) .head{gap:10px}
+html:is([data-ui="kermach"],[data-ui="termius"]) .card .pic{width:1.75rem;height:1.75rem;border-radius:7px;background:oklch(from var(--p) calc(.30 + .22 * l) calc(c * .8) h)}
+html:is([data-ui="kermach"],[data-ui="termius"]) .card .pic svg{width:1.125rem;height:1.125rem;stroke:color-mix(in oklab,var(--p) 35%,white)}
+html[data-mode=light] .card .pic{background:oklch(from var(--p) calc(.72 + .14 * l) calc(c * .5) h)!important} html[data-mode=light] .card .pic svg{stroke:color-mix(in oklab,var(--p) 35%,black)!important}
+html:is([data-ui="kermach"],[data-ui="termius"]) .nm{font-size:1rem;font-weight:600;color:var(--text)}
+html:is([data-ui="kermach"],[data-ui="termius"]) .state{gap:6px;font-size:.8125rem} html:is([data-ui="kermach"],[data-ui="termius"]) .state.wait{color:var(--warn)}
+html:is([data-ui="kermach"],[data-ui="termius"]) .ask{font-size:.875rem;font-weight:600} html:is([data-ui="kermach"],[data-ui="termius"]) .ask .k{font-weight:400}
+html:is([data-ui="kermach"],[data-ui="termius"]) .row,html:is([data-ui="kermach"],[data-ui="termius"]) .said,html:is([data-ui="kermach"],[data-ui="termius"]) .reply,html:is([data-ui="kermach"],[data-ui="termius"]) .prog,html:is([data-ui="kermach"],[data-ui="termius"]) .ag,html:is([data-ui="kermach"],[data-ui="termius"]) .agents.none,html:is([data-ui="kermach"],[data-ui="termius"]) .foot{font-size:.8125rem;line-height:1.25rem}
+html:is([data-ui="kermach"],[data-ui="termius"]) .prog .track{flex-basis:96px;height:6px;border-radius:3px} html:is([data-ui="kermach"],[data-ui="termius"]) .prog .track i{background:var(--accent);border-radius:3px}
+html:is([data-ui="kermach"],[data-ui="termius"]) .agents{padding-top:10px;margin-top:2px;gap:4px 12px;border-top-color:var(--line-strong,var(--line))}
+html:is([data-ui="kermach"],[data-ui="termius"]) .ag{gap:6px;border-radius:6px}
+html[data-mode=light] :is(.state.wait,.ask .k,section.wait>h2){color:var(--text)!important}
