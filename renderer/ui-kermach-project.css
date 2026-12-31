@@ -131,6 +131,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #needYou:not([hidden
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #plugin-git:not([hidden]) { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #plugin-git > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom #plugin-limits > span > a { margin-left: 8px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .who { color: var(--text); font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .pic { display: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .pic svg { display: block; width: 1rem; height: 1rem; color: var(--text); }
