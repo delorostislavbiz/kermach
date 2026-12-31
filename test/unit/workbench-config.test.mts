@@ -1,6 +1,6 @@
 // The workbench of the new pages (Migration 05 S4, docs/plan-migration-05.md §2.10, docs/renderer-design.md §8.3): its
 // config and its page, read as files. The workbench itself is run by a probe (the report names it); this test holds
-// what must not drift: loopback only, the fixed port, dispatch off, the dev CSP, never in the build.
+// what must not drift: loopback only, the ports, dispatch off, the dev CSP, never in the build.
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +13,7 @@ import { makeFake } from '../../renderer/next/src/adapter/fake.ts';
 import { lookAtom } from '../../renderer/next/src/shared/look.ts';
 import { SettingsWindowCases } from '../../renderer/next/src/shared/settings/settings.cases.ts';
 import { casePage, lookOf, themeOf } from '../../renderer/next/src/workbench-theme.ts';
+import { portOf, workbenchCsp } from '../../renderer/next/vite.dev.ports.mts';
 import { LOOKS } from './legacy-page.mts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -29,9 +30,9 @@ describe('the workbench (plan §2.10)', () => {
     expect(cspOf(read('workbench.html'))).toEqual([want]);
   });
 
-  it('serves on 127.0.0.1:5174 with a strict port, dispatch off, the Cases of src/**/*.cases.ts', () => {
+  it('serves on 127.0.0.1 with a strict port, dispatch off, the Cases of src/**/*.cases.ts', () => {
     const cfg = read('vite.dev.config.ts');
-    expect(cfg).toMatch(/host: '127\.0\.0\.1', port: 5174, strictPort: true/);
+    expect(cfg).toMatch(/host: '127\.0\.0\.1', port, strictPort: true/);
     expect(cfg).toMatch(/dispatch: false/);
     // The setup is the theme and its switch: without it a Case has no `data-ui`.
     expect(cfg).toContain("workbench: { setup: '/src/workbench-setup.ts', cases: '/src/**/*.cases.ts' }");
@@ -49,6 +50,55 @@ describe('the workbench (plan §2.10)', () => {
     );
     for (const f of ['src/project.ts', 'src/projects.ts', 'src/mount.ts', 'src/frame.ts', 'src/first-read.ts'])
       expect(read(f), f).not.toMatch(/from '[^']*(workbench|fake|ui-devtools)[^']*'/);
+  });
+});
+
+describe('the ports of the development tools', () => {
+  const TOOLS = [
+    ['workbench', 'KERMACH_WORKBENCH_PORT', 5174],
+    ['workbenchDevtools', 'KERMACH_WORKBENCH_DEVTOOLS_PORT', 4774],
+    ['devDevtools', 'KERMACH_DEV_DEVTOOLS_PORT', 4775],
+  ] as const;
+
+  it('are the usual ones when nothing is set, and each is set by its own variable', () => {
+    const others = Object.fromEntries(TOOLS.map(([, name], i) => [name, String(6001 + i)]));
+    for (const [i, [tool, name, usual]] of TOOLS.entries()) {
+      expect(portOf(tool, {}), tool).toBe(usual);
+      expect(portOf(tool, { [name]: '' }), tool).toBe(usual);
+      expect(portOf(tool, others), tool).toBe(6001 + i);
+      expect(portOf(tool, { ...others, [name]: undefined }), tool).toBe(usual);
+    }
+  });
+
+  it('refuse what is not a port, with the name of the variable', () => {
+    for (const bad of ['0', '65536', '-1', '80.5', '0x50', ' 80', 'abc', "1; script-src 'unsafe-eval'"])
+      expect(() => portOf('workbench', { KERMACH_WORKBENCH_PORT: bad }), bad).toThrow(/^KERMACH_WORKBENCH_PORT=/);
+    expect(portOf('workbench', { KERMACH_WORKBENCH_PORT: '65535' })).toBe(65535);
+  });
+
+  it('are in the CSP of both workbench pages as they are set, and nothing else of a page changes', () => {
+    const other = "connect-src 'self' ws://127.0.0.1:6001 http://127.0.0.1:6002 ws://127.0.0.1:6002";
+    for (const f of ['workbench.html', 'workbench-project.html']) {
+      const html = read(f);
+      expect(workbenchCsp(5174, 4774).transformIndexHtml.handler(html), f).toBe(html);
+      const served = workbenchCsp(6001, 6002).transformIndexHtml.handler(html);
+      const want = (CSP['project.html'] as string).replace("connect-src 'none'", other);
+      expect(cspOf(served), f).toEqual([want]);
+      expect(served.replace(other, DEV_CONNECT), f).toBe(html);
+    }
+    expect(workbenchCsp(6001, 6002).transformIndexHtml.handler(BARE)).toBe(BARE);
+  });
+
+  it('are what the tools are started with', () => {
+    const cfg = read('vite.dev.config.ts');
+    expect(cfg).toContain("const port = portOf('workbench', process.env);");
+    expect(cfg).toContain("const devtools = portOf('workbenchDevtools', process.env);");
+    expect(cfg).toContain('workbenchCsp(port, devtools),');
+    expect(cfg).toMatch(/DevToolsVite\.plugin\(\{\s*port: devtools,/);
+    expect(fs.readFileSync(path.join(ROOT, 'scripts', 'dev.mjs'), 'utf8')).toContain(
+      "devtools: { port: portOf('devDevtools', process.env) },",
+    );
+    expect(read('vite.config.ts')).not.toContain('vite.dev.ports');
   });
 });
 

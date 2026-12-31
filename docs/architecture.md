@@ -484,7 +484,9 @@ otherwise: `?theme=light` or `?theme=dark`, or the switch at the top of the page
 `?bare` takes away the switch and the inspector, for a picture. A section of "Settings" is drawn inside the dialog it has in
 the program, with the title and the list of the sections left empty (`vite.dev.sheets.ts`). The theme is that of
 `main/ui-themes.ts`, put on `<html>` by `renderer/next/src/workbench-setup.ts` and into the registry of a `Case` by `casePage`
-of `workbench-theme.ts`: a `Case` with a component that reads atoms takes its layer from there.
+of `workbench-theme.ts`: a `Case` with a component that reads atoms takes its layer from there. The ports of the workbench, 5174
+and 4774, and the 4775 of `scripts/dev.mjs` can be set, so that two trees run at once: `renderer/next/vite.dev.ports.mts`
+names the variables.
 
 **Checks.**
 - Unit and component tests `test/unit/renderer-*.test.mts`; `renderer-adapter-only.test.mts` holds the one reader of the
