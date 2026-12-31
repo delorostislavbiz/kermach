@@ -5,7 +5,13 @@ html #rtabs.rt-pad > [data-op] {
 }
 html #rtabs.rt-ell > [data-op] {
   min-width: 0;
+}
+/* Only the caption is cut, the number of the waiting beside it never. */
+html #rtabs.rt-ell > [data-op] > .cap {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  display: block;
+}
+html #rtabs > [data-op] > .wn {
+  flex: none;
 }
