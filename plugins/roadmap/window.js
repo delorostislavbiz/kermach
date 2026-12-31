@@ -337,8 +337,9 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .cbar .saved { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
     #plugin-roadmap-panel .cbar .plang { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
     #plugin-roadmap-panel .cbar .grow { flex: 1 0 0; }
-    /* The buttons go to a line of their own together; when four of them do not fit there either, the last ones go on, so that "Save" is never cut. */
+    /* The buttons go to a line of their own together; when four of them do not fit there either, the last ones go on, so that "Save" is never cut; it does not go alone. */
     #plugin-roadmap-panel .cbar .cbtns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
+    #plugin-roadmap-panel .cbar .cbtns .two { display: flex; gap: 6px; }
     #plugin-roadmap-panel .btn { height: 26px; padding: 0 10px; border: 0; border-radius: 5px; background: var(--hover); color: var(--text); font: inherit; font-weight: 600; white-space: nowrap; }
     #plugin-roadmap-panel .btn.pri { background: var(--accent); color: var(--on-accent, #fff); }
     #plugin-roadmap-panel .btn[disabled], #plugin-roadmap-panel .btn[aria-disabled="true"] { opacity: .5; }
@@ -1336,7 +1337,7 @@ function roadmapSetup(host) {
     const text = (/** @type {{ key: string, mono?: boolean, hint?: string }} */ f) => `<div class="f" data-f="${f.key}">${lab(f.key)}<div class="v">`
       + `<textarea data-k="${f.key}" rows="1" spellcheck="false"${f.mono ? ' class="mono"' : ''}${f.hint ? ` data-hint="${f.key}"` : ''}></textarea>${ext(f.key)}</div></div>`;
     return `<div class="ctop"><div class="cbar"><span class="back" data-act="back"></span><span class="crumb"></span><span class="grow"></span><span class="saved"></span>`
-      + `<span class="cbtns"><button type="button" class="btn" data-act="prompt"></button><button type="button" class="btn" data-act="show" hidden></button><button type="button" class="btn" data-act="run"></button><button type="button" class="btn" data-act="credits" hidden></button><button type="button" class="btn" data-act="toCredits" hidden></button><button type="button" class="btn pri" data-act="save"></button></span></div>`
+      + `<span class="cbtns"><button type="button" class="btn" data-act="prompt"></button><button type="button" class="btn" data-act="show" hidden></button><button type="button" class="btn" data-act="run"></button><button type="button" class="btn" data-act="credits" hidden></button><span class="two"><button type="button" class="btn" data-act="toCredits" hidden></button><button type="button" class="btn pri" data-act="save"></button></span></span></div>`
       + '<div class="crform" hidden></div><div class="crform crheld" hidden></div><div class="crform first" hidden></div><div class="notes"></div></div>'
       + '<div class="box cbox"><div class="chead"><span class="num"></span><span class="ttl"></span></div>'
       + '<div class="pills"><label class="pill st"><span class="si"></span><select data-k="status"></select></label><span class="pill wait" hidden></span>'
