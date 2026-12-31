@@ -14,7 +14,7 @@ working copy and not inside it: inside, `pnpm`, `tsgo` and `vp` would see their 
 
 Pulled on 15.12.2026 (`docs/answers-05-outline.md` §5.4), before S2 (`docs/answers-05-spikes.md` §5.4) and on 26.12.2026
 (`docs/answers-05-new-look.md` §5): `effect` first, `tsgo` second, the others with `--ff-only`;
-`opencode` stays at its commit. The lockfile bundles `effect` 4.2.2: look APIs up at the tag `effect@4.2.2` (`git fetch --tags`), not at the commit in the table.
+`opencode` stays at its commit. The lockfile bundles `effect` 4.2.3: look APIs up at the tag `effect@4.2.3` (`git fetch --tags`), not at the commit in the table.
 
 Full clones of the default branch. The six stay siblings: `docs-effect` is built from `../website` and `../effect`.
 
@@ -41,7 +41,7 @@ async bootstrap snapshot instead of `sendSync`. Reference only: nothing is copie
 ## Rules
 
 - **The truth is the code of the version Kermach bundles.** `main` of `effect` holds changes that are not released. Look an API up at the
-  tag: `git -C ../for-context/effect show effect@4.2.2:packages/effect/src/<file>`. When Kermach moves to another version, read at
+  tag: `git -C ../for-context/effect show effect@4.2.3:packages/effect/src/<file>`. When Kermach moves to another version, read at
   that version's tag.
 - **Read only.** Nothing is edited there, and `docs-effect/generated` is not built again: it is read as pulled.
 - Nothing in Kermach imports, builds from or links to `for-context`. It is not a dependency and not in the repository.
