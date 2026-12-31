@@ -158,7 +158,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-Effect 4.2.2 (https://github.com/Effect-TS/effect) — бібліотека, вбудована у файли dist/daemon-next.cjs, dist/effect-main.cjs, dist/contract-main.cjs і renderer/dist.
+Effect 4.2.3 (https://github.com/Effect-TS/effect) — бібліотека, вбудована у файли dist/daemon-next.cjs, dist/effect-main.cjs, dist/contract-main.cjs і renderer/dist.
 
 MIT License
 

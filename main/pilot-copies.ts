@@ -86,7 +86,7 @@ const LIST_IGNORED = ['ls-files', '--others', '--ignored', '--exclude-standard',
 async function broughtOf(dir: string, files: string[]): Promise<Set<string>> {
   const res = new Set<string>();
   let total = 0;
-  for (const f of files.filter(worktree.isSettings)) {
+  for (const f of files.filter(worktree.isBrought)) {
     const size = await disk().size(path.join(dir, f));
     // null: create cannot read it either.
     if (size === null || size > worktree.MAX_COPY_BYTES || total + size > worktree.MAX_TOTAL_BYTES) continue;

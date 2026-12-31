@@ -364,6 +364,17 @@ describe('the check of the project before a copy', { timeout: 120000 }, () => {
     expect(r.ignore.toSorted()).toEqual(['.gitignore', 'b/.gitignore', 'c/.gitignore']);
   });
 
+  it('names the keys that have no usual ending too, and not the open key or a sample', async () => {
+    const project = newProject(
+      { '.gitignore': 'secrets/\n' },
+      { 'prod.env': ENV, 'keys/ID_RSA': PASSWORD, 'keys/id_rsa.pub': 'x\n', 'example.env': 'KEY=\n' },
+    );
+    put(project, { 'secrets/id_ed25519': PASSWORD, 'secrets/id_ed25519.pub': 'x\n', 'secrets/.htpasswd': PASSWORD });
+    const r = ok(await pilot().beforeCopy(project));
+    expect(r.fresh.toSorted()).toEqual(['keys/ID_RSA', 'prod.env']);
+    expect(r.apart.toSorted()).toEqual(['secrets/.htpasswd', 'secrets/id_ed25519']);
+  });
+
   it('names the settings files that would not reach the copy: in a folder ignored whole, or too large', async () => {
     const project = newProject(
       { '.gitignore': 'secrets/\n.claude/\n.env\n*.key\nnode_modules/\nvendor/\nbuild/\nother/\n' },
