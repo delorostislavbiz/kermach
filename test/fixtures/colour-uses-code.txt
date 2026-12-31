@@ -1145,6 +1145,7 @@ PAL | indigo | #7A6FF0
 PAL | violet | #A35BE0
 PAL | pink | #DB4B9C
 PAL | gray | #8B93A3
+pTile | --p: $(hex(p.color) || PAL.gray)
 node | row | --lv: $(lv)
 node | row | --hl: $(color)
 node | --lv: $(lv)

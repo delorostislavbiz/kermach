@@ -11,49 +11,46 @@
 <script src="filter.js"></script>
 <script src="format.js"></script>
 <style>
-  /* Окно «Дела» (t1159) — макет spikes\t1156-tasks-mockup2\mockup.html. Цвета — переменные тем (renderer\theme.css). */
+  /* Окно «Дела» (t1159) — макет spikes\t1156-tasks-mockup2\mockup.html. Цвета — переменные тем (renderer\theme.css). Размер текста на html не ставится: rem — 16 px. */
   :root { --line: rgba(var(--muted-rgb),.16); --hlk: 20%; }
   :root[data-mode="light"] { --hlk: 14%; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; user-select: none; }
-  body { display: flex; flex-direction: column; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; overflow: hidden; user-select: none; }
+  body { display: flex; flex-direction: column; font: 0.8125rem/1.25rem 'Segoe UI', system-ui, sans-serif; }
   ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: rgba(var(--muted-rgb),.25); border-radius: 4px; }
   svg { display: block; flex: none; }
-  #title { height: 36px; display: flex; align-items: center; padding-left: 14px; flex-shrink: 0; -webkit-app-region: drag; font-size: 12px; }
-  #title .name { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; color: var(--muted); }
-  #title .btns { display: flex; height: 100%; -webkit-app-region: no-drag; }
+  #title { min-height: 48px; display: flex; align-items: center; padding-left: 20px; flex-shrink: 0; -webkit-app-region: drag; border-bottom: 1px solid var(--line-strong, var(--line)); }
+  #title .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; font-size: 1rem; font-weight: 600; }
+  #title .btns { display: flex; align-self: stretch; -webkit-app-region: no-drag; }
   #title .btns div { width: 46px; display: flex; align-items: center; justify-content: center; }
   #title .btns div:hover { background: rgba(var(--muted-rgb),.14); }
   #title .btns #close:hover { background: var(--danger); color: #fff; }
   .app { flex: 1; min-height: 0; display: flex; }
   aside { width: 250px; flex: none; background: var(--side); border-right: 1px solid var(--line); padding: 8px 10px 14px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
-  .tadd { display: flex; align-items: center; gap: 8px; color: var(--accent); font-weight: 600; padding: 7px 8px; border-radius: 6px; }
-  .tadd:hover, .nav:hover { background: var(--hover); }
-  .nav { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; color: var(--text); min-width: 0; }
-  .nav .l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .tadd { display: flex; align-items: center; border-radius: 8px; font-size: 0.875rem; }
+  .tadd:hover, .nav:hover { background: var(--selected); }
+  .nav { display: flex; align-items: center; border-radius: 8px; color: var(--text); min-width: 0; }
+  .nav .l { font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .nav.on { background: var(--selected); }
-  .nav > svg { color: var(--muted); } .nav.on > svg.svc { color: var(--accent); }
-  .nav .n { margin-left: auto; color: var(--faint); font-size: 12px; padding-left: 6px; }
-  aside h4 { margin: 14px 8px 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
-  .nav.off { opacity: .45; } .nav.off small { color: var(--warn); font-size: 11px; margin-left: auto; white-space: nowrap; }
+  .nav > svg { color: var(--muted); }
+  .nav .n { margin-left: auto; color: var(--muted); font-size: 0.8125rem; padding-left: 6px; }
+  .nav.off { opacity: .45; } .nav.off small { color: var(--warn); font-size: 0.8125rem; margin-left: auto; white-space: nowrap; }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 14px 34px 0; }
-  main h1 { font-size: 21px; margin: 0 0 2px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  main h1 { font-size: 1rem; margin: 0 0 2px; display: flex; align-items: center; gap: 8px; min-width: 0; }
   main h1 span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tsub { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
-  .qa { border: 1px solid var(--line); border-radius: 8px; background: var(--input); padding: 6px 8px; margin-bottom: 6px; }
-  .qa:focus-within { border-color: var(--focus); }
+  .tsub { color: var(--muted); font-size: 0.8125rem; margin-bottom: 10px; }
   .qa .in { display: flex; align-items: center; gap: 8px; }
-  .qa .in svg { color: var(--accent); }
+  .qa .in svg { color: var(--muted); }
   .qa input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; padding: 2px 0; }
-  .qa input::placeholder { color: var(--faint); }
+  .qa input::placeholder { color: var(--muted); }
   .tchips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
   .tchips:empty { display: none; }
-  .tchip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 1px 7px; border-radius: 5px; background: var(--hover); color: var(--text); }
-  .tchip.d { color: var(--accent); } .tchip.p1 { color: var(--danger); } .tchip.p2 { color: var(--warn); } .tchip.p3 { color: var(--info); }
-  .tmsg { font-size: 12px; min-height: 16px; color: var(--muted); margin: 0 2px 4px; } .tmsg.err { color: var(--danger); }
+  .tchip { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8125rem; border-radius: 6px; color: var(--text); }
+  .tchip.p1 { color: var(--danger); } .tchip.p2 { color: var(--warn); } .tchip.p3 { color: var(--info); }
+  .tmsg { font-size: 0.8125rem; min-height: 1.25rem; color: var(--muted); margin: 0 2px 4px; } .tmsg.err { color: var(--danger); }
   #tlist { flex: 1; overflow-y: auto; padding-bottom: 20px; margin-right: -20px; padding-right: 20px; }
-  h3 { font-size: 13px; margin: 12px 0 2px; padding-bottom: 5px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; }
-  h3 em { font-style: normal; color: var(--faint); font-weight: 400; }
+  h3 { display: flex; align-items: center; }
+  h3 em { font-style: normal; }
   /* Дерево. Ветка = строка + дети. Полоса — ::before ветки на всю её высоту; отступ уровня 14 px. */
   .br { position: relative; }
   .br.st::before { content: ""; position: absolute; left: calc(var(--lv) * 14px + 1px); top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: var(--st); }
@@ -72,33 +69,25 @@
   .task.hd > .c { visibility: hidden; } .task.hd > .t { font-weight: 600; } /* t1164: «* » в начале названия — заголовок без кружка */
   .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .ic { display: flex; gap: 3px; flex: none; }
-  .meta { margin-left: auto; display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); flex: none; padding-left: 6px; }
+  .meta { margin-left: auto; display: flex; gap: 8px; align-items: center; font-size: 0.8125rem; color: var(--muted); flex: none; padding-left: 6px; }
   .meta span { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
-  .cnt { font-size: 11px; padding: 0 6px; border-radius: 9px; background: var(--raised); color: var(--muted); }
-  .today { color: var(--accent) !important; } .late { color: var(--danger) !important; }
-  .tcard { font-size: 11px; padding: 0 6px; border-radius: 4px; border: 1px solid rgba(var(--accent-rgb),.5); color: var(--accent); }
-  .btn2 { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 18px; padding: 7px; border-radius: 6px; background: var(--button); color: var(--button-fg); font-weight: 600; cursor: pointer; }
-  .btn2:hover { filter: brightness(1.1); }
+  .cnt { font-size: 0.8125rem; padding: 0 6px; border-radius: 9px; background: var(--raised); color: var(--muted); }
+  .tcard { padding: 0 8px; border-radius: 6px; background: var(--raised); }
   .bad .t { color: var(--danger); }
-  .missed { border: 1px solid rgba(var(--danger-rgb),.35); background: rgba(var(--danger-rgb),.07); border-radius: 8px; padding: 4px 6px 6px; margin: 2px 0 12px; }
-  .missed .mh { display: flex; align-items: center; gap: 8px; color: var(--danger); font-weight: 600; font-size: 13px; padding: 4px 4px 6px; }
-  .missed .mh span:first-of-type { flex: 1; } .missed .mx { color: var(--muted); font-weight: 500; cursor: pointer; padding: 2px 8px; border-radius: 5px; }
-  .missed .mx:hover { color: var(--text); background: rgba(var(--danger-rgb),.12); }
-  .tempty {color: var(--muted); font-size: 13px; padding: 18px 8px; }
+  .missed { border: 1px solid var(--danger); border-radius: 8px; margin: 2px 0 12px; }
+  .missed .mh { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .missed .mh span:first-of-type { flex: 1; }
+  .tempty {color: var(--muted); font-size: 0.8125rem; padding: 18px 8px; }
   .tempty.err { color: var(--danger); }
   /* Фильтры и метки (t1161) */
-  .fbtn { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--accent); padding: 2px 8px; border-radius: 5px; cursor: pointer; }
-  .fbtn:hover { background: rgba(var(--muted-rgb),.14); }
   .fsave { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; }
-  .fsave input { flex: 1; max-width: 260px; border: 1px solid var(--line); border-radius: 6px; background: var(--input); color: var(--text); padding: 5px 8px; font: inherit; font-size: 13px; outline: none; }
-  .fsave input:focus { border-color: var(--accent); }
-  .fsave .fbtn { margin-left: 0; background: var(--button); color: var(--button-fg); font-weight: 600; padding: 5px 10px; }
-  .frow { display: flex; align-items: center; gap: 10px; padding: 7px 6px; border-bottom: 1px solid var(--line); cursor: pointer; border-radius: 4px; }
-  .frow:hover { background: rgba(var(--muted-rgb),.08); }
-  .frow svg { color: var(--muted); flex: none; } .frow .fn { font-size: 14px; }
-  .frow .fq { color: var(--faint); font-size: 12px; font-family: var(--mono, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .frow .n { margin-left: auto; color: var(--faint); font-size: 12px; }
-  .frow .fdel { color: var(--faint); display: flex; padding: 2px; border-radius: 4px; } .frow .fdel:hover { color: var(--danger); }
+  .fsave input { flex: 1; max-width: 260px; }
+  .frow { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 8px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .frow:hover { background: var(--hover); }
+  .frow svg { color: var(--muted); flex: none; } .frow .fn { font-size: 0.875rem; }
+  .frow .fq { color: var(--faint); font-size: 0.8125rem; font-family: var(--mono, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .frow .n { margin-left: auto; color: var(--faint); font-size: 0.8125rem; }
+  .frow .fdel { color: var(--faint); display: flex; padding: 2px; border-radius: 6px; } .frow .fdel:hover { color: var(--danger); }
   .t[data-act="openTask"]:hover { text-decoration: underline; text-decoration-color: rgba(var(--muted-rgb),.5); cursor: pointer; }
   /* Перетаскивание ветки (t1160): ветка бледнеет, линия показывает место и уровень. */
   #tlist { position: relative; }
@@ -107,108 +96,100 @@
   #dropline::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--focus); background: var(--bg); box-sizing: border-box; }
   body.dragging, body.dragging * { cursor: grabbing !important; }
   /* Окно дела (t1160) — макет t1156, состояние icons: слева дело и подзадачи, справа свойства; выбор иконки поверх. */
-  #veil { position: fixed; inset: 36px 0 0; background: var(--overlay); z-index: 10; }
-  #dlg { position: fixed; z-index: 11; left: 50%; top: calc(36px + max(10px, (100vh - 36px - 700px) / 2)); transform: translateX(-50%); width: min(880px, calc(100vw - 24px)); height: min(700px, calc(100vh - 56px));
-    display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.4); overflow: hidden; }
+  #veil { position: fixed; inset: 48px 0 0; background: var(--overlay); z-index: 10; }
+  #dlg { position: fixed; z-index: 11; left: 50%; top: calc(48px + max(10px, (100vh - 48px - 700px) / 2)); transform: translateX(-50%); width: min(880px, calc(100vw - 24px)); height: min(700px, calc(100vh - 68px));
+    display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.4); overflow: hidden; }
   #veil[hidden], #dlg[hidden], #pick[hidden], #help[hidden], #menu[hidden], #cmdk[hidden], #bulk[hidden] { display: none; }
   /* t1184: меню дела «⋯», выбор нескольких дел, Ctrl+K, избранное, сортировка. Всё вне #tlist и #tside: опрос раз в 2 с их не пересоздаёт. */
-  .task .more { visibility: hidden; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; color: var(--muted); flex: none; cursor: pointer; }
+  .task .more { visibility: hidden; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--muted); flex: none; cursor: pointer; }
   .task:hover .more, .task.sel .more { visibility: visible; } .task .more:hover { background: rgba(var(--muted-rgb),.18); color: var(--text); }
-  .task.sel { background: var(--selected); outline: 1px solid rgba(var(--accent-rgb),.55); outline-offset: -1px; }
+  .task.sel { background: var(--selected); }
   main h1 .hbtns { margin-left: auto; display: flex; gap: 4px; flex: none; }
-  .hbtn { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: var(--muted); padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
-  .hbtn:hover { background: var(--hover); color: var(--text); } .hbtn.on { color: var(--accent); }
   .nav .star { margin-left: auto; display: none; color: var(--faint); } .nav .n + .star { margin-left: 4px; }
-  .nav:hover .star, .nav .star.on { display: flex; } .nav .star.on { color: var(--accent); } .nav .star:hover { color: var(--text); }
-  aside .cfg { margin-top: auto; color: var(--muted); } aside h4 .stp { font-weight: 400; }
+  .nav:hover .star, .nav .star.on { display: flex; } .nav .star.on { color: var(--muted); } .nav .star:hover { color: var(--text); }
+  aside .cfg { margin-top: auto; color: var(--muted); }
   #menu { position: fixed; z-index: 14; min-width: 210px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; background: var(--menu); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 5px; }
-  #menu .mi { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-radius: 6px; font-size: 13px; cursor: pointer; white-space: nowrap; }
-  #menu .mi:hover { background: var(--hover); } #menu .mi svg { color: var(--muted); flex: none; } #menu .mi .mi-i { width: 14px; flex: none; }
-  #menu .mi.danger, #menu .mi.danger svg { color: var(--danger); } #menu .mi.on { color: var(--accent); } #menu .mi.on svg { color: var(--accent); }
-  #menu .mi em { margin-left: auto; font-style: normal; color: var(--accent); padding-left: 14px; }
-  #menu .mh { padding: 6px 9px 3px; font-size: 11.5px; color: var(--muted); } #menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+  #menu .mi { display: flex; align-items: center; gap: 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  #menu .mi:hover { background: var(--selected); } #menu .mi svg { color: var(--muted); flex: none; } #menu .mi .mi-i { width: 14px; flex: none; }
+  #menu .mi.danger, #menu .mi.danger svg { color: var(--danger); } #menu .mi.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; }
+  #menu .mi em { margin-left: auto; font-style: normal; color: var(--muted); padding-left: 14px; }
+  #menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
   #bulk { position: fixed; z-index: 13; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center;
-    background: var(--menu); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 6px 8px; }
-  #bulk b { font-size: 13px; padding: 0 8px; } #bulk .bb { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; padding: 5px 9px; border-radius: 6px; cursor: pointer; color: var(--text); }
-  #bulk .bb:hover { background: var(--hover); } #bulk .bb.danger { color: var(--danger); }
+    background: var(--menu); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 6px 8px; }
+  #bulk b { font-size: 0.8125rem; padding: 0 8px; } #bulk .bb { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  #bulk .bpop .bb:hover { background: var(--selected); }
   /* t2166: «Решить в новой вкладке» у дела без проекта — бледно, щелчок только объясняет; плашка «в работе у агента» — ссылка на вкладку. */
   #menu .mi.off, #bulk .bb.off { opacity: .5; cursor: default; } #menu .mi.off:hover, #bulk .bb.off:hover { background: none; }
-  .tagent { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 0 6px; border-radius: 4px; border: 1px solid rgba(20,163,154,.55); color: #14A39A; cursor: pointer; white-space: nowrap; }
-  .tagent:hover { background: rgba(20,163,154,.12); }
-  #cmdk { position: fixed; z-index: 15; left: 50%; top: 80px; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); background: var(--menu); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.5); padding: 8px; }
-  #cmdk .q { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; background: var(--input); }
-  #cmdk .q:focus-within { border-color: var(--focus); } #cmdk .q svg { color: var(--muted); }
-  #cmdk .q input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; }
+  .tagent { cursor: pointer; } .tagent:hover { text-decoration: underline; }
+  #cmdk { position: fixed; z-index: 15; left: 50%; top: 80px; transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); background: var(--menu); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.5); padding: 8px; }
+  #cmdk .q { display: flex; align-items: center; gap: 8px; } #cmdk .q svg { color: var(--muted); }
+  #cmdk .q input { flex: 1; }
   #cklist { max-height: min(420px, calc(100vh - 220px)); overflow-y: auto; margin-top: 6px; }
-  #cklist .ci2 { display: flex; align-items: center; gap: 10px; padding: 6px 9px; border-radius: 6px; cursor: pointer; font-size: 13px; min-width: 0; }
-  #cklist .ci2 .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } #cklist .ci2 small { margin-left: auto; color: var(--faint); font-size: 11.5px; white-space: nowrap; padding-left: 10px; }
-  #cklist .ci2:hover, #cklist .ci2.on { background: var(--selected); } #cklist .ck-none { padding: 12px 9px; color: var(--muted); font-size: 13px; }
+  #cklist .ci2 { display: flex; align-items: center; gap: 10px; padding: 6px 9px; border-radius: 6px; cursor: pointer; font-size: 0.8125rem; min-width: 0; }
+  #cklist .ci2 .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } #cklist .ci2 small { margin-left: auto; color: var(--faint); font-size: 0.8125rem; white-space: nowrap; padding-left: 10px; }
+  #cklist .ci2:hover, #cklist .ci2.on { background: var(--selected); } #cklist .ci2.on { box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; } #cklist .ci2 small { font-weight: 400; } #cklist .ck-none { padding: 12px 9px; color: var(--muted); font-size: 0.8125rem; }
   a.tlink { color: var(--accent); text-decoration: underline; text-decoration-color: rgba(var(--accent-rgb),.5); cursor: pointer; }
   /* t1164: «Отменить» в строке сообщения, выполненные, журнал дела, справка по клавишам. */
   .tmsg .undo { color: var(--accent); font-weight: 600; cursor: pointer; margin-left: 10px; }
-  .tools { display: flex; flex-wrap: wrap; gap: 4px; margin: 14px 0 0; } .tools .fbtn { margin-left: 0; display: inline-flex; align-items: center; gap: 5px; }
+  .tools { display: flex; flex-wrap: wrap; gap: 4px; margin: 14px 0 0; }
   .drow { display: flex; align-items: center; gap: 10px; padding: 7px 6px; border-bottom: 1px solid var(--line); }
-  .drow svg { color: var(--accent); flex: none; } .drow .t { flex: 1; min-width: 0; color: var(--muted); text-decoration: line-through; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .drow .tm { color: var(--faint); font-size: 12px; } .drow .fbtn { margin-left: 0; }
-  .months { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; } .months .fbtn { margin-left: 0; } .months .fbtn.on { background: var(--hover); color: var(--text); }
-  .hist { color: var(--muted); font-size: 12px; padding: 3px 0; } .hist b { color: var(--faint); font-weight: 500; margin-right: 6px; }
-  .btn2.danger { background: none; color: var(--danger); border: 1px solid var(--line); margin-top: 8px; }
+  .drow svg { color: var(--muted); flex: none; } .drow .t { flex: 1; min-width: 0; color: var(--muted); text-decoration: line-through; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drow .tm { color: var(--faint); font-size: 0.8125rem; }
+  .months { margin-bottom: 4px; }
+  .hist { color: var(--muted); font-size: 0.8125rem; padding: 3px 0; } .hist b { color: var(--faint); font-weight: 500; margin-right: 6px; }
   #help { position: fixed; z-index: 12; left: 50%; top: 80px; transform: translateX(-50%); width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 110px); overflow-y: auto;
-    background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.4); padding: 16px 20px; }
-  #help h2 { font-size: 15px; margin: 0 0 10px; } #help .k { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
-  #help kbd { min-width: 64px; font-family: var(--mono, monospace); font-size: 12px; color: var(--accent); }
-  #dlg .x { position: absolute; right: 10px; top: 8px; color: var(--muted); width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; z-index: 1; }
-  #dlg .x:hover { background: var(--hover); color: var(--text); }
+    background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.4); padding: 16px 20px; }
+  #help h2 { font-size: 1rem; margin: 0 0 10px; } #help .k { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 0.8125rem; }
+  #help kbd { min-width: 64px; font-family: var(--mono, monospace); font-size: 0.8125rem; }
+  #dlg .x { position: absolute; z-index: 1; }
   .dl { flex: 1; min-width: 0; padding: 20px 24px; overflow-y: auto; }
   .dr { width: 280px; flex: none; background: var(--side); padding: 18px 16px; border-left: 1px solid var(--line); overflow-y: auto; }
-  .crumb { font-size: 12px; color: var(--muted); margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 26px; }
+  .crumb { font-size: 0.8125rem; color: var(--muted); margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 26px; }
   .crumb a { color: var(--muted); cursor: pointer; } .crumb a:hover { color: var(--text); text-decoration: underline; }
   .dh { display: flex; gap: 10px; align-items: center; }
   .dh .c { width: 18px; height: 18px; }
   .dh.p1 .c { border-color: var(--danger); background: rgba(var(--danger-rgb),.12); } .dh.p2 .c { border-color: var(--warn); } .dh.p3 .c { border-color: var(--info); }
   .dh.done .c { background: var(--accent); border-color: var(--accent); }
-  .dtitle { flex: 0 1 auto; field-sizing: content; min-width: 60px; font: 600 19px/1.3 'Segoe UI', system-ui, sans-serif; color: var(--text); background: none; border: 1px solid transparent; border-radius: 5px; padding: 2px 4px; margin-left: -5px; outline: 0; }
+  .dtitle { flex: 0 1 auto; field-sizing: content; min-width: 60px; font: 600 1rem/1.25rem 'Segoe UI', system-ui, sans-serif; color: var(--text); background: none; border: 1px solid transparent; border-radius: 6px; padding: 2px 4px; margin-left: -5px; outline: 0; }
   .dh.done .dtitle { text-decoration: line-through; color: var(--muted); }
   .dtitle:hover { border-color: var(--line); } .dtitle:focus { border-color: var(--focus); background: var(--input); }
-  .ddesc { display: block; width: calc(100% - 28px); margin: 6px 0 10px 28px; min-height: 22px; resize: none; overflow: hidden; font: 13px/1.45 'Segoe UI', system-ui, sans-serif; color: var(--muted);
-    background: none; border: 1px solid transparent; border-radius: 5px; padding: 3px 5px; outline: 0; }
+  .ddesc { display: block; width: calc(100% - 28px); margin: 6px 0 10px 28px; min-height: 22px; resize: none; overflow: hidden; font: 0.8125rem/1.25rem 'Segoe UI', system-ui, sans-serif; color: var(--muted);
+    background: none; border: 1px solid transparent; border-radius: 6px; padding: 3px 5px; outline: 0; }
   .ddesc:hover { border-color: var(--line); } .ddesc:focus { border-color: var(--focus); background: var(--input); color: var(--text); }
   /* t1185: описание с форматированием и файлы дела */
   .ddesc[hidden], .dview[hidden] { display: none; }
-  .dview { margin: 6px 0 10px 28px; padding: 3px 5px; border: 1px solid transparent; border-radius: 5px; font: 13px/1.45 'Segoe UI', system-ui, sans-serif; color: var(--text); overflow-wrap: anywhere; cursor: text; user-select: text; }
+  .dview { margin: 6px 0 10px 28px; padding: 3px 5px; border: 1px solid transparent; border-radius: 6px; font: 0.8125rem/1.25rem 'Segoe UI', system-ui, sans-serif; color: var(--text); overflow-wrap: anywhere; cursor: text; user-select: text; }
   .dview:hover { border-color: var(--line); }
   .dview .fp { margin: 0 0 4px; } .dview ul, .dview ol { margin: 2px 0 4px; padding-left: 20px; } .dview blockquote { margin: 3px 0; padding-left: 8px; border-left: 3px solid var(--line); color: var(--muted); }
-  .dview code { font: 12px Consolas, monospace; background: var(--hover); padding: 0 4px; border-radius: 3px; } .dview .fh { font-weight: 600; margin: 4px 0 2px; } .dview .fh1 { font-size: 16px; } .dview .fh2 { font-size: 14px; }
+  .dview code { font: 0.8125rem Consolas, monospace; background: var(--hover); padding: 0 4px; border-radius: 3px; } .dview .fh { font-weight: 600; margin: 4px 0 2px; } .dview .fh1 { font-size: 1rem; } .dview .fh2 { font-size: 0.875rem; }
   .dview a.flink { color: var(--accent); cursor: pointer; text-decoration: underline; }
   .files { margin: 0 0 8px 28px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-  .files .fl { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 5px; background: var(--hover); font-size: 12px; max-width: 100%; }
+  .files .fl { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 6px; background: var(--hover); font-size: 0.8125rem; max-width: 100%; }
   .files .fn { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .files .fn:hover { text-decoration: underline; }
   .files .rm { cursor: pointer; color: var(--muted); display: inline-flex; padding: 2px; } .files .rm:hover { color: var(--danger); }
-  .files .fbtn { margin-left: 0; }
   .due.dl { color: var(--muted); } .due.dl.late { color: var(--danger); }
   .tchip .x { cursor: pointer; margin-left: 2px; opacity: .7; } .tchip .x:hover { opacity: 1; }
   .ddesc::placeholder, .addsub::placeholder, .addcm::placeholder { color: var(--faint); }
   .dl h3 svg { color: var(--muted); }
-  .addline { display: flex; align-items: center; gap: 8px; padding: 4px 8px; color: var(--muted); font-size: 13px; }
-  .addline svg { color: var(--accent); }
+  .addline { display: flex; align-items: center; gap: 8px; padding: 4px 8px; color: var(--muted); font-size: 0.8125rem; }
+  .addline svg { color: var(--muted); }
   .addline input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; padding: 3px 0; }
-  .cm { font-size: 13px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
-  .cm .ci { color: var(--muted); font-size: 12px; margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .cm { font-size: 0.8125rem; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+  .cm .ci { color: var(--muted); font-size: 0.8125rem; margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .cm .ci b { font-weight: 400; color: var(--faint); margin-right: 6px; }
   .cm .addline { padding-left: 0; }
-  .prop { font-size: 12px; color: var(--muted); margin: 0 0 4px; }
-  .val { margin-bottom: 12px; padding: 5px 8px; border-radius: 5px; background: var(--hover); display: flex; gap: 6px; align-items: center; min-height: 30px; min-width: 0; }
+  .prop { color: var(--muted); margin: 0 0 4px; }
+  .val { display: flex; gap: 8px; align-items: center; min-width: 0; }
   .val input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; padding: 0; }
-  .val:focus-within { outline: 1px solid var(--focus); }
-  .val.today, .val.today input { color: var(--accent); } .val.late, .val.late input { color: var(--danger); }
-  .val .pp { display: flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 4px; color: var(--muted); font-size: 12px; cursor: pointer; }
-  .val .pp:hover { background: var(--selected); } .val .pp.on { background: var(--selected); color: var(--text); font-weight: 600; }
+  .val.late, .val.late input { color: var(--danger); }
+  .val .pp { display: flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 6px; color: var(--muted); font-size: 0.8125rem; cursor: pointer; }
+  .val .pp:hover { background: var(--selected); } .val .pp.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); color: var(--text); font-weight: 600; }
   .val .pp.q1 { color: var(--danger); } .val .pp.q2 { color: var(--warn); } .val .pp.q3 { color: var(--info); }
-  .val .add { margin-left: auto; color: var(--accent); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; }
+  .val .add { margin-left: auto; color: var(--muted); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; }
   .val .add:hover { background: var(--selected); }
-  .val .one { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; }
+  .val .one { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; }
   .val .one:hover { background: var(--selected); }
-  .val .dim { color: var(--faint); font-size: 12px; }
+  .val .dim { color: var(--faint); font-size: 0.8125rem; }
   .sws { display: flex; flex-wrap: wrap; gap: 5px; margin: -4px 0 12px; }
   .sws i, .pal i { width: 18px; height: 18px; border-radius: 50%; display: block; cursor: pointer; position: relative; }
   .sws i.on, .pal i.on { outline: 2px solid var(--text); outline-offset: 2px; }
@@ -216,28 +197,27 @@
   i.own { background: conic-gradient(#E5484D, #D99A1E, #2FA86A, #2B9FD9, #7A6FF0, #DB4B9C, #E5484D); }
   i.own input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; padding: 0; border: 0; }
   .sw { width: 14px; height: 14px; border-radius: 4px; flex: none; }
-  .tog { margin-left: auto; width: 30px; height: 17px; border-radius: 9px; background: var(--raised); position: relative; flex: none; cursor: pointer; }
-  .tog::after { content: ""; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--muted); transition: left .12s; }
-  .tog.on { background: var(--accent); } .tog.on::after { left: 15px; background: var(--button-fg); }
+  /* A switch, as k-switch of ui-kermach.css: 32x18, its knob 14 px. */
+  .tog { margin-left: auto; width: 32px; height: 18px; border-radius: 10px; background: var(--off); position: relative; flex: none; cursor: pointer; }
+  .tog::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--knob); transition: left .12s; }
+  .tog.on { background: var(--accent); } .tog.on::after { left: 16px; }
   .tog.off { opacity: .4; cursor: default; }
-  #pick { position: fixed; z-index: 12; width: 390px; max-width: calc(100vw - 16px); background: var(--menu); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 12px; }
-  #pick .q { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--input); margin-bottom: 10px; color: var(--text); }
-  #pick .q:focus-within { border-color: var(--focus); }
+  #pick { position: fixed; z-index: 12; width: 390px; max-width: calc(100vw - 16px); background: var(--menu); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 12px; }
+  #pick .q { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   #pick .q svg { color: var(--muted); }
-  #pick .q input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; padding: 0; }
-  #pick .q input::placeholder { color: var(--faint); }
-  #pick .q small { font-size: 11px; color: var(--muted); }
-  #pick .lab { font-size: 11.5px; color: var(--muted); margin: 8px 0 6px; }
+  #pick .q input { flex: 1; }
+  #pick .q small { font-size: 0.8125rem; color: var(--muted); }
+  #pick .lab { font-size: 0.8125rem; color: var(--muted); margin: 8px 0 6px; }
   #pick .grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; max-height: 148px; overflow-y: auto; }
   #pick .grid div { height: 32px; border-radius: 6px; display: grid; place-items: center; color: var(--text); cursor: pointer; }
   #pick .grid div:hover { background: var(--hover); }
-  #pick .grid div.on { background: var(--selected); outline: 1.5px solid var(--focus); outline-offset: -1.5px; }
-  #pick .grid .none { grid-column: 1 / -1; height: auto; padding: 8px 0; color: var(--muted); font-size: 12px; cursor: default; }
+  #pick .grid div.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); }
+  #pick .grid .none { grid-column: 1 / -1; height: auto; padding: 8px 0; color: var(--muted); font-size: 0.8125rem; cursor: default; }
   #pick .pal { display: flex; gap: 5px; flex-wrap: wrap; }
   #pick .pal i { width: 22px; height: 22px; }
-  .chosen { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
-  .chosen b { display: flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 5px; background: var(--hover); font-weight: 400; color: var(--text); cursor: pointer; }
-  .chosen b.on { outline: 1.5px solid var(--focus); }
+  .chosen { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 0.8125rem; color: var(--muted); }
+  .chosen b { display: flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 6px; background: var(--hover); font-weight: 400; color: var(--text); cursor: pointer; }
+  .chosen b.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); }
   .chosen b .rm { color: var(--faint); margin-left: 2px; } .chosen b:hover .rm { color: var(--danger); }
   .chosen .hint { margin-left: auto; }
   @media (max-width: 700px) {
@@ -249,178 +229,173 @@
   @media (max-width: 640px) {
     aside { display: none; }
     main { padding: 10px 12px 0; }
-    main h1 { font-size: 17px; }
     .meta .due, .meta .tcard, .meta .tlab { display: none; }
   }
 </style>
 <link rel="stylesheet" href="../../renderer/ui.css">
 <style>
   /* Новый дизайн, экран 6, карта 3 (t2161): левая колонка, шапка вида, строка добавления, строка дела, панель выбора — только в оформлениях Kermach и Termius Dark.
-     Разбор — дизайн-дашборд-дела/РАЗБОР-экран-6.md (Н14–Н19, Н23). Шрифт программы и скругления — как в экране 1 (ui-kermach-project.css), не Inter и не прямые углы.
-     Заголовки групп — мелкими заглавными через font-variant-caps: текст в разметке прежний, поиск по тексту в пробах его видит как раньше. */
+     Разбор — дизайн-дашборд-дела/РАЗБОР-экран-6.md (Н14–Н19, Н23). Вид — 1.5.2 (docs/design/1.5.2/README.md): кнопки, поля и заголовки — k-parts в ui-kermach.css, здесь их место.
+     Скругления: 8 у кнопок, полей и строк, 6 внутри них, 10 у меню, 12 у панелей и окошек. */
   .qhint, .hbtn .dd, #qaSym { display: contents; }
   :root:not([data-ui="kermach"]):not([data-ui="termius"]) .qhint, :root:not([data-ui="kermach"]):not([data-ui="termius"]) .tprio, :root:not([data-ui="kermach"]):not([data-ui="termius"]) .hbtn .dd { display: none; }
-  /* Левая колонка: 240, пункт 30, текст 12, виды без значков, группы 10 жирным мелкими заглавными. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) aside { width: 240px; padding: 10px 8px 10px; gap: 1px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .tadd { color: var(--muted); font-weight: 400; font-size: 12px; min-height: 30px; padding: 0 10px; gap: 8px; margin-bottom: 6px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .tadd svg { width: 14px; height: 14px; color: var(--accent); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .tadd:hover { color: var(--text); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .nav { min-height: 30px; padding: 0 10px; gap: 8px; font-size: 12px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .nav.on { font-weight: 600; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .dd { display: inline-block; color: var(--muted); }
+  /* Кнопки со словами: знак и слово рядом. Плитка проекта: 20 в строке, 28 у имени вида. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .btn > svg { color: var(--muted); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .btn.pri > svg { color: inherit; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .ptile { width: 1.25rem; height: 1.25rem; border-radius: 6px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .ptile svg { width: 0.875rem; height: 0.875rem; }
+  /* Левая колонка — как в «Дашборде»: панель 240, пункт 36, виды без значков. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) .app { padding: 8px; gap: 8px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) aside { width: 240px; padding: 12px; gap: 4px; border: 1px solid var(--line-strong, var(--line)); border-radius: 12px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .tadd { flex: none; min-height: 36px; padding: 8px; gap: 10px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .tadd svg { width: 1rem; height: 1rem; color: var(--muted); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .nav { flex: none; min-height: 36px; padding: 8px; gap: 10px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .nav.on { box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .nav > svg.svc { display: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .nav.cfg > svg.svc { display: block; width: 14px; height: 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .nav > svg:not(.svc), html:is([data-ui="kermach"], [data-ui="termius"]) .nav > img { width: 14px; height: 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .nav .n { font-size: 11px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) aside h4 { margin: 16px 10px 6px; font-size: 10px; font-weight: 700; letter-spacing: .04em; font-variant-caps: all-small-caps; font-size: 12px; }
-  /* Шапка вида: имя 16 жирным без значка, строка пояснения 11, справа «Порядок ▾», «Группы ▾», «···». */
-  html:is([data-ui="kermach"], [data-ui="termius"]) main { padding: 14px 18px 0; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) main h1 { font-size: 16px; font-weight: 700; margin: 0; min-height: 32px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .nav.cfg > svg.svc { display: block; width: 1rem; height: 1rem; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .nav > img { width: 1.25rem; height: 1.25rem; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .nav .n { font-weight: 400; font-variant-numeric: tabular-nums; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) aside h4 { margin: 12px 8px 4px; }
+  /* Шапка вида: имя 1rem, строка пояснения, справа «Порядок», «Группы», «ещё». */
+  html:is([data-ui="kermach"], [data-ui="termius"]) main { padding: 8px 12px 0; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) main h1 { gap: 10px; font-size: 1rem; line-height: 1.25rem; font-weight: 600; margin: 0; min-height: 2rem; }
   html:is([data-ui="kermach"], [data-ui="termius"]) main h1 > svg { display: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .tsub { font-size: 11.5px; margin: -6px 0 10px; min-height: 4px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) main h1 > .ptile { width: 1.75rem; height: 1.75rem; border-radius: 7px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) main h1 > .ptile svg { width: 1.125rem; height: 1.125rem; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .tsub { margin: 0 0 8px; min-height: 4px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) main h1 .hbtns { gap: 6px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn { height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-weight: 400; font-size: 12px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn > svg.svc { display: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn.on { color: var(--accent); border-color: rgba(var(--accent-rgb),.55); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn .dd { font-size: 9px; color: var(--muted); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn[data-act="star"] { display: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn[data-act="moremenu"] { width: 32px; padding: 0; justify-content: center; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn[data-act="moremenu"] > svg.svc { display: block; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn .gv { overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
-  /* Экспорт и импорт CSV — в «···» шапки вида (Н16): строка под списком в новом виде не показывается. */
+  /* Экспорт и импорт CSV — в «ещё» шапки вида (Н16): строка под списком в новом виде не показывается. */
   html:is([data-ui="kermach"], [data-ui="termius"]) #tlist > .tools { display: none; }
-  /* Строка добавления: одна строка с рамкой — «+», текст, плашки внутри, «Enter — добавить» справа. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) .qa { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 4px 10px; border-radius: 6px; background: none; margin-bottom: 4px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .qa .in { flex: 1 1 160px; min-width: 120px; gap: 6px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .qa .in svg { width: 14px; height: 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .qa input { font-size: 13px; }
+  /* Строка добавления: одно поле — «+», текст, плашки внутри, «Enter — добавить» справа. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) .qa { display: flex; align-items: center; gap: 6px; padding: 4px 12px; margin-bottom: 4px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .qa .in { flex: 1 1 160px; min-width: 120px; gap: 8px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .qa input { text-overflow: ellipsis; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .qa .in svg { width: 1rem; height: 1rem; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .tchips { margin: 0; flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .tchip { font-size: 11.5px; height: 22px; padding: 0 7px; border-radius: 4px; background: var(--raised); white-space: nowrap; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .qhint { display: block; flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; padding-left: 6px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .tchip { min-height: 1.5rem; padding: 0 8px; background: var(--raised); white-space: nowrap; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .tchip .ptile { width: 1rem; height: 1rem; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .tchip .ptile svg { width: 0.75rem; height: 0.75rem; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .qhint { display: block; flex: none; font-size: 0.8125rem; color: var(--muted); white-space: nowrap; padding-left: 6px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .qhint[hidden] { display: none; }
-  /* Список: строка 34 с линией снизу, без скругления; кружок 12 цветом приоритета (вопрос 6, ответ А). */
+  /* Список: строка 36 с линией снизу; кружок 14 цветом приоритета (вопрос 6, ответ А). */
   html:is([data-ui="kermach"], [data-ui="termius"]) #tlist { margin-right: -10px; padding-right: 10px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) h3 { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; font-variant-caps: all-small-caps; font-size: 13px; color: var(--accent); margin: 10px 0 0; padding: 6px 4px 4px; border-bottom: 0; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) h3 em { color: var(--accent); font-weight: 700; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) h3 em::before { content: "· "; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .task { min-height: 34px; margin: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding-top: 2px; padding-bottom: 2px; font-size: 13px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .task.sel { outline: 0; background: var(--selected); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .task > .c { width: 12px; height: 12px; border-width: 1.5px; margin: 0 2px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) h3 { margin: 8px 0 0; padding: 4px; }
+  /* The count stands after the name and a comma, a button of the group after both. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) h3 em { order: 1; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) h3 em::before { content: ", "; white-space: pre; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) h3 > .fbtn { order: 2; margin-left: 12px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .task { min-height: 36px; margin: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding-top: 2px; padding-bottom: 2px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .task > .c { width: 14px; height: 14px; border-width: 1.5px; margin: 0 2px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .task > .tw { width: 14px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .task .t { font-size: 0.875rem; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .meta { gap: 6px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .meta > span { height: 22px; padding: 0 7px; border-radius: 4px; background: var(--raised); color: var(--muted); font-size: 11.5px; border: 0; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .meta > span.today { color: var(--accent) !important; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .meta > span.late { color: var(--danger) !important; background: rgba(var(--danger-rgb),.12); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .meta > .tcard { color: var(--accent); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .meta > .tagent { color: #14A39A; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .meta > span { min-height: 1.5rem; padding: 0 8px; border-radius: 6px; background: var(--raised); color: var(--muted); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .meta > span:is(.today, .tcard, .tagent) { color: var(--text); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .meta > span.late { color: var(--danger); background: rgba(var(--danger-rgb),.12); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .meta > .tprio.q1 { color: var(--danger); } html:is([data-ui="kermach"], [data-ui="termius"]) .meta > .tprio.q2 { color: var(--warn); } html:is([data-ui="kermach"], [data-ui="termius"]) .meta > .tprio.q3 { color: var(--info); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .task .more { width: 24px; height: 24px; border-radius: 6px; }
-  /* Панель выбора (Н23, вопрос 7 — ответ А): полоса цветом главной кнопки прямо под списком; «Срок ▾» и «Приоритет ▾» раскрывают свои пункты над полосой. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) .task .more { width: 1.75rem; height: 1.75rem; border-radius: 6px; }
+  /* Панель выбора (Н23, вопрос 7 — ответ А): прямо под списком; «Срок» и «Приоритет» раскрывают свои пункты над полосой. */
   html:is([data-ui="kermach"], [data-ui="termius"]) main > #tlist { flex: 0 1 auto; padding-bottom: 0; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk { position: relative; left: auto; bottom: auto; transform: none; z-index: 13; flex: none; max-width: none; margin: 10px 0 14px; justify-content: flex-start; flex-wrap: wrap; row-gap: 0;
-    min-height: 44px; padding: 0 8px 0 4px; border: 0; border-radius: 6px; box-shadow: none; background: var(--button); color: var(--button-fg); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk { position: relative; left: auto; bottom: auto; transform: none; z-index: 13; flex: none; max-width: none; margin: 10px 0 8px; justify-content: flex-start; flex-wrap: wrap; gap: 6px;
+    padding: 8px 8px 8px 12px; box-shadow: none; background: var(--side); }
   html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk[hidden] { display: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk b { margin-right: auto; white-space: nowrap; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk > .bb { color: var(--button-fg); white-space: nowrap; height: 30px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk > .bb:hover { background: rgba(0,0,0,.14); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk > .bb > svg { display: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk > .bb .dd { font-size: 9px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk b { margin-right: auto; padding: 0; white-space: nowrap; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk > .btn { padding: 5px 9px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk > .btn > svg { display: none; }
   html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bb[data-bp] { position: relative; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bpop { position: absolute; left: 0; bottom: calc(100% + 8px); min-width: 170px; background: var(--menu); color: var(--text); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 5px; z-index: 2; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bpop { position: absolute; left: 0; bottom: calc(100% + 8px); min-width: 170px; background: var(--menu); color: var(--text); border: 1px solid var(--line-strong, var(--line)); border-radius: 10px; box-shadow: var(--shadow-pop); padding: 4px; z-index: 2; font-weight: 400; }
   html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bpop[hidden] { display: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bpop .bb { display: flex; padding: 6px 9px; color: var(--text); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bpop .bb { display: flex; min-height: 2rem; padding: 4px 10px; border-radius: 6px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) #bulk .bpop .bb svg { color: var(--muted); }
-  /* Узкое окно: ширина значений групп и подсказка строки добавления уходят первыми; в панели выбора остаются слова в одну строку с прокруткой вбок. */
+  /* Узкое окно: ширина значений групп и подсказка строки добавления уходят первыми; в панели выбора остаются слова. */
   @media (max-width: 900px) {
     html:is([data-ui="kermach"], [data-ui="termius"]) .qhint { display: none; }
+    /* The name of a task keeps its place: what does not fit beside it goes to a second line. */
+    html:is([data-ui="kermach"], [data-ui="termius"]) .task .t { min-width: 7rem; }
+    html:is([data-ui="kermach"], [data-ui="termius"]) .meta { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
     html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn .gv { max-width: 90px; }
   }
   @media (max-width: 640px) {
-    html:is([data-ui="kermach"], [data-ui="termius"]) main { padding: 10px 10px 0; }
+    html:is([data-ui="kermach"], [data-ui="termius"]) main { padding: 4px 4px 0; }
     html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn .gl { display: none; }
-    html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn { padding: 0 7px; }
-    html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk { flex-wrap: wrap; padding: 4px 6px; }
-    html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk b { flex-basis: 100%; padding: 4px 4px 2px; }
+    html:is([data-ui="kermach"], [data-ui="termius"]) .hbtn.btn { padding: 5px 8px; }
+    html:is([data-ui="kermach"], [data-ui="termius"]) main > #bulk b { flex-basis: 100%; }
     html:is([data-ui="kermach"], [data-ui="termius"]) .meta .tprio { display: none; }
   }
   /* Новый дизайн, экран 6, карта 4 (t2172): окно дела, меню, выбор иконки, Ctrl+K, справка, пустые виды, ошибки, «Пропущено», узкое окно — только в Kermach и Termius Dark.
-     Скругление 6 и шрифт — как в экране 1 (ui-kermach-project.css). Разметка и селекторы проб прежние; новые узлы — #dhd (шапка окна дела), .phd/.px, .hx, .sidetg. */
-  .dhd, .sidetg { display: none; }
-  /* Окно дела (Н22, образец «Окошко»): шапка 44 с крошками и ×, ниже дело слева и свойства справа. Ширина 880 — шире образца, потому что дело и свойства стоят рядом. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) #dlg:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: 44px minmax(0, 1fr); border-radius: 6px; box-shadow: 0 14px 40px rgba(0,0,0,.45); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #dlg > .dhd { grid-column: 1 / -1; display: flex; align-items: center; min-width: 0; padding: 0 48px 0 20px; border-bottom: 1px solid var(--line); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #dlg .crumb { margin: 0; padding: 0; font-size: 12px; min-width: 0; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #dlg .crumb a:first-child { color: var(--text); font-weight: 700; font-size: 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #dlg .x { top: 9px; right: 10px; }
+     Разметка и селекторы проб прежние; новые узлы — #dhd (шапка окна дела), .phd/.px, .hx, .sidetg. */
+  .dhd, .sidetg, html:is([data-ui="kermach"], [data-ui="termius"]) .sidetg { display: none; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) :is(#dlg, #pick, #help, #cmdk, #menu, #bulk) { border-color: var(--line-strong, var(--line)); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) :is(#dlg, #pick, #help, #cmdk, #menu) { box-shadow: var(--shadow-pop); }
+  /* Окно дела (Н22, образец «Окошко»): шапка 48 с крошками и крестиком, ниже дело слева и свойства справа. Ширина 880 — шире образца, потому что дело и свойства стоят рядом. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) #dlg:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: 48px minmax(0, 1fr); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #dlg > .dhd { grid-column: 1 / -1; display: flex; align-items: center; min-width: 0; padding: 0 52px 0 20px; border-bottom: 1px solid var(--line-strong, var(--line)); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #dlg .crumb { margin: 0; padding: 0; min-width: 0; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #dlg .crumb a:first-child { color: var(--text); font-weight: 600; font-size: 0.875rem; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #dlg .x { top: 8px; right: 10px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .dl { padding: 16px 20px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .dr { padding: 14px 16px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .dh .c { width: 16px; height: 16px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dtitle { font-family: inherit; font-size: 16px; font-weight: 700; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) :is(.ddesc, .dview) { font-family: inherit; font-size: 12.5px; margin-left: 26px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .dtitle { font-family: inherit; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) :is(.ddesc, .dview) { font-family: inherit; margin-left: 26px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .files { margin-left: 26px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dl h3 { color: var(--muted); border-bottom: 1px solid var(--line); margin-top: 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dl h3 em { color: var(--muted); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .prop { font-size: 11px; margin-bottom: 4px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .val { min-height: 30px; padding: 3px 8px; margin-bottom: 10px; border-radius: 6px; background: none; border: 1px solid var(--line); font-size: 12px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .val:focus-within { outline: 0; border-color: var(--accent); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .dl h3 { border-bottom: 1px solid var(--line); margin-top: 14px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .val { min-height: 2.25rem; padding: 3px 12px; margin-bottom: 10px; border-radius: 8px; border: 1px solid var(--line-strong, var(--line)); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .val:focus-within { outline: 2px solid var(--focus); outline-offset: -1px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .sws { margin: -2px 0 10px; }
-  /* Кнопки свойств: одна главная — «В роадмап проекта», остальные обычные с рамкой, «Удалить» — опасная, последней. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dr .btn2 { height: 30px; padding: 0 10px; margin-top: 8px; border-radius: 6px; font-size: 12px; font-weight: 400; background: none; color: var(--text); border: 1px solid var(--line); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dr .btn2[data-act="dcard"] { background: var(--button); color: var(--button-fg); border-color: transparent; font-weight: 600; margin-top: 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dr .btn2:hover { filter: none; background: var(--hover); } html:is([data-ui="kermach"], [data-ui="termius"]) .dr .btn2[data-act="dcard"]:hover { background: var(--button); filter: brightness(1.1); }
+  /* Кнопки свойств: одна главная — «В роадмап проекта»; «Удалить» — последней, цветом ошибки: удаление можно отменить, поэтому без заливки. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) .dr .btn2 { display: flex; margin-top: 8px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .dr .btn2.pri { margin-top: 14px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .dr .btn2.danger { color: var(--danger); margin-top: 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dr .tools { margin-top: 8px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .dr .tools .fbtn { height: 26px; }
-  /* Меню (Н20, образец «Меню»): пункты 28, подписи групп мелкими заглавными, опасное жирным после черты. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) #menu { border-radius: 6px; padding: 4px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #menu .mi { min-height: 28px; padding: 0 9px; font-size: 12px; border-radius: 4px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #menu .mi svg { width: 14px; height: 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #menu .mh { padding: 6px 9px 2px; font-size: 12px; font-weight: 700; letter-spacing: .04em; font-variant-caps: all-small-caps; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #menu .mi.danger { font-weight: 700; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #dropline { background: var(--accent); } html:is([data-ui="kermach"], [data-ui="termius"]) #dropline::before { border-color: var(--accent); }
-  /* Выбор иконки и «Горячие клавиши» (Н22): шапка окошка — название 14 жирным и ×. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) #pick { border-radius: 6px; padding: 0 12px 12px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #pick .phd { display: flex; align-items: center; height: 40px; margin: 0 -12px 10px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--line); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #pick .phd b { flex: 1; font-size: 14px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) :is(#pick .px, #help .hx) { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--muted); cursor: pointer; flex: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) :is(#pick .px, #help .hx):hover { background: var(--hover); color: var(--text); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #pick .q, html:is([data-ui="kermach"], [data-ui="termius"]) #cmdk .q { min-height: 30px; padding: 0 9px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #pick .lab { font-size: 11px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #pick .grid div { border-radius: 4px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #help { border-radius: 6px; padding: 0 20px 14px; box-shadow: 0 14px 40px rgba(0,0,0,.45); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #help h2 { display: flex; align-items: center; height: 44px; margin: 0 -20px 6px; padding: 0 10px 0 20px; font-size: 14px; border-bottom: 1px solid var(--line); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .dr .btn2.danger > svg { color: inherit; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .dr .tools { margin-top: 8px; gap: 8px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .dr .tools .fbtn { flex: 1 1 100%; }
+  /* Меню (Н20, образец «Меню»): пункты 32, подписи групп, опасное после черты. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) #menu { padding: 4px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #menu .mi { min-height: 2rem; padding: 0 10px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #menu .mi svg { width: 1rem; height: 1rem; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #menu .mh { padding: 6px 10px 2px; color: var(--muted); }
+  /* Выбор иконки и «Горячие клавиши» (Н22): шапка окошка — название и крестик. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) #pick { padding: 0 12px 12px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #pick .phd { display: flex; align-items: center; height: 44px; margin: 0 -12px 10px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--line-strong, var(--line)); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #pick .phd b { flex: 1; font-size: 0.875rem; font-weight: 600; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #help { padding: 0 20px 14px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #help h2 { display: flex; align-items: center; height: 48px; margin: 0 -20px 6px; padding: 0 10px 0 20px; font-size: 0.875rem; font-weight: 600; border-bottom: 1px solid var(--line-strong, var(--line)); }
   html:is([data-ui="kermach"], [data-ui="termius"]) #help h2 .hx { margin-left: auto; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #help .k { font-size: 12px; min-height: 28px; align-items: center; padding: 0; }
-  /* Ctrl+K: поле 30, строки 28, подсказка справа второстепенным 11. Поле в шапке окна — карта общей шапки. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) #cmdk { border-radius: 6px; padding: 6px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #cklist .ci2 { min-height: 28px; padding: 0 9px; font-size: 12px; border-radius: 4px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #cklist .ci2 small { font-size: 11px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) #cklist .ci2 svg { width: 14px; height: 14px; flex: none; }
-  /* Пусто (Н24, образец «Пустое состояние»): одна фраза по центру области. Ошибка — плашкой Notice: ✕, рамка цветом ошибки. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) .tempty { text-align: center; font-size: 12px; padding: 48px 16px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .tempty.err { text-align: left; padding: 8px 12px; margin: 10px 0; border: 1px solid var(--danger); border-radius: 6px; background: rgba(var(--danger-rgb),.07); }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .tempty.err::before, html:is([data-ui="kermach"], [data-ui="termius"]) .tmsg.err:not(:empty)::before { content: "✕"; margin-right: 8px; font-weight: 700; }
-  /* «Пропущено напоминаний» (Н21) — плашка Notice над списком, «Понятно» — маленькая кнопка 26. «Перенести на сегодня» и месяцы «Выполненных» — кнопки 26. */
-  html:is([data-ui="kermach"], [data-ui="termius"]) .missed { border-radius: 6px; border-color: var(--danger); padding: 2px 10px 6px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .missed .mh { font-size: 12px; min-height: 34px; padding: 0; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) :is(.missed .mx, h3 .fbtn[data-act="resched"], .months .fbtn) { display: inline-flex; align-items: center; height: 26px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; font-size: 11.5px; font-weight: 400; color: var(--text); font-variant-caps: normal; letter-spacing: 0; background: none; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) h3 .fbtn[data-act="resched"] { margin-left: 10px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .months .fbtn.on { background: var(--selected); border-color: rgba(var(--accent-rgb),.55); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #help .k { min-height: 32px; align-items: center; padding: 0; }
+  /* Ctrl+K: строки 32, подсказка справа второстепенным. Поле в шапке окна — карта общей шапки. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) #cklist .ci2 { min-height: 2rem; padding: 0 10px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) #cklist .ci2 > :is(svg, img) { width: 1rem; height: 1rem; flex: none; }
+  /* Пусто (Н24, образец «Пустое состояние»): одна фраза по центру области. Ошибка — плашкой: знак, рамка цветом ошибки. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) .tempty { text-align: center; padding: 48px 16px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .tempty.err { text-align: left; padding: 7px 12px; margin: 10px 0; border: 1px solid var(--danger); border-radius: 8px; color: var(--text); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .tempty.err::before, html:is([data-ui="kermach"], [data-ui="termius"]) .tmsg.err:not(:empty)::before { content: ""; display: inline-block; width: 1rem; height: 1rem; margin-right: 8px; vertical-align: -0.1875rem; background: var(--danger); mask: var(--k-stopped) center / contain no-repeat; }
+  /* «Пропущено напоминаний» (Н21) — плашка над списком, «Понятно» — кнопка. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) .missed { padding: 6px 12px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .missed .mh { min-height: 34px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .missed .br:last-child .task { border-bottom: 0; }
   /* Окно уже 700: окно дела в одну колонку, свойства под делом (Н2). */
   @media (max-width: 700px) {
-    html:is([data-ui="kermach"], [data-ui="termius"]) #dlg:not([hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px auto auto; overflow-y: auto; }
+    html:is([data-ui="kermach"], [data-ui="termius"]) #dlg:not([hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px auto auto; overflow-y: auto; }
   }
-  /* Уже 640 (Н2): левой колонки нет, ◧ в шапке вида открывает её поверх списка. */
+  /* Уже 640 (Н2): левой колонки нет, кнопка в шапке вида открывает её поверх списка. */
   @media (max-width: 640px) {
-    html:is([data-ui="kermach"], [data-ui="termius"]) .sidetg { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 6px; font-style: normal; font-weight: 400; font-size: 14px; color: var(--text); cursor: pointer; }
-    html:is([data-ui="kermach"], [data-ui="termius"]) .sidetg:hover { background: var(--hover); }
-    html:is([data-ui="kermach"], [data-ui="termius"]) body.sideopen .sidetg { color: var(--accent); border-color: rgba(var(--accent-rgb),.55); }
-    html:is([data-ui="kermach"], [data-ui="termius"]) body.sideopen aside { display: flex; position: fixed; z-index: 9; top: 36px; left: 0; bottom: 0; width: min(240px, calc(100vw - 40px)); overflow-y: auto; background: var(--side); border-right: 1px solid var(--line); box-shadow: 0 14px 40px rgba(0,0,0,.45); }
+    html:is([data-ui="kermach"], [data-ui="termius"]) .sidetg { display: flex; }
+    html:is([data-ui="kermach"], [data-ui="termius"]) body.sideopen .sidetg { background: var(--selected); color: var(--text); }
+    html:is([data-ui="kermach"], [data-ui="termius"]) body.sideopen aside { display: flex; position: fixed; z-index: 9; top: 56px; left: 8px; bottom: 8px; width: min(240px, calc(100vw - 40px)); overflow-y: auto; background: var(--side); box-shadow: var(--shadow-pop); }
   }
 </style>
 </head>
-<body>
+<body class="k-parts">
 <div id="title">
-  <div class="name"><span id="appIcon"></span><span>Kermach</span><span id="sub"></span></div>
+  <div class="name" id="sub"></div>
   <div class="btns">
     <div id="min"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></div>
     <div id="max"><svg width="10" height="10" viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/></svg></div>
@@ -432,18 +407,18 @@
   <main>
     <h1 id="head"></h1>
     <div class="tsub" id="headSub"></div>
-    <div class="qa"><div class="in" id="qaIcon"></div><div class="tchips" id="tchips"></div><span class="qhint" id="qaHint"></span></div>
+    <div class="qa k-box"><div class="in" id="qaIcon"></div><div class="tchips" id="tchips"></div><span class="qhint" id="qaHint"></span></div>
     <div class="tmsg" id="tmsg"></div>
     <div id="tlist"></div>
   </main>
 </div>
 <div id="veil" hidden></div>
-<div id="dlg" hidden><span class="x" data-act="dclose"></span><div class="dhd" id="dhd"></div><div class="dl" id="dl"></div><div class="dr" id="dr"></div></div>
+<div id="dlg" hidden><span class="x k-ib" data-act="dclose"></span><div class="dhd" id="dhd"></div><div class="dl" id="dl"></div><div class="dr" id="dr"></div></div>
 <div id="pick" hidden></div>
 <div id="help" hidden></div>
 <div id="menu" hidden></div>
 <div id="bulk" hidden></div>
-<div id="cmdk" hidden><div class="q"><span id="ckIcon"></span><input id="ck" data-f="ck" spellcheck="false" autocomplete="off"></div><div id="cklist"></div></div>
+<div id="cmdk" hidden><div class="q k-box"><span id="ckIcon"></span><input id="ck" data-f="ck" spellcheck="false" autocomplete="off"></div><div id="cklist"></div></div>
 <input type="file" id="csvFile" accept=".csv,text/csv" hidden>
 <script src="page.js"></script>
 </body>
