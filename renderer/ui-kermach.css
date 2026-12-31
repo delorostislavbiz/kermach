@@ -198,6 +198,16 @@ html[data-mode="light"] .k-parts .btn.wait { color: var(--text); }
 .k-parts :is(.btn, .k-ib, .k-tabs > *, input[type="checkbox"]:not(.k-switch), select):focus-visible,
 .k-parts .k-box:is(:focus, :focus-within) { outline: 2px solid var(--focus); outline-offset: -1px; }
 
+/* High contrast of Windows: Chromium takes every background and shadow away there, and with it a drawing made by a mask, our tick,
+   the arrow of a list and what is chosen. A plugin that draws by a mask of its own has the same rule beside it (unit/signs.test.mts). */
+@media (forced-colors: active) {
+  .k-sign { forced-color-adjust: none; background: CanvasText; }
+  :is(button, .btn, .k-ib) > .k-sign { background: ButtonText; }
+  .k-parts input[type="checkbox"]:not(.k-switch):checked::before { forced-color-adjust: none; background: CanvasText; }
+  .k-parts select { appearance: auto; }
+  .k-parts :is(.on, .sel):not(:focus-visible), #rtabs > div.on { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+
 /* --- Анимации (t654, ключевые кадры прототипа) ---
    Только transform и opacity. Бесконечные — k-turn, k-sweep, k-blink, k-frame: стоят при скрытом окне (класс k-hidden ставит theme.js)
    и выключены при prefers-reduced-motion. Разовые — k-in, k-win, k-side, k-pop, k-fill. */

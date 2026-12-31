@@ -135,6 +135,7 @@ const GIT_CSS = `
   ${GIT_FRAME} .grow.dir { gap: 4px; color: inherit; }
   ${GIT_FRAME} :is(.grow.dir, .gcm, .gpt)::before { content: ''; width: 8px; height: 8px; background: currentColor; mask: var(--sign-d) center / contain no-repeat; flex: none; }
   ${GIT_FRAME} .grow.dir[data-shut="1"]::before, ${GIT_FRAME} :is(.gcm:not([data-open]), .gpt:not(.sel))::before { mask-image: var(--sign-r); }
+  @media (forced-colors: active) { ${GIT_FRAME} :is(.grow.dir, .gcm, .gpt)::before { forced-color-adjust: none; background: CanvasText; } }
   ${GIT_FRAME} .st { width: 10px; }
   ${GIT_FRAME} .grow .was { flex-shrink: 4; }
   ${GIT_FRAME} .grow .n { font: inherit; font-size: calc(var(--fs-btn, 12.5px) - 1.5px); }
