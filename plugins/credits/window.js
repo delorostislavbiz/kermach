@@ -162,7 +162,7 @@ function creditsSetup(host) {
 
   /** The sign of a state (ui-kermach.css), before its words. @param {string} k */
   const sign = (k) => (k ? `<i class="k-sign" data-k="${k}"></i>` : '');
-  /** The job result: its sign, its words and color; what waits for its turn has no sign, as in the list of tabs. @param {any} j */
+  /** The job result: its sign, its words and color. @param {any} j */
   const resultOf = (j) => {
     if (j.error) return { cls: 'bad', k: 'stopped', text: T('broken', 'file unreadable: {e}', { e: j.error }) };
     if (j.status === 'идёт') return j.running ? { cls: 'run', k: 'working', text: T('running', 'running') } : { cls: 'bad', k: 'stopped', text: T('lost', 'running, but the process is gone — run again') };
@@ -170,7 +170,7 @@ function creditsSetup(host) {
     if (j.decision === 'отклонено') return { cls: 'muted', k: 'x', text: T('rejected', 'rejected') };
     if (j.status === 'прошло') return { cls: 'ok', k: 'ready', text: j.result || T('passed', 'passed') };
     if (j.status === 'не прошло') return { cls: j.need ? 'warn' : 'bad', k: j.need ? 'needs' : 'stopped', text: j.result || T('failed', 'failed') };
-    return { cls: 'muted', k: '', text: T('queued', 'queued') };
+    return { cls: 'muted', k: 'queue', text: T('queued', 'queued') };
   };
 
   /** Job buttons by state. @param {any} j */
