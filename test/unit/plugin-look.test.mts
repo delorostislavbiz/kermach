@@ -21,9 +21,6 @@ const LEFT: Readonly<Record<string, readonly [capitals: number, marks: number]>>
   'plugins/history/window.js': [1, 3],
   'plugins/markdown/window.js': [0, 1],
   'plugins/prompts/window.js': [1, 0],
-  'plugins/roadmap/board-view.js': [2, 3],
-  'plugins/roadmap/check-form.js': [0, 16],
-  'plugins/roadmap/window.js': [2, 20],
   'plugins/tasks/page.js': [0, 4],
   'plugins/tasks/window.html': [3, 1],
 };

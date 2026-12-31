@@ -70,7 +70,8 @@ export async function drawn(answer: unknown): Promise<Record<string, string>> {
   try {
     const rows = await vi.waitFor(() => {
       const html = made.map((e) => String(e.querySelector('.rbody').innerHTML)).join('');
-      const found = [...html.matchAll(/<div class="card [^"]*" data-id="(t\d+)".*?<span class="why2[^>]*>([^<]*)</gs)];
+      const row = /<div class="card [^"]*" data-id="(t\d+)".*?<span class="why2[^>]*>(.*?)<\/span><span class="act">/gs;
+      const found = [...html.matchAll(row)].map((m) => [m[0], m[1]!, m[2]!.replace(/<[^>]*>/g, '').trim()] as const);
       expect(found).not.toEqual([]);
       return found;
     }, 20000);
