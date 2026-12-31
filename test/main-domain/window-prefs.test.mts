@@ -8,12 +8,13 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { removeFolder } from '../remove-folder.ts';
 
 const req = createRequire(import.meta.url);
 const prefs = req('../../dist/main/window-prefs.js') as typeof import('../../main/window-prefs.ts');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-window-prefs-'));
-afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+afterAll(() => removeFolder(tmp));
 let n = 0;
 const lines: string[] = [];
 /** A new data folder, with this window-prefs.json text (or none). */

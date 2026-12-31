@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import * as fast from './roadmap-check-fast.mts';
 import { drawn as windowRows } from './roadmap-window.mts';
 import { I18n, T } from './ru-words.mts';
+import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -72,7 +73,7 @@ let slowAgain = () => {};
 afterAll(async () => {
   await rest(1000);
   slowAgain();
-  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+  for (const d of dirs) removeFolder(d);
 });
 beforeAll(() => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-show-set-'));

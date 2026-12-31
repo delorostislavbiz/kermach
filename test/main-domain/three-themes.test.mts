@@ -11,6 +11,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { plainCss } from '../unit/css-rules.mts';
 import { fromProjectsWindow, serveProjectsWindow } from './projects-window-harness.ts';
+import { removeFolder } from '../remove-folder.ts';
 
 const req = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -24,7 +25,7 @@ beforeAll(async () => {
 });
 afterAll(() => {
   try {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeFolder(root);
   } catch {
     // a file still held on Windows: the system cleans its temporary folder
   }

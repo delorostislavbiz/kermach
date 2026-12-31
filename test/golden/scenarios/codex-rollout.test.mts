@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { connect, daemonLog, IMPL, shellTab, startDaemon, teardown, waitFor, type Client } from '../harness.ts';
+import { removeFolder } from '../../remove-folder.ts';
 
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-codex-'));
 const DIR_A = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-cwd-a-'));
@@ -65,7 +66,7 @@ describe(`Codex conversation id from the rollout journal (${IMPL})`, { timeout: 
     await teardown();
     for (const d of [HOME, DIR_A, DIR_B, DIR_C]) {
       try {
-        fs.rmSync(d, { recursive: true, force: true });
+        removeFolder(d);
       } catch {
         // a folder in TEMP; the shell of a tab may hold it for a moment
       }

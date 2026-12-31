@@ -17,6 +17,7 @@ import {
   waitFor,
   type Client,
 } from '../harness.ts';
+import { removeFolder } from '../../remove-folder.ts';
 
 const ID = '33333333-4444-4555-8666-777777777777';
 const FAKE = path.join(ROOT, 'test', 'golden', 'ported', 't-warm-tab', 'fake-claude.js');
@@ -92,7 +93,7 @@ describe(`cache warm (${IMPL})`, { timeout: 120000 }, () => {
     c.close();
     await teardown();
     try {
-      fs.rmSync(LOGS, { recursive: true, force: true });
+      removeFolder(LOGS);
     } catch {
       // a folder in TEMP
     }
