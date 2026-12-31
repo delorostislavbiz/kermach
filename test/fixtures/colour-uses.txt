@@ -871,7 +871,8 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .pane > .phead { background: va
 html:is([data-ui="kermach"],[data-ui="termius"]) .pane.focus > .phead { background: var(--bg) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .pane > .phead b { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .pane > .xterm .xterm-viewport { background-color: transparent }
-html:is([data-ui="kermach"],[data-ui="termius"]) #right > * { background: var(--bg); border: 0 }
+html:is([data-ui="kermach"],[data-ui="termius"]) #right { background: var(--side) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #right > * { background: var(--side); border: 0 }
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(#side,#center,#right) { border: var(--line-strong) }
 html:is([data-ui="kermach"],[data-ui="termius"]) body:has(#tabrow) #title { border-bottom: var(--line-strong) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #hdrNav > div { color: var(--text) }
@@ -905,10 +906,10 @@ html:is([data-ui="kermach"],[data-ui="termius"]) #layoutBtn { color: var(--text)
 html:is([data-ui="kermach"],[data-ui="termius"]) #rightShow { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #layoutBtn .lt svg { color: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) :is(#tabMore,#rightShow):hover,html:is([data-ui="kermach"],[data-ui="termius"]) #tabMore.open { background: var(--selected); color: var(--text) }
-html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs:not([hidden]) { background: var(--bg); border-bottom: var(--line) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs:not([hidden]) { background: var(--side); border-bottom: var(--line) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > div { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > div:hover { background: var(--selected); color: var(--text) }
-html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > div.on,html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > div.on:hover { background: var(--accent); color: var(--on-accent,#fff) }
+html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > div.on { background: var(--selected); box-shadow: var(--muted) }
 html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > .sp:hover { background: none }
 html:is([data-ui="kermach"],[data-ui="termius"]) #rtabs > .ic:not([data-act="more"]):not(:hover) { color: var(--muted) }
 
@@ -1026,6 +1027,47 @@ html:is([data-ui="kermach"],[data-ui="termius"]) :is(.k-field,.dlg .field):focus
 .ptile svg[stroke] { stroke: currentColor }
 html[data-mode="light"] .ptile { background: oklch(from var(--p) calc(0.72 + 0.14 * l) calc(c * 0.5) h) }
 html[data-mode="light"] .ptile svg { color: color-mix(in oklab,var(--p) 35%,black) }
+.k-sign { background: currentColor }
+.k-sign[data-k="down"] { --k-sign: var(--k-down) }
+.k-sign[data-k="right"] { --k-sign: var(--k-right) }
+.k-sign[data-k="left"] { --k-sign: var(--k-left) }
+.k-sign[data-k="more"] { --k-sign: var(--k-more) }
+.k-sign[data-k="x"] { --k-sign: var(--k-x) }
+.k-sign[data-k="plus"] { --k-sign: var(--k-plus) }
+.k-sign[data-k="play"] { --k-sign: var(--k-play) }
+.k-sign[data-k="wide"] { --k-sign: var(--k-wide) }
+.k-sign[data-k="branch"] { --k-sign: var(--k-branch) }
+.k-sign[data-k="ready"] { --k-sign: var(--k-ready) }
+.k-sign[data-k="working"] { --k-sign: var(--k-working) }
+.k-sign[data-k="stopped"] { --k-sign: var(--k-stopped) }
+.k-sign[data-k="needs"] { --k-sign: var(--k-needs) }
+.k-sign[data-k="needs"] { color: var(--warn) }
+.k-sign[data-k="working"] { color: var(--ok) }
+.k-sign[data-k="stopped"] { color: var(--danger) }
+.k-parts .btn { border: var(--line-strong); background: none; color: var(--text) }
+.k-parts .btn.pri { border-color: var(--accent); background: var(--accent); color: var(--on-accent) }
+.k-parts .btn.red { border-color: var(--danger); background: var(--danger); color: #fff }
+.k-parts .btn.wait { border-color: var(--warn); color: var(--warn) }
+html[data-mode="light"] .k-parts .btn.wait { color: var(--text) }
+.k-parts .k-ib { border: 0; background: none; color: var(--muted) }
+.k-parts :is(.btn:not(.pri,.red),.k-ib):is(:hover,.open,[aria-expanded="true"]):not(:disabled,[aria-disabled="true"]) { background: var(--selected) }
+.k-parts .k-ib:is(:hover,.open,[aria-expanded="true"]):not(:disabled,[aria-disabled="true"]) { color: var(--text) }
+.k-parts .btn.pri:hover:not(:disabled,[aria-disabled="true"]) { border-color: var(--accent-hover); background: var(--accent-hover) }
+.k-parts :is(.btn,.k-ib):is(:disabled,[aria-disabled="true"]) { opacity: 0.45 }
+.k-parts .k-box { border: var(--line-strong); background: var(--bg); color: var(--text) }
+.k-parts .k-box > input { border: 0; outline: 0; background: none; color: inherit }
+.k-parts .k-box::placeholder,.k-parts .k-box > input::placeholder { color: var(--muted) }
+.k-parts .k-tabs > * { border: 0; background: none; color: var(--text) }
+.k-parts .k-tabs > :hover { background: var(--selected) }
+.k-parts .k-tabs > .on { background: var(--selected); box-shadow: var(--muted) }
+.k-parts .k-head { color: var(--muted) }
+.k-parts input[type="checkbox"]:not(.k-switch) { border: var(--muted); background: none }
+.k-parts input[type="checkbox"]:not(.k-switch):checked { border-color: var(--accent); background: var(--accent) }
+.k-parts input[type="checkbox"]:not(.k-switch):checked::before { background: var(--on-accent) }
+.k-parts input[type="checkbox"]:not(.k-switch):disabled { opacity: 0.45 }
+.k-parts select { border: var(--line-strong); background: transparent var(--muted) transparent transparent var(--muted) transparent var(--bg); color: var(--text) }
+.k-parts select:disabled { opacity: 0.45 }
+.k-parts :is(.btn,.k-ib,.k-tabs > *,input[type="checkbox"]:not(.k-switch),select):focus-visible,.k-parts .k-box:is(:focus,:focus-within) { outline: var(--focus) }
 @keyframes kIn | from { opacity: 0 }
 @keyframes kIn | to { opacity: 1 }
 @keyframes kWin | from { opacity: 0 }

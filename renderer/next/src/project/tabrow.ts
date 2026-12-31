@@ -11,6 +11,7 @@ import type { Own } from '../shared/icons.ts';
 import type { LookValue } from '../shared/look.ts';
 import { isState, type StateName } from '../shared/states.ts';
 import { sign } from '../shared/sign.ts';
+import { waitBadge } from './right-view.ts';
 import { lineIcon, panelIcon } from './side.ts';
 import { type Need, needOf } from '../../../../main/tab-need.ts';
 import { pageSign, signOf, wordsOf } from './tab-signs.ts';
@@ -169,21 +170,7 @@ export const tabrow = <M>(
           ? h.span
               .class('wn')
               .attr('title', rightBadge.title)
-              .style({
-                marginLeft: '6px',
-                minWidth: '16px',
-                height: '16px',
-                padding: '0 5px',
-                boxSizing: 'border-box',
-                borderRadius: '8px',
-                background: 'var(--wait-badge)',
-                color: '#111',
-                fontSize: '10.5px',
-                fontWeight: '600',
-                lineHeight: '16px',
-                textAlign: 'center',
-                cursor: 'pointer',
-              })
+              .style(waitBadge)
               .on('click', onBadge)
               .children(rightBadge.text)
           : null,

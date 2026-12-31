@@ -1,7 +1,7 @@
 // The right panel of the project window (docs/renderer-inventory.md P9, P10; m05 S7, request 15), from
 // renderer/project-page.js:2021-2160 (the tab strip `placeR`) and renderer/right-resize.js (the width).
-// - The squeeze of the strip is a pure function of the place and the widths of the captions (`fit`); the numbers are
-//   those of `placeR`: the padding of a tab goes from 8 to 4 px, then the captions get an ellipsis, the icons never.
+// - The squeeze of the strip is a pure function of the place and the widths of the captions (`fit`); the numbers were
+//   those of `placeR`, the 10 is of the look of 1.5.2: the padding of a tab goes from 10 to 4 px, then the captions get an ellipsis, the icons never.
 // - The widths are measured with the strip not squeezed, else the squeeze would feed itself (`unsqueezed`).
 // - The width of the panel: the drag writes `rightWidth` once, at its end; the default of the look is not written.
 import { describe, expect, it } from 'vite-plus/test';
@@ -27,24 +27,24 @@ import {
 } from '../../renderer/next/src/project/right.ts';
 
 describe('renderer/next: the squeeze of the tab strip (P9), the table "room -> step"', () => {
-  // Four tabs of 60 px and 144 px of the rest (icons, gaps, padding): the strip needs 384 px without a squeeze.
-  const widths = [60, 60, 60, 60];
+  // Four tabs of 64 px and 144 px of the rest (icons, gaps, padding): the strip needs 400 px without a squeeze.
+  const widths = [64, 64, 64, 64];
   const rest = 144;
   // [name, room, the step]
   const table: ReadonlyArray<readonly [string, number, { pad: number; ellipsis: boolean }]> = [
-    ['it fits: nothing is squeezed', 400, { pad: 8, ellipsis: false }],
-    ['it fits exactly', 384, { pad: 8, ellipsis: false }],
-    ['10 px short: the padding goes to 6', 374, { pad: 6, ellipsis: false }],
-    ['16 px short: the padding goes to 6, which is enough', 368, { pad: 6, ellipsis: false }],
-    ['17 px short: 5 px of padding', 367, { pad: 5, ellipsis: false }],
-    ['32 px short: the padding is 4, which is just enough', 352, { pad: 4, ellipsis: false }],
-    ['33 px short: 4 px is not enough, the captions get an ellipsis', 351, { pad: 4, ellipsis: true }],
+    ['it fits: nothing is squeezed', 416, { pad: 10, ellipsis: false }],
+    ['it fits exactly', 400, { pad: 10, ellipsis: false }],
+    ['10 px short: the padding goes to 8', 390, { pad: 8, ellipsis: false }],
+    ['16 px short: the padding goes to 8, which is enough', 384, { pad: 8, ellipsis: false }],
+    ['17 px short: 7 px of padding', 383, { pad: 7, ellipsis: false }],
+    ['48 px short: the padding is 4, which is just enough', 352, { pad: 4, ellipsis: false }],
+    ['49 px short: 4 px is not enough, the captions get an ellipsis', 351, { pad: 4, ellipsis: true }],
     ['much too narrow: the same step, the padding never goes below 4', 200, { pad: 4, ellipsis: true }],
   ];
   for (const [name, room, step] of table)
     it(`P9 ${name} (room ${room})`, () => expect(fit(room, widths, rest)).toEqual(step));
 
-  it('P9 a strip without tabs is never squeezed', () => expect(fit(10, [], 100)).toEqual({ pad: 8, ellipsis: false }));
+  it('P9 a strip without tabs is never squeezed', () => expect(fit(10, [], 100)).toEqual({ pad: 10, ellipsis: false }));
   it('P9 the same room and widths give the same step, whatever came before', () => {
     const a = fit(360, widths, rest);
     fit(100, widths, rest);
@@ -53,7 +53,7 @@ describe('renderer/next: the squeeze of the tab strip (P9), the table "room -> s
 });
 
 describe('renderer/next: the strip is measured not squeezed (P9)', () => {
-  // A fake strip: a tab is 60 px wide at 8 px of padding, 52 at 4; with the class `rt-ell` it is 30.
+  // A fake strip: a tab is 64 px wide at 10 px of padding, 52 at 4; with the class `rt-ell` it is 30.
   const strip = () => {
     const on = new Set<string>();
     const el = {
@@ -64,7 +64,7 @@ describe('renderer/next: the strip is measured not squeezed (P9)', () => {
       },
     };
     const read = () => {
-      const w = on.has('rt-ell') ? 30 : on.has('rt-pad') ? 52 : 60;
+      const w = on.has('rt-ell') ? 30 : on.has('rt-pad') ? 52 : 64;
       return { widths: [w, w], rest: 100 };
     };
     return { el, on, read };
@@ -74,7 +74,7 @@ describe('renderer/next: the strip is measured not squeezed (P9)', () => {
     s.el.classList.add('rt-pad');
     s.el.classList.add('rt-ell');
     const got = unsqueezed(s.el, s.read);
-    expect(got).toEqual({ widths: [60, 60], rest: 100 });
+    expect(got).toEqual({ widths: [64, 64], rest: 100 });
     expect([...s.on].sort()).toEqual(['rt-ell', 'rt-pad']);
   });
   it('P9 a squeezed strip and a not squeezed one give the same measure: the squeeze does not feed itself', () => {
@@ -86,7 +86,7 @@ describe('renderer/next: the strip is measured not squeezed (P9)', () => {
 });
 
 describe('renderer/next: the model of the strip, no flicker (P9)', () => {
-  const measure = (room: number, key = `0,0,${room}|a`) => ({ room, widths: [60, 60, 60, 60], rest: 144, key });
+  const measure = (room: number, key = `0,0,${room}|a`) => ({ room, widths: [64, 64, 64, 64], rest: 144, key });
   it('P9 two messages in a row with the same place give one step, the same model', () => {
     const first = placed(NO_RIGHT, measure(360));
     const second = placed(first, measure(360));
@@ -103,11 +103,11 @@ describe('renderer/next: the model of the strip, no flicker (P9)', () => {
     const narrow = placed(NO_RIGHT, measure(351));
     expect(narrow.step).toEqual({ pad: 4, ellipsis: true });
     const wide = placed(narrow, measure(420));
-    expect(wide.step).toEqual({ pad: 8, ellipsis: false });
+    expect(wide.step).toEqual({ pad: 10, ellipsis: false });
     expect(placed(wide, measure(351)).step).toEqual({ pad: 4, ellipsis: true });
   });
   it('P9 the width the strip needs is kept (Git fits the panel to it, request 17)', () => {
-    expect(placed(NO_RIGHT, measure(360)).need).toBe(384);
+    expect(placed(NO_RIGHT, measure(360)).need).toBe(400);
   });
 });
 
@@ -186,14 +186,14 @@ describe('renderer/next: what the mount tells the model (P9, N7, L7)', () => {
     expect(told(open, { what: 'rows', rows: rows(false) }).panel.wide).toBe(false);
   });
   it('P9 a closed panel forgets its measure: the strip is measured again when it opens (t2136)', () => {
-    const measured = told(NO_PANEL, { what: 'placed', room: 351, widths: [60, 60, 60, 60], rest: 144, key: 'k' }).panel;
+    const measured = told(NO_PANEL, { what: 'placed', room: 351, widths: [64, 64, 64, 64], rest: 144, key: 'k' }).panel;
     expect(measured.right.step).toEqual({ pad: 4, ellipsis: true });
     const closed = told(measured, { what: 'rows', rows: rows(false) }).panel;
     expect(closed.right.placed).toBe('');
-    expect(closed.right.step).toEqual({ pad: 8, ellipsis: false });
+    expect(closed.right.step).toEqual({ pad: 10, ellipsis: false });
   });
   it('P9 two measures in a row with the same key are one step', () => {
-    const m = { what: 'placed', room: 360, widths: [60, 60, 60, 60], rest: 144, key: 'k' } as const;
+    const m = { what: 'placed', room: 360, widths: [64, 64, 64, 64], rest: 144, key: 'k' } as const;
     const a = told(NO_PANEL, m).panel;
     expect(told(a, m).panel).toBe(a);
   });

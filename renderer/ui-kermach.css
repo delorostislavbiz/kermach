@@ -100,6 +100,89 @@ html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field):foc
 html[data-mode="light"] .ptile { background: oklch(from var(--p) calc(.72 + .14 * l) calc(c * .5) h); }
 html[data-mode="light"] .ptile svg { color: color-mix(in oklab, var(--p) 35%, black); }
 
+/* --- The parts that the panels and the windows share, in the look of 1.5.2 (docs/design/1.5.2/README.md) ---
+   A panel or a window that has this look bears the class k-parts and has no rules of its own for these parts, only for their place.
+
+   The signs: <i class="k-sign" data-k="down"></i>, in the colour of the words around it. The drawings are those of the new pages
+   (shared/icons-data.ts, shared/states.ts, shared/sign.ts); the same are here for the markup that a plugin writes as text. */
+:root {
+  --k-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --k-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E");
+  --k-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 6l-6 6 6 6'/%3E%3C/svg%3E");
+  --k-more: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='5' cy='12' r='1'/%3E%3Ccircle cx='12' cy='12' r='1'/%3E%3Ccircle cx='19' cy='12' r='1'/%3E%3C/svg%3E");
+  --k-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+  --k-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+  --k-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 4.5v15l13-7.5z'/%3E%3C/svg%3E");
+  --k-wide: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7'/%3E%3C/svg%3E");
+  --k-branch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='5' r='2'/%3E%3Ccircle cx='6' cy='19' r='2'/%3E%3Ccircle cx='18' cy='7' r='2'/%3E%3Cpath d='M6 7v10M18 9c0 5-6 4-11 8'/%3E%3C/svg%3E");
+  --k-ready: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E");
+  --k-working: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-6.219-8.56'/%3E%3C/svg%3E");
+  --k-stopped: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86zM15 9l-6 6M9 9l6 6'/%3E%3C/svg%3E");
+  --k-needs: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000'%3E%3Cpath d='M5 2h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7.41l-3.7 3.7A1 1 0 0 1 2 21V5a3 3 0 0 1 3-3zM12 6a1 1 0 0 0-1 1v2a1 1 0 0 0 2 0V7a1 1 0 0 0-1-1zM12 12a1 1 0 0 0 0 2a1 1 0 0 0 0-2z' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+.k-sign { display: inline-block; flex: none; width: 1rem; height: 1rem; vertical-align: -0.1875rem; background: currentColor; mask: var(--k-sign) center / contain no-repeat; }
+.k-sign[data-k="down"] { --k-sign: var(--k-down); }
+.k-sign[data-k="right"] { --k-sign: var(--k-right); }
+.k-sign[data-k="left"] { --k-sign: var(--k-left); }
+.k-sign[data-k="more"] { --k-sign: var(--k-more); }
+.k-sign[data-k="x"] { --k-sign: var(--k-x); }
+.k-sign[data-k="plus"] { --k-sign: var(--k-plus); }
+.k-sign[data-k="play"] { --k-sign: var(--k-play); }
+.k-sign[data-k="wide"] { --k-sign: var(--k-wide); }
+.k-sign[data-k="branch"] { --k-sign: var(--k-branch); }
+.k-sign[data-k="ready"] { --k-sign: var(--k-ready); }
+.k-sign[data-k="working"] { --k-sign: var(--k-working); }
+.k-sign[data-k="stopped"] { --k-sign: var(--k-stopped); }
+.k-sign[data-k="needs"] { --k-sign: var(--k-needs); }
+/* The signs of a state have its colour, the words beside them do not have to: in Light they take --text. */
+.k-sign[data-k="needs"] { color: var(--warn); }
+.k-sign[data-k="working"] { color: var(--ok); }
+.k-sign[data-k="stopped"] { color: var(--danger); }
+
+/* A button; .pri does the main thing, .red cannot be taken back, .wait answers somebody who waits. .k-ib has only a sign. */
+.k-parts .btn { box-sizing: border-box; min-height: 2rem; padding: 5px 14px; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: none; color: var(--text); font: 600 0.8125rem / 1.25rem var(--font-ui); cursor: pointer; }
+.k-parts .btn.pri { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.k-parts .btn.red { border-color: var(--danger); background: var(--danger); color: #fff; }
+.k-parts .btn.wait { border-color: var(--warn); color: var(--warn); }
+html[data-mode="light"] .k-parts .btn.wait { color: var(--text); }
+.k-parts .k-ib { display: flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: var(--corner, 8px); background: none; color: var(--muted); cursor: pointer; }
+.k-parts :is(.btn:not(.pri, .red), .k-ib):is(:hover, .open, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { background: var(--selected); }
+.k-parts .k-ib:is(:hover, .open, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { color: var(--text); }
+.k-parts .btn.pri:hover:not(:disabled, [aria-disabled="true"]) { border-color: var(--accent-hover); background: var(--accent-hover); }
+.k-parts :is(.btn, .k-ib):is(:disabled, [aria-disabled="true"]) { opacity: .45; cursor: default; }
+
+/* A field to write in: .k-box is the box itself, or the frame around an input and its sign. */
+.k-parts .k-box { box-sizing: border-box; min-height: 2.25rem; padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: var(--bg); color: var(--text); font: 0.875rem / 1.25rem var(--font-ui); }
+.k-parts .k-box > input { min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+.k-parts .k-box::placeholder, .k-parts .k-box > input::placeholder { color: var(--muted); }
+
+/* One of a few: the chosen one looks like the open row of the list of tabs. */
+.k-parts .k-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.k-parts .k-tabs > * { box-sizing: border-box; min-height: 2rem; padding: 6px 12px; border: 0; border-radius: var(--corner, 8px); background: none; color: var(--text); font: 0.8125rem / 1.25rem var(--font-ui); white-space: nowrap; cursor: pointer; }
+.k-parts .k-tabs > :hover { background: var(--selected); }
+.k-parts .k-tabs > .on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; }
+
+/* The heading of a group: "Ready, 4". */
+.k-parts .k-head { color: var(--muted); font: 600 0.8125rem / 1.25rem var(--font-ui); }
+
+/* A tick. A switch (k-switch) keeps its own look. */
+.k-parts input[type="checkbox"]:not(.k-switch) { appearance: none; display: grid; place-items: center; flex: none; width: 1rem; height: 1rem; margin: 0; border: 1.5px solid var(--muted); border-radius: 4px; background: none; }
+.k-parts input[type="checkbox"]:not(.k-switch):checked { border-color: var(--accent); background: var(--accent); }
+.k-parts input[type="checkbox"]:not(.k-switch):checked::before { content: ''; width: 0.75rem; height: 0.75rem; background: var(--on-accent); mask: var(--k-ready) center / contain no-repeat; }
+.k-parts input[type="checkbox"]:not(.k-switch):disabled { opacity: .45; }
+
+/* A list of Windows: our box, and an arrow of two short lines, because a drawing in a background cannot take the colour of a variable. */
+.k-parts select {
+  appearance: none; box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 2rem; padding: 5px 34px 5px 12px; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px);
+  background: linear-gradient(45deg, transparent 42%, var(--muted) 42% 58%, transparent 58%) right 17px center / 6px 6px no-repeat, linear-gradient(-45deg, transparent 42%, var(--muted) 42% 58%, transparent 58%) right 12px center / 6px 6px no-repeat, var(--bg);
+  color: var(--text); font: 0.8125rem / 1.25rem var(--font-ui); text-overflow: ellipsis; cursor: pointer;
+}
+.k-parts select:disabled { opacity: .45; cursor: default; }
+
+/* The ring of the keyboard: one, inside, the same on every part. */
+.k-parts :is(.btn, .k-ib, .k-tabs > *, input[type="checkbox"]:not(.k-switch), select):focus-visible,
+.k-parts .k-box:is(:focus, :focus-within) { outline: 2px solid var(--focus); outline-offset: -1px; }
+
 /* --- Анимации (t654, ключевые кадры прототипа) ---
    Только transform и opacity. Бесконечные — k-turn, k-sweep, k-blink, k-frame: стоят при скрытом окне (класс k-hidden ставит theme.js)
    и выключены при prefers-reduced-motion. Разовые — k-in, k-win, k-side, k-pop, k-fill. */

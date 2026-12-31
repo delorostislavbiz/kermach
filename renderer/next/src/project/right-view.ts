@@ -47,25 +47,25 @@ export type StripProps<M> = {
   readonly badge: M;
 };
 
-/** The look of the copy of the "N waiting" icon, as the legacy page puts it. */
-const badgeStyle = {
+/** The look of "N waiting" on the tab "History" and on the button "Panel". */
+export const waitBadge = {
   marginLeft: '6px',
-  minWidth: '16px',
-  height: '16px',
+  minWidth: '1.125rem',
+  height: '1.125rem',
   padding: '0 5px',
   boxSizing: 'border-box',
-  borderRadius: '8px',
+  borderRadius: '0.5625rem',
   background: 'var(--wait-badge)',
   color: '#111',
-  fontSize: '10.5px',
+  fontSize: '0.8125rem',
   fontWeight: '600',
-  lineHeight: '16px',
+  lineHeight: '1.125rem',
   textAlign: 'center',
   cursor: 'pointer',
 };
 
 const badgeOf = <M>(h: Html.H<M>, badge: Badge, press: M) =>
-  h.span.class('wn').attr('title', badge.title).style(badgeStyle).on('click', press).children(badge.text);
+  h.span.class('wn').attr('title', badge.title).style(waitBadge).on('click', press).children(badge.text);
 
 export const rightStrip = <M>(h: Html.H<M>, p: StripProps<M>) => {
   const { t } = p.tr;
@@ -95,13 +95,13 @@ export const rightStrip = <M>(h: Html.H<M>, p: StripProps<M>) => {
       .attr('data-act', 'wide')
       .attr('title', p.wide ? t('page.rtNarrow', 'Collapse the panel') : t('common.maximize', 'Expand'))
       .on('click', p.toggle)
-      .children(sign(h, p.wide ? 'narrow' : 'wide', 14)),
+      .children(sign(h, p.wide ? 'narrow' : 'wide', 16)),
     h.div
       .key('close')
       .class('ic')
       .attr('data-act', 'close')
       .attr('title', t('common.close', 'Close'))
       .on('click', p.close)
-      .children('×'),
+      .children(sign(h, 'x', 16)),
   ];
 };

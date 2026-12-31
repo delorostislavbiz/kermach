@@ -63,10 +63,11 @@ html:is([data-ui="kermach"], [data-ui="termius"]) .pane > .xterm .xterm-viewport
 /* The part with the keys: the line is inside the part at its top (in the older looks over the margin of 16). */
 html:is([data-ui="kermach"], [data-ui="termius"]) #panes.split .pane.focus::after { left: 0; right: 0; top: 0; z-index: 11; }
 
-/* --- Правая панель (макет w23–w25, t2143). Сверху 34 — место полосы вкладок #rtabs.
+/* --- Правая панель (макет w23–w25, t2143). Сверху --rtabs-h — место полосы вкладок #rtabs.
    Рамка панели и полоса — внутри ширины #right (border-box), её считает project/right.ts. Файлы плагинов не тронуты. --- */
-html:is([data-ui="kermach"], [data-ui="termius"]) #right { width: 380px; padding: 34px 0 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #right > * { background: var(--bg); border: 0; border-radius: 0; overflow: hidden; }
+:root { --rtabs-h: calc(1.25rem + 14px); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #right { width: 380px; padding: var(--rtabs-h) 0 0; background: var(--side); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #right > * { background: var(--side); border: 0; border-radius: 0; overflow: hidden; }
 /* Рядом с панелью 380 вкладке 1366×768 при 125 % остаётся около 430 px: путь в «Промптах» переносится, таблицы «Кредитов» не сжимаются до нуля — страница листается. */
 html:is([data-ui="kermach"], [data-ui="termius"]) .prpane .prctx summary { overflow-wrap: anywhere; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-credits-panel .cr-tbl { flex-shrink: 0; }
@@ -196,14 +197,15 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #panes:not(.split) .pane > .ph
 html:is([data-ui="kermach"], [data-ui="termius"]) #panes:not(.split) .pane > .xterm { padding-top: 12px; }
 
 /* Правая панель: сверху вкладки «Роадмап / Файлы / История / Git», «⋯», «развернуть», «закрыть». #rtabs лежит поверх места над панелями.
-   Числа макета (PanelTabs, t2143): полоса 34, поля 6, снизу линия; вкладка 26, поля 8, шрифт 12 (--fs-btn минус .5); выбранная залита акцентом. */
-html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs:not([hidden]) { display: flex; position: fixed; z-index: 15; align-items: center; gap: 2px; box-sizing: border-box; height: 34px; padding: 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); border-radius: var(--corner, 11px) var(--corner, 11px) 0 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div { height: 26px; display: flex; align-items: center; padding: 0 8px; border-radius: var(--corner, 6px); font-size: calc(var(--fs-btn, 12.5px) - .5px); color: var(--text); white-space: nowrap; cursor: default; }
+   The numbers of docs/design/1.5.2/README.md: a tab is 0.8125rem with a padding of 6 and 10 px and corners of 8 px; the open one looks
+   like the open row of the list of tabs, the accent is only for a button that does something. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs:not([hidden]) { display: flex; position: fixed; z-index: 15; align-items: center; gap: 2px; box-sizing: border-box; height: var(--rtabs-h); padding: 0 8px; background: var(--side); border-bottom: 1px solid var(--line); border-radius: var(--corner, 11px) var(--corner, 11px) 0 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div { display: flex; align-items: center; padding: 6px 10px; border-radius: var(--corner, 8px); font-size: 0.8125rem; line-height: 1.25rem; color: var(--text); white-space: nowrap; cursor: default; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div:hover { background: var(--selected); color: var(--text); }
-html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div.on, html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div.on:hover { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .sp { flex: 1; padding: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .sp:hover { background: none; }
-/* Значки «⋯ ⤢ ×» — 28×26 px, значок по центру: при padding 8 px шрифт с другим «⤢» или «×» не влезал (t321, t2113). */
-html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .ic { width: 28px; padding: 0; justify-content: center; flex-shrink: 0; }
+/* "More", "Expand" and "Close": drawings in a square of 28 px. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .ic { width: 28px; height: 28px; padding: 0; justify-content: center; flex-shrink: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .ic:not([data-act="more"]):not(:hover) { color: var(--muted); }
 html.rwide:is([data-ui="kermach"], [data-ui="termius"]) #right:not([hidden]) { width: 58% !important; }
