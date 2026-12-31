@@ -541,6 +541,7 @@ CSS | .mdpane .mdtools button { border: 0; background: none; color: var(--md-fg)
 CSS | .mdpane .mdtools button:hover { background: var(--md-panel) }
 CSS | .mdpane .mdtools .sep { background: var(--md-line) }
 CSS | .mdpane .mdnote { background: var(--md-panel); border-bottom: var(--md-warn); color: var(--md-warn) }
+CSS | html[data-mode="light"] .mdpane :is(.mdstat.dirty,.mdnote) { color: var(--md-fg) }
 CSS | .mdpane .mdnote button { border: var(--md-line); background: none; color: var(--md-fg) }
 CSS | .mdpane .mdnote button:hover { background: var(--md-bg) }
 CSS | .mdpane .mded { border: 0; outline: 0; background: var(--md-field); color: var(--md-fg); caret-color: var(--md-fg) }
