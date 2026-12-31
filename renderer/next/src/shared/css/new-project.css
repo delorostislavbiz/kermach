@@ -13,8 +13,8 @@
   cursor: default;
 }
 .dlg.np .tl.on {
-  border-color: var(--focus);
-  box-shadow: 0 0 0 1px var(--focus);
+  border-color: var(--muted);
+  background: var(--selected);
 }
 .dlg.np .tl .ti {
   width: 30px;
@@ -61,7 +61,7 @@
   display: grid;
   place-items: center;
   border: 1px solid rgba(var(--muted-rgb), 0.18);
-  border-radius: var(--corner, 4px);
+  border-radius: var(--corner, 8px);
   background: var(--hover);
   cursor: default;
 }
