@@ -72,7 +72,9 @@ function creditsSetup(host) {
     #plugin-credits-panel .cr-log { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 12px); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
     #plugin-credits-panel .cr-log pre { margin: 0; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 0.8125rem; line-height: 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere;
       max-height: 360px; overflow: auto; color: var(--muted, #AEB4C6); }
-    #plugin-credits-panel .cr-msg { color: var(--danger, #F0A3A8); overflow-wrap: anywhere; }
+    #plugin-credits-panel .cr-msg { color: var(--danger); overflow-wrap: anywhere; }
+    #plugin-credits-panel :is(.cr-msg, .pk-send-to b, .pk-secret b) > .k-sign { margin-right: 6px; }
+    html[data-mode="light"] #plugin-credits-panel :is(.cr-msg, .pk-send-to b, .pk-secret b) { color: var(--text); }
     #plugin-credits-panel .empty { padding: 18px 12px; color: var(--muted, #8D91A5); }
     #plugin-credits-panel .cr-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     #plugin-credits-panel .cr-sub b { font-size: 0.875rem; font-weight: 600; flex: 1; min-width: 0; }
@@ -92,8 +94,8 @@ function creditsSetup(host) {
     #plugin-credits-panel .pk-nav { display: flex; flex-wrap: wrap; gap: 8px; }
     #plugin-credits-panel .pk-review { border: 1px solid var(--line, rgba(141,145,165,.22)); border-radius: var(--corner, 12px); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
     #plugin-credits-panel .pk-names, #plugin-credits-panel .pk-secret { display: flex; flex-wrap: wrap; gap: 4px 12px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 0.8125rem; overflow-wrap: anywhere; }
-    #plugin-credits-panel .pk-send-to b { color: var(--warn, #F2C777); display: block; margin-bottom: 4px; }
-    #plugin-credits-panel .pk-secret b { font-family: inherit; width: 100%; color: var(--danger, #F0A3A8); }
+    #plugin-credits-panel .pk-send-to b { color: var(--warn); display: block; margin-bottom: 4px; }
+    #plugin-credits-panel .pk-secret b { font-family: inherit; width: 100%; color: var(--danger); }
   `;
   document.head.appendChild(style);
 
@@ -217,7 +219,7 @@ function creditsSetup(host) {
     if (!left.length) return '';
     if (!formerSaid && !panel.hidden && panel.parentElement && document.visibilityState !== 'hidden') { formerSaid = true; api('formerSeen'); }
     const what = left.map((k) => (k === 'topup' ? T('topupName', '“Use up the balance”') : T('batchAgentsName', '“Card agents may send batches”'))).join(', ');
-    return `<div class="res warn" data-former="${esc(left.join(' '))}">${esc(T('former', 'Was on in the project folder: {what}. These settings are now kept on this computer and are off. Switch them on again if you need them.', { what }))}</div>`;
+    return `<div class="res warn" data-former="${esc(left.join(' '))}">${sign('warn')}${esc(T('former', 'Was on in the project folder: {what}. These settings are now kept on this computer and are off. Switch them on again if you need them.', { what }))}</div>`;
   };
 
   function render() {
@@ -260,8 +262,8 @@ function creditsSetup(host) {
         + `<input class="wide k-box" name="check" placeholder="${esc(T('fCheck', 'How to check — command (for an agent)'))}">`
         + `<div class="wide"><button type="submit" class="btn pri" data-act="save">${esc(T('save', 'Add'))}</button></div></form>`;
     }
-    if (msg) h += `<div class="cr-msg">${esc(msg)}</div>`;
-    if (failed && !data) h += `<div class="cr-msg">${esc(T('loadFail', 'List not loaded: {e}', { e: failed }))}</div>`;
+    if (msg) h += `<div class="cr-msg">${sign('stopped')}${esc(msg)}</div>`;
+    if (failed && !data) h += `<div class="cr-msg">${sign('stopped')}${esc(T('loadFail', 'List not loaded: {e}', { e: failed }))}</div>`;
     h += '<div class="cr-tbl">';
     h += `<div class="cr-row th"><span>№</span><span>${esc(T('cJob', 'Job'))}</span><span>${esc(T('cKind', 'Kind'))}</span><span>${esc(T('cModel', 'Model'))}</span>`
       + `<span>${esc(T('cCost', 'Cost'))}</span><span>${esc(T('cResult', 'Result'))}</span><span></span></div>`;
@@ -379,7 +381,7 @@ function creditsSetup(host) {
   /** The card list of step 1 (filled by loadCards). */
   const cardsHtml = () => {
     if (!cardsData) return `<div class="muted">${esc(T('loading', 'loading…'))}</div>`;
-    if (cardsData.error) return `<div class="cr-msg">${esc(T('pkCardsFail', 'Cards not loaded: {e}', { e: cardsData.error }))}</div>`;
+    if (cardsData.error) return `<div class="cr-msg">${sign('stopped')}${esc(T('pkCardsFail', 'Cards not loaded: {e}', { e: cardsData.error }))}</div>`;
     const c = cardsData.cards || [];
     let h = `<div class="muted">${esc(T('pkCardsShown', 'Matching: {total}, shown {n}.', { total: cardsData.total || 0, n: c.length }))} <span data-pk-picked>${esc(T('pkPicked', 'Selected: {n}', { n: picked.size }))}</span></div>`;
     if (!c.length) return `${h}<div class="muted">${esc(T('pkCardsNone', 'No cards match this filter.'))}</div>`;
@@ -452,7 +454,7 @@ function creditsSetup(host) {
   function reviewHtml() {
     const back = `<button type="button" class="btn" data-act="pkBack">${esc(T('pkBack', '← Back'))}</button>`;
     if (!est) return `<div class="pk-review muted">${esc(T('pkCounting', 'estimating…'))}</div>`;
-    if (est.error) return `<div class="pk-review"><div class="cr-msg">${esc(est.error)}</div><div>${back}</div></div>`;
+    if (est.error) return `<div class="pk-review"><div class="cr-msg">${sign('stopped')}${esc(est.error)}</div><div>${back}</div></div>`;
     const lines = !!(lastO && lastO.source === 'lines');
     let h = '<div class="pk-review">';
     h += `<div>${esc(T('pkRevCount', 'Requests: {n}, server batches: {parts}. Model {m}.', { n: est.count, parts: est.parts, m: est.model }))}</div>`;
@@ -460,19 +462,19 @@ function creditsSetup(host) {
       + `${est.fetchTokens ? ` ${esc(T('pkRevFetch', 'From pages — up to {n} in the worst case.', { n: Number(est.fetchTokens).toLocaleString() }))}` : ''}</div>`;
     if (est.priced) h += `<div>${esc(T('pkRevPrice', 'About {typ}. Worst case {worst}: every answer at full length, no cache.', { typ: usd(est.typical), worst: usd(est.worst) }))}</div>`;
     if (est.maxTokens) h += `<div>${esc(T('pkRevLimit', 'Answer limit: {mt} tokens including the model\'s thinking, effort {e}. The worst case counts the whole limit.', { mt: Number(est.maxTokens).toLocaleString(), e: est.effort || 'low' }))}</div>`;
-    if (!est.priced) h += `<div class="res warn">${esc(T('pkNoPriceWarn', 'Model {m} is not in the price table — the sum cannot be estimated. Sending only with your confirmation.', { m: est.model }))}</div>`;
-    if (est.priced && est.needConfirm) h += `<div class="res warn">${esc(T('pkOver', 'Worst-case price {worst} is above the limit {th}. Sending only with confirmation of the sum.', { worst: usd(est.worst), th: usd(est.threshold) }))}</div>`;
+    if (!est.priced) h += `<div class="res warn">${sign('warn')}${esc(T('pkNoPriceWarn', 'Model {m} is not in the price table — the sum cannot be estimated. Sending only with your confirmation.', { m: est.model }))}</div>`;
+    if (est.priced && est.needConfirm) h += `<div class="res warn">${sign('warn')}${esc(T('pkOver', 'Worst-case price {worst} is above the limit {th}. Sending only with confirmation of the sum.', { worst: usd(est.worst), th: usd(est.threshold) }))}</div>`;
     const names = est.names || [];
     if (names.length) {
-      h += `<div class="pk-send-to"><b>${esc(lines ? T('pkToAnthropicLines', 'These lines will be sent to the Anthropic server:') : T('pkToAnthropic', 'These files will be sent to the Anthropic server:'))}</b>`
+      h += `<div class="pk-send-to"><b>${sign('warn')}${esc(lines ? T('pkToAnthropicLines', 'These lines will be sent to the Anthropic server:') : T('pkToAnthropic', 'These files will be sent to the Anthropic server:'))}</b>`
         + `<div class="pk-names" data-pk-names>${names.slice(0, 40).map((/** @type {string} */ n) => `<span>${esc(lineName(n))}</span>`).join('')}`
         + `${names.length > 40 ? `<span class="muted">${esc(T('pkMore', '… and {n} more', { n: names.length - 40 }))}</span>` : ''}</div></div>`;
-    } else h += `<div class="cr-msg">${esc(T('pkNone', 'Nothing to send: no pieces.'))}</div>`;
+    } else h += `<div class="cr-msg">${sign('stopped')}${esc(T('pkNone', 'Nothing to send: no pieces.'))}</div>`;
     const sk = est.skipped || [];
     const secret = sk.filter(isSecret);
     const other = sk.filter((/** @type {any} */ s) => !isSecret(s));
     if (secret.length) {
-      h += `<div class="pk-secret" data-pk-secret><b>${esc(T('pkSecretHead', 'Skipped as secret — will not be sent:'))}</b>`
+      h += `<div class="pk-secret" data-pk-secret><b>${sign('stopped')}${esc(T('pkSecretHead', 'Skipped as secret — will not be sent:'))}</b>`
         + secret.map((/** @type {any} */ s) => `<span>${esc(s.file)} <span class="muted">(${esc(whyText(s.why))})</span></span>`).join('') + '</div>';
     }
     if (other.length) h += `<div class="muted">${esc(T('pkSkipped', 'Skipped: {list}', { list: other.map((/** @type {any} */ s) => `${s.file} (${whyText(s.why)})`).join(', ') }))}</div>`;
@@ -541,7 +543,7 @@ function creditsSetup(host) {
       const sub = [p.created ? new Date(p.created).toLocaleString() : '', p.kind && p.from ? `${p.kind} ${p.from}` : '', p.parts > 1 ? T('pkParts', 'batches {n}', { n: p.parts }) : '',
         p.web ? T('pkWebOn', 'searches: {n}', { n: p.searches }) : '', p.folder].filter(Boolean).join(' · ');
       h += `<div class="cr-pk${sel === p.id ? ' sel' : ''}" data-pack="${esc(p.id)}"><span class="t" data-act="pkSummary"><span>${esc(p.name)}</span><span class="muted">${esc(sub)}</span>`
-        + `${p.warn ? `<span class="res warn">${esc(p.warn)}</span>` : ''}${p.error ? `<span class="res bad">${esc(p.error)}</span>` : ''}</span>`
+        + `${p.warn ? `<span class="res warn">${sign('warn')}${esc(p.warn)}</span>` : ''}${p.error ? `<span class="res bad">${sign('stopped')}${esc(p.error)}</span>` : ''}</span>`
         + `<span>${esc(p.model)}</span><span class="res ${st.cls}">${sign(st.k)}${esc(st.text)}</span>`
         + `<span>${p.state === 'идёт' && !p.cost ? '<span class="muted">—</span>' : usd(Number(p.cost) || 0)}${p.priced ? '' : '<span class="muted"> ?</span>'}</span><span class="acts">`
         + packActs(p).map(([a, cls, label]) => `<button data-act="${a}" class="btn ${cls}"${b ? ' disabled' : ''}>${esc(b === a ? `${label}…` : label)}</button>`).join('')

@@ -24,7 +24,8 @@ function streamSetup(host) {
     #plugin-stream-panel .sr { display: flex; align-items: center; gap: 8px; } #plugin-stream-panel .sr .btn { flex-shrink: 0; }
     #plugin-stream-panel .su { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; font-family: var(--mono, Consolas, monospace); }
     #plugin-stream-panel .sn { color: var(--muted); overflow-wrap: anywhere; }
-    #plugin-stream-panel .sn.bad { color: var(--danger, #e5534b); }
+    #plugin-stream-panel .sn.bad { color: var(--danger); } #plugin-stream-panel .sn > .k-sign { margin-right: 6px; }
+    html[data-mode="light"] #plugin-stream-panel .sn.bad { color: var(--text); }
   `;
   document.head.appendChild(style);
 
@@ -90,6 +91,12 @@ function streamSetup(host) {
     const n = document.createElement('div');
     n.className = bad ? 'sn bad' : 'sn';
     n.textContent = text;
+    if (bad) {
+      const s = document.createElement('i');
+      s.className = 'k-sign';
+      s.dataset.k = 'stopped';
+      n.prepend(s);
+    }
     return n;
   };
   const draw = () => {

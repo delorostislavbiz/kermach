@@ -206,6 +206,7 @@ button svg { fill: none; stroke: currentColor }
 .sep { background: var(--disabled,#4a4e62) }
 #hint { color: var(--muted,#8d91a5) }
 #hint.err { color: var(--danger,#f24e50) }
+html[data-mode="light"] #hint.err { color: var(--text) }
 #stage { background: var(--view-back,#0e1020) }
 
 ## plugins/dashboard/window.html

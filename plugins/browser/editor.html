@@ -30,6 +30,8 @@
   .sep { width: 1px; height: 24px; margin: 0 6px; background: var(--disabled, #4A4E62); }
   #hint { flex: 1; min-width: 0; padding: 0 8px; color: var(--muted, #8D91A5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
   #hint.err { color: var(--danger, #F24E50); }
+  html[data-mode="light"] #hint.err { color: var(--text); }
+  #hint > .k-sign { margin-right: 6px; }
   #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: var(--view-back, #0E1020); }
   canvas { display: block; cursor: crosshair; touch-action: none; }
 </style>

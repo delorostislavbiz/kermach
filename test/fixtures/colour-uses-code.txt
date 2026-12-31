@@ -219,7 +219,8 @@ creditsSetup | textContent | html[data-mode="light"] #plugin-credits-panel .res:
 creditsSetup | textContent | #plugin-credits-panel .res.ok > .k-sign { color: var(--ok) }
 creditsSetup | textContent | #plugin-credits-panel .cr-log { border: var(--line,rgba(141,145,165,0.22)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-log pre { color: var(--muted,#aeb4c6) }
-creditsSetup | textContent | #plugin-credits-panel .cr-msg { color: var(--danger,#f0a3a8) }
+creditsSetup | textContent | #plugin-credits-panel .cr-msg { color: var(--danger) }
+creditsSetup | textContent | html[data-mode="light"] #plugin-credits-panel :is(.cr-msg,.pk-send-to b,.pk-secret b) { color: var(--text) }
 creditsSetup | textContent | #plugin-credits-panel .empty { color: var(--muted,#8d91a5) }
 creditsSetup | textContent | #plugin-credits-panel .cr-pk { border-bottom: var(--line,rgba(141,145,165,0.12)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-pk:last-child { border-bottom: 0 }
@@ -227,8 +228,8 @@ creditsSetup | textContent | #plugin-credits-panel .cr-pk.th { color: var(--mute
 creditsSetup | textContent | #plugin-credits-panel .cr-pk.sel { background: var(--selected); box-shadow: var(--muted) }
 creditsSetup | textContent | #plugin-credits-panel .pk-cards { border: var(--line,rgba(141,145,165,0.18)) }
 creditsSetup | textContent | #plugin-credits-panel .pk-review { border: var(--line,rgba(141,145,165,0.22)) }
-creditsSetup | textContent | #plugin-credits-panel .pk-send-to b { color: var(--warn,#f2c777) }
-creditsSetup | textContent | #plugin-credits-panel .pk-secret b { color: var(--danger,#f0a3a8) }
+creditsSetup | textContent | #plugin-credits-panel .pk-send-to b { color: var(--warn) }
+creditsSetup | textContent | #plugin-credits-panel .pk-secret b { color: var(--danger) }
 creditsSetup | cssText | color: var(--muted)
 creditsSetup | cssText | border-top: rgba(var(--muted-rgb),.14)
 creditsSetup | innerHTML | color: var(--faint,var(--muted))
@@ -513,7 +514,8 @@ limitsSetup | cssText | box-shadow: rgba(0,0,0,.35)
 limitsSetup | cssText | var(--corner, 12px)
 limitsSetup | cssText | color: var(--muted)
 limitsSetup | cssText | color: var(--muted)
-limitsSetup | cssText | color: var(--warn, var(--text))
+limitsSetup | textContent | #limitsTimerWarn { color: var(--warn) }
+limitsSetup | textContent | html[data-mode="light"] #limitsTimerWarn { color: var(--text) }
 limitsSetup | cssText | color: var(--muted)
 
 ## plugins/markdown/window.js
@@ -1095,7 +1097,8 @@ streamSetup | textContent | #right > :not([hidden]) ~ #plugin-stream-panel:not([
 streamSetup | textContent | #plugin-stream-panel .sh { border-bottom: var(--line,rgba(141,145,165,0.14)) }
 streamSetup | textContent | #plugin-stream-panel .sl { color: var(--muted) }
 streamSetup | textContent | #plugin-stream-panel .sn { color: var(--muted) }
-streamSetup | textContent | #plugin-stream-panel .sn.bad { color: var(--danger,#e5534b) }
+streamSetup | textContent | #plugin-stream-panel .sn.bad { color: var(--danger) }
+streamSetup | textContent | html[data-mode="light"] #plugin-stream-panel .sn.bad { color: var(--text) }
 streamSetup | cssText | color: var(--muted)
 streamSetup | cssText | border-top: rgba(var(--muted-rgb),.14)
 streamSetup | innerHTML | fill: none

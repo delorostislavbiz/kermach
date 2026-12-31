@@ -269,7 +269,19 @@ function limitsSetup(host) {
     // t1881: the tab timer warning is one line above the tab list.
     const tw = document.createElement('p');
     tw.id = 'limitsTimerWarn';
-    tw.style.cssText = 'margin:0 0 6px;line-height:1.25rem;color:var(--warn, var(--text))';
+    tw.style.cssText = 'margin:0 0 6px;line-height:1.25rem';
+    const warnSign = document.createElement('i');
+    warnSign.className = 'k-sign';
+    warnSign.dataset.k = 'warn';
+    const twText = document.createTextNode('');
+    tw.append(warnSign, twText);
+    // The words of a warning have its colour, and in Light that of the text: there only the sign is coloured.
+    const css = document.createElement('style');
+    css.textContent = `
+    #limitsTimerWarn { color: var(--warn); }
+    html[data-mode="light"] #limitsTimerWarn { color: var(--text); }
+    #limitsTimerWarn > .k-sign { margin-right: 6px; }`;
+    ov.append(css);
     box.append(h, p, self, lab, tl, inp, th, tp, tw, tabsBox, list, acts);
     /** @param {any} t a tab from view().tabs @param {string} common the shared text or the default text */
     const tabRow = (t, common) => {
@@ -398,7 +410,7 @@ function limitsSetup(host) {
       }
       for (const t of tabs) { const r = rows.get(t.sid); if (r) r.fillTimer(t, c.timerDefault || ''); }
       tw.hidden = !tabs.length;
-      tw.textContent = I18n.t('limits.timerWarn', 'The timer sends the agent its text after the set period, at most once every 5 minutes. Every message uses your subscription limit. Works while the project window is open; skips a turn if the agent is working, waiting for an answer, the input field has text, the tab is asleep or the load flag is set.');
+      twText.data = I18n.t('limits.timerWarn', 'The timer sends the agent its text after the set period, at most once every 5 minutes. Every message uses your subscription limit. Works while the project window is open; skips a turn if the agent is working, waiting for an answer, the input field has text, the tab is asleep or the load flag is set.');
       for (const x of c.cases || []) {
         const row = document.createElement('div');
         row.append(caseText(x));
