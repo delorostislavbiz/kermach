@@ -346,7 +346,7 @@ function creditsSetup(host) {
       'не закончен': T('pkStPaused', 'unfinished'), 'отказ': T('pkStRefused', 'refused'), 'обрезан': T('pkStTruncated', 'truncated') };
     const rest = Object.keys(stLabel).filter((k) => c[k]).map((k) => `${stLabel[/** @type {'ошибка'} */ (k)]} ${c[k]}`).join(', ');
     const head = p.state === 'отменена' ? `${T('pkCanceled', 'canceled')} ` : '';
-    return { cls: rest ? 'warn' : p.state === 'отменена' ? 'muted' : 'ok', k: p.state === 'отменена' ? 'x' : rest ? 'stopped' : 'ready', text: `${head}${T('pkDone', '{ok} of {n}', { ok: p.ok, n: p.total })}${rest ? ` · ${rest}` : ''}` };
+    return { cls: rest ? 'warn' : p.state === 'отменена' ? 'muted' : 'ok', k: rest ? 'warn' : p.state === 'отменена' ? 'x' : 'ready', text: `${head}${T('pkDone', '{ok} of {n}', { ok: p.ok, n: p.total })}${rest ? ` · ${rest}` : ''}` };
   };
 
   /** Batch buttons. @param {any} p */
