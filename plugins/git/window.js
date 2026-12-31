@@ -746,7 +746,7 @@ function gitSetup(host) {
     }
     const sec = document.createElement('div');
     sec.className = 'gsec k-head';
-    sec.innerHTML = `<span>${esc(I18n.t('git.tochki', 'Restore points'))} ${pts.length}</span><span>${esc(I18n.t('git.khranyatsya', 'kept 14 days'))}</span>`;
+    sec.innerHTML = `<span>${esc(I18n.t('git.tochki', 'Restore points'))}, ${pts.length}</span><span>${esc(I18n.t('git.khranyatsya', 'kept 14 days'))}</span>`;
     out.appendChild(sec);
     pts.forEach((p) => {
       const row = document.createElement('div');

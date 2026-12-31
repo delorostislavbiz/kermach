@@ -109,7 +109,7 @@ function historySetup(host) {
     ${FRAME} .menu .red { color: var(--danger, #e5534b); }
     ${FRAME} .toast { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 6px 12px; border-radius: var(--corner, 8px); background: var(--menu, var(--card, #222));
       border: 1px solid var(--line, rgba(141,145,165,.25)); font-size: 0.8125rem; z-index: 6; max-width: calc(100% - 20px); box-sizing: border-box; overflow-wrap: anywhere; }
-    /* Окошки «Удалить» и «Отложить» — поверх окна (460), разметка остаётся в панели: от неё Esc и фокус. */
+    /* The windows "Delete" and "Postpone" stand over the page; their markup stays in the panel, which gives them Esc and the focus. */
     ${FRAME} .shade { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.45); }
     ${FRAME} .modal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1001; width: 460px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 20px;
       background: var(--menu, var(--card, #222)); border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: var(--corner, 12px); box-shadow: 0 12px 32px rgba(0,0,0,.55); }
@@ -119,14 +119,14 @@ function historySetup(host) {
     ${FRAME} .modal input[type="date"] { width: 100%; margin-top: 12px; color-scheme: dark light; }
     ${FRAME} .modal .acts { justify-content: flex-end; margin-top: 16px; }
     #right > :not([hidden]) ~ #plugin-history-panel:not([hidden]) { border-top: 1px solid var(--line, rgba(141,145,165,.14)); }
-    /* «Передать другому агенту…» (t1475): окно на всё окно проекта — его открывает и меню вкладки, когда панели «Истории» не видно. */
+    /* "Hand off to another agent…" (t1475) is over the whole window: the menu of a tab opens it too, when the panel is not on the screen. */
     #plugin-history-handoff { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; font-size: 0.875rem; line-height: 1.25rem; color: var(--text); }
     #plugin-history-handoff .shade { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
     #plugin-history-handoff .box { position: relative; width: 560px; max-width: calc(100% - 32px); max-height: calc(100% - 32px); overflow: auto; box-sizing: border-box; outline: 0;
       background: var(--menu, var(--card, #222)); border: 1px solid var(--line, rgba(141,145,165,.25)); border-radius: var(--corner, 12px); box-shadow: 0 12px 32px rgba(0,0,0,.55); padding: 20px; }
     #plugin-history-handoff .q { font-weight: 600; margin-bottom: 6px; overflow-wrap: anywhere; }
     #plugin-history-handoff .w { color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
-    #plugin-history-handoff .hrow { display: flex; height: auto; flex-wrap: wrap; gap: 12px; margin-top: 12px; } /* не .row: у темы kermach .row — строка списка высотой 48px */
+    #plugin-history-handoff .hrow { display: flex; height: auto; flex-wrap: wrap; gap: 12px; margin-top: 12px; } /* not .row: that is a row of a list, 48px high */
     #plugin-history-handoff .hrow + .w { margin-top: 8px; }
     #plugin-history-handoff label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px; min-width: 0; color: var(--muted); font-size: 0.8125rem; }
     #plugin-history-handoff textarea { width: 100%; min-height: 220px; resize: vertical; font-family: var(--mono, Consolas, monospace); font-size: 0.8125rem; }
