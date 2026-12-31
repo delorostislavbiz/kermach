@@ -652,7 +652,7 @@ html[data-mode='light'] .dlg :is(.stopr .hint.bad, .dirs .dire) {
 .dlg .dirs .dirh {
   margin-top: 4px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.8125rem;
 }
 .dlg .dirs .dire {
   margin-top: 4px;
