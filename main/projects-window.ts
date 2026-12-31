@@ -458,7 +458,7 @@ function register(c: Ctx) {
     return {
       presets: l.presets.map((p) => ({
         name: p.name,
-        label: p.label,
+        ...(p.label === p.name ? {} : { label: p.label }),
         desc: p.desc,
         icon: p.icon,
         color: p.color,

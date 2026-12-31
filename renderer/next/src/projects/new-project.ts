@@ -17,7 +17,7 @@ import { tinted } from './parts.ts';
 
 const Preset = Schema.Struct({
   name: Schema.String,
-  label: Schema.String,
+  label: Schema.optionalKey(Schema.String),
   desc: Schema.String,
   color: Schema.String,
   icon: Schema.String,
@@ -168,7 +168,7 @@ const NewProjectView = Html.component({
                     .class('ti')
                     .style({ background: p.color })
                     .children(iconView(h, {}, p.icon, { color: '#FFFFFF', size: 17 })),
-                  h.div(h.b(p.label), h.span.class('d').children(p.desc)),
+                  h.div(h.b(p.label ?? p.name), h.span.class('d').children(p.desc)),
                 ),
             ),
           ),

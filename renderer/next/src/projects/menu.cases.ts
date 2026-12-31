@@ -29,7 +29,6 @@ const presets = {
   presets: [
     {
       name: 'Site',
-      label: 'Site',
       desc: 'A site with its pages',
       color: '#3366cc',
       icon: 'globe',
@@ -38,7 +37,6 @@ const presets = {
     },
     {
       name: 'Research',
-      label: 'Research',
       desc: 'Texts and sources',
       color: '#996633',
       icon: 'search',
