@@ -334,7 +334,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .cbar .cbtns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; min-width: 0; margin-left: auto; }
     #plugin-roadmap-panel .cbar .cbtns .two { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
     #plugin-roadmap-panel .btn { white-space: nowrap; }
-    #plugin-roadmap-panel :is(.box, .cbtns) .btn { max-width: 100%; white-space: normal; }
+    #plugin-roadmap-panel :is(.box, .cbtns, .wave) .btn { max-width: 100%; white-space: normal; }
     /* The prompt of a card (t514): one part under the other, the text as it goes to the agent. */
     #plugin-roadmap-panel .psec { display: flex; flex-direction: column; gap: 8px; }
     #plugin-roadmap-panel .phd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 0.8125rem; }
@@ -500,6 +500,10 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .rdecs .dpatt .kw { color: var(--muted); }
     #plugin-roadmap-panel .rdecs .dpatt .lnk { cursor: pointer; text-decoration: underline; }
     #plugin-roadmap-panel .rdecs .none { padding: 4px; }
+    @container rmp (max-width: 239px) {
+      #plugin-roadmap-panel .wave .wl { flex-wrap: wrap; }
+      #plugin-roadmap-panel .wave .wl .btn { margin-left: auto; }
+    }
     @container rmp (max-width: 479px) {
       #plugin-roadmap-panel .card { flex-wrap: wrap; row-gap: 0; }
       #plugin-roadmap-panel .card .meta { flex-basis: 100%; margin-left: 0; padding-left: 24px; white-space: normal; }

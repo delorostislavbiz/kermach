@@ -240,6 +240,7 @@ function roadmapCheckMark(code) {
   #plugin-roadmap-panel .chk .res.quiet { color: var(--muted); }
   #plugin-roadmap-panel .chk .res.good .k-sign { color: var(--rm-ok); }
   #plugin-roadmap-panel .chk .rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; align-items: baseline; }
+  @container rmp (max-width: 239px) { #plugin-roadmap-panel .chk .rows { grid-template-columns: minmax(0, 1fr); } }
   #plugin-roadmap-panel .chk .k, #plugin-roadmap-panel .chk .tx { color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
   #plugin-roadmap-panel .chk pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-family: var(--font-mono, Consolas, ui-monospace, monospace); font-size: 0.8125rem; }
   #plugin-roadmap-panel .chk pre.out { max-height: 14em; overflow: auto; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: var(--bg); }
