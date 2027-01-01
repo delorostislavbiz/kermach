@@ -186,7 +186,7 @@ MARK_CSS | .bnbtn.main { border-color: var(--accent); background: var(--accent);
 MARK_CSS | .bnbtn.main:hover { border-color: var(--accent-hover); background: var(--accent-hover) }
 MARK_CSS | .bnbtn[disabled] { opacity: 0.5 }
 MARK_CSS | .bnsub { background: currentColor }
-MARK_CSS | @media (forced-colors: active) | .bnsub { forced-color-adjust: none; background: CanvasText }
+MARK_CSS | @media (forced-colors: active) | .bnsub,.bvperm.on .bvbox::before,.bvshare.on .bvbox::before { forced-color-adjust: none; background: CanvasText }
 MARK_CSS | .bnitem:hover { background: var(--hover) }
 MARK_CSS | .bnitem .n { background: #21b568; color: #fff }
 MARK_CSS | .bnitem .el { color: var(--muted) }

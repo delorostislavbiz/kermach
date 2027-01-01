@@ -996,6 +996,7 @@ html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .emptyBox .b
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #list .emptyBox .bbtn:hover { background: var(--selected) }
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error { border: var(--danger); color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error::before { background: var(--danger) }
+@media (forced-colors: active) | html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error::before { forced-color-adjust: none; background: CanvasText }
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error #errorX { border: 0; background: none }
 html:is([data-ui="kermach"],[data-ui="termius"]) body.projwin #error #errorX:hover { background: var(--selected) }
 html[data-mode="light"] body.projwin :is(#allNeed,.group .need,.st > span,.cr.cs > span,#secList .si.wait,#secList .si.wait .cn) { color: var(--text) }
