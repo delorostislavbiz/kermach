@@ -11,34 +11,40 @@ const path = require('path');
 const board = require('./board.js');
 const checkAllow = require('./check-allow.js');
 const rule = require('./check-close.js');
+const { readable } = require('./first-sight.js');
 const checkJob = require('./check-job.js');
 const { same } = require('./project-key.js');
+const { isUntrusted } = require('../../dist/main/find-program');
 
 /** How long an agent has to go on before its tab decides the status again is for main.js; here is how long a stop written by close may be ahead of the status. */
 const STOP_MS = 5000;
 
 /**
  * @param {{
- *   dataDir: string, project: string, retryMs: number, tellMs: number, typedMs: number,
+ *   dataDir: string, project: string, retryMs: number, trustMs: number, tellMs: number, typedMs: number,
  *   log: (m: string) => void, stopped: () => boolean, sync: () => void, changed: () => void,
  *   runs: () => Record<string, any>, solos: () => Record<string, any>, patchRuns: (ch: Record<string, any>) => boolean,
  *   card: (id: string) => any, writeStatus: (id: string, status: string, more?: Record<string, string>) => { own: { st: string, at: number } },
  *   ask: (id: string, run: any, q: string) => void, terminals: () => Promise<any>, tabOf: (tabs: any[], rec: any) => any,
  *   busy: (t: any) => Promise<boolean>, hold: (key: string, sid: string, what: string) => void, free: (key: string) => void, typed: (sid: string) => Promise<string>,
  *   type: (sid: string, text: string) => Promise<string>, sent: (sid: string, text: string, line: string) => void, leftClosed: string, file: (id: string, text: string) => string,
- *   jobPassed: (id: string, job: string, line: string) => boolean, jobCarry: () => void,
+ *   jobPassed: (id: string, job: string, line: string) => boolean, jobCarry: () => void, fresh: (c: any) => boolean, came: (id: string) => boolean,
  * }} d
  *   jobPassed: the check has passed on the work of this job on credits: the job is written as passed; false if there is nothing to carry over to the card;
- *   jobCarry: a card in work gets the result of its job.
+ *   jobCarry: a card in work gets the result of its job;
+ *   fresh: this "done" has come after the first look at the board;
+ *   came: the card was seen to come "done" from elsewhere (away of first-sight.js).
  */
 function watch(d) {
   const { dataDir, project } = d;
-  /** The checks that go now, with the "done" each is about; st: what the window says of it; root: the folder it goes in. @type {Map<string, { ctl: AbortController, key: string, st: 'run' | 'turn' | 'load', root: string }>} */
+  /** The checks that go now, with the "done" each is about; st: what the window says of it; root: the folder it goes in. @type {Map<string, { ctl: AbortController, key: string, st: 'run' | 'turn' | 'load' | 'trust', root: string }>} */
   const going = new Map();
   /** The copy of the project a repeated check goes in, until it is judged: a board read before the repeat takes it out of the record (look). @type {Map<string, string>} */
   const repeats = new Map();
   /** After a failure of the program itself: not before this time. @type {Map<string, number>} */
   const later = new Map();
+  /** The "done" whose check waits until the folder is trusted: said once in the journal, it is tried again and again. @type {Map<string, string>} */
+  const refused = new Map();
   /** Cards that stood closed by the person at the last look: an agent still at work may write its own "done" over it. @type {Set<string>} */
   const his = new Set();
   const lang = () => board.boardLang(project);
@@ -59,6 +65,20 @@ function watch(d) {
       if (list && !('error' in list)) { if (!d.stopped()) d.sync(); } else askTabs();
     }, d.retryMs);
     if (asking.unref) asking.unref();
+  };
+  /** @type {NodeJS.Timeout | null} */
+  let listing = null;
+  /** While the approvals cannot be read: the board is looked at again as soon as they can. */
+  const awaitList = () => {
+    if (listing || d.stopped()) return;
+    listing = setTimeout(() => {
+      listing = null;
+      if (d.stopped()) return;
+      try { checkAllow.once(dataDir, project)(); } catch { awaitList(); return; }
+      d.changed();
+      d.sync();
+    }, d.trustMs);
+    if (listing.unref) listing.unref();
   };
   const rest = (/** @type {number} */ ms) => new Promise((ok) => { const t = setTimeout(ok, ms); if (t.unref) t.unref(); });
   const nearOf = (/** @type {string} */ id) => rule.nearOf(d.runs(), id, d.card);
@@ -133,8 +153,14 @@ function watch(d) {
   const judgedOf = (c) => checkJob.cardIn(dataDir, project, c, placeOf(c));
   /** Its command would go now, but only after a press of the person. @param {any} c @param {import('./check-close.js').Told | null} [by] */
   const waitsPress = (c, by = told) => waitsFor(c, by) === 'press';
-  /** What a card that was finished elsewhere waits for; '' for nothing, or if it was finished here. @param {any} c @param {import('./check-close.js').Told | null} [by] */
-  const waitsFor = (c, by = told) => { const w = going.has(c.id) ? '' : rule.waitsFor(dataDir, project, judgedOf(c), placeOf(c)); return w && worked(c, by) === false ? w : ''; };
+  /** @template {string} W @param {W} w what a card waits for @returns {W} */
+  const heard = (w) => { if (w === 'list') awaitList(); return w; };
+  /** What a card that was finished elsewhere waits for; '' for nothing, or if it was finished here. @param {any} c @param {import('./check-close.js').Told | null} [by] @param {import('./check-close.js').Kept} [kept] */
+  const waitsFor = (c, by = told, kept) => { const w = going.has(c.id) ? '' : rule.waitsFor(dataDir, project, judgedOf(c), placeOf(c), kept); return w && worked(c, by) === false ? heard(w) : ''; };
+  /** What the wave alone waits for: a "done" that has come from elsewhere and is not in the records here (rule.loose). @param {any} c @param {import('./check-close.js').Kept} [kept] */
+  const loose = (c, kept) => (going.has(c.id) || !d.fresh(c) || launched(c.id) ? '' : heard(rule.loose(dataDir, project, c, kept)));
+  /** The word of the person at this "done"; from now on it is one of the records. @param {any} c */
+  const letRun = (c) => rule.patch(dataDir, project, c.id, (x) => ({ ...x, open: x.open === undefined ? c.check_run : x.open, go: keyOf(judgedOf(c)) }));
   /**
    * The mark of the person at this "done": with the command its work is judged by, which a job on credits may have taken from the words of the card.
    * @param {any} c @param {string} [root] the folder of the work
@@ -145,10 +171,10 @@ function watch(d) {
 
   /** @param {any} c @param {boolean} mine it was finished here */
   const one = async (c, mine) => {
-    const g = { ctl: new AbortController(), key: keyOf(c), st: /** @type {'run' | 'turn' | 'load'} */ ('run'), root: '' };
+    const g = { ctl: new AbortController(), key: keyOf(c), st: /** @type {'run' | 'turn' | 'load' | 'trust'} */ (refused.get(c.id) === keyOf(c) ? 'trust' : 'run'), root: '' };
     going.set(c.id, g);
     const now = (/** @type {'run' | 'turn' | 'load'} */ st) => { if (g.st !== st) { g.st = st; d.changed(); } };
-    let pause = false;
+    let pause = false, closed = false;
     try {
       const rec = d.runs()[c.id] || d.solos()[c.id];
       // The work of a job on credits is in its copy until the person takes it. The path came through a file of the project: only a copy of this project will do.
@@ -169,7 +195,7 @@ function watch(d) {
       const r = await rule.settle({
         dataDir, project, card: judged(c), root: copy || project, launched: Number(rec && rec.started) || 0, lang: lang(), near: () => (copy ? [] : nearOf(c.id)), signal: g.ctl.signal,
         now: () => { const x = d.card(c.id); return x ? judged(x) : { ...c, check_run: '' }; },
-        onRun: (line) => { d.log(`${c.id}: «готово» — запускаю команду проверки: ${line}`); d.changed(); },
+        onRun: (line) => { g.st = 'run'; d.log(`${c.id}: «готово» — запускаю команду проверки: ${line}`); d.changed(); },
         onStart: () => now('run'),
         onWait: (what) => { d.log(`${c.id}: ${rule.say(what, 'ru', { flag: '' }).trim()}`); now(what); },
       });
@@ -201,9 +227,13 @@ function watch(d) {
       else await toAgent(c, r, mine);
     } catch (e) {
       pause = true;
-      d.log(`${c.id}: команда проверки: ${/** @type {any} */ (e).message}`);
+      closed = isUntrusted(e);
+      if (!closed || refused.get(c.id) !== g.key) d.log(`${c.id}: команда проверки: ${/** @type {any} */ (e).message}`);
     } finally {
-      if (pause && !g.ctl.signal.aborted) { later.set(c.id, Date.now() + d.retryMs); void rest(d.retryMs).then(() => { if (!d.stopped()) d.sync(); }); }
+      if (closed) refused.set(c.id, g.key); else refused.delete(c.id);
+      // Of the folder it asks more often: the person has just answered and looks at the card.
+      const ms = closed ? d.trustMs : d.retryMs;
+      if (pause && !g.ctl.signal.aborted) { later.set(c.id, Date.now() + ms); void rest(ms).then(() => { if (!d.stopped()) d.sync(); }); }
       if (!pause || g.ctl.signal.aborted) repeats.delete(c.id);
       going.delete(c.id);
       if (!d.stopped()) { d.changed(); d.sync(); }
@@ -213,25 +243,32 @@ function watch(d) {
   /** The card is "done" again by the word of the person: it is one of this computer if its work was. @param {string} id @param {boolean} mine */
   const renewed = (id, mine) => { const c = mine ? d.card(id) : null; if (c && c.status === 'готово') rule.closedHere(dataDir, project, c); };
 
+  /** Its agent was started here and the checker has not finished with it. @param {string} id */
+  const launched = (id) => { const r = d.runs()[id] || d.solos()[id]; return !!r && !(r.grade && r.grade.st === 'done'); };
   return {
     held: (/** @type {any} */ c) => rule.held(dataDir, project, c),
+    /** It has just come to the board, and the next pass will hold it. */
+    coming: (/** @type {any} */ c, /** @type {import('./check-close.js').Kept | undefined} */ kept) => rule.coming(dataDir, project, c, launched, kept),
     any: () => rule.any(dataDir, project),
-    /** What the window says of a check that goes now; '' if none does. */
-    going: (/** @type {string} */ id) => { const g = going.get(id); return g ? g.st : ''; },
-    waitsPress: (/** @type {any} */ c) => waitsPress(c),
-    waitsFor: (/** @type {any} */ c) => waitsFor(c),
+    /** What the window says of a check that goes now, or waits until its folder is trusted; '' if none does. */
+    going: (/** @type {string} */ id) => { const g = going.get(id); return g ? g.st : refused.has(id) ? 'trust' : ''; },
+    loose,
+    /** Why a wave goes on without waiting for a card that has come done (rule.away). @param {any} c @param {import('./check-close.js').Kept} [kept] */
+    away: (c, kept) => (going.has(c.id) || !d.fresh(c) || launched(c.id) ? '' : rule.away(dataDir, project, c, kept, d.came(c.id))),
+    waitsPress: (/** @type {any} */ c) => waitsPress(c) || loose(c) === 'press',
+    waitsFor: (/** @type {any} */ c, /** @type {import('./check-close.js').Kept | undefined} */ kept) => waitsFor(c, told, kept),
     /** The checker agent may start for this "done" by itself; null: it is not known yet, and the board is looked at again when it is. @param {any} c @returns {boolean | null} */
     mayJudge(c) {
       const may = rule.mayJudge(dataDir, project, c) || rule.tabHere(d.runs(), c.id, told);
       if (may === null) askTabs();
       return may;
     },
-    /** The cards that wait for the press. @param {any[]} cards @returns {string[]} */
-    presses: (cards) => cards.filter((c) => waitsPress(c)).map(pressKey),
+    /** The cards that wait for the press. One that only a wave waits for is named by its own button, not by those of the others. @param {any[]} cards @param {string} [own] the card with the button @returns {string[]} */
+    presses: (cards, own) => cards.filter((c) => waitsPress(c) || (c.id === own && loose(c) === 'press')).map(pressKey),
     /** The person lets the commands run for the "done" the window has shown; one that has come since then waits on. False if none of them waits any more. @param {any[]} cards @param {string[]} keys */
     press(cards, keys) {
-      const now = cards.filter((c) => keys.includes(pressKey(c)) && waitsPress(c));
-      const done = now.filter((c) => { later.delete(c.id); return rule.patch(dataDir, project, c.id, (x) => ({ ...x, go: keyOf(judgedOf(c)) })); }).map((c) => c.id);
+      const now = cards.filter((c) => keys.includes(pressKey(c)) && (waitsPress(c) || loose(c) === 'press'));
+      const done = now.filter((c) => { later.delete(c.id); return letRun(c); }).map((c) => c.id);
       if (done.length) { d.log(`${done.join(', ')}: человек велел запустить команду проверки`); d.sync(); }
       return !!done.length;
     },
@@ -267,17 +304,19 @@ function watch(d) {
      */
     pass(b, now = null) {
       if (now) told = now;
-      if (d.stopped() || b.errors.some((/** @type {any} */ e) => e.file === board.DIR)) return;
+      // With a silent server the board is empty: that says nothing of the cards, and a check that goes is not broken off for it.
+      if (d.stopped() || !readable(b, board.DIR)) return;
       const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
       for (const [id, g] of going) { const c = byId.get(id); if (!c || c.status !== 'готово' || keyOf(c) !== g.key) g.ctl.abort(); }
-      const launched = (/** @type {string} */ id) => { const r = d.runs()[id] || d.solos()[id]; return !!r && !(r.grade && r.grade.st === 'done'); };
+      for (const [id, key] of refused) { const c = byId.get(id); if (!c || !still(c) || keyOf(c) !== key) refused.delete(id); }
       for (const c of b.cards) {
         const r = rule.read(dataDir, project).cards[c.id], ok = c.status === 'готово' ? rule.okOf(r, c) || (r && r.ok) : undefined;
         if (!ok || ok.by !== 'person') his.delete(c.id);
         else if (ok.closed === (c.closed || '')) his.add(c.id);
         else if (his.has(c.id)) rule.accept(dataDir, project, c, c.closed, 'person');
       }
-      const due = rule.look(dataDir, project, b, launched);
+      const kept = checkAllow.once(dataDir, project);
+      const due = rule.look(dataDir, project, b, launched, kept);
       const sure = rule.sure(dataDir, project);
       const broken = rule.damage(dataDir, project);
       if (broken) d.log(`итоги проверок не читаются, программа ведёт их заново: ${broken}`);
@@ -291,7 +330,7 @@ function watch(d) {
         const mine = worked(c, now);
         if (mine === null && !rule.letGo(dataDir, project, judgedOf(c))) { unsure = true; continue; }
         // Without a consent its file is not written either: other people have it too.
-        if (waitsFor(c, now)) { waiting.push(c); continue; }
+        if (waitsFor(c, now, kept)) { waiting.push(c); continue; }
         void one(c, mine === true);
       }
       if (unsure) { if (!now) d.sync(); askTabs(); }
@@ -301,6 +340,7 @@ function watch(d) {
     },
     /** Cards that close has given to the person: the launch record must know it, or the tab of the agent at work would put them "in work" again. @param {any} b */
     stops(b) {
+      if (!readable(b, board.DIR)) return;
       for (const [id, r] of Object.entries(rule.read(dataDir, project).cards)) {
         if (!r.stop) continue;
         const { stop } = r;
@@ -330,10 +370,10 @@ function watch(d) {
     consented(seen) {
       const c0 = seen ? d.card(seen.id) : null;
       if (c0) {
-        const w = waitsFor(c0), judged = judgedOf(c0);
-        if (w === 'press') rule.patch(dataDir, project, c0.id, (x) => ({ ...x, go: keyOf(judged) }));
+        const w = waitsFor(c0) || loose(c0);
+        if (w === 'press') letRun(c0);
         // They agree that it has no command any more.
-        else if (w === 'ask' && !judged.check_run) rule.patch(dataDir, project, c0.id, (x) => ({ ...x, open: '' }));
+        else if (w === 'ask' && !judgedOf(c0).check_run) rule.patch(dataDir, project, c0.id, (x) => ({ ...x, open: '' }));
       }
       for (const [id, r] of Object.entries(rule.read(dataDir, project, true).cards)) {
         const c = r.consent ? d.card(id) : null;
@@ -349,7 +389,7 @@ function watch(d) {
       }
       d.sync();
     },
-    stop() { if (asking) clearTimeout(asking); for (const g of going.values()) g.ctl.abort(); },
+    stop() { if (asking) clearTimeout(asking); if (listing) clearTimeout(listing); for (const g of going.values()) g.ctl.abort(); },
   };
 }
 

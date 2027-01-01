@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import * as browserCli from '../../plugins/browser/cli.js';
 import { unwrap } from '../cmd-shim.ts';
@@ -117,7 +118,12 @@ function codexHelpOf(p: { file: string; pre: string[] }, sub: string[]): Promise
       end(null);
     }, CODEX_HELP_MS);
     try {
-      c = spawn(p.file, [...p.pre, ...sub, '--help'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      // In the home folder: the wrapper of npm calls node by its short name, and cmd looks for it in the folder of the call first.
+      c = spawn(p.file, [...p.pre, ...sub, '--help'], {
+        cwd: os.homedir(),
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
     } catch {
       end(null);
       return;

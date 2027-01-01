@@ -48,6 +48,8 @@ export const CHANNELS = {
   'projects:open': { group: 'projects', kind: 'send', args: 'one', access: 'app' },
   'projects:rail': { group: 'projects', kind: 'invoke', args: 'none', access: 'project', refusal: REFUSED },
   'projects:railOpen': { group: 'projects', kind: 'send', args: 'one', access: 'project' },
+  'trust:look': { group: 'projects', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },
+  'trust:answer': { group: 'projects', kind: 'invoke', args: 'positional', access: 'app', refusal: REFUSED },
   'project:info': { group: 'projects', kind: 'invoke', args: 'none', access: 'project', refusal: REFUSED },
   'layout:get': { group: 'projects', kind: 'invoke', args: 'none', access: 'project', refusal: REFUSED },
   'layout:set': { group: 'projects', kind: 'invoke', args: 'positional', access: 'project', refusal: REFUSED },

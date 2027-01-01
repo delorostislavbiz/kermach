@@ -31,6 +31,8 @@ fs.mkdirSync(project);
 const guard = require('../guard.cjs');
 const pipe = guard.mintPipe('smoke');
 guard.assertIsolated({ pipe, data }, 'listeners');
+// No tab starts in a folder the person has not answered for (D-106).
+require('../trusted.cjs').trustFolders(data, project);
 const env = { ...guard.scrub(process.env), SMOKE_DATA: data, SMOKE_PIPE: pipe, SMOKE_PROJECT: project };
 delete env.ELECTRON_RUN_AS_NODE;
 // The channel asked for, named on purpose after the scrub (test/smoke/run.cjs says why).

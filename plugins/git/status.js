@@ -3,6 +3,8 @@
 // One command: git --no-optional-locks status --porcelain=v1 -z -b -uall (the branch and files together; -uall lists the files of a new folder one by one, t1242). If the folder is not a git folder or there is no git, the result is { repo: false }.
 // t2148: if -uall hit the time or output limit, retry with -unormal (a new folder as one line, folded); if that did not fit either, the result is unread with the branch. That is not "no git".
 const { execTree } = require('../../dist/main/exec-worker');
+const { isUntrusted } = require('../../dist/main/find-program');
+const points = require('./points');
 
 const TIMEOUT_MS = 5000;
 /** How many files go to the window; the rest are reported as a number. */
@@ -78,10 +80,27 @@ const PRE_MS = 60 * 1000;
  * @param {string} dir the project folder
  * @param {Run} [run] how to launch git; main.js gives the launch thread (main\exec-worker.js, t449), so windows do not freeze
  * @param {{ force?: boolean }} [o] force is "Refresh": try the full list even if it recently did not fit
- * @returns {Promise<{ repo: false } | ({ repo: true, folded?: boolean, unread?: 'slow' | 'big' | 'git', why?: string, inside?: string, outer?: string } & ReturnType<typeof parse>)>}
- *   folded means new folders as one line; unread means the state was not read (slow and big are a limit, git is an error with its text in why), there are no files, and the branch is present
+ * @returns {Promise<{ repo: false, untrusted?: true } | ({ repo: true, folded?: boolean, unread?: 'slow' | 'big' | 'git', why?: string, inside?: string, outer?: string } & ReturnType<typeof parse>)>}
+ *   folded means new folders as one line; unread means the state was not read (slow and big are a limit, git is an error with its text in why), there are no files, and the branch is present;
+ *   untrusted means git was not started, since the person has not trusted the folder: that is not "no git"
  */
 async function readStatus(dir, run = here, o = {}) {
+  try {
+    return await statusOf(dir, (f, a, x) => run(f, a, x).then(asked(a)), o);
+  } catch (e) {
+    if (isUntrusted(e)) return { repo: false, untrusted: true };
+    throw e;
+  }
+}
+
+/** The answer of a run; throws when git was not started in a folder that is not trusted, so that no reader takes it for an empty answer. @param {string[]} args */
+const asked = (args) => (/** @type {{ err: any, stdout: string, stderr?: string }} */ r) => {
+  if (isUntrusted(r.err)) throw points.failed(args[0], r);
+  return r;
+};
+
+/** See readStatus. @param {string} dir @param {Run} run @param {{ force?: boolean }} o @returns {Promise<any>} */
+async function statusOf(dir, run, o) {
   const k = require('path').resolve(dir).toLowerCase();
   const st = (/** @type {string} */ u) => run('git', ['--no-optional-locks', '-C', dir, 'status', '--porcelain=v1', '-z', '-b', u],
     { timeout: TIMEOUT_MS, windowsHide: true, maxBuffer: MAX_OUT, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' } });
@@ -231,7 +250,7 @@ function parseDiff(out, { maxLines = Infinity } = {}) {
 const gitEnv = () => ({ ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' });
 /** @param {string} dir @param {string[]} args @param {Run} run @param {number} [buf] @param {Record<string, string>} [env] */
 const git = (dir, args, run, buf = 8 * 1024 * 1024, env = {}) => run('git', ['--no-optional-locks', '-c', 'core.quotepath=false', '-C', dir, ...args],
-  { timeout: TIMEOUT_MS, windowsHide: true, maxBuffer: buf, env: { ...gitEnv(), ...env } });
+  { timeout: TIMEOUT_MS, windowsHide: true, maxBuffer: buf, env: { ...gitEnv(), ...env } }).then(asked(args));
 /** `diff --no-index` exits with code 1 when there are differences, and that is not an error. @param {any} err */
 const failed = (err) => !!err && err.code !== 1;
 

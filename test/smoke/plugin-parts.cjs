@@ -83,6 +83,9 @@ if (!fs.existsSync(path.join(PROJECT, '.git'))) {
   fs.writeFileSync(path.join(PROJECT, 'kept.txt'), 'one\ntwo\n');
 }
 
+// Git is started only in a folder the person has answered for.
+require('../trusted.cjs').trustFolders(DATA, PROJECT);
+
 /** The status of what the address answers, or why it did not. */
 const ask = (url) =>
   new Promise((resolve) => {

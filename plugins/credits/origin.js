@@ -17,27 +17,49 @@ const FIELDS = ['created', 'card', 'title', 'kind', 'model', 'effort', 'budget',
 /** How long a job is kept after its file is gone: a file may be away for a while, on another branch of git. */
 const KEEP_MS = 30 * 86400000;
 
-/** @typedef {{ project: string, job: string, card: string, mark: string, copy: string, session: string, spent: number, ok: boolean, queued?: boolean, at: number }} Sent queued: the person has put it into the queue here, and it has not begun; ok: the last run was here and passed; spent: on reworks, $ */
+/** @typedef {{ project: string, job: string, card: string, mark: string, copy: string, session: string, spent: number, ok: boolean, queued?: boolean, turn?: Turn | null, at: number }} Sent queued: the person has put it into the queue here, and it has not begun; ok: the last run was here and passed; spent: on reworks, $ */
+/** What the agent of a run ended with, kept until its work is checked: a run that was cut short goes on from here. redo: the number of the rework, 0 for none; cost: of this turn;
+ * had: the price in the file of the job right before that of this turn is added to it, paid: it is added; base: the commit the copy stood on before the agent; tip: the one it stood on after it, or after the program has saved its work; saved: its work is committed in the copy; told: the person has read why it cannot be checked, and the next start begins with a new agent.
+ * @typedef {{ mark?: string, base?: string, tip?: string, saved?: boolean, told?: boolean, redo: number, cost: number, had?: string, paid?: boolean, res: { ok: boolean, subtype: string, error: string, denied: any[], text: string } }} Turn */
 /** @typedef {{ id: string, head: Record<string, string>, body: string }} Job */
 
 /** @param {string} dir @param {string} dataDir */
 const folderOf = (dir, dataDir) => path.join(dataDir, 'credits', 'sent', projectKey.nameOf(dir));
 
+/** Another process holds the file. @param {unknown} e */
+const isBusy = (e) => ['EPERM', 'EBUSY', 'EACCES'].includes(String(/** @type {any} */ (e).code));
+
+/** On Windows a file cannot be replaced while another process reads it, and the window reads these all the time. @template T @param {() => T} f @returns {T} */
+function held(f) {
+  for (let i = 1; ; i++) {
+    try { return f(); } catch (e) {
+      if (i >= 10 || !isBusy(e)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
+/** A file of the data folder is replaced as a whole. @param {string} file @param {unknown} data */
+function replace(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`);
+    held(() => fs.renameSync(tmp, file));
+  } finally { fs.rmSync(tmp, { force: true }); }
+}
+
 /** @param {string} dir @param {string} dataDir @param {string} id @returns {Sent | null} */
 function kept(dir, dataDir, id) {
   try {
-    const r = JSON.parse(fs.readFileSync(path.join(folderOf(dir, dataDir), `${id}.json`), 'utf8'));
+    const r = JSON.parse(held(() => fs.readFileSync(path.join(folderOf(dir, dataDir), `${id}.json`), 'utf8')));
     return r && r.project === projectKey.keyOf(dir) && r.job === id ? r : null;
   } catch { return null; }
 }
 
 /** @param {string} dir @param {string} dataDir @param {Sent} rec */
 function put(dir, dataDir, rec) {
-  const file = path.join(folderOf(dir, dataDir), `${rec.job}.json`);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(rec, null, 2)}\n`);
-  fs.renameSync(tmp, file);
+  replace(path.join(folderOf(dir, dataDir), `${rec.job}.json`), rec);
 }
 
 /** @param {unknown} v */
@@ -101,6 +123,7 @@ function renew(dir, dataDir, j) {
  * Not kept: the card will wait for the person, and the answer is why. @param {string} dir @param {string} dataDir @param {Job & { file: string }} j @param {{ copy: string, session: string }} at @param {number} spent on reworks, by the file
  */
 function begin(dir, dataDir, j, at, spent) {
+  waiting(dir, dataDir, j.id, null);
   try {
     const r = kept(dir, dataDir, j.id);
     write(dir, dataDir, j, { ...at, spent: r ? r.spent : spent });
@@ -119,6 +142,21 @@ function ran(dir, dataDir, id, ch, cost = 0) {
     if (r) put(dir, dataDir, { ...r, ...ch, spent: r.spent + cost, at: Date.now() });
     return '';
   } catch (e) { return `запись о запуске не сохранена: ${e instanceof Error ? e.message : e}`; }
+}
+
+/** The agent of a run has ended, and its work is not checked yet; null: it is over. '' or why it is not kept. @param {string} dir @param {string} dataDir @param {Job} j @param {Turn | null} turn */
+const turned = (dir, dataDir, j, turn) => ran(dir, dataDir, j.id, { turn: turn && { ...turn, mark: markOf(j) } });
+
+/**
+ * An agent of the job has ended, and its work is not checked yet, whatever has become of the job and of its copy since. off: the file of the job is not the one
+ * the agent had: 'copy' another copy or conversation, 'job' another task. "Accept" and "Reject" here take the record away (turned): what the file says of them is no proof.
+ * @param {string} dir @param {string} dataDir @param {Job} j @returns {(Turn & { off: '' | 'copy' | 'job' }) | null}
+ */
+function unchecked(dir, dataDir, j) {
+  const r = kept(dir, dataDir, j.id);
+  const t = r && r.turn;
+  if (!r || !t || !t.res) return null;
+  return { ...t, off: r.copy !== (j.head.copy || '') || r.session !== (j.head.session || '') ? 'copy' : t.mark !== markOf(j) ? 'job' : '' };
 }
 
 /** What is not as it was: '' nothing, or nothing is kept of the job. Without a card nothing goes on by itself, and the person may change the file. After "Accept" and "Reject" there is no copy. @param {string} dir @param {string} dataDir @param {Job} j @returns {'' | 'job' | 'copy'} */
@@ -206,4 +244,30 @@ function otherTalk(dir, dataDir, j) {
   return r && r.session && r.session !== (j.head.session || '') ? `${j.id}: в файле задания другой разговор, не тот, что был здесь. Запустите задание заново` : '';
 }
 
-module.exports = { send, asKept, queued, accept, renew, begin, ran, changed, refusal, otherTalk, look, has, known, passed, seenOf };
+/** @param {string} dir @param {string} dataDir @param {string} id */
+const waitFile = (dir, dataDir, id) => path.join(folderOf(dir, dataDir), `${id}.wait`);
+
+/**
+ * The process of a running job waits for the answer about the folder, and this is for the panel; null: it goes on. It is no part of the job, so its file stays as it is.
+ * agent: the agent has not started; check: it has finished, and its work waits for the check; other: no answer of the person would help (the server is silent, the list cannot be read).
+ * @param {string} dir @param {string} dataDir @param {string} id @param {'agent' | 'check' | 'other' | null} what
+ */
+function waiting(dir, dataDir, id, what) {
+  const file = waitFile(dir, dataDir, id);
+  try {
+    if (!what) { fs.rmSync(file, { force: true }); return; }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ pid: String(process.pid), what }));
+  } catch { /* the panel still says that the folder is not trusted */ }
+}
+
+/** What the process of a running job waits for; '' if it does not. What another process has left says nothing. @param {string} dir @param {string} dataDir @param {Job} j */
+function waitsFor(dir, dataDir, j) {
+  if (j.head.status !== 'идёт' || !j.head.pid) return '';
+  try {
+    const r = JSON.parse(fs.readFileSync(waitFile(dir, dataDir, j.id), 'utf8'));
+    return r && r.pid === j.head.pid && ['agent', 'check', 'other'].includes(r.what) ? r.what : '';
+  } catch { return ''; }
+}
+
+module.exports = { held, isBusy, replace, waiting, waitsFor, turned, unchecked, send, asKept, queued, accept, renew, begin, ran, changed, refusal, otherTalk, look, has, known, passed, seenOf };

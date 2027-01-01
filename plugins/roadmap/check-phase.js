@@ -13,6 +13,7 @@ const checkAllow = require('./check-allow.js');
 const rule = require('./check-close.js');
 const checkRun = require('./check-run.js');
 const projectKey = require('./project-key.js');
+const { isUntrusted } = require('../../dist/main/find-program');
 
 /** The name of the command for check-allow.js, and of the form in the window. */
 const ID = 'passport';
@@ -301,9 +302,11 @@ async function settle(o) {
   const { dataDir, project } = o;
   const recOf = (/** @type {string} */ id) => (rule.read(dataDir, project, true).phases || {})[id];
   const was = o.again ? JSON.stringify(recOf(o.again)) : '';
-  /** What is to be done at this moment. @returns {Promise<Extract<Outcome, { st: 'none' | 'ask' | 'busy' | 'blind' }> | { st: 'go', line: string, due: { id: string, key: string }[] }>} */
+  /** What is to be done at this moment. @returns {Promise<Extract<Outcome, { st: 'none' | 'ask' | 'busy' | 'blind' | 'stopped' }> | { st: 'go', line: string, due: { id: string, key: string }[] }>} */
   const look = async () => {
     const b = await o.read();
+    // It is looked at again: the server of the project may have fallen silent.
+    if (b && !b.exists) return { st: 'stopped' };
     if (!b || b.errors.some((/** @type {any} */ e) => e.file === board.DIR)) return { st: 'none' };
     const v = verdictOf(dataDir, project, o.main);
     if (v.st === 'none') return { st: 'none' };
@@ -327,6 +330,7 @@ async function settle(o) {
   let at = await look();
   if (at.st !== 'go') return at;
   const { line } = at;
+  await require('../../dist/main/run-trust').need(project);
   /** A command taken out of the passport later is seen by this, also if no agent was ever launched. */
   const keep = () => {
     const home = [project, o.main || ''].find((d) => d && cardOf(d).check_run === line);
@@ -393,6 +397,7 @@ async function settle(o) {
     // The next one in the queue may be another process that wants the same check: it must find this answer.
     done: (r) => { end = put(r); return end.catch(() => {}); },
   });
+  if (got.untrusted) throw got.untrusted;
   if (now) { keep(); return put(null, now); }
   if (got.why === 'refused') return at.st === 'go' ? { st: 'stopped' } : at;
   return end || put(got);
@@ -463,8 +468,8 @@ function standing(dataDir, project, main, b, id) {
  * from the board and the launch records, and from the tabs if the daemon runs.
  * @param {{ dataDir: string, project: string, main: string, id: string, without: boolean, tabs: () => Promise<any[] | null>, print: (s: string) => void }} o
  *   main: the main folder, if the project is a copy of it, else ''; tabs: null, if the daemon runs and has not told them
- * @returns {Promise<{ view: View | null, busy: string[], judged: string[], same: boolean, blind: boolean }>} busy: who is at work; judged: the cards that wait only for their checker agent;
- *   blind: it is not known who is at work, so the check was not made
+ * @returns {Promise<{ view: View | null, busy: string[], judged: string[], same: boolean, blind: boolean, untrusted: string }>} busy: who is at work; judged: the cards that wait only for their checker agent;
+ *   blind: it is not known who is at work, so the check was not made; untrusted: why nothing was started, the folder is not trusted
  */
 async function forAccept(o) {
   const { dataDir, project, main, id } = o;
@@ -472,13 +477,13 @@ async function forAccept(o) {
   const read = () => board.read(project);
   const lang = board.boardLang(project);
   let who = /** @type {{ work: string[], judged: string[] }} */ ({ work: [], judged: [] });
-  let same = false, blind = false;
+  let same = false, blind = false, untrusted = '';
   const find = (/** @type {any} */ b) => b.phases.find((/** @type {any} */ x) => x.id === id);
   const now = () => standing(dataDir, project, main, read(), id);
   const first = now();
   if (first && first.st !== 'passed' && o.without) { const b = read(); skip(dataDir, project, b, find(b)); }
   else if (first && first.st !== 'passed') {
-    const r = await settle({
+    const r = /** @type {Outcome} */ (await settle({
       dataDir, project, main, read, held, again: id,
       busy: async (b) => {
         const tabs = await o.tabs();
@@ -488,12 +493,16 @@ async function forAccept(o) {
       },
       onRun: (line) => o.print(say('running', lang, { n: checkRun.LIMIT_MS / 60000, line: short(line) })),
       onWait: (what) => o.print(rule.say(what, lang, { flag: checkRun.LOAD_FLAG })),
-    });
+    }).catch((e) => {
+      if (!isUntrusted(e)) throw e;
+      untrusted = e.message;
+      return { st: 'stopped' };
+    }));
     if (r.st !== 'busy') who = { work: [], judged: [] };
     blind = r.st === 'blind';
     same = 'same' in r && r.same;
   }
-  return { view: now(), busy: who.work, judged: who.judged, same, blind };
+  return { view: now(), busy: who.work, judged: who.judged, same, blind, untrusted };
 }
 
 module.exports = { ID, cardOf, standOf, verdictOf, approve, forget, isBad, busyOf, viewOf, starts, letRun, standing, mark, skip, isSkipped, skippedHead, settle, note, say, whyOf, refusal, factOf, message, forAccept, change };

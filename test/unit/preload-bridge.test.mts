@@ -128,6 +128,9 @@ describe('the preload bridge (contract/bridge.ts, dist/main/preload.cjs)', () =>
         const un = calls[1];
         if (!un || un.how !== 'removeListener' || un.ch !== e.ev || un.args[0] !== sub.args[0])
           wrong.push(`${name}: the unsubscribe removed ${JSON.stringify(un)}`);
+      } else if (e.kind === 'claim') {
+        // Its own test below.
+        continue;
       } else if (e.kind === 'plugin.call') {
         await fn('git', 'status', 1, 2);
         expect(calls).toEqual([{ how: 'invoke', ch: 'plugin:call', args: ['git', 'status', [1, 2]] }]);
@@ -147,6 +150,21 @@ describe('the preload bridge (contract/bridge.ts, dist/main/preload.cjs)', () =>
       }
     }
     expect(wrong).toEqual([]);
+  });
+
+  // divergence: D-106
+  it('the calls of the question about a folder are given once: the page takes them, a plugin after it gets none', async () => {
+    const { exposed, calls } = load();
+    calls.length = 0;
+    const mine = exposed.kermach.trust.claim();
+    expect(Object.keys(mine)).toEqual(Object.keys(BRIDGE.trust.claim.of));
+    for (const later of [exposed.kermach, exposed.terminalus]) expect(later.trust.claim()).toBeNull();
+    expect(await mine.look('p1')).toBe('answer');
+    expect(await mine.answer('n1', true)).toBe('answer');
+    expect(calls).toEqual([
+      { how: 'invoke', ch: 'trust:look', args: ['p1'] },
+      { how: 'invoke', ch: 'trust:answer', args: ['n1', true] },
+    ]);
   });
 
   // divergence: D-047

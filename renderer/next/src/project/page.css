@@ -333,6 +333,26 @@ html[data-mode='light']
   flex-shrink: 0;
   min-width: 0;
 }
+/* The folder of the project is not trusted (trust-bar.ts): in one line above the terminals; the tooltip has all of it. */
+#trustBar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line, rgba(141, 145, 165, 0.14));
+  font-size: 12px;
+}
+#trustBar > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#trustBar > button {
+  flex: none;
+}
 /* The order of the tabs with the mouse (t211): a line where the tab lands, the carried one half seen (drag.ts). */
 body.dragging,
 body.dragging * {

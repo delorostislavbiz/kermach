@@ -14,6 +14,7 @@
 // Migration 04 S8 split this module by concern. It stays the facade with the same exports for the .js modules that require it:
 // - terminals/launch-spec.ts: the command line of a tab from its kind, settings, permission mode, MCP servers and plugins,
 //   pure: the machine comes in through its ports, and terminals/launch-live.ts gives the live ones;
+// - terminals/tab-trust.ts: whether a tab may start in its folder, and the tabs of the file that wait for the answer;
 // - terminals/mcp-files.ts: who holds each MCP servers file, and its deletion;
 // - terminals/service.ts: open, restore (revive), read and write a tab, the plugin and automation openings;
 // - terminals/agent-task.ts: a task typed into an agent tab, and the screen checks around it;
@@ -35,6 +36,7 @@ import {
   projectTabs,
   openFromPlugin,
   readTab,
+  startTrusted,
   writeTab,
 } from './terminals/service.ts';
 import { openAgentTask, taskTabsOf, showFromPlugin, hideFromPlugin } from './terminals/agent-task.ts';
@@ -66,6 +68,7 @@ export {
   openCardInCopy,
   openLinkTerminal,
   readTab,
+  startTrusted,
   writeTab,
   projectTabs,
   openAgentTask,

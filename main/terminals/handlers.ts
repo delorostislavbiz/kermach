@@ -14,12 +14,15 @@ import {
   exits,
   reviving,
   reviveLeft,
+  listWaits,
   abandoned,
   early,
   notices,
   fresh,
 } from './state.ts';
-import { windowOfSession, daemon, projectSessions, revive, openTab } from './service.ts';
+import { windowOfSession, daemon, projectSessions, revive, openTab, cannotRestart } from './service.ts';
+import { unkeep } from './tab-trust.ts';
+import { withQuestion } from '../trust-ask.ts';
 import { isCardExtra, ctxWinOk, CTX_MIN, CTX_MAX } from './launch-spec.ts';
 import { mcpRelease } from './mcp-files.ts';
 import { beginRevive, writeIn, attachTo } from './dispatch.ts';
@@ -423,6 +426,7 @@ export function start(c: Ctx, win: TermWindows) {
         const order = tabs.arrange(c.dataDir, p.id, live.map(entryOf), log);
         const saved = new Map(tabs.load(c.dataDir, p.id, log).tabs.map((t) => [t.sid, t]));
         const left = reviveLeft.get(p.id);
+        listWaits.get(p.id)?.forEach((done) => done());
         const savedPick = (sid: string) => {
           const t = saved.get(sid) as import('../tabs.ts').TabEntry;
           return left && left.has(sid) ? pickConnecting(t, p.path) : pickSaved(t, p.path);
@@ -438,10 +442,10 @@ export function start(c: Ctx, win: TermWindows) {
     // A new tab: a terminal at the daemon and an immediate connection of the window to it. opts come from a plugin (host.openTab, t253) or { agent } of a Claude agent item.
     // The "+" menu and the empty window's buttons add human: true, and the item "Claude without permission questions" adds bypass: true too (t851); host.openTab does not let these fields through.
     // The code of the page's plugins runs in the same window (sender.js), so there is no full boundary here: even now it can write a command into a terminal (term:write).
-    create(wc: Wc, p: Project, kind: any, cols: any, rows: any, opts: any) {
+    async create(wc: Wc, p: Project, kind: any, cols: any, rows: any, opts: any) {
       const plain = !!opts && typeof opts === 'object' && !Array.isArray(opts);
       const { human, bypass, ...rest } = plain ? opts : ({} as any);
-      return openTab(
+      const r = await openTab(
         p,
         kind,
         plain ? (Object.keys(rest).length ? rest : undefined) : opts,
@@ -452,6 +456,8 @@ export function start(c: Ctx, win: TermWindows) {
         false,
         human === true ? { [HAND_MARK]: '1' } : undefined,
       );
+      // Only a press of the person asks about the folder; a plugin gets the reason.
+      return human === true ? withQuestion(wc, r) : r;
     },
 
     // The connection to a project's live terminal happens at window opening and for terminals opened not from this window.
@@ -602,10 +608,16 @@ export function start(c: Ctx, win: TermWindows) {
       const r = await daemon();
       const tab = await ctxTab(r, p, id);
       if ('error' in tab) return tab;
-      if (reviving.get(p.id))
-        return { error: i18n.t('term.restartBusy', 'window tabs are still starting — try again in a minute') };
-      if (!tabs.load(c.dataDir, p.id, log).tabs.some((x) => x.sid === id))
-        return { error: `вкладки ${id} нет в файле вкладок` };
+      const busy = () => ({
+        error: i18n.t('term.restartBusy', 'window tabs are still starting — try again in a minute'),
+      });
+      if (reviving.get(p.id)) return busy();
+      const t = tabs.load(c.dataDir, p.id, log).tabs.find((x) => x.sid === id);
+      if (!t) return { error: `вкладки ${id} нет в файле вкладок` };
+      // Before it is stopped: it could not come back.
+      const no = await cannotRestart(t, p);
+      if (no) return no;
+      if (reviving.get(p.id)) return busy();
       const cl = r.c as any;
       // The queue goes before the terminal stops: the window's list at once gives the tab as "connecting" (pickConnecting) and not "finished",
       // and the window will replace it with the new tab in the same place (project-page.js, t192). reviving holds a second restart and the window opening.
@@ -678,6 +690,7 @@ export function start(c: Ctx, win: TermWindows) {
       // The tab is still "connecting" (t192): we remove it from the launch queue before anything else.
       const waiting = reviveLeft.get(p.id);
       if (waiting) waiting.delete(sid);
+      unkeep(p.id, sid);
       const r = await daemon();
       const live = await liveOf(r, p.id, sid);
       if (live) {

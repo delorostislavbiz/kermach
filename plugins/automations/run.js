@@ -11,10 +11,13 @@ const os = require('os');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const store = require('./store');
+const ownFiles = require('../roadmap/own-files');
 const conditions = require('./conditions');
 const spend = require('./spend');
 const copies = require('./copy');
-const { findProgram } = require('../../dist/main/find-program');
+const { findProgram, isUntrusted } = require('../../dist/main/find-program');
+const dirAlive = require('../../dist/main/dir-alive');
+const runTrust = require('../../dist/main/run-trust');
 /** A program variable: KERMACH_<name>, otherwise TERMINALUS_<name> from before t1307 (platform.envOf). @param {string} n */
 const ENV = (n) => require('../../daemon/platform').envOf(process.env, n);
 
@@ -550,6 +553,8 @@ const STOP_POLL_MS = 300;
 const STOP_GUARD_MS = 15000;
 /** The answer as it goes (t1903): the agent's text while the run is in progress; the window shows it until the answer .md appears. The file name is Russian. */
 const LIVE_FILE = 'ход.md';
+/** How long the output of a run is gathered before it is written, in ms. */
+const LIVE_MS = 200;
 
 /**
  * Parses claude's output: stream-json is one JSON line per event; the old --output-format json is one object or a list.
@@ -690,9 +695,8 @@ function psToast() {
  * @param {string} file @param {string} text @param {() => boolean} stale
  */
 function lock(file, text, stale) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, text);
+  store.folder(path.dirname(file));
+  const tmp = ownFiles.beside(file, text);
   try {
     for (let i = 0; i < 2; i++) {
       try { fs.linkSync(tmp, file); return true; } catch (e) { if (/** @type {any} */ (e).code !== 'EEXIST') throw e; }
@@ -717,6 +721,10 @@ const AGENT_REFUSED = 'отказ-правка-агента.txt';
 const PAUSE_MARK = 'пауза-копии.txt';
 /** A refusal of "Write to the project" in a project without git (t1920): a repeat of the same refusal gives no new notification. The file name is Russian. */
 const NOGIT_MARK = 'отказ-без-git.txt';
+/** The mark of the last refusal because the folder is not trusted: the same one is told once. The file name is Russian. */
+const TRUST_REFUSED = 'отказ-доверие.txt';
+/** The same mark for the folder of the script, when it lies outside of the project. */
+const SCRIPT_TRUST_REFUSED = 'отказ-доверие-скрипту.txt';
 /**
  * A record of the script's checked bytes in the run folder (t1948): what was allowed and started; the extension is the same as the source file's.
  * Since t1968 this record is not run: the bytes go to the interpreter from the run's memory (the process input, or for .sh a locked copy, holdCopy). The name is Russian.
@@ -898,7 +906,8 @@ function decodeOut(buf, oem) {
   if (oemCp === null) {
     oemCp = '';
     try {
-      const r = require('child_process').spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'), ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage', '/v', 'OEMCP'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+      const reg = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe');
+      const r = require('child_process').spawnSync(reg, ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage', '/v', 'OEMCP'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
       const m = /OEMCP\s+REG_SZ\s+(\d+)/.exec(r.stdout || '');
       if (m) oemCp = m[1];
     } catch { /* not learned, so latin1 */ }
@@ -1024,7 +1033,7 @@ async function startBatch(o) {
     const mark = path.join(runs, BATCH_UNKNOWN);
     let seen = '';
     try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
-    if (seen !== slot) { try { fs.writeFileSync(mark, slot); } catch {} }
+    if (seen !== slot) { try { store.writeAtomic(mark, slot); } catch {} }
     log(`${id}: метка срока ${slot} — «отправляю», исход неизвестен, второй не отправляю`);
     return refuse(why, { batch: { state: 'unknown', slot, from: String(w.stamp || '') }, ...(seen === slot ? { muted: true } : {}) });
   }
@@ -1060,7 +1069,7 @@ async function startBatch(o) {
   o.hold(held);
   // The due-time mark comes before the request to the server, as an exclusive write: a second process of the same due time will not create it and will send nothing.
   try {
-    fs.mkdirSync(slotDir, { recursive: true });
+    store.folder(slotDir);
     fs.writeFileSync(slotFile, JSON.stringify({ state: 'sending', stamp, pid: process.pid, at: new Date().toISOString() }), { flag: 'wx' });
   } catch (e) {
     if (/** @type {any} */ (e).code === 'EEXIST') {
@@ -1404,7 +1413,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
   // Any exception between the lock and finish (t1934, d871) gives a result error, a released lock and a notification, not a silent exit with code 1.
   /** @type {unknown} */
   let early = lockErr;
-  if (!early) try { fs.mkdirSync(out, { recursive: true }); } catch (e) { early = e; }
+  if (!early) try { store.folder(out); } catch (e) { early = e; }
   /** @type {ReturnType<typeof store.find> | null} */
   let item = null;
   try { item = store.find(dataDir, id); } catch (e) { early = early || e; }
@@ -1432,10 +1441,28 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
     /** A text in the program's language; if the language cannot be read, Russian (t1934). @param {string} k @param {string} ru @param {Record<string, any>} [v] */
     const say0 = (k, ru, v) => { try { return require('./lang').sayer(dataDir)(k, ru, v); } catch { return require('./lang').sayer('', '')(k, ru, v); } };
     const write = (what, fn) => { try { fn(); } catch (e) { log(`${id}: ${what} не записан в ${out}: ${e instanceof Error ? e.message : e}`); } };
+    /** The files the output goes into on the way. Each write looks at every folder on the path, so the pieces of LIVE_MS are written together. @type {Map<string, { parts: Buffer[], timer: NodeJS.Timeout | null }>} */
+    const onWay = new Map();
+    /** What has come so far is in the files. */
+    const flushOut = () => {
+      for (const [name, o] of onWay) {
+        if (o.timer) clearTimeout(o.timer);
+        o.timer = null;
+        const data = Buffer.concat(o.parts.splice(0));
+        if (data.length) write(name, () => store.append(path.join(out, name), data));
+      }
+    };
+    const toFile = (/** @type {string} */ name, /** @type {string | Buffer} */ data) => {
+      const o = onWay.get(name) || { parts: [], timer: null };
+      onWay.set(name, o);
+      o.parts.push(typeof data === 'string' ? Buffer.from(data) : data);
+      if (!o.timer) o.timer = setTimeout(flushOut, LIVE_MS);
+    };
     /** @param {number} exit @param {string} status @param {string} md @param {Record<string, any>} extra */
     const finish = (exit, status, md, extra) => {
       if (finished) return;
       finished = true;
+      flushOut();
       if (scriptHold) { releaseHold(scriptHold); scriptHold = null; }
       // The reserve was not released the usual way (t1947): after an exception once claude has started, a row without a price by budget is written, because money may have gone;
       // before claude starts, the reserve is simply released. A normal end of claude releases the reserve itself, in close.
@@ -1481,11 +1508,12 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
         } catch (e) { log(`${id}: счётчик сбоев подряд не записан: ${e instanceof Error ? e.message : e}`); }
       }
       // Each write is in its own try (t1573): if there is no space or no rights, the result is still written, the lock is released and the answer arrives.
-      write('ответ.md', () => fs.writeFileSync(path.join(out, 'ответ.md'), md));
+      write('ответ.md', () => store.writeAtomic(path.join(out, 'ответ.md'), md));
       // A note for the board (t1919, item 11): the same runs the person hears about, i.e. "something to report" and failures; a quiet run, an already reported refusal,
       // a skip by condition and "stopped by you" get none. The notification and Telegram settings do not affect it. It is written before the result .json and before the lock is released:
       // the file time is inside the run, and guard 1 of the board events (events.js) sees it as its own. A self-switch-off after failures in a row is also a failure, so there is a note.
-      const loud = !extra.quiet && !extra.muted && status !== 'cancelled' && !(status === 'skipped' && !extra.limit && !extra.paused);
+      // Nor does a folder that is not trusted get one: nothing is written into it but the run itself.
+      const loud = !extra.quiet && !extra.muted && !extra.folderState && status !== 'cancelled' && !(status === 'skipped' && !extra.limit && !extra.paused);
       const note = loud && item && item.project ? boardNote({ dataDir, id, project: item.project, name, status, md, error: extra.error, exit, cost: extra.cost,
         budget: budgetUsed !== undefined ? budgetUsed : item.cfg ? item.cfg.budget : undefined, denials: Number(extra.denials) || 0, limit: extra.limit, end: new Date(), log }) : '';
       /** @type {import('./store').Result} */
@@ -1534,7 +1562,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       // A quiet run (t1902): only a successful one and only by the Russian "result: quiet" line; a failure is always loud.
       if (res.quiet) { log(`${id}: тихий прогон — без уведомления`); return done(); }
       // The same script refusal the person has already heard about (t1911): a repeat on schedule gives no notification.
-      if (extra.muted) { log(`${id}: ${extra.permState ? 'отказ в правах (t1912)' : 'отказ скрипта'} уже сообщён — без уведомления`); return done(); }
+      if (extra.muted) { log(`${id}: ${extra.permState ? 'отказ в правах (t1912)' : extra.folderState ? 'папке не доверяют, отказ' : 'отказ скрипта'} уже сообщён — без уведомления`); return done(); }
       // Skipped by condition (t1907): there is nothing to tell the person, the run will catch up by itself. A skip by the subscription limit (t1909) is loud: there is no catch-up.
       // A skip by the monthly limit on a key (t1910) also gives no message about the run: one "limit exhausted" goes out per month (spendNote).
       if (status === 'skipped' && !extra.limit && !extra.paused) return done();
@@ -1571,6 +1599,16 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       if (toastOn) jobs.push(notify(msg.title, msg.toast, log, { dataDir, id, stamp, project: (item && item.project) || '' }));
       Promise.all(jobs).then(() => resolve(exit), () => resolve(exit));
     };
+    /** The folder where something was to be started is not trusted. A repeat is quiet while the folder and the reason are the same. @param {import('../../main/find-program.ts').Untrusted} no @param {string} [name] the mark */
+    const refuseFolder = (no, name = TRUST_REFUSED) => {
+      const mark = path.join(runs, name);
+      const folderState = no.trust.why || no.trust.st;
+      const key = `${folderState}\n${no.trust.project}`;
+      let seen = '';
+      try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
+      if (seen !== key) write(name, () => store.writeAtomic(mark, key));
+      return finish(2, 'refused', `${no.message}\n`, { error: no.message, folderState, ...(seen === key ? { muted: true } : {}) });
+    };
     const refuse = (/** @type {string} */ why) => finish(2, 'refused', `Отказ до запуска claude: ${why}\n`, { error: why });
     /** @type {any} */
     let p = null;
@@ -1585,11 +1623,17 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       const error = e === lockErr ? say0('auto.why.runsDir', 'cannot create the runs folder {dir}: {msg}', { dir: runs, msg }) : say0('auto.why.crash', 'program error: {msg}', { msg });
       finish(1, 'error', `Прогон оборвался ошибкой: ${msg}\n`, { error });
     };
-    try {
+    const whole = async () => {
     if (early) throw early;
     if (!item) return refuse(say0('auto.why.noItem', 'no description: the number is not in this computer’s registry or the description folder was deleted'));
     if (item.error || !item.cfg) return refuse(item.error || say0('auto.why.unread', 'the description could not be read'));
-    if (item.project && !fs.existsSync(item.project)) return refuse(say0('auto.why.noProject', 'no project folder {dir}', { dir: item.project }));
+    // The folder of the project is asked about first: before that nothing of what lies in it is approved, read for a condition or started.
+    // A server that does not answer is not asked whether the folder is there: that would hold the run for 20 seconds.
+    const no = item.project ? await runTrust.refused(item.project) : null;
+    if (item.project && !(no && dirAlive.isNet(item.project)) && !fs.existsSync(item.project)) return refuse(say0('auto.why.noProject', 'no project folder {dir}', { dir: item.project }));
+    if (no) return refuseFolder(no);
+    // A shared one has been asked about nothing yet: its mark stays while the folder it works in is refused, or each repeat would be told anew.
+    if (item.project || !runTrust.automationRefusedNow(store.workOf(dataDir, id))) try { fs.unlinkSync(path.join(runs, TRUST_REFUSED)); } catch {}
     // An edit by an agent (t1915, item 16): until the person has looked at "was, now", it runs neither on schedule nor by the button.
     // The Scheduler task may have stayed on (the kermach auto command switches it off, but the Scheduler may not have answered), and this refusal is the guarantee.
     // Bypassing the window (t1973): the description files did not match the hash the person approved, so the same refusal and "was, now" in the window; a repeat is quiet
@@ -1610,7 +1654,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       const key = `${item.agent}\n${rv ? rv.hash : ''}`;
       let seen = '';
       try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
-      if (seen !== key) write(AGENT_REFUSED, () => fs.writeFileSync(mark, key));
+      if (seen !== key) write(AGENT_REFUSED, () => store.writeAtomic(mark, key));
       return finish(2, 'refused', `${say0('auto.ans.agentRefused', 'Run not started: {why}.', { why })}\n`, { error: why, agentState: item.agent, ...(seen === key ? { muted: true } : {}) });
     }
     // A start on an event (t1916): a switched-off automation does not run. On schedule the Scheduler holds it (the task is off), but an event bypasses it.
@@ -1645,7 +1689,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       return;
     }
     const work = store.workOf(dataDir, id);
-    fs.mkdirSync(work, { recursive: true });
+    store.folder(work);
     // The process job (t1935) is made once per run: in the "script, then agent" combination both processes are in one job.
     let jobbed = false;
     const job = () => {
@@ -1678,7 +1722,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       const key = 'sites-empty';
       let seen = '';
       try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
-      if (seen !== key) write(SCRIPT_REFUSED, () => fs.writeFileSync(mark, key));
+      if (seen !== key) write(SCRIPT_REFUSED, () => store.writeAtomic(mark, key));
       return finish(2, 'refused', `${say0('auto.ans.sitesEmpty', 'The script did not run: there are no site addresses — {why}.', { why })}\n`, { error: why, scriptState: 'sites', ...(seen === key ? { muted: true } : {}) });
     }
     if (sc && sc.code !== 'ok') {
@@ -1692,8 +1736,14 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       const key = `${sc.code}\n${sc.hash}\n${sc.approved}\n${sc.error}`;
       let seen = '';
       try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
-      if (seen !== key) write(SCRIPT_REFUSED, () => fs.writeFileSync(mark, key));
+      if (seen !== key) write(SCRIPT_REFUSED, () => store.writeAtomic(mark, key));
       return finish(2, 'refused', `${say0('auto.ans.scriptRefused', 'Script not started: {why}.', { why })}\n`, { error: why, scriptState: sc.code, ...(seen === key ? { muted: true } : {}) });
+    }
+    // A script takes what lies beside it, and only its own text is what the person has allowed: its folder is asked about like that of the project.
+    if (sc && sc.kind === 'file') {
+      const shut = await runTrust.scriptRefused(id, path.dirname(sc.path));
+      if (shut) return refuseFolder(shut, SCRIPT_TRUST_REFUSED);
+      try { fs.unlinkSync(path.join(runs, SCRIPT_TRUST_REFUSED)); } catch {}
     }
     // Permissions with the person's "yes" (t1912, item 18): skills by name and commands outside the computer (ssh, scp, curl, git push, npm publish).
     // The check comes before the script and before the money reserve: in the "script, then agent" combination the script will not run in vain and the reserve will not hang.
@@ -1716,16 +1766,25 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       const key = JSON.stringify({ s: pm.skills.map((s) => [s.name, s.code, s.hash, s.approved, s.error]), x: pm.external.map((x) => [x.cmd, x.code]) });
       let seen = '';
       try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
-      if (seen !== key) write(PERMS_REFUSED, () => fs.writeFileSync(mark, key));
+      if (seen !== key) write(PERMS_REFUSED, () => store.writeAtomic(mark, key));
       return finish(2, 'refused', `${say0('auto.ans.permsRefused', 'The agent was not started: {why}.', { why })}\n`, { error: why, permState, ...(seen === key ? { muted: true } : {}) });
     }
     /** The run's script (t1911): code 0 is quiet, 1 means something to report (in a combination, the agent goes next), any other is a failure. @param {NonNullable<typeof sc>} s */
     const startScript = (s) => {
+      const scwd = proj || work;
+      /** Asked anew right before each start: the folder where the script works, then its own. */
+      const shut = () => {
+        const lost = proj ? runTrust.refusedNow(scwd) : runTrust.automationRefusedNow(scwd);
+        if (lost) { refuseFolder(lost); return true; }
+        const away = s.kind === 'file' ? runTrust.scriptRefusedNow(id, path.dirname(s.path)) : null;
+        if (away) refuseFolder(away, SCRIPT_TRUST_REFUSED);
+        return !!away;
+      };
       const senv = { ...process.env };
       delete senv.ELECTRON_RUN_AS_NODE;
       const sprev = previous(dataDir, id, cfg.memory === undefined ? PREV_DEFAULT : cfg.memory, stamp);
       const sprevFile = path.join(out, PREV_FILE);
-      if (sprev) { write(PREV_FILE, () => fs.writeFileSync(sprevFile, `${sprev}\n`)); senv.KERMACH_PREV_RESULT = sprevFile; } else delete senv.KERMACH_PREV_RESULT;
+      if (sprev) { write(PREV_FILE, () => store.writeAtomic(sprevFile, `${sprev}\n`)); senv.KERMACH_PREV_RESULT = sprevFile; } else delete senv.KERMACH_PREV_RESULT;
       senv.KERMACH_WORK = work;
       senv.KERMACH_PROJECT = proj || '';
       senv.KERMACH_AUTOMATION = id;
@@ -1753,18 +1812,18 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
         }
         sum = require('crypto').createHash('sha256').update(bytes).digest('hex');
         const b = bytes;
-        write(SCRIPT_COPY, () => fs.writeFileSync(copy, b));
+        write(SCRIPT_COPY, () => store.writeAtomic(copy, b));
       }
       /** The start, once it is known how to deliver the bytes. @param {{ path: string, proc: any } | null} hold the locked .sh copy @param {string} holdWhy why there is none */
       const go = (hold, holdWhy) => {
       scriptHold = hold;
       const sh = scriptCommand(s, senv, hold ? hold.path : '', say0);
       if (!sh.file) { scriptRes = { exit: null, verdict: 'fail', runner: s.runner }; return finish(1, 'error', `${sh.why}\n`, { error: sh.why }); }
-      const scwd = proj || work;
+      if (shut()) return;
       const how = !bytes ? ''
         : hold ? `байты поданы запертой копией: ${hold.path} (держатель pid ${hold.proc.pid}; удаляется сама, когда скрипт закончил)\n`
           : `байты поданы через ввод процесса${holdWhy ? ` — запертой копии нет: ${holdWhy}; BASH_SOURCE пустой, $0 — исходный путь` : ''}\n`;
-      write('cmd.txt', () => fs.writeFileSync(path.join(out, 'cmd.txt'), `${JSON.stringify([sh.file, ...sh.args])}\ncwd: ${scwd}\nскрипт: ${s.path || s.text}\n`
+      write('cmd.txt', () => store.writeAtomic(path.join(out, 'cmd.txt'), `${JSON.stringify([sh.file, ...sh.args])}\ncwd: ${scwd}\nскрипт: ${s.path || s.text}\n`
         + `${bytes ? `sha256 сверенных байтов: ${sum}\nзапись сверенных байтов (не запускается): ${copy}\n${how}` : ''}`));
       if (holdWhy) log(`${id}: запертая копия .sh не создана (${holdWhy}) — байты через ввод bash, BASH_SOURCE пустой`);
       job();
@@ -1792,7 +1851,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
         if (osize + b.length > SCRIPT_OUT_MAX) { b = b.subarray(0, SCRIPT_OUT_MAX - osize); cut = true; }
         osize += b.length;
         ob.push(b);
-        write(LIVE_FILE, () => fs.appendFileSync(path.join(out, LIVE_FILE), b));
+        toFile(LIVE_FILE, b);
       });
       p.stderr.on('data', (/** @type {Buffer} */ b) => { if (esize < SCRIPT_OUT_MAX) { eb.push(b); esize += b.length; } });
       const stopFile = path.join(out, STOP_FILE);
@@ -1811,15 +1870,16 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
           clearTimeout(timer);
           clearInterval(poll);
           if (scriptHold) { releaseHold(scriptHold); scriptHold = null; }
+          flushOut();
           const oem = s.kind === 'command';
           const raw = cut ? utf8Whole(Buffer.concat(ob)) : Buffer.concat(ob);
           let so = decodeOut(raw, oem);
           // The command's output was not UTF-8 (OEM for cmd), so the progress file is rewritten with the decoded text.
-          if (so !== raw.toString('utf8')) write(LIVE_FILE, () => fs.writeFileSync(path.join(out, LIVE_FILE), so));
+          if (so !== raw.toString('utf8')) write(LIVE_FILE, () => store.writeAtomic(path.join(out, LIVE_FILE), so));
           if (cut) so += `\n… (вывод скрипта обрезан: больше ${SCRIPT_OUT_MAX} байт)\n`;
           se = decodeOut(Buffer.concat(eb), oem) + se;
-          if (se) write('err.txt', () => fs.writeFileSync(path.join(out, 'err.txt'), se));
-          write('вывод-скрипта.txt', () => fs.writeFileSync(path.join(out, 'вывод-скрипта.txt'), so));
+          if (se) write('err.txt', () => store.writeAtomic(path.join(out, 'err.txt'), se));
+          write('вывод-скрипта.txt', () => store.writeAtomic(path.join(out, 'вывод-скрипта.txt'), so));
           const verdict = cancelled ? 'cancelled' : timedOut ? 'stopped' : spawnErr ? 'fail' : scriptVerdict(code);
           scriptRes = { exit: code, verdict, runner: s.runner };
           log(`${id}: скрипт закончил работу, код ${code} — ${verdict}`);
@@ -1841,6 +1901,8 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       };
       // .sh on Windows: the locked copy first. The holder comes after job(), so that it lands in the run's process job.
       if (bytes && s.runner === 'bash' && process.platform === 'win32' && gitBash()) {
+        // The locked copy is written into the folder of the script.
+        if (shut()) return;
         job();
         holdCopy(s.path, bytes, stamp, (why, h) => {
           try {
@@ -1863,12 +1925,16 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
         const why = say0('auto.why.copyNoGit', '"Write to the project folder" works only in a git project: the change goes to a project copy, and you decide whether to merge it. Run git init and make a first commit in the project, or clear the checkbox');
         let seen = '';
         try { seen = fs.readFileSync(noGitMark, 'utf8'); } catch {}
-        if (seen !== proj) write(NOGIT_MARK, () => fs.writeFileSync(noGitMark, proj));
+        if (seen !== proj) write(NOGIT_MARK, () => store.writeAtomic(noGitMark, proj));
         return finish(2, 'refused', `Отказ до запуска claude: ${why}\n`, { error: why, ...(seen === proj ? { muted: true } : {}) });
       }
       try { fs.unlinkSync(noGitMark); } catch {}
       (async () => {
-        const left = await copies.pending(proj, id);
+        let left;
+        try { left = await copies.pending(proj, id); } catch (e) {
+          if (!isUntrusted(e)) throw e;
+          return refuseFolder(e);
+        }
         if (!left) return refuse(say0('auto.why.copyGit', 'git did not answer about project copies {dir}', { dir: proj }));
         if (left.length >= copies.MAX_PENDING) {
           const sayP = require('./lang').sayer(dataDir);
@@ -1877,7 +1943,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
           const key = left.map((c) => c.name).sort().join('\n');
           let seen = '';
           try { seen = fs.readFileSync(mark, 'utf8'); } catch {}
-          if (seen !== key) write(PAUSE_MARK, () => fs.writeFileSync(mark, key));
+          if (seen !== key) write(PAUSE_MARK, () => store.writeAtomic(mark, key));
           return finish(4, 'skipped', `${sayP('auto.ans.paused', 'Skipped: the automation is paused — {n} prepared changes are waiting for your decision. Open past runs in the "Automations" window and click "Merge" or "Discard"; after that runs will start again.', { n: left.length })}\n`,
             { reasons: [reason], paused: left.map((c) => c.name), ...(seen === key ? { muted: true } : {}) });
         }
@@ -1922,6 +1988,11 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
     // silently does not read outside cwd (d1040). It goes at the start: the tail of flags (--allowedTools) stays last.
     if (wc && !codex) args.unshift('--add-dir', work);
     const model = modelOf(cfg);
+    // codex without the right to write to the project works in its own folder: the sandbox allows writing only in the launch folder (-C).
+    const cwd = codex && !(item.project && cfg.writeProject) ? work : wp || work;
+    // Asked anew, before the money is reserved: a script or the making of the copy may have taken long.
+    const lost = cwd === work ? runTrust.automationRefusedNow(cwd) : runTrust.refusedNow(cwd);
+    if (lost) return refuseFolder(lost);
     // Payment (t1909, item 2). A key is for claude only: codex has no "Credits" key (store.check also does not allow pay: key for codex).
     if (cfg.pay === 'key' && codex) return refuse(say0('auto.why.keyCodex', 'the “Credits” API key is for claude only, codex is paid by subscription'));
     const pay = payOf(cfg);
@@ -1957,25 +2028,25 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       // The limit was lowered below 80 % of what is already spent: the warning goes out with this run if it has not gone yet.
       if (sm.warn && spend.once(dataDir, sm, 'warn')) spendNote = { kind: 'warn', m: sm };
       const conf = path.join(out, KEY_SETTINGS);
-      fs.writeFileSync(conf, JSON.stringify({ apiKeyHelper: helper }));
+      store.writeAtomic(conf, JSON.stringify({ apiKeyHelper: helper }));
       args.push('--settings', conf);
-      for (const k of Object.keys(env)) if (/^(ANTHROPIC|CLAUDE)/i.test(k)) delete env[k];
+      for (const k of Object.keys(env)) if (/^(ANTHROPIC|CLAUDE|NoDefaultCurrentDirectoryInExePath$)/i.test(k)) delete env[k];
+      // claude starts the helper in the project: a short name in it is looked for in PATH only (cleanEnv of main/api-key.ts).
+      if (process.platform === 'win32') env.NoDefaultCurrentDirectoryInExePath = '1';
     } else if (!codex) {
       // Subscription: claude would take the API key from the person's environment before the subscription, and a run "by subscription" would pay from the key.
       delete env.ANTHROPIC_API_KEY;
       delete env.ANTHROPIC_AUTH_TOKEN;
     }
-    // codex without the right to write to the project works in its own folder: the sandbox allows writing only in the launch folder (-C).
-    const cwd = codex && !(item.project && cfg.writeProject) ? work : wp || work;
     // Memory (t1905): the results of past runs go as a file in the run folder and into the task; the file path is in KERMACH_PREV_RESULT (for a script, item 15).
     const prev = previous(dataDir, id, cfg.memory === undefined ? PREV_DEFAULT : cfg.memory, stamp);
     const prevFile = path.join(out, PREV_FILE);
-    if (prev) { write(PREV_FILE, () => fs.writeFileSync(prevFile, `${prev}\n`)); env.KERMACH_PREV_RESULT = prevFile; } else delete env.KERMACH_PREV_RESULT;
+    if (prev) { write(PREV_FILE, () => store.writeAtomic(prevFile, `${prev}\n`)); env.KERMACH_PREV_RESULT = prevFile; } else delete env.KERMACH_PREV_RESULT;
     folderEnv(env, folderRun); // folder watching (t1918): the file list goes both into the task and as a file
     if (browserRun) env.KERMACH_BROWSER = browserRun.dir; else delete env.KERMACH_BROWSER;
     const task0 = browserRun ? `${item.task}\n\n${require('./browser').taskText(browserRun)}` : item.task;
     const text = prompt(scriptOut ? scriptTask(task0, scriptOut) : task0, { work, project: wp, writeProject: !!cfg.writeProject, prev, skills: skillsText(pm), files: filesText(folderRun) });
-    write('cmd.txt', () => fs.writeFileSync(path.join(out, 'cmd.txt'), `${JSON.stringify([file, ...pre, ...args])}\ncwd: ${cwd}\n${pm ? pm.skills.map((s) => `скилл: ${s.name} ${s.path} sha256 ${s.hash}\n`).join('') : ''}`));
+    write('cmd.txt', () => store.writeAtomic(path.join(out, 'cmd.txt'), `${JSON.stringify([file, ...pre, ...args])}\ncwd: ${cwd}\n${pm ? pm.skills.map((s) => `скилл: ${s.name} ${s.path} sha256 ${s.hash}\n`).join('') : ''}`));
     // The process job (t1935) comes before starting claude, so that its early descendants also land in the job. If it fails, the old way (taskkill on the tree) is used.
     job();
     // From this moment the key's money may be spent: a reserve without a spending row is closed with an estimate from the budget (t1947).
@@ -2008,7 +2079,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
     p.stdout.on('data', (b) => {
       const chunk = String(b);
       so += chunk;
-      write('вывод.json', () => fs.appendFileSync(path.join(out, 'вывод.json'), chunk));
+      toFile('вывод.json', chunk);
       const lines = (tail + chunk).split(/\r?\n/);
       tail = lines.pop() || '';
       let add = '';
@@ -2018,7 +2089,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
         if (!answered && answerEvent(m)) answered = true;
         if (watchLimit) hitLimit(limitOfEvent(m));
       }
-      if (add) { live += add; write(LIVE_FILE, () => fs.appendFileSync(path.join(out, LIVE_FILE), add)); }
+      if (add) { live += add; toFile(LIVE_FILE, add); }
     });
     // "Stop" from the window (t1903): a stop file in the run folder makes us kill claude's tree at once, with the same killTree as for a timeout.
     const stopFile = path.join(out, STOP_FILE);
@@ -2051,7 +2122,8 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       try {
       clearTimeout(timer);
       clearInterval(poll);
-      if (se) write('err.txt', () => fs.writeFileSync(path.join(out, 'err.txt'), se));
+      flushOut();
+      if (se) write('err.txt', () => store.writeAtomic(path.join(out, 'err.txt'), se));
       // The answer is the last event of type: result (stream-json and the old json, parseOut); if there is none, the result comes from the exit code.
       // codex (t1908): the exec --json events are reduced to the same form, a success result and the agent's last message; codex has no price.
       const cx = codex ? parseCodex(so) : null;
@@ -2162,12 +2234,13 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       /** @type {Awaited<ReturnType<typeof br.readPages>> | null} */
       let r = null;
       try { r = await br.readPages({ project: proj || '', pages: cfg.browser.pages, out, log: (m) => log(`${id}: ${m}`), stopped }); } finally { br.unlock(dataDir); }
-      write('замок.json', () => fs.writeFileSync(path.join(out, br.OUT_DIR, 'замок.json'), JSON.stringify({ pid: process.pid, from, to: new Date().toISOString() })));
+      write('замок.json', () => store.writeAtomic(path.join(out, br.OUT_DIR, 'замок.json'), JSON.stringify({ pid: process.pid, from, to: new Date().toISOString() })));
       if (stopped()) return finish(1, 'cancelled', `${say0('auto.ans.cancelled', 'stopped by you')}\n`, {});
       browserRun = r;
       return begin();
     })().catch(crash);
-    } catch (e) { crash(e); }
+    };
+    whole().catch(crash);
   });
 }
 
@@ -2231,7 +2304,7 @@ function folderOf(trigger, runs, out, log, id) {
   const files = all.slice(0, FILES_MAX);
   if (all.length > files.length) log(`${id}: файлов ${all.length}, в прогон взято ${files.length}`);
   const txt = path.join(out, FILES_TXT);
-  try { fs.writeFileSync(txt, files.map((x) => `${x}\n`).join('')); } catch (e) { log(`${id}: ${FILES_TXT} не записан: ${e instanceof Error ? e.message : e}`); }
+  try { store.writeAtomic(txt, files.map((x) => `${x}\n`).join('')); } catch (e) { log(`${id}: ${FILES_TXT} не записан: ${e instanceof Error ? e.message : e}`); }
   trigger.folder = d.folder;
   trigger.count = files.length;
   trigger.files = files.slice(0, FILES_SHOW);

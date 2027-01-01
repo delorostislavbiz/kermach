@@ -13,6 +13,12 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const { trustFolders } = require('../trusted.cjs');
+const guard = require('../guard.cjs');
+/** The data folder of the program in this process, named before its first file is loaded: the answers about the folders lie there. */
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-data-'));
+process.env.KERMACH_PIPE = guard.mintPipe('test');
+process.env.KERMACH_DATA = DATA;
 const board = require('../../plugins/roadmap/board.js');
 const codemap = require('../../plugins/roadmap/codemap/host.js');
 const helper = require('./roadmap-check-helper.cjs');
@@ -110,7 +116,7 @@ export function quicken() {
     gitAgain();
     channel.unsubscribe('child_process', born);
     powershellAgain();
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    for (const d of [dir, DATA]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
   };
 }
 
@@ -173,6 +179,16 @@ export async function settled(sees: () => unknown, { ms = 60, held = false } = {
   }
   throw new Error('something goes on without an end');
 }
+
+/** The person trusts this project: for this process, and for the commands started with these data folders. */
+export const trust = (project: string, ...datas: string[]) => {
+  for (const d of [DATA, ...datas]) trustFolders(d, project);
+};
+/** The person says "no" to this project. */
+export const distrust = (project: string) => {
+  const answers = require('../../dist/main/folder-trust.js');
+  answers.sayTrust(DATA, answers.lookAt(project), 'no');
+};
 
 let empty = '';
 /** An empty project under git. It is made once and copied: git needs several processes for it. */

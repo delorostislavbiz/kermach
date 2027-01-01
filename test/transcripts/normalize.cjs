@@ -118,6 +118,8 @@ function contextOf(run) {
   // Conversation numbers: random UUIDs the app makes for a Claude tab (`--session-id`, meta.claudeSessionId) and
   // the like, in the order the records name them. Part 3 of S3.
   const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+  // The number of a question about a folder (D-106) is as random, and is none of them.
+  for (const r of all) for (const m of JSON.stringify(r).matchAll(/"ask":"([0-9a-f-]{36})"/g)) ids.set(m[1], '<ask>');
   let convs = 0;
   for (const r of all) {
     const s = JSON.stringify(r);

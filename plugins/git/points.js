@@ -5,8 +5,10 @@
 // The previous tree and the file count are written into the point text (Kermach-Prev, Kermach-Stat): the list is one for-each-ref, and "what changed" is a diff of two trees.
 // Retention: the last 200 and all from the last 14 days (the user, 20.10, answer 4a).
 const { execFile } = require('child_process');
-// git by its full path (t1280): Windows looks for a short name in the current folder first.
-const { fullGit } = require('../../dist/main/find-program');
+// git by its full path (t1280): Windows looks for a short name in the current folder first. Only in a folder that the person has trusted.
+const { fullGit, gitNear, isUntrusted } = require('../../dist/main/find-program');
+const { gitFolder } = require('../../dist/main/exec-worker');
+const worktree = require('../../dist/main/worktree');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -19,9 +21,30 @@ const TIMEOUT_MS = 60000;
 /** @typedef {(file: string, args: string[], opts: object) => Promise<{ err: any, stdout: string, stderr?: string }>} Run */
 
 /** A run in this same thread, used when no launch thread is passed (bare node, checks). @type {Run} */
-const here = (file, args, opts) => new Promise((resolve) => {
-  execFile(...fullGit(file, args), { ...opts, encoding: 'utf8' }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout || ''), stderr: String(stderr || '') }));
-});
+const here = async (file, args, opts) => {
+  /** @type {[string, string[]]} */
+  let full;
+  try {
+    const dir = gitFolder(args, /** @type {{ cwd?: string }} */ (opts).cwd);
+    await gitNear(dir);
+    full = fullGit(file, args, dir);
+  } catch (err) {
+    if (!isUntrusted(err)) throw err;
+    return { err, stdout: '', stderr: '' };
+  }
+  return new Promise((resolve) => {
+    execFile(...full, { ...opts, encoding: 'utf8' }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout || ''), stderr: String(stderr || '') }));
+  });
+};
+
+/**
+ * Why git has given nothing, to be thrown. In a folder that is not trusted it was not started: that error keeps its code (isUntrusted) and has the words for the person.
+ * @param {string} what the command @param {{ err: any, stderr?: string }} r
+ */
+function failed(what, r) {
+  if (isUntrusted(r.err)) return Object.assign(new Error(worktree.inWords(r.err).message), { code: r.err.code, trust: r.err.trust });
+  return new Error(`git ${what}: ${String(r.stderr || '').trim() || r.err.message || r.err}`);
+}
 
 /** Snapshots of one folder go in turn: two done events in a row must not take the same number. @type {Map<string, Promise<any>>} */
 const queue = new Map();
@@ -43,7 +66,7 @@ function git(dir, run, env) {
       timeout: TIMEOUT_MS, windowsHide: true, maxBuffer: 32 * 1024 * 1024,
       env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', ...env },
     });
-    if (r.err) throw new Error(`git ${args[0]}: ${String(r.stderr || '').trim() || r.err.message || r.err}`);
+    if (r.err) throw failed(args[0], r);
     return r.stdout;
   };
 }
@@ -168,7 +191,7 @@ function prune(dir, o = {}) {
  */
 async function filesOf(dir, p, run = here) {
   const g = git(dir, run);
-  try { await g('cat-file', '-e', `${p.prev}^{tree}`); } catch { return { prevMissing: true, files: [] }; }
+  try { await g('cat-file', '-e', `${p.prev}^{tree}`); } catch (e) { if (isUntrusted(e)) throw e; return { prevMissing: true, files: [] }; }
   const out = await g('diff-tree', '-r', '--numstat', '-z', '-M', p.prev, p.tree);
   /** @type {{ path: string, from: string, add: number, del: number, binary: boolean }[]} */
   const res = [];
@@ -183,4 +206,4 @@ async function filesOf(dir, p, run = here) {
   return { prevMissing: false, files: res };
 }
 
-module.exports = { snapshot, list, prune, filesOf, parseList, toDrop, sumNumstat, PREFIX, KEEP, DAYS };
+module.exports = { here, git, failed, snapshot, list, prune, filesOf, parseList, toDrop, sumNumstat, PREFIX, KEEP, DAYS };

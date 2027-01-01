@@ -8,9 +8,9 @@
 // The API address for probes on a fake server is the variable KERMACH_CREDITS_API (default https://api.anthropic.com).
 'use strict';
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const origin = require('./origin.js');
+const own = require('../roadmap/own-files.js');
 
 /** Job model aliases to API names. Anything else (claude-...) goes as it is. */
 const MODEL_ID = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' };
@@ -73,7 +73,7 @@ function price(model, u, batch) {
 
 /**
  * The key from "API credits": the helper command prints it to stdout. The Kermach window is not needed.
- * It works in the home folder of the person, as "Check" in Settings does.
+ * It works outside of the project: a short name in it is a program of the system, not a file of the folder.
  * @param {string} dataDir @returns {Promise<string>}
  */
 function apiKey(dataDir) {
@@ -82,8 +82,9 @@ function apiKey(dataDir) {
   const cmd = ak.helper();
   if (!cmd) return Promise.reject(new Error('ключ API не задан: «Настройки» → «Кредиты API»'));
   const { exec } = require('child_process');
+  const shell = process.platform === 'win32' ? require('../../dist/main/find-program').cmdExe() : undefined;
   return new Promise((resolve, reject) => {
-    exec(cmd, { cwd: os.homedir(), windowsHide: true, timeout: 30000, env: ak.cleanEnv(), maxBuffer: 1024 * 1024 }, (e, out) => {
+    exec(cmd, { cwd: ak.helperDir(), shell, windowsHide: true, timeout: 30000, env: ak.cleanEnv(), maxBuffer: 1024 * 1024 }, (e, out) => {
       const k = String(out || '').trim();
       if (e || !k) reject(new Error(`команда ключа «Кредиты API» не выдала ключ${e ? `: ${String(e.message).split('\n')[0].slice(0, 200)}` : ''}`));
       else resolve(k);
@@ -121,10 +122,12 @@ function userText(dir, j, list) {
   let total = 0;
   for (const f of list(j.head.files)) {
     const abs = path.resolve(dir, f);
-    const rel = path.relative(dir, abs);
-    if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`файл ${f} вне папки проекта`);
+    const away = () => new Error(`файл ${f} вне папки проекта`);
+    if (own.outside(path.relative(dir, abs))) throw away();
     let st;
-    try { st = fs.statSync(abs); } catch { throw new Error(`файла ${f} нет`); }
+    let here;
+    try { st = fs.statSync(abs); here = own.inside(dir, abs); } catch { throw new Error(`файла ${f} нет`); }
+    if (!here) throw away();
     if (st.size > FILE_MAX) throw new Error(`файл ${f} больше ${FILE_MAX / 1024} КБ`);
     total += st.size;
     if (total > FILES_MAX) throw new Error(`файлы задания вместе больше ${FILES_MAX / 1024} КБ`);
@@ -148,7 +151,8 @@ function journal(dataDir, row) {
 }
 
 /**
- * The answer is ready: the file cN.answer.md, a journal line, the result in the header.
+ * The answer is ready: the file cN.answer.md, a journal line, the result in the header. The price is added to the one that is in the header at that moment. For a batch j is
+ * the job as it was before the server was asked: when its batch_id is not in the header any more, the answer was taken by another, and nothing is added or changed.
  * @param {any} store main.js @param {string} dir @param {import('./main').Job} j @param {any} msg @param {string} dataDir @param {boolean} batch
  */
 function finish(store, dir, j, msg, dataDir, batch) {
@@ -156,10 +160,13 @@ function finish(store, dir, j, msg, dataDir, batch) {
   const { cost, priced } = price(modelId(j.head.model), msg && msg.usage, batch);
   const text = answerText(msg);
   const answer = path.join(store.root(dir), `${j.id}.answer.md`);
-  fs.writeFileSync(answer, `${text}\n`);
+  own.write(...own.placeOf(answer), `${text}\n`);
   const u = (msg && msg.usage) || {};
-  // Up to 7 decimals: a short Haiku request costs hundredths of a cent, and with 4 decimals it would be recorded as 0.
-  const total = String(Math.round(((Number(j.head.cost) || 0) + cost) * 1e7) / 1e7);
+  /** Up to 7 decimals: a short Haiku request costs hundredths of a cent, and with 4 decimals it would be recorded as 0. @param {any} was */
+  const plus = (was) => String(Math.round(((Number(was) || 0) + cost) * 1e7) / 1e7);
+  let total = plus(j.head.cost);
+  /** @type {Record<string, string> | null} */
+  let taken = null;
   const cut = msg && msg.stop_reason === 'max_tokens' ? ' (обрезан: кончился max_tokens)' : '';
   const status = text ? 'прошло' : 'не прошло';
   const result = text ? `ответ — ${j.id}.answer.md${cut}` : `не прошло: модель вернула пустой ответ (${(msg && msg.stop_reason) || '?'})`;
@@ -168,7 +175,15 @@ function finish(store, dir, j, msg, dataDir, batch) {
   /** @type {unknown} */
   let err = null;
   origin.ran(dir, dataDir, j.id, { ok: !!text });
-  try { store.patchHead(j.file, { status, result, cost: total, batch_id: '', closed: store.stamp() }); } catch (e) { err = e || new Error('шапка не записана'); }
+  try {
+    store.patchHead(j.file, (/** @type {Record<string, string>} */ h) => {
+      if (batch && (h.batch_id || '') !== (j.head.batch_id || '')) { taken = h; return {}; }
+      total = plus(h.cost);
+      return { status, result, cost: total, batch_id: '', closed: store.stamp() };
+    });
+  } catch (e) { err = e || new Error('шапка не записана'); }
+  const theirs = /** @type {Record<string, string> | null} */ (taken);
+  if (theirs) return { id: j.id, status: theirs.status, result: theirs.result || '', cost: theirs.cost || '0', runCost: 0, priced, answer, model };
   if (!err || !batch) {
     journal(dataDir, { at: Date.now(), project: dir, session: '', model, cost, kind: batch ? 'batch' : 'request', job: j.id,
       tokens: { in: u.input_tokens || 0, out: u.output_tokens || 0, read: u.cache_read_input_tokens || 0, write: u.cache_creation_input_tokens || 0 },
@@ -202,12 +217,14 @@ async function ask(store, dir, id, opt) {
  */
 function lock(store, dir, id) {
   const file = path.join(store.root(dir), `${id}.lock`);
+  // Before anything is paid: there must be a place for the answer.
+  own.stays(...own.placeOf(path.join(store.root(dir), `${id}.answer.md`)));
   const me = JSON.stringify({ pid: process.pid, at: store.selfStart() });
   /** @param {any} pid */
   const busy = (pid) => Object.assign(new Error(`${id} уже идёт (процесс ${pid || '?'}) — второй запуск не отправлю`), { code: 'BUSY' });
   for (let n = 0; n < 3; n++) {
     try {
-      fs.writeFileSync(file, me, { flag: 'wx' });
+      own.create(...own.placeOf(file), me);
       return () => { try { if (fs.readFileSync(file, 'utf8') === me) fs.unlinkSync(file); } catch { /* already released */ } };
     } catch (e) {
       if (/** @type {any} */ (e).code !== 'EEXIST') throw e;
@@ -302,7 +319,7 @@ async function fetchLocked(store, dir, id, opt) {
         store.patchHead(j.file, { status: 'не прошло', result, batch_id: '', closed: store.stamp() });
         return { id, status: 'не прошло', result, cost: j.head.cost || '0' };
       }
-      return finish(store, dir, store.get(dir, id), r.message, opt.dataDir, true);
+      return finish(store, dir, j, r.message, opt.dataDir, true);
     }
     if (!opt.wait) return { id, status: 'идёт', result: `пакет ${bid} ещё не готов (${b.processing_status || '?'})`, cost: j.head.cost || '0', pending: true, batchId: bid };
     if (opt.out) opt.out(`пакет ${bid}: ${b.processing_status || '?'}, жду\n`);
@@ -321,4 +338,4 @@ async function fetchAll(store, dir, opt) {
 }
 
 // call and apiKey are for batches (batch.js, t1367): the same key and the same API client; there is no second one.
-module.exports = { ask, fetchOne, fetchAll, price, modelId, effortParam, PRICE, MODEL_ID, call, apiKey };
+module.exports = { finish, lock, ask, fetchOne, fetchAll, price, modelId, effortParam, PRICE, MODEL_ID, call, apiKey };

@@ -441,7 +441,7 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
 Коды выхода: 0 — готово, 1 — не те аргументы, 2 — run не из терминала Kermach этого проекта, 3 — доски нет в этой папке и выше
 (у run — окно проекта закрыто или Kermach не отвечает), 4 — файл не создан, у run — отказ запуска (карты нет, уже запущена, готова),
 у grade — карта не «готово» или проверка не дала итога, у close — файла из --proof нет, он старый, нет only-result.txt, в нём проваленная проверка, нет файла-списка checklist.md или его файла, или неверная ссылка файл:строка,
-5 — answer из вкладки агента карты: ответ человека агент сам не пишет;
+5 — папке проекта не доверяют: git, агент и команда в ней не запускались; answer из вкладки агента карты: ответ человека агент сам не пишет;
 grade оттуда же — тоже 5: проверку заново агент сам не запускает; close --no-file оттуда же — тоже 5. У check 4 — проверка нашла ошибки.`;
 
 /** Actions in a tab (t382): only in tabs handed to the agent. */
@@ -515,6 +515,8 @@ const CLOSE_KEYS = {
     'close.whyNoOnly',
   'доказательства из копии не попали в проект: {err}. Что сделать: устраните причину и закройте карту снова':
     'close.copyProof',
+  'git не ответил, поэтому не видно, какие файлы копии старше работы: {err}. Что сделать: устраните причину и закройте карту снова':
+    'close.copyGit',
   'в доказательствах карты {n} файлов или больше 1 ГБ — столько из копии в проект не переносится. Что сделать: оставьте в {dir} только доказательства, до {max} файлов, и закройте карту снова':
     'close.copyMany',
   // The refusals of a key of answer are in the language of the board too.
@@ -1613,6 +1615,9 @@ function question(c: any) {
     .split('\n')
     .find((l) => l.startsWith('Вопрос'));
   if (c.press === 'ask') return 'команда проверки ждёт вашего согласия в карте, в окне «Роадмапа»';
+  if (c.press === 'list')
+    return 'список согласий на команды проверки не читается, что делать — в карте, в окне «Роадмапа»';
+  if (c.press === 'bad') return 'такую команду проверки программа не запускает, исправьте её в файле карты';
   if (c.press) return 'команда проверки ждёт кнопки «Проверить» в карте, в окне «Роадмапа»';
   return cut((line || c.fields.done || c.title).replace(/^Вопрос[^:]*:\s*/, ''), 110);
 }
@@ -1801,15 +1806,16 @@ function boardProject(folders = ['roadmap']): string {
  * Files of a copy whose freshness proves nothing (t1669, d688): they are tracked by git and have not changed since the copy was made.
  * Git wrote them into the copy at the moment of creation, so the file time is the time of the copy, not of the work. The base is the snapshot
  * commit of the project's unsaved edits (the first commit of the branch after the common base with the project) or the common base itself.
- * If git does not answer, the check is empty (nothing counts as stale), as it was before t1669.
- * @param copy the copy folder @param main the main project folder
+ * If git does not answer or is not started, the folder is not trusted, the command ends: an old proof would pass for a fresh one.
+ * The files are compared by their real paths from the root of git: a name in another case or through a link is the same file, and the
+ * board may lie in a folder of the repository. A file whose real path nobody tells is not a fresh one.
+ * @param copy the copy folder, or a folder in it @param main the main project folder; '' for that of git
  */
 function copyStale(copy: string, main: string): (file: string) => boolean {
-  const none = () => false;
+  const { gitExe, isUntrusted } = require(path.join(__dirname, '..', '..', 'dist', 'main', 'find-program.js'));
   try {
-    const { gitExe } = require(path.join(__dirname, '..', '..', 'dist', 'main', 'find-program.js'));
-    const g = gitExe();
     const run = (cwd: string, a: string[]) => {
+      const g = gitExe(cwd);
       const r = cp.spawnSync(g.file, [...g.pre, '-c', 'core.quotePath=false', ...a], {
         cwd,
         encoding: 'utf8',
@@ -1820,7 +1826,7 @@ function copyStale(copy: string, main: string): (file: string) => boolean {
       if (r.status !== 0) throw new Error(`git ${a[0]}: ${r.stderr || r.error}`);
       return String(r.stdout || '');
     };
-    const mainHead = run(main, ['rev-parse', 'HEAD']).trim();
+    const mainHead = (main ? run(main, ['rev-parse', 'HEAD']) : run(copy, ['rev-parse', 'main-worktree/HEAD'])).trim();
     const fork = run(copy, ['merge-base', 'HEAD', mainHead]).trim();
     let base = fork;
     const first = (run(copy, ['rev-list', '--first-parent', '--reverse', `${fork}..HEAD`]).split('\n')[0] || '').trim();
@@ -1838,21 +1844,58 @@ function copyStale(copy: string, main: string): (file: string) => boolean {
         base = first;
     }
     const z = (out: string) => out.split('\0').filter(Boolean);
-    const changed = new Set(z(run(copy, ['diff', '--name-only', '-z', base])));
-    const tracked = new Set(z(run(copy, ['ls-files', '-z'])));
-    const key = (f: string) => (process.platform === 'win32' ? f.toLowerCase() : f);
-    const root = key(path.resolve(copy));
-    return (file) => {
-      const abs = path.resolve(file);
-      if (!key(abs).startsWith(root + path.sep)) return false;
-      const rel = abs
-        .slice(root.length + 1)
-        .split(path.sep)
-        .join('/');
-      return tracked.has(rel) && !changed.has(rel);
+    // Git may keep a name in another case than the disk does, where the two are one file.
+    const key = (f: string) => (process.platform === 'linux' ? f : f.toLowerCase());
+    // Some disks do not tell the real path (a disk in memory): then node goes through the links itself.
+    const real = (f: string) => {
+      try {
+        return fs.realpathSync.native(f);
+      } catch {
+        return fs.realpathSync(f);
+      }
     };
-  } catch {
-    return none;
+    const root = real(run(copy, ['rev-parse', '--show-toplevel']).replace(/\r?\n$/, ''));
+    const names = (a: string[]) => new Set(z(run(root, a)).map(key));
+    const changed = names(['-c', 'diff.relative=false', 'diff', '--name-only', '-z', base]);
+    const tracked = names(['ls-files', '-z']);
+    return (file) => {
+      try {
+        const rel = path.relative(root, real(file));
+        if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return false;
+        const name = key(rel.split(path.sep).join('/'));
+        return tracked.has(name) && !changed.has(name);
+      } catch {
+        return true;
+      }
+    };
+  } catch (e) {
+    if (!isUntrusted(e))
+      die(
+        closeSay('карта не закрыта: {why}', {
+          why: closeSay(
+            'git не ответил, поэтому не видно, какие файлы копии старше работы: {err}. Что сделать: устраните причину и закройте карту снова',
+            {
+              err: String(e instanceof Error ? e.message : e)
+                .trim()
+                .replace(/\s+/g, ' ')
+                .slice(0, 300),
+            },
+          ),
+        }),
+        4,
+      );
+    const worktree = require(path.join(__dirname, '..', '..', 'dist', 'main', 'worktree.js'));
+    die(`roadmap close: ${worktree.inWords(e).message}`, 5);
+  }
+}
+
+/** Whether a folder lies in a copy of a repository, the board being in a folder of it: by the nearest .git above. */
+function insideCopy(project: string): boolean {
+  // In the tab of a card the board is that of the project, and the files of the copy are compared when they are brought there.
+  if (cardCopy()) return false;
+  for (let d = project; ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, '.git'))) return !!projectKey().mainOf(d);
+    if (path.dirname(d) === d) return false;
   }
 }
 
@@ -1875,6 +1918,7 @@ function copyMain(project: string): string {
 const NOTES_ALLOW = 'notes-allow.json';
 /** One folder can be written in more than one way: under which name the Roadmap plugin keeps a project (project-key.js). */
 const projectKey = () => require('../../plugins/roadmap/project-key.js');
+const ownFiles = () => require('../../plugins/roadmap/own-files.js');
 /** The fingerprints this permission may have: the present one first, then those made when the project was named by its path as it was written. */
 function notesAllowShas(project: string, ref: string, items: Record<string, { at: string; where: string }>): string[] {
   return projectKey()
@@ -1978,6 +2022,8 @@ function notesAllow(project: string, ref: string, off: boolean) {
   const head = m[2].split(/\r?\n/).filter((l) => !l.startsWith('notes:'));
   if (!off) head.push('notes: да');
   const next = `---${eol}${head.join(eol)}${eol}---${text.slice(m[0].length)}`;
+  const at = path.relative(project, file);
+  ownFiles().stays(project, at);
   const f = notesAllowFile();
   const items = notesAllowRead();
   const shas = notesAllowShas(project, ref, items);
@@ -1987,11 +2033,7 @@ function notesAllow(project: string, ref: string, off: boolean) {
   const ftmp = `${f}.${process.pid}.tmp`;
   fs.writeFileSync(ftmp, JSON.stringify({ items }, null, 1) + '\n', 'utf8');
   fs.renameSync(ftmp, f);
-  if (next !== text) {
-    const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, next, 'utf8');
-    fs.renameSync(tmp, file);
-  }
+  if (next !== text) ownFiles().write(project, at, next);
   process.stdout.write(
     `${clean(off ? `${ref}: разрешение на работу с заметками снято` : `${ref}: работа с заметками разрешена — notes: да в шапке, отпечаток в ${f}`)}\n`,
   );
@@ -2395,6 +2437,7 @@ async function roadmap(o: any) {
         tabs: () => tabsNow(project),
         print: (s: string) => process.stderr.write(`kermach: ${clean(s)}\n`),
       });
+      if (r.untrusted) return die(`roadmap accept ${o.accept}: ${r.untrusted}`, 5);
       if (r.view && r.view.st !== 'passed' && !o.without) {
         process.stderr.write(`${clean(phase.refusal(r.view, o.accept, lang, { ...r, agent: !!ENV('CARD') }))}\n`);
         process.exitCode = 4;
@@ -2545,7 +2588,7 @@ async function roadmap(o: any) {
     } catch (e) {
       return die(`roadmap grade: ${e instanceof Error ? e.message : e}`, 4);
     }
-    if ('error' in r) return die(`roadmap grade ${o.grade}: ${r.error}`, 4);
+    if ('error' in r) return die(`roadmap grade ${o.grade}: ${r.error}`, r.untrusted ? 5 : 4);
     const out = [`${o.grade}: ${r.line}`, `разбор — ${r.file}`];
     if (r.r.reminded)
       out.push(`со второго раза — после напоминания «только JSON»; первый ответ — ${r.raws.join(', ')}`);
@@ -2589,6 +2632,9 @@ async function roadmap(o: any) {
           1,
         );
     }
+    // copyStale does not wait for the server of a network folder, so it is asked here.
+    const { gitNear } = require(path.join(__dirname, '..', '..', 'dist', 'main', 'find-program.js'));
+    for (const dir of copyMain(project) ? [project, copyMain(project)] : [project]) await gitNear(dir);
     // t1638: the file from --proof exists and is newer than the start of the work. The rule is only here: the window and the reviewer set "done" through board.update, past it.
     if (o.nofile === undefined) {
       const main = copyMain(project);
@@ -2600,7 +2646,7 @@ async function roadmap(o: any) {
         for (const [k, ru] of Object.entries(board.CLOSE_SAY as Record<string, string>)) CLOSE_KEYS[ru] = k;
         const start = board.proofStart(card, runStarted(home, o.close), lastGrade(home, o.close));
         // t1669 (d688): in a copy git gives the tracked files the copy's creation time — an old file looked fresh.
-        if (main) start.stale = copyStale(project, main);
+        if (main || insideCopy(project)) start.stale = copyStale(project, main);
         const r = board.proofCheck(card, o.proof, bases, start, { say: closeSay });
         // The --no-file hint goes to the main session: a card agent is refused this command with code 5. t1697: it also applies to an "old file" — the human accepted the work and no new file will come;
         // the agent is told that closing without a file exists only for the main session, so that it asks instead of guessing.
@@ -2689,7 +2735,11 @@ async function roadmap(o: any) {
           print: (m: string) => process.stdout.write(`${clean(m)}\n`),
         });
       } catch (e) {
-        return die(closeSay('карта не закрыта: {why}', { why: String(e instanceof Error ? e.message : e) }), 4);
+        const { isUntrusted } = require(path.join(__dirname, '..', '..', 'dist', 'main', 'find-program.js'));
+        return die(
+          closeSay('карта не закрыта: {why}', { why: String(e instanceof Error ? e.message : e) }),
+          isUntrusted(e) ? 5 : 4,
+        );
       }
       const v = verdict;
       if (v.head) checkHead = { check_result: v.head };
@@ -3100,7 +3150,7 @@ function roadmapSolo(board: any, project: string, ph: string, off: boolean) {
   lines.push(off ? `solo-off: ${board.stamp()}` : 'solo: да');
   const next = m[1] + lines.join(nl) + m[3] + text.slice(m[0].length);
   const was = board.phaseSolo(f);
-  if (next !== text && (was || !off)) fs.writeFileSync(file, next);
+  if (next !== text && (was || !off)) ownFiles().write(project, path.relative(project, file), next);
   const order = soloOrder(b, f);
   const busy = order.filter((c) => c.status === 'в работе' || c.status === 'ждёт ответа');
   if (off) {
@@ -3523,7 +3573,7 @@ const AGENT_HELP = `kermach agent — другие агенты программ
 Вкладки из меню «+», агентов карт, главной сессии и вкладку, из которой позвали, команда не трогает. После перезапуска демона терминалов прежние вкладки она не узнаёт.
 Открытая вкладка ждёт ответа на запрос разрешения или в её поле набран текст — команда ждёт до 40 с, потом отказ с кодом 5.
 Коды выхода: 0 — да, 1 — нет задания, такого агента или он не установлен или выключен, 2 — нет доступа, 3 — окно проекта закрыто, 4 — вкладка не открылась
-или задание в неё не ушло, 5 — открытая вкладка агента занята, задание не отправлено.`;
+или задание в неё не ушло, 5 — открытая вкладка агента занята или папке проекта не доверяют, задание не отправлено.`;
 /** The program's request limit is 64 KiB (cli.js LIMIT.req): checked up front, with a clear message. */
 const AGENT_REQ_MAX = 60000;
 /** Parses and runs kermach agent (t1611). */
@@ -3660,7 +3710,8 @@ const COPY_HELP = `kermach copy — копии проекта под git для 
 Отчёт агента: имя копии и ветка, вывод kermach copy diff --stat, итог kermach copy merge дословно, удалена ли копия.
 
 Коды выхода: 0 — готово, 1 — не те аргументы или копия не названа, 2 — конфликт слияния, ничего не изменено,
-3 — не проект под git или копии нет, 4 — отказ или сбой git: несохранённые правки, папка занята, имя занято.`;
+3 — не проект под git или копии нет, 4 — отказ или сбой git: несохранённые правки, папка занята, имя занято,
+5 — папке проекта не доверяют, git в ней не запускался.`;
 
 function copyArgs(rest: string[]) {
   if (!rest.length || rest.includes('--help') || rest.includes('-h') || rest[0] === 'help') return { help: true };
@@ -3680,6 +3731,18 @@ function copyArgs(rest: string[]) {
 }
 
 async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boolean }) {
+  const { isUntrusted } = require(path.join(__dirname, '..', '..', 'dist', 'main', 'find-program.js'));
+  try {
+    await copyRun(o);
+  } catch (e) {
+    if (!isUntrusted(e)) throw e;
+    die(`copy ${o.sub}: ${(e as Error).message}`, 5);
+  }
+}
+/** The exit code of a refusal: 5 when git was not started, the folder is not trusted. */
+const copyCode = (r: { untrusted?: true }) => (r.untrusted ? 5 : 4);
+
+async function copyRun(o: { sub: string; name: string; stat: boolean; force: boolean }) {
   const worktree = require(path.join(__dirname, '..', '..', 'dist', 'main', 'worktree.js'));
   // The command speaks Russian, so its refusals come from ru.json; the language of the settings is not asked, settings.js needs electron.
   const i18n = require(path.join(__dirname, '..', '..', 'dist', 'main', 'i18n.js'));
@@ -3687,14 +3750,14 @@ async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boo
   worktree.useText(i18n.make({ lang: () => '', plugins: () => [], pluginOn: () => false, log: () => {}, ruFile }).t);
   const at = await worktree.placeOf(process.cwd());
   // t1669 (d447): when Git is missing, the refusal names Git instead of saying "not a project under git".
-  if (!at && !(await worktree.hasGit(process.cwd()))) die(`kermach copy: ${worktree.noGitText()}`, 3);
+  if (!at && !worktree.hasGit()) die(`kermach copy: ${worktree.noGitText()}`, 3);
   if (!at) die('не проект под git: kermach copy работает в папке проекта с git или в папке его копии', 3);
   if (o.sub === 'new') {
     if (at.copy) die(`вы в копии ${at.copy}. Новую копию делайте из папки проекта: cd "${at.main}"`, 1);
     if (o.name && !/^[\p{L}\p{N}._-]{1,60}$/u.test(o.name))
       die('copy new: имя — буквы, цифры, точка, дефис, подчёркивание, до 60 знаков', 1);
     const r = await worktree.create(at.main, { name: o.name || undefined });
-    if ('error' in r) die(`копия не создана: ${r.error}`, 4);
+    if ('error' in r) die(`копия не создана: ${r.error}`, copyCode(r));
     process.stdout.write(
       `${clean(
         [
@@ -3727,7 +3790,7 @@ async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boo
   if (o.sub === 'list') {
     const out = all.map(
       (c: any) =>
-        `${c.name}\t${c.branch}\tкоммитов ${c.ahead}\tнесохранённых файлов ${c.dirty}\t${c.missing ? '(папки нет) ' : ''}${c.path}`,
+        `${c.name}\t${c.branch}\tкоммитов ${c.ahead}\tнесохранённых файлов ${c.untrusted ? 'не известно: папке не доверяют' : c.dirty}\t${c.missing ? '(папки нет) ' : ''}${c.path}`,
     );
     process.stdout.write(`${clean(out.length ? out.join('\n') : 'копий нет. Новая — kermach copy new [имя]')}\n`);
     return;
@@ -3758,7 +3821,7 @@ async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boo
     }
     if ('error' in r) {
       const list = r.copyDirty || r.humanDirty;
-      die(`не влито: ${r.error}${list ? `\n${list.map((f: string) => `  ${f}`).join('\n')}` : ''}`, 4);
+      die(`не влито: ${r.error}${list ? `\n${list.map((f: string) => `  ${f}`).join('\n')}` : ''}`, copyCode(r));
     }
     process.stdout.write(
       `${clean(`влито: ${r.merged} файлов из ${c.branch}, коммит ${r.commit.slice(0, 8)}\n${r.files.map((f: any) => `  ${f}`).join('\n')}`)}\n`,
@@ -3767,7 +3830,7 @@ async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boo
   }
   if (o.sub === 'diff') {
     const r = await worktree.diffCopy(at.main, c, { stat: o.stat });
-    if ('error' in r) die(r.error, 4);
+    if ('error' in r) die(r.error, copyCode(r));
     if ('patch' in r) {
       process.stdout.write(r.patch ? clean(r.patch).replace(/\n?$/, '\n') : 'отличий нет\n');
       return;
@@ -3788,7 +3851,7 @@ async function copyCmd(o: { sub: string; name: string; stat: boolean; force: boo
       : '';
     die(
       `копия не удалена: ${r.error}${r.busy ? '. Папку держит другая программа или вкладка Kermach в копии — закройте её' : ''}${more}`,
-      4,
+      copyCode(r),
     );
   }
   process.stdout.write(
@@ -4078,5 +4141,6 @@ async function main() {
 // instead of «сбой команды» and a stack (refuseUnnamed).
 main().catch((e) => {
   refuseUnnamed(e);
+  if (ownFiles().isAway(e)) die(e.message, 4);
   die(`сбой команды: ${(e && e.stack) || e}`, 4);
 });

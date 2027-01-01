@@ -39,16 +39,17 @@ describe('contract: the main-owned channels', () => {
   // (send, plugins), docs/main-design.md §8.3.
   // Migration 05 added four invokes to settings: the first read and the preferences (test/unit/new-in-05.ts).
   // Its S10 took five sync reads out of settings (D-070).
-  it('six groups, 92 channels: 75 invoke, 14 send, 3 sync (§1.1, §8.3, four of 05 added and five gone)', () => {
+  // The question about a folder added two to projects (D-106).
+  it('six groups, 94 channels: 77 invoke, 14 send, 3 sync (§1.1, §8.3, four of 05 and two of D-106 added, five gone)', () => {
     const c = channels();
-    expect([c.invoke.length, c.send.length, c.sync.length]).toEqual([75, 14, 3]);
+    expect([c.invoke.length, c.send.length, c.sync.length]).toEqual([77, 14, 3]);
     const counts = Object.fromEntries(
       ['projects', 'terminals', 'settings', 'plugins', 'windows', 'app'].map((g) => [
         g,
         operations().filter((o) => o.group === g).length,
       ]),
     );
-    expect(counts).toEqual({ projects: 30, terminals: 22, settings: 13, plugins: 3, windows: 10, app: 14 });
+    expect(counts).toEqual({ projects: 32, terminals: 22, settings: 13, plugins: 3, windows: 10, app: 14 });
   });
 
   const mine = records.filter((r) => byTag.has(r.ch));
