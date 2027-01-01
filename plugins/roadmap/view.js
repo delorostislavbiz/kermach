@@ -11,7 +11,7 @@
 // only for the check of a finished card: the wave takes them too, holds them and starts them by itself.
 
 /** What stops a card of a running wave from starting (the st of an item, main.js). */
-const HELD = new Set(['slot', 'file', 'load']);
+const HELD = new Set(['slot', 'file', 'load', 'trust']);
 /** The st slot stands for more than a place: the why that main.js writes beside it. */
 const SLOT = new Map([['лимит подписки', 'limit'], ['запись отклонена', 'refused']]);
 /** The st of an item that its wave leads no more (WAVE_END of main.js): another wave may take the card. */
@@ -46,12 +46,14 @@ const held = (j) => !!j && (j.status === 'в очереди' || (j.status === '�
  */
 const about = (c, s) => (!s.st || s.st === c.status) && !(s.run !== undefined && c.run && !c.run.gone && Number(c.run.started) > Number(s.run));
 
+/** What a "done" card waits for before its check goes (stand and chk of main.js): the person has to do something in or with the card. */
+const BY_PERSON = new Set(['press', 'ask', 'list', 'bad']);
 /** The marks of a check (check-show.js of the main part) by which a card waits for the person. */
 const BY_CHECK = new Set(['ask', 'failed', 'timeout', 'start']);
 /** The row with the mark of its check. Where the card waits for that, its button opens the card: there is no question to answer. @param {Row} row @param {string} chk @returns {Row} */
 const marked = (row, chk) => ({ ...row, chk, ...(row.act === 'answer' && BY_CHECK.has(chk) ? { act: /** @type {const} */ ('open') } : {}) });
 
-/** items: the place of a card in a wave, run is whether that wave goes on. @typedef {{ byId: Map<string, any>, items: Map<string, any>, jobs: Record<string, any>, grades: Map<string, any>, opt: Opt }} X */
+/** items: the place of a card in a wave, run is whether that wave goes on; needed: the cards that something waits for, a card in the queue or a wave. @typedef {{ byId: Map<string, any>, needed: Set<string>, items: Map<string, any>, jobs: Record<string, any>, grades: Map<string, any>, opt: Opt }} X */
 /**
  * Whether the wave of the ready ones takes the card: the rules of waveStart, in its order. A dependency is asked only for "done" in its file: what the checker still holds the wave waits for.
  * @param {any} c @param {boolean} opens @param {X} x
@@ -83,9 +85,11 @@ function place(c, opens, x) {
   const it = items.get(c.id);
   const stands = it && it.run ? it.st : '';
 
+  // Its check waits for the button in the card or for the consent, and so does what comes after it. If nothing does, it stays with the done ones: the check may be left out.
+  if (c.status === 'готово' && !c.grading && BY_PERSON.has(c.stand) && x.needed.has(c.id)) return ['wait', { id: c.id, why: c.stand, act: 'open', chk: c.stand }];
   if (c.status === 'готово' && !c.grading) return ['done', { id: c.id }];
   // It was finished elsewhere: its command goes only when the person says so.
-  if (c.status === 'готово' && (c.chk === 'press' || c.chk === 'ask')) return ['wait', { id: c.id, why: c.chk, act: 'open' }];
+  if (c.status === 'готово' && BY_PERSON.has(c.chk)) return ['wait', { id: c.id, why: c.chk, act: 'open' }];
   if (c.status === 'готово' || c.status === 'на проверке') return ['work', { id: c.id, why: 'check', ...go, ...(grades.has(c.id) ? at(grades.get(c.id).since) : started) }];
   if (c.status === 'на ревью') return ['work', { id: c.id, why: 'review', ...go, ...started }];
   if (c.status === 'ждёт ответа') {
@@ -113,7 +117,7 @@ function place(c, opens, x) {
     return ['blocked', { id: c.id, why: 'after', ids, ...(gone.length ? { gone } : {}), ...(check.length ? { check } : {}) }];
   }
   if (job) return ['blocked', { id: c.id, why: 'credits' }];
-  if (HELD.has(stands)) return ['blocked', { id: c.id, why: (stands === 'slot' && SLOT.get(it.why)) || stands, ...(stands === 'file' && it.why ? { ids: [String(it.why)] } : {}) }];
+  if (HELD.has(stands)) return ['blocked', { id: c.id, why: (stands === 'slot' && SLOT.get(it.why)) || stands, ...(stands === 'file' && it.why ? { ids: [String(it.why)] } : {}), ...(stands === 'trust' && it.why ? { text: String(it.why) } : {}) }];
   // Its last dependency has just finished: the wave starts it at the next step.
   if (stands === 'wait') return ['blocked', { id: c.id, why: 'slot' }];
   if (draft(c)) return ['blocked', { id: c.id, why: 'draft' }];
@@ -136,7 +140,9 @@ function build(b, opt) {
     for (const it of w.items) if (run || !(items.has(it.id) && items.get(it.id).run)) items.set(it.id, { ...it, run });
   }
   const grades = new Map((b.grades || []).map((/** @type {any} */ g) => [g.card, g]));
-  const x = { byId, items, jobs: b.creditJobs || {}, grades, opt };
+  const needed = new Set(b.cards.flatMap((/** @type {any} */ c) => (c.status === 'в очереди' ? c.depends : [])));
+  for (const w of [...(b.waves || []), ...(b.cut || [])]) for (const s of w.stands || []) needed.add(s.id);
+  const x = { byId, needed, items, jobs: b.creditJobs || {}, grades, opt };
   const totals = { wait: 0, work: 0 };
   /** @param {string[]} ids @param {any} [f] */
   const groups = (ids, f) => {
@@ -147,7 +153,7 @@ function build(b, opt) {
       const c = byId.get(id);
       if (!c) continue;
       const [name, row] = place(c, opens, x);
-      if (name === 'done') g.done.push(id); else g[name].push(c.chk ? marked(row, c.chk) : row);
+      if (name === 'done') g.done.push(id); else g[name].push(c.chk && !row.chk ? marked(row, c.chk) : row);
       // The cards without a phase are in no wave.
       if (f && taken(c, opens, x)) g.free.push(id);
     }

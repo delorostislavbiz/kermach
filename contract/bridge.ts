@@ -29,6 +29,8 @@ export type AnswerOf<T extends Tag> = Rpc.Success<RpcOf<T>>;
  *   argument, or the positional tuple spread).
  * - `on`: a subscription to an event; `fields` — the callback gets these fields of the event's payload in this order,
  *   `whole` — the payload itself, neither — nothing (a void signal).
+ * - `claim`: the members in `of`, given to the first caller only; later calls get null. The page takes them before its
+ *   plugins load (renderer/next/src/adapter/bridge.ts), so a plugin does not find them on `window.kermach`.
  * - `plugin`: the members of plugin interface v1 under the hosts (contract/plugin.ts), `local`: no channel.
  */
 export type Entry =
@@ -36,6 +38,7 @@ export type Entry =
   | { readonly kind: 'on'; readonly ev: EventName; readonly fields?: ReadonlyArray<string>; readonly whole?: true }
   | { readonly kind: 'plugin.call'; readonly ch: 'plugin:call' }
   | { readonly kind: 'plugin.on'; readonly ev: 'plugin:event' }
+  | { readonly kind: 'claim'; readonly of: Readonly<Record<string, Entry>> }
   | { readonly kind: 'local' };
 
 /**
@@ -110,6 +113,10 @@ export const BRIDGE = {
     info: invoke('project:info'),
     setIcon: send('win:icon'),
     onChanged: on('project:changed'),
+  },
+  // The question about a folder (main/trust-ask.ts): only the page itself answers it.
+  trust: {
+    claim: { kind: 'claim', of: { look: invoke('trust:look'), answer: invoke('trust:answer') } },
   },
   rail: {
     list: invoke('projects:rail'),
@@ -254,7 +261,9 @@ type MemberOf<E> = E extends { readonly kind: 'invoke'; readonly ch: infer T ext
                 event: PluginEvent['event'],
                 cb: (payload: PluginEvent['payload']) => void,
               ) => () => void
-            : (file: PageFile) => string;
+            : E extends { readonly kind: 'claim'; readonly of: infer O }
+              ? () => { readonly [M in keyof O]: MemberOf<O[M]> } | null
+              : (file: PageFile) => string;
 
 type Table = typeof BRIDGE;
 /** `window.kermach` (and its old name `window.terminalus`). */

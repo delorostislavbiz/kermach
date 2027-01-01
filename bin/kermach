@@ -5,10 +5,20 @@
 # with the program named in KERMACH_NODE (the program in Node mode); the Kermach terminal sets it.
 # TERMINALUS_NODE is the same variable from before t1307: it is the only one in the tabs of a daemon started before the rename.
 # No KERMACH_NODE (the terminal is not Kermach, or was opened before an update) — node from PATH, and the script itself explains; no node either — exit code 2.
-dir=$(dirname "$0")
+# That node is looked for by hand, by its full path: a place of PATH that is empty or not a full path is the current folder, maybe a project with a node of its own.
+case $0 in *[/\\]*) dir=${0%[/\\]*} ;; *) dir=. ;; esac
 [ -z "$KERMACH_NODE" ] && KERMACH_NODE=$TERMINALUS_NODE
 if [ -z "$KERMACH_NODE" ]; then
-  command -v node >/dev/null 2>&1 || { echo 'kermach: команда работает только в терминале Kermach. Этот терминал открыт не в Kermach или до обновления — откройте новую вкладку.' >&2; exit 2; }
-  exec node "$dir/../dist/bin/kermach.cjs" "$@"
+  node=
+  old=$IFS
+  IFS=:
+  set -f
+  for d in $PATH; do
+    case $d in /*) [ -f "$d/node" ] && [ -x "$d/node" ] && { node=$d/node; break; } ;; esac
+  done
+  set +f
+  IFS=$old
+  [ -n "$node" ] || { echo 'kermach: команда работает только в терминале Kermach. Этот терминал открыт не в Kermach или до обновления — откройте новую вкладку.' >&2; exit 2; }
+  exec "$node" "$dir/../dist/bin/kermach.cjs" "$@"
 fi
 ELECTRON_RUN_AS_NODE=1 exec "$KERMACH_NODE" "$dir/../dist/bin/kermach.cjs" "$@"

@@ -11,9 +11,14 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const { trustFolders } = require('../trusted.cjs');
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const guard = require('../guard.cjs');
+// The person's answers about the folders are read here, not on this computer.
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-project-key-data-'));
+process.env.KERMACH_PIPE = guard.mintPipe('test');
+process.env.KERMACH_DATA = DATA;
 const board = require('../../plugins/roadmap/board.js');
 const allow = require('../../plugins/roadmap/check-allow.js');
 const rule = require('../../plugins/roadmap/check-close.js');
@@ -34,7 +39,7 @@ const QUEUE = `kermach-check-${process.pid}-key`;
 const before = (p: string) => (WIN ? path.resolve(p).toLowerCase() : path.resolve(p));
 const sha = (s: string) => crypto.createHash('sha1').update(s).digest('hex');
 
-const dirs: string[] = [];
+const dirs = [DATA];
 beforeAll(() => {
   vi.stubEnv('KERMACH_CHECK_QUEUE', QUEUE);
 });
@@ -70,6 +75,7 @@ function start(ctx: TestContext, way: string) {
   const data = path.join(dir, 'data', 'plugins-data', 'roadmap');
   fs.mkdirSync(root, { recursive: true });
   fs.mkdirSync(data, { recursive: true });
+  for (const d of [DATA, path.join(dir, 'data')]) trustFolders(d, full);
   const other = WAYS[way]!(dir, full);
   if (!other) ctx.skip('this disk keeps no short names');
   fs.writeFileSync(path.join(full, 'check.cjs'), 'process.exit(0);\n');
@@ -139,6 +145,7 @@ function copyOf(p: ReturnType<typeof start>, way: string, branch = '') {
   const dir = path.join(p.dir, 'copies');
   const full = path.join(dir, 'a copy with a long name');
   git('worktree', 'add', '-q', ...(branch ? ['-b', branch] : ['--detach']), full);
+  for (const d of [DATA, path.join(p.dir, 'data')]) trustFolders(d, full);
   const other = WAYS[way]!(dir, full);
   expect(before(other)).not.toBe(before(full));
   return { full, other };
@@ -206,6 +213,7 @@ describe.each(Object.keys(WAYS))('the project is opened by %s', { timeout: 60000
     git('commit', '-qm', 'one');
     const copy = path.join(p.dir, 'copy');
     git('worktree', 'add', '-q', copy);
+    trustFolders(path.join(p.dir, 'data'), copy);
     yes(p.data, p.other);
     const r = p.cli(copy, ['close', 't1', '--done', 'there', '--no-file', 'none', '--tested', 'настоящая']);
     expect([r.code, r.out]).toEqual([0, expect.any(String)]);

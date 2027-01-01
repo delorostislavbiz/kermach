@@ -14,6 +14,7 @@ const common = require('./browser-common.cjs');
 const { prompted } = require('./shell-answer.cjs');
 const { app, webContents, DATA, PROJECT, check, info, sleep, until, settled, opened, openWindow, run } = common;
 const guard = require('../guard.cjs');
+const { trustFolders } = require('../trusted.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const WIN = process.platform === 'win32';
@@ -750,6 +751,8 @@ const steps = async (p, d) => {
   // --- B8: "Shared login with other projects", between the windows of two projects.
   await guestNow.executeJavaScript("document.cookie = 'login=first; max-age=3600; path=/'; 0");
   fs.mkdirSync(SECOND, { recursive: true });
+  // Its window would open with the question about the folder (trust-next.cjs).
+  trustFolders(DATA, SECOND);
   // The second project is opened as a second start of the program opens one: by its own request to the first.
   const channel = require(path.join(ROOT, 'dist', 'main', 'single-instance.js')).channelPath(DATA);
   await new Promise((resolve, reject) => {

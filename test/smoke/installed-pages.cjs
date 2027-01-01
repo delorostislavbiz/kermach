@@ -36,6 +36,8 @@ const PROJECT = path.resolve(arg('--project'));
 const ROOT = arg('--root') ? path.resolve(arg('--root')) : '';
 const TIMEOUT = Number(arg('--timeout', '120000'));
 guard.assertIsolated({ pipe: PIPE, data: DATA }, 'installed-pages');
+// No tab starts in a folder the person has not answered for (D-106).
+require('../trusted.cjs').trustFolders(DATA, PROJECT);
 
 const PAGE = {
   project: 'kermach-app://app/renderer/dist/project.html',

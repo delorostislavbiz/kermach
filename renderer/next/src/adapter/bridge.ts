@@ -3,6 +3,7 @@
 // as the preload is. Tests and the workbench give a fake bridge instead (fake.ts).
 import { Context, Layer } from 'effect';
 import type { KermachBridge } from '../../../../contract/bridge.ts';
+import { claim } from './call.ts';
 
 declare global {
   interface Window {
@@ -12,6 +13,9 @@ declare global {
 
 /** The page's bridge: `window.kermach` in a window of the program, a fake in tests and the workbench. */
 export class Bridge extends Context.Service<Bridge, KermachBridge>()('kermach/Bridge') {
-  /** Reads window.kermach once. */
-  static readonly layer = Layer.sync(Bridge, () => window.kermach);
+  /** Reads window.kermach once, and takes from it what only the page may call. */
+  static readonly layer = Layer.sync(Bridge, () => {
+    claim(window.kermach);
+    return window.kermach;
+  });
 }

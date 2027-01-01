@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const request = require('./request');
+const own = require('../roadmap/own-files.js');
 
 const DIR = path.join('.kermach', 'batch');
 /** Server package limits (the batch-processing documentation, "Batch limitations"); the bytes leave a margin for the request wrapper. */
@@ -233,10 +234,12 @@ function collect(dir, src) {
   }
   for (const rel of files) {
     const abs = path.resolve(dir, rel);
-    const back = path.relative(dir, abs);
-    if (back.startsWith('..') || path.isAbsolute(back)) throw new Error(`файл ${rel} вне папки проекта`);
+    const away = () => new Error(`файл ${rel} вне папки проекта`);
+    if (own.outside(path.relative(dir, abs))) throw away();
     let st;
-    try { st = fs.statSync(abs); } catch { skipped.push({ file: rel, why: 'нет файла' }); continue; }
+    let here;
+    try { st = fs.statSync(abs); here = own.inside(dir, abs); } catch { skipped.push({ file: rel, why: 'нет файла' }); continue; }
+    if (!here) throw away();
     if (!st.isFile()) { skipped.push({ file: rel, why: 'не файл' }); continue; }
     if (st.size > FILE_MAX) { skipped.push({ file: rel, why: `больше ${FILE_MAX / 1024} КБ` }); continue; }
     const text = fs.readFileSync(abs, 'utf8');
@@ -405,16 +408,22 @@ function estimate(dir, o) {
     inTokens: inTok, worstInTokens: inWorst + instrWorst, fetchTokens: fetchTok, maxTokens, effort, typical: r8(typical), worst: r8(worst), priced: !!p, model, threshold, needConfirm: !!token, token, skipped, names: pieces.map((x) => x.name) };
 }
 
-/** Append .kermach/batch/ to the project's .gitignore if the project is under git and the line is missing. @param {string} dir */
+/** Append .kermach/batch/ to the project's .gitignore if the project is under git and the line is missing; where that is a link, the folder gets one of its own. @param {string} dir */
 function ignore(dir) {
   const gi = path.join(dir, '.gitignore');
   const hasGit = fs.existsSync(path.join(dir, '.git'));
-  let text = '';
-  try { text = fs.readFileSync(gi, 'utf8'); } catch { if (!hasGit) return false; }
-  const lines = text.split(/\r?\n/).map((s) => s.trim());
-  if (lines.some((l) => /^\/?\.kermach(\/batch)?\/?\*{0,2}$/.test(l))) return false;
-  const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  fs.writeFileSync(gi, `${text}${text && !/\n$/.test(text) ? eol : ''}# Пачки Kermach: в результатах бывает текст исходных файлов${eol}.kermach/batch/${eol}`);
+  const named = (/** @type {string} */ text) => text.split(/\r?\n/).some((l) => /^\/?\.kermach(\/batch)?\/?\*{0,2}$/.test(l.trim()));
+  try { if (named(fs.readFileSync(gi, 'utf8'))) return false; } catch { if (!hasGit) return false; }
+  try {
+    own.change(dir, '.gitignore', (was) => {
+      const text = was || '';
+      const eol = text.includes('\r\n') ? '\r\n' : '\n';
+      return named(text) ? was : `${text}${text && !/\n$/.test(text) ? eol : ''}# Пачки Kermach: в результатах бывает текст исходных файлов${eol}.kermach/batch/${eol}`;
+    });
+  } catch (e) {
+    if (!own.isAway(e)) throw e;
+    own.unkept(dir, DIR, 'в результатах пачек бывает текст исходных файлов');
+  }
   return true;
 }
 
@@ -468,10 +477,9 @@ async function send(dir, dataDir, o, env = {}) {
   const key = env.key || await request.apiKey(dataDir);
   /** @type {Part[]} */
   const parts = [];
-  const pd = packDir(dir, id);
-  fs.mkdirSync(path.join(pd, 'results'), { recursive: true });
+  own.folder(dir, path.join(DIR, id, 'results'));
   ignore(dir);
-  fs.writeFileSync(path.join(pd, 'requests.jsonl'), `${reqs.map((r) => JSON.stringify(r)).join('\n')}\n`);
+  own.write(dir, path.join(DIR, id, 'requests.jsonl'), `${reqs.map((r) => JSON.stringify(r)).join('\n')}\n`);
   /** @type {Item[]} */
   const items = reqs.map((r, i) => ({ cid: r.custom_id, name: (pieces[i] && pieces[i].name) || r.custom_id, ...(pieces[i] && pieces[i].file ? { file: pieces[i].file } : {}), state: 'ждёт' }));
   /** @type {Pack} */
@@ -555,7 +563,7 @@ function take(dir, pack, row) {
         : it.thinkOnly ? `\n\n> ${THINK_ONLY}${think ? ` (размышления — ${think} из ${pack.maxTokens || think} токенов)` : ''}.\n`
           : it.state === 'обрезан' ? '\n\n> Ответ обрезан: кончился max_tokens. «Повторить обрезанные» отправит их с вдвое большим лимитом.\n' : '';
     it.out = outName(it, i);
-    fs.writeFileSync(path.join(packDir(dir, pack.id), 'results', it.out), `${text}\n${note}`);
+    own.write(dir, path.join(DIR, pack.id, 'results', it.out), `${text}\n${note}`);
   } else if (r.type === 'errored') {
     it.state = 'ошибка';
     it.error = String((r.error && r.error.error && r.error.error.message) || (r.error && r.error.message) || (r.error && r.error.type) || 'нет текста').slice(0, 300);
@@ -592,8 +600,7 @@ function writeSummary(dir, p) {
   const thinkN = cut.filter((it) => it.thinkOnly).length;
   if (thinkN) lines.push('', `${THINK_ONLY}: ${thinkN} из ${cut.length} обрезанных без единой строки текста (max_tokens ${p.maxTokens}${p.effort ? `, усилие ${p.effort}` : ''}).`);
   if (cut.length) lines.push('', `Обрезаны: ${cut.length}. «Повторить обрезанные» в окне или kermach batch again ${p.id} truncated [--max-tokens N] [--effort low] — по умолчанию лимит вдвое больше.`);
-  fs.mkdirSync(packDir(dir, p.id), { recursive: true });
-  fs.writeFileSync(path.join(packDir(dir, p.id), 'итог.md'), `${lines.join('\n')}\n`);
+  own.write(dir, path.join(DIR, p.id, 'итог.md'), `${lines.join('\n')}\n`);
 }
 
 /** Whether this batch already has a spending line (a break between writing the line and the list). @param {string} file @param {number} from @param {(r: any) => boolean} same */
@@ -706,8 +713,7 @@ async function pollOpen(dir, dataDir, o, out, isOpen) {
         if (!part.results_url) throw new Error(`пакет ${part.batch} закончен, но адреса результатов нет`);
         const text = String(await request.call(key, 'GET', part.results_url, undefined, true));
         const rows = text.split('\n').filter((l) => l.trim());
-        fs.mkdirSync(path.join(packDir(dir, p.id), 'results'), { recursive: true });
-        fs.appendFileSync(path.join(packDir(dir, p.id), 'results.jsonl'), rows.map((l) => `${l}\n`).join(''));
+        own.append(dir, path.join(DIR, p.id, 'results.jsonl'), rows.map((l) => `${l}\n`).join(''));
         for (const l of rows) { try { take(dir, p, JSON.parse(l)); } catch (e) { out.errors.push(`${p.id}: строка результата не разобрана — ${e instanceof Error ? e.message : e}`); } }
         part.fetched = true;
       } catch (e) {
@@ -887,5 +893,5 @@ function summary(dir, id) {
   try { return fs.readFileSync(path.join(packDir(dir, id), 'итог.md'), 'utf8'); } catch { return ''; }
 }
 
-module.exports = { skipWhy, DIR, LIMIT_COUNT, LIMIT_BYTES, KEEP_DAYS, THRESHOLD_DEF, MODEL_DEF, MAX_TOKENS_DEF, EFFORTS, EFFORT_DEF, AGAIN_MAX, THINK_ONLY, effortOf, tokensOf, FETCH_MAX_USES, FETCH_MAX_TOKENS, SEARCH_USD, projectKey, listFile, load, expand, maskRe, collect, build, split,
-  rates, priceOf, estimate, ignore, send, poll, cancel, again, remove, view, summary, counts };
+module.exports = { skipWhy, ignore, DIR, LIMIT_COUNT, LIMIT_BYTES, KEEP_DAYS, THRESHOLD_DEF, MODEL_DEF, MAX_TOKENS_DEF, EFFORTS, EFFORT_DEF, AGAIN_MAX, THINK_ONLY, effortOf, tokensOf, FETCH_MAX_USES, FETCH_MAX_TOKENS, SEARCH_USD, projectKey, listFile, load, expand, maskRe, collect, build, split,
+  rates, priceOf, estimate, ignore, send, poll, cancel, again, remove, view, summary, writeSummary, counts };

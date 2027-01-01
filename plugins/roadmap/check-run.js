@@ -36,7 +36,7 @@ const HELD = 77;
 const STOPPED = new Error('stopped');
 
 /**
- * @typedef {{ st: 'passed' | 'failed' | 'notStarted' | 'timeout', code: number, out: string, why: '' | 'program' | 'refused' | 'stopped' | 'lost' | 'helper' | 'fail', what: string, ms: number }} Result
+ * @typedef {{ st: 'passed' | 'failed' | 'notStarted' | 'timeout', code: number, out: string, why: '' | 'program' | 'refused' | 'stopped' | 'lost' | 'helper' | 'fail', what: string, ms: number, untrusted?: import('../../main/find-program').Untrusted }} Result
  * @typedef {{ cmd: string, cwd: string, ms?: number, heavy?: boolean, flag?: string | string[], pollMs?: number, may?: () => string | Promise<string>, signal?: AbortSignal,
  *   onWait?: (what: 'turn' | 'load') => void, done?: (r: Result) => Promise<unknown>, turn?: string, helper?: string }} Opt
  */
@@ -348,6 +348,9 @@ async function start(o, name) {
   /** @type {{ end: () => Promise<boolean> } | null} */
   let tree = null;
   for (let left = HELPER_TRIES; ; ) {
+    // The answer may be taken back while the start is prepared, or while the last helper was awaited.
+    const no = runTrust().refusedNow(o.cwd);
+    if (no) return untrusted(no);
     try {
       if (!fs.statSync(o.cwd).isDirectory()) return fail(o.cwd);
       c = open();
@@ -363,6 +366,9 @@ async function start(o, name) {
     if (!--left) return none('helper', 'powershell');
   }
   const { root, go, exit, closed } = c;
+  // The command has not started yet: it stands at its first line.
+  const late = WIN ? runTrust().refusedNow(o.cwd) : null;
+  if (late) { await tree.end(); return untrusted(late); }
   const t0 = Date.now();
   if (go) go.end('go\r\n');
   /** @type {NodeJS.Timeout | undefined} */
@@ -380,9 +386,9 @@ async function start(o, name) {
   const took = Date.now() - t0;
   const held = await tree.end();
   // What is left in the streams comes at once: nobody writes to them any more.
-  const late = new AbortController();
-  await Promise.race([closed, sleep(2000, late.signal).catch(() => {})]);
-  late.abort();
+  const rest = new AbortController();
+  await Promise.race([closed, sleep(2000, rest.signal).catch(() => {})]);
+  rest.abort();
   for (const s of [root.stdout, root.stderr]) if (s) s.destroy();
   const out = await said.text(checkText.consolePage);
   if (end === 'stopped') return { ...none('stopped'), out, ms: took };
@@ -396,9 +402,14 @@ async function start(o, name) {
 
 /** @param {'refused' | 'stopped' | 'lost' | 'helper' | 'fail'} why @param {string} [what] @returns {Result} */
 const none = (why, what = '') => ({ st: 'notStarted', code: -1, out: '', why, what, ms: 0 });
+/** The folder is not trusted: the caller writes nothing about the check and throws this error on, it has the words for the person. @param {import('../../main/find-program').Untrusted} no @returns {Result} */
+const untrusted = (no) => ({ ...none('refused'), untrusted: no });
+/** Loaded with the first check. @returns {typeof import('../../main/run-trust')} */
+const runTrust = () => require('../../dist/main/run-trust');
 
 /**
  * Runs the check when its turn comes. A heavy one also waits while the file flag is there, and looks again when it has its turn.
+ * In a folder that is not trusted nothing is started: it is asked when the turn has come, since it may have waited for hours, and once more at the start.
  * may() is asked right before the start: a reason not to run, or ''. done() gets the result before the next one in the queue has its turn,
  * so that it finds what was written about it. onWait() says once what is waited for. An error is an outcome too.
  * @param {Opt} o @returns {Promise<Result>}
@@ -414,10 +425,13 @@ async function run(o) {
       const free = process.env[TURN_ENV] === name ? null : await place(name, () => waits('turn'), o.signal);
       try {
         if (held()) continue;
+        const closed = await runTrust().refused(o.cwd);
+        if (closed) return untrusted(closed);
+        if (o.signal && o.signal.aborted) return none('stopped');
         const no = o.may ? await o.may() : '';
         if (no) return none('refused', no);
         const r = await start(o, name);
-        if (o.done) await o.done(r);
+        if (o.done && !r.untrusted) await o.done(r);
         return r;
       } finally { if (free) await free(); }
     }

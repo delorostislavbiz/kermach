@@ -35,6 +35,7 @@ const PHASES = [
   { name: 'upgrade', after: 'seed' },
   { name: 'windows' },
   { name: 'plugin-pages' },
+  { name: 'trust' },
 ];
 
 /**

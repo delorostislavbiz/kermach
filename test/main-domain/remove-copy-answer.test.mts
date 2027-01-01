@@ -7,12 +7,14 @@
 import '../unit/test-names.ts';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { fromProjectsWindow, misfit, serveProjectsWindow } from './projects-window-harness.ts';
 import { removeFolder } from '../remove-folder.ts';
 
+const { trustFolders } = createRequire(import.meta.url)('../trusted.cjs');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-remove-copy-'));
 const MAIN = path.join(root, 'alpha');
 // A copy is a folder in "<project>-копии" whose .git is a file (main/projects-window.ts isCopyDir).
@@ -29,6 +31,7 @@ let stand: Awaited<ReturnType<typeof serveProjectsWindow>>;
 beforeAll(async () => {
   fs.mkdirSync(MAIN, { recursive: true });
   git(MAIN, 'init', '-q', '-b', 'main');
+  trustFolders(process.env.KERMACH_DATA, MAIN);
   fs.writeFileSync(path.join(MAIN, 'a.txt'), 'a\n');
   git(MAIN, 'add', 'a.txt');
   git(MAIN, 'commit', '-q', '-m', 'a');
@@ -46,6 +49,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  fs.rmSync(String(process.env.KERMACH_DATA), { recursive: true, force: true });
   try {
     git(MAIN, 'worktree', 'remove', '--force', COPY);
   } catch {

@@ -12,6 +12,7 @@ import { afterAll, describe, expect, it, vi } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
+const { trustFolders } = require('../trusted.cjs');
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 
@@ -25,6 +26,9 @@ fs.writeFileSync(
 );
 process.env.GIT_CONFIG_GLOBAL = path.join(work, 'gitconfig');
 process.env.GIT_CONFIG_NOSYSTEM = '1';
+// The person's answers about the folders are read here, not on this computer.
+process.env.KERMACH_PIPE = guard.mintPipe('test');
+process.env.KERMACH_DATA = path.join(work, 'data');
 // A UTF-8 locale, as on Linux, macOS and the runners of GitHub: git converts the messages by it even with --encoding=none.
 process.env.LC_ALL = 'en_US.UTF-8';
 
@@ -83,6 +87,7 @@ function newProject(committed: Files = {}, files: Files = {}) {
   }
   const dir = path.join(work, `p${++count}`);
   fs.cpSync(sample, dir, { recursive: true });
+  trustFolders(process.env.KERMACH_DATA, dir);
   put(dir, files);
   return dir;
 }
@@ -92,6 +97,7 @@ function linked(committed: Files, files: Files = {}) {
   const main = newProject({}, { '.env': 'PORT=3\n' });
   const project = `${main}-linked`;
   git(main, 'worktree', 'add', '-q', '-b', 'feature', project);
+  trustFolders(process.env.KERMACH_DATA, project);
   put(project, { 'own.txt': 'feature\n', ...committed });
   commit(project, 'feature');
   put(project, files);
@@ -1501,8 +1507,8 @@ describe('the questions to git when a copy is removed', { timeout: 120000 }, () 
           const where = path.basename(options.cwd);
           return `${where === copy.name ? 'copy' : where}: ${args.join(' ')}`;
         });
-        // Every call of git says this first (D-105).
-        const pre = '-c core.fsmonitor=false';
+        // Every call of git says this first (D-105, D-106).
+        const pre = '-c core.fsmonitor=false -c safe.bareRepository=explicit';
         const status = `copy: ${pre} -c core.quotePath=false status --porcelain --ignored`;
         const common = `copy: ${pre} rev-parse --path-format=absolute --git-common-dir`;
         expect(said).toEqual([

@@ -18,6 +18,9 @@ const SYSTEM32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 export const TASKKILL = path.join(SYSTEM32, 'taskkill.exe');
 /** powershell.exe by full path (t802, D-031): the program's PATH may be trimmed, and a short name runs whatever file of that name the PATH finds first. */
 export const POWERSHELL = path.join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+/** What shows a text to the person, by its full path: Windows looks for a short name in the folder the program was started from first. */
+export const TEXT_VIEW: readonly [string, ...string[]] =
+  process.platform === 'darwin' ? ['/usr/bin/open', '-t'] : [path.join(SYSTEM32, 'notepad.exe')];
 /** The bound of one taskkill, as before (t480 b): a hung taskkill must not hold the stop of a poll or the exit. */
 export const TASKKILL_MS = 10000;
 
