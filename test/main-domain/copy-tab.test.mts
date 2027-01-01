@@ -14,9 +14,13 @@ import { afterAll, beforeEach, describe, expect, it } from 'vite-plus/test';
 import './projects-window-harness.ts';
 
 const require = createRequire(import.meta.url);
+const { trustFolders } = require('../trusted.cjs');
 // The real path: a temporary folder of Windows may come in the short spelling, and git records the long one.
 const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-copy-tab-')));
-afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
+afterAll(() => {
+  for (const d of [work, String(process.env.KERMACH_DATA)])
+    fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+});
 fs.writeFileSync(
   path.join(work, 'gitconfig'),
   '[user]\n\tname = t\n\temail = t@t\n[core]\n\tautocrlf = false\n[init]\n\tdefaultBranch = main\n',
@@ -49,6 +53,7 @@ function newProject(): Project {
   fs.writeFileSync(path.join(dir, 'a.js'), 'a\n');
   fs.writeFileSync(path.join(dir, '.kermach', 'roadmap', 'passport.md'), '# P\n');
   git(dir, 'init', '-q');
+  trustFolders(process.env.KERMACH_DATA, dir);
   git(dir, 'add', '-A');
   git(dir, 'commit', '-qm', 'one');
   return { id: projects.projectId(dir), path: dir };
@@ -158,6 +163,7 @@ describe('the tab of a card in a copy of the project', { timeout: 60000 }, () =>
     const main = newProject();
     const dir = path.join(work, `linked${++count}`);
     git(main.path, 'worktree', 'add', '-q', '-b', `b${count}`, dir);
+    trustFolders(process.env.KERMACH_DATA, dir);
     const p = { id: projects.projectId(dir), path: dir };
     const ofMain = await newCopy(main);
     const own = await newCopy(p, 't2');

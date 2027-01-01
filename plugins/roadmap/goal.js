@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const { isDeepStrictEqual } = require('util');
 const board = require('./board.js');
+const own = require('./own-files.js');
 const { atDash } = require('./head-keys.js');
 
 const NAME_RE = /^g(\d{1,6})\.md$/;
@@ -892,7 +893,7 @@ function create(project, data) {
       // Only under the lock: before it a neighbor may be halfway through its file. Anew each time: a goal made meanwhile is in force now.
       mayAct(read(project));
       const id = nextId('g', Math.max(0, ...files(project, dir, lang).byNum.keys()), lang);
-      try { fs.writeFileSync(path.join(dir, `${id}.md`), made(id), { encoding: 'utf8', flag: 'wx' }); return id; } catch (e) {
+      try { own.create(...own.placeOf(path.join(dir, `${id}.md`)), made(id)); return id; } catch (e) {
         if (!e || /** @type {any} */ (e).code !== 'EEXIST' || i >= 19) throw e;
       }
     }

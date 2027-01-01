@@ -703,9 +703,9 @@ function register(c) {
     const kind = openRules.how(f, fs.statSync(f), mac);
     if (kind === 'program') { log(`вложение-программа не запущено: ${f}`); return { error: i18n.t('link.program', 'not launching a program: {t}', { t: path.basename(f) }) }; }
     if (kind === 'text') {
-      // Notepad by its full path, with the path as one argument and no shell: the file name will not become a command.
-      const cp = require('child_process');
-      const child = mac ? cp.spawn('open', ['-t', f], { stdio: 'ignore' }) : cp.spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'notepad.exe'), [f], { stdio: 'ignore' });
+      // The path is one argument without a shell: the file name will not become a command.
+      const [viewer, ...pre] = require('../../dist/main/processes').TEXT_VIEW;
+      const child = require('child_process').spawn(viewer, [...pre, f], { stdio: 'ignore' });
       child.on('error', (err) => log(`текстовый редактор не запустился: ${err}`));
       child.unref();
       return { ok: true, text: true };

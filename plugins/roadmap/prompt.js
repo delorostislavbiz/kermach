@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const board = require('./board');
+const own = require('./own-files');
 const size = require('./size');
 const { likeTask } = require('./find');
 
@@ -902,9 +903,11 @@ function ixReady(file, slot, head, ix, buf) {
   if (MAP_IX.get(file) !== slot) return;
   slot.ready = { head, ix, buf: head && buf && mapKeep(file, buf.length) ? buf : null };
   if (!head) return;
-  const tmp = `${ixFile(file)}.${process.pid}.tmp`;
+  // The map is read as .kermach/codemap/map.jsonl of the project: behind a link nothing is written beside it.
+  try { own.stays(...own.placeOf(ixFile(file))); } catch { return; }
+  const tmp = `${ixFile(file)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   const text = JSON.stringify({ ix: 1, key: slot.key, head, files: ix.map((x) => [x.file, x.start, x.len]) });
-  fs.writeFile(tmp, text, (err) => {
+  fs.writeFile(tmp, text, { flag: 'wx' }, (err) => {
     if (err) { fs.rm(tmp, { force: true }, () => {}); return; }
     fs.rename(tmp, ixFile(file), (e) => { if (e) fs.rm(tmp, { force: true }, () => {}); });
   });

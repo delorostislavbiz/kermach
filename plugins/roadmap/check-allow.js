@@ -61,11 +61,12 @@ const CARD_KEYS = new Set(['--agent', '--card']);
 
 /** The answers of this module with a code: the window has the words for them. */
 class CheckError extends Error {
-  /** @param {string} code @param {string} [what] */
-  constructor(code, what = '') {
+  /** @param {string} code @param {string} [what] @param {boolean} [held] another program holds the file: it is whole and will be read later */
+  constructor(code, what = '', held = false) {
     super(what ? `${code}: ${what}` : code);
     this.code = code;
     this.what = what;
+    this.held = held;
   }
 }
 
@@ -73,7 +74,7 @@ class CheckError extends Error {
  * @typedef {{ project: string, allow: { pattern: string, at: string }[], lines: Record<string, string> }} Store
  * @typedef {{ id: string, check_run?: string, words?: boolean }} Card words: the command is not of the key check_run, see ofJob
  * @typedef {'none' | 'new' | 'ok' | 'changed' | 'bad' | 'broken'} St
- * @typedef {{ st: St, line: string, was?: string, why?: string, what?: string, pattern: string, later?: boolean, absent?: string }} Verdict
+ * @typedef {{ st: St, line: string, was?: string, why?: string, what?: string, pattern: string, later?: boolean, absent?: string, held?: boolean }} Verdict
  */
 
 /** @param {string} dataDir @param {string} project */
@@ -94,17 +95,34 @@ function seen(s, card) {
   return { line, was: was === undefined || (card.words && !was) ? line : was };
 }
 
+/** Another program holds the file. @param {unknown} e */
+const isHeld = (e) => ['EPERM', 'EBUSY', 'EACCES'].includes(String(/** @type {any} */ (e).code));
+/** Does this with a file, a few times more if an antivirus or an indexer holds it for a moment. @template T @param {() => T} fn @param {number} [more] @returns {T} */
+function patiently(fn, more = 4) {
+  for (let i = 0; ; i++) {
+    try { return fn(); } catch (e) {
+      if (i >= more || !isHeld(e)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+}
+
+/** Files that were held through all the tries: the window stands still during a wait, so they are tried without one until they can be read. @type {Set<string>} */
+const stuck = new Set();
 /** What one file keeps; null if there is no file. @param {string} file @param {string} [key] the project it must be of @returns {(Store & { mtime: number }) | null} */
 function readFile(file, key) {
   let text, mtime;
+  const more = stuck.has(file) ? 0 : undefined;
   try {
-    const st = fs.statSync(file);
+    const st = patiently(() => fs.statSync(file), more);
     if (st.size > FILE_MAX) throw new Error(`more than ${FILE_MAX} bytes`);
     mtime = st.mtimeMs;
-    text = fs.readFileSync(file, 'utf8');
+    text = patiently(() => fs.readFileSync(file, 'utf8'), more);
+    stuck.delete(file);
   } catch (e) {
+    if (isHeld(e)) stuck.add(file); else stuck.delete(file);
     if (/** @type {any} */ (e).code === 'ENOENT') return null;
-    throw new CheckError('broken', `${file}: ${/** @type {any} */ (e).message}`);
+    throw new CheckError('broken', `${file}: ${/** @type {any} */ (e).message}`, isHeld(e));
   }
   let s;
   try { s = JSON.parse(text); } catch { throw new CheckError('broken', file); }
@@ -127,19 +145,27 @@ function read(dataDir, project) {
   return out;
 }
 
+/**
+ * What is kept, read when it is first asked for and then not again, and so is the failure to read it: for one look at a whole board.
+ * What starts a command reads anew. @param {string} dataDir @param {string} project @returns {() => Store}
+ */
+function once(dataDir, project) {
+  /** @type {{ s?: Store, e?: unknown } | undefined} */
+  let got;
+  return () => {
+    if (!got) try { got = { s: read(dataDir, project) }; } catch (e) { got = { e }; }
+    if (got.s) return got.s;
+    throw got.e;
+  };
+}
+
 /** A whole text in place of a file of the data folder. @param {string} file @param {string} text */
 function replace(file, text) {
   const tmp = `${file}.${process.pid}.tmp`;
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(tmp, text, 'utf8');
-    for (let i = 0; ; i++) {
-      try { fs.renameSync(tmp, file); return; } catch (e) {
-        // An antivirus or an indexer holds the file for a moment.
-        if (i >= 4 || !['EPERM', 'EBUSY', 'EACCES'].includes(String(/** @type {any} */ (e).code))) throw e;
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-      }
-    }
+    patiently(() => fs.renameSync(tmp, file));
   } catch (e) {
     try { fs.unlinkSync(tmp); } catch { /* it was not made */ }
     throw new CheckError('unsaved', `${file}: ${/** @type {any} */ (e).message}`);
@@ -292,16 +318,17 @@ function suggest(project, id, ws) {
 /**
  * Whether the check command of this card may be run now: only when st is "ok". The card is given as it is on the disk now.
  * none: there is no command; new: it is not approved; changed: it is not the one that was kept under this number (was);
- * bad: such a command is never run (why, what); broken: the approvals cannot be read (what).
+ * bad: such a command is never run (why, what); broken: the approvals cannot be read (what, also with none), held: only as long as another program holds their file.
  * later: it is new only because a file it names (absent) is not there yet.
- * @param {string} dataDir @param {string} project @param {Card} card @param {string} [root] where its files lie, if in a copy of the project @returns {Verdict}
+ * @param {string} dataDir @param {string} project @param {Card} card @param {string} [root] where its files lie, if in a copy of the project @param {() => Store} [kept] from once(), of a caller that asks about many cards @returns {Verdict}
  */
-function verdict(dataDir, project, card, root = project) {
+function verdict(dataDir, project, card, root = project, kept = once(dataDir, project)) {
   /** @type {Store} */
   let s;
-  try { s = read(dataDir, project); } catch (e) {
+  try { s = kept(); } catch (e) {
     const line = lineOf(card);
-    return line ? { st: 'broken', line, what: /** @type {CheckError} */ (e).what, pattern: '' } : { st: 'none', line, pattern: '' };
+    const { what, held } = /** @type {CheckError} */ (e);
+    return { st: line ? 'broken' : 'none', line, what, pattern: '', ...(held ? { held } : {}) };
   }
   const { line, was } = seen(s, card);
   const changed = was === line ? null : { st: /** @type {const} */ ('changed'), was };
@@ -319,9 +346,9 @@ function verdict(dataDir, project, card, root = project) {
   return { st: 'new', line, pattern: suggest(root, card.id, ws), ...(later ? { later: true, absent: absentFile(root, card.id, ws, patternWords(later.pattern)) } : {}), ...changed };
 }
 
-/** The command of the card, or that it has none, is kept from the start of its agent. @param {string} dataDir @param {string} project @param {string} id */
-function keeps(dataDir, project, id) {
-  try { return Object.hasOwn(read(dataDir, project).lines, id); } catch { return false; }
+/** The command of the card, or that it has none, is kept from the start of its agent. @param {string} dataDir @param {string} project @param {string} id @param {() => Store} [kept] as in verdict() */
+function keeps(dataDir, project, id, kept = once(dataDir, project)) {
+  try { return Object.hasOwn(kept().lines, id); } catch { return false; }
 }
 
 /**
@@ -401,4 +428,4 @@ function remember(dataDir, project, cards) {
   };
 }
 
-module.exports = { verdict, keeps, ofJob, approve, rewritten, forget, remember, projectKey: projectKey.keyOf, replace, CheckError };
+module.exports = { patiently, once, verdict, keeps, ofJob, approve, rewritten, forget, remember, projectKey: projectKey.keyOf, replace, CheckError };

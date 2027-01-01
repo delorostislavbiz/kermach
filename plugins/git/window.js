@@ -968,11 +968,12 @@ function gitSetup(host) {
     if (!open) { panel.replaceChildren(); return; }
     let e;
     if (bad) e = errRow(bad, true);
-    else if (last && seen) e = errRow(I18n.t('git.neProchitan', 'Git state could not be read'), true);
+    else if (last && seen && !last.untrusted) e = errRow(I18n.t('git.neProchitan', 'Git state could not be read'), true);
     else {
       e = document.createElement('div');
       e.className = 'gempty';
-      e.textContent = last ? I18n.t('git.netGit', 'There is no git in this folder') : I18n.t('git.multiReading', 'Reading changes…');
+      e.textContent = last && last.untrusted ? I18n.t('git.untrusted', 'This folder is not trusted, so Kermach does not start git in it')
+        : last ? I18n.t('git.netGit', 'There is no git in this folder') : I18n.t('git.multiReading', 'Reading changes…');
     }
     const b = document.createElement('div');
     b.className = 'gbody';
@@ -1273,7 +1274,8 @@ function gitSetup(host) {
   }
 
   load();
-  const timer = setInterval(() => { if (Date.now() - loadAt >= (last && last.unread ? GIT_UNREAD_MS : open ? GIT_OPEN_MS : GIT_IDLE_MS)) load(); }, GIT_TICK_MS);
+  // Of a folder that is not trusted git is not asked, so the look is cheap: after the answer of the person the row comes at once.
+  const timer = setInterval(() => { if (Date.now() - loadAt >= (last && last.unread ? GIT_UNREAD_MS : last && last.untrusted ? GIT_TICK_MS : open ? GIT_OPEN_MS : GIT_IDLE_MS)) load(); }, GIT_TICK_MS);
   // When we return to the window, the counter is fresh at once, not after 30 s.
   const onFocus = () => { if (Date.now() - loadAt >= (last && last.unread ? GIT_UNREAD_MS : GIT_TICK_MS)) load(); };
   window.addEventListener('focus', onFocus);

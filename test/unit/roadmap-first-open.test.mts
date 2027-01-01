@@ -80,8 +80,7 @@ function job(id: string, head: Record<string, string>) {
 }
 
 /** The window of the project, with this data folder. */
-function opened(dataDir: string, log: string[]) {
-  let bag: any = {};
+function opened(dataDir: string, log: string[], bag: any = {}) {
   return fast.opened<any>(() =>
     require('../../plugins/roadmap/main.js')({
       id: 'roadmap',
@@ -156,6 +155,7 @@ it.each([
     copies.push(job(card('f1', 'в работе', { words: true }), { status, ...more }));
   }
   fast.gitCommitted(project, 'other');
+  fast.trust(project);
   const texts = () =>
     fs
       .globSync('t*.md', { cwd: root })
@@ -200,6 +200,33 @@ it.each([
   }
 });
 
+it('the folder of the analyses lies elsewhere: nothing is deleted there', { timeout: 60000 }, async () => {
+  const here = path.join(dir, 'grades');
+  project = path.join(here, 'shop');
+  root = path.join(project, '.kermach', 'roadmap');
+  fs.mkdirSync(root, { recursive: true });
+  phase('f1', 'идёт');
+  const other = path.join(here, 'other');
+  fs.mkdirSync(other);
+  const mine = path.join(other, 'grader-broken.json');
+  fs.writeFileSync(mine, 'mine');
+  fs.symlinkSync(other, path.join(project, '.kermach', 'grades'), 'junction');
+  fast.gitCommitted(project, 'main');
+  fast.trust(project);
+  const data = path.join(here, 'data', 'plugins-data', 'roadmap');
+  fs.mkdirSync(data, { recursive: true });
+  const log: string[] = [];
+  const window = await opened(data, log, { stall: { firstSec: 0.04 } });
+  try {
+    await window.ready;
+    const said = () => log.some((l) => l.includes('запись для приёмки не обновлена'));
+    await fast.until(() => said() || !fs.existsSync(mine));
+    expect(fs.readFileSync(mine, 'utf8')).toBe('mine');
+  } finally {
+    window.api.stop('test');
+  }
+});
+
 /** The same card as a colleague has left it. */
 const pulled = (id: string, status: string) => {
   const file = path.join(root, `${id}.md`);
@@ -238,6 +265,7 @@ it(
     card('f2', 'в очереди');
     const last = card('f3', 'в очереди', { words: true });
     fast.gitCommitted(project, 'other');
+    fast.trust(project);
     const mine = path.join(here, 'data', 'plugins-data', 'roadmap');
     fs.mkdirSync(mine, { recursive: true });
     const yes = (id: string, line: string) =>

@@ -4,11 +4,13 @@
 import '../unit/test-names.ts';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { fromProjectsWindow, misfit, serveProjectsWindow } from './projects-window-harness.ts';
 
+const { trustFolders } = createRequire(import.meta.url)('../trusted.cjs');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-copy-answer-'));
 // Git's settings of the machine (a global .gitignore) must not decide here.
 fs.writeFileSync(path.join(root, 'gitconfig'), '');
@@ -25,6 +27,7 @@ const project = (id: string, ignore: string, files = ['.env']) => {
   const dir = path.join(root, id);
   fs.mkdirSync(dir, { recursive: true });
   git(dir, 'init', '-q', '-b', 'main');
+  trustFolders(process.env.KERMACH_DATA, dir);
   fs.writeFileSync(path.join(dir, '.gitignore'), ignore);
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'a');
@@ -41,6 +44,7 @@ beforeAll(async () => {
   stand = await serveProjectsWindow({ dataDir: path.join(root, 'data'), projects });
 });
 afterAll(() => {
+  fs.rmSync(String(process.env.KERMACH_DATA), { recursive: true, force: true });
   try {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   } catch {

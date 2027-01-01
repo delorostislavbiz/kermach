@@ -50,6 +50,22 @@ export const Project = Schema.Struct({
 export const Group = Schema.Struct({ id: Schema.String, name: Schema.String });
 
 /**
+ * Whether a folder is trusted (main/folder-trust.ts Trust), for a window. `ask`: the number of the question to the person
+ * (main/trust-ask.ts), there when an answer can change the state and the window may show it. `project` and `top` are for the
+ * eyes of the person (main/shown-path.ts): what is not seen in a name is there by its code. `left`: the trust is taken back,
+ * and the tabs in the folder could not be stopped. `auto`: an automation may work in the folder until the person says "no".
+ */
+export const TrustView = Schema.Struct({
+  st: Schema.Literals(['yes', 'no', 'ask', 'broken']),
+  project: Schema.String,
+  top: Schema.String,
+  why: Schema.optionalKey(Schema.Literals(['damaged', 'offline', 'list', 'path'])),
+  ask: Schema.optionalKey(Schema.String),
+  left: Schema.optionalKey(Schema.Literal(true)),
+  auto: Schema.optionalKey(Schema.Literal(true)),
+});
+
+/**
  * A tab of a window (term:list, term:create), as main/terminals/tab-view.ts makes it. Main names every field, so one that
  * has no value is there as `undefined`; the baselines are JSON and lose it. `pid` is undefined without a live terminal.
  * `connecting`, `failed` and `notice` (why there is no terminal) only then.
@@ -91,6 +107,8 @@ export const Session = Schema.Struct({
   connecting: Schema.optionalKey(Schema.Boolean),
   failed: Schema.optionalKey(Schema.Boolean),
   notice: Schema.optionalKey(Schema.String),
+  /** The reason in short, for the row of the tab and its header; absent: `notice` is the reason there too. */
+  why: Schema.optionalKey(Schema.String),
 });
 
 /** The settings object (main/settings.js get): the keys the baselines show; the rest of the file passes as it is. */

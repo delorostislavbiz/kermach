@@ -7,12 +7,14 @@ import { Layer, Schema } from 'effect';
 import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import * as P from '../adapter/projects.ts';
+import { TrustAnswer, TrustOf, TrustView, type TrustState } from '../adapter/trust.ts';
 import { ColorIcon, LookChoice } from '../shared/color-icon.ts';
 import { Confirm } from '../shared/confirm.ts';
 import { Lang, translator, type Translator } from '../shared/i18n.ts';
 import { isNewLook, Look } from '../shared/look.ts';
 import { Menu, type MenuEntry } from '../shared/menu.ts';
 import { Rename } from '../shared/rename.ts';
+import { TrustDialog } from '../shared/trust-lazy.ts';
 import { NO_GROUP, ProjectValue, type Project } from './feed.ts';
 import { errorText } from './notice.ts';
 import { whoRuns } from './parts.ts';
@@ -23,6 +25,8 @@ const Facts = {
   canCopy: Schema.Boolean,
   isCopy: Schema.Boolean,
   history: Schema.NullOr(Schema.Struct({ git: Schema.Boolean })),
+  /** Whether it is trusted; null when an answer of the person changes nothing. */
+  trust: Schema.NullOr(TrustView),
 };
 const Stage = Schema.TaggedUnion({
   /** Main is asked or is at work: nothing is drawn. */
@@ -33,6 +37,9 @@ const Stage = Schema.TaggedUnion({
   NewGroup: {},
   Look: {},
   Bypass: {},
+  Trust: { trust: TrustView },
+  /** The trust is to be taken back. `changed`: the folder was another than the one shown before, and nothing was written. */
+  Distrust: { trust: TrustView, changed: Schema.Boolean },
   History: { git: Schema.Boolean },
   RemoveCopy: {},
   /** The copy `id` is made, and git sees settings files in it. */
@@ -47,6 +54,8 @@ const ProjectMenuMessage = UiSchema.TaggedEnum({
   KnowsCopy: { canCopy: Schema.Boolean },
   KnowsIsCopy: { isCopy: Schema.Boolean },
   KnowsHistory: { history: Facts.history },
+  KnowsTrust: { history: Facts.history, trust: Facts.trust },
+  Distrusted: { trust: TrustView },
   Chose: { id: Schema.NullOr(Schema.String) },
   ChoseGroup: { id: Schema.NullOr(Schema.String) },
   Named: { name: Schema.NullOr(Schema.String) },
@@ -98,12 +107,28 @@ const DIRTY_SHOWN = 20;
 const dirtyText = (files: readonly string[]): string =>
   files.slice(0, DIRTY_SHOWN).join('\n') + (files.length > DIRTY_SHOWN ? `\n… ${files.length - DIRTY_SHOWN}` : '');
 
+/** Under the question about taking the trust back: the folder, and what else is not started in it. */
+const distrustNote = ({ t }: Translator, { project }: TrustState, changed: boolean): string =>
+  [
+    ...(changed
+      ? [
+          t(
+            'trust.changed',
+            'The folder is not the same as when it was shown, so nothing was written. Look at it once more.',
+          ),
+        ]
+      : []),
+    project,
+    t('trust.offGit', 'Git, check commands and automations are not started in it either.'),
+    t('trust.offRuns', 'An automation or a checker that is already running works to its end.'),
+  ].join('\n');
+
 /** The items. Only the looks Kermach and Termius Dark have the captions of the groups (t2171). */
 const itemsOf = (
   { t }: Translator,
   captions: boolean,
   p: Project,
-  { canCopy, isCopy, history }: typeof Stage.cases.Menu.Type,
+  { canCopy, isCopy, history, trust }: typeof Stage.cases.Menu.Type,
 ): readonly MenuEntry[] => {
   const head = (text: string) => (captions ? [{ head: text }] : []);
   return [
@@ -120,6 +145,18 @@ const itemsOf = (
       label: t('projects.bypass', 'Claude without permission prompts'),
       icon: p.bypass ? 'check' : 'bolt',
     },
+    ...(trust
+      ? [
+          {
+            id: 'trust',
+            label:
+              trust.st === 'yes'
+                ? t('trust.menuOff', 'Stop trusting the folder…')
+                : t('trust.menuOn', 'Trust the folder…'),
+            icon: 'shield',
+          },
+        ]
+      : []),
     ...head(t('projects.menuGroup', 'Group')),
     // The text has the sign for the legacy page, which reads the same key; here the menu draws it.
     { id: 'move', label: t('projects.vGruppu', 'Move to group ▸').replace(/\s*▸$/, ''), icon: 'layers', sub: true },
@@ -194,7 +231,16 @@ const ProjectMenuView = Html.component({
           ),
         ),
       KnowsHistory: ({ history }) =>
-        show(Stage.cases.Menu.make({ canCopy: $.model.canCopy, isCopy: $.model.isCopy, history })),
+        $.run(
+          TrustOf.make({ payload: [p.id] }).pipe(
+            Command.match({
+              onSuccess: (trust) => Msg.KnowsTrust({ history, trust: trust.ask ? trust : null }),
+              onFailure: () => Msg.KnowsTrust({ history, trust: null }),
+            }),
+          ),
+        ),
+      KnowsTrust: ({ history, trust }) =>
+        show(Stage.cases.Menu.make({ canCopy: $.model.canCopy, isCopy: $.model.isCopy, history, trust })),
       Chose: ({ id }) => {
         const { stage } = $.model;
         switch (id) {
@@ -205,6 +251,15 @@ const ProjectMenuView = Html.component({
           case 'bypass':
             // The mode is dangerous, so turning it on is asked about. Open tabs do not change.
             return p.bypass ? update({ bypass: false }) : show(Stage.cases.Bypass.make({}));
+          case 'trust': {
+            const trust = stage._tag === 'Menu' ? stage.trust : null;
+            if (!trust) return closed;
+            return show(
+              trust.st === 'yes'
+                ? Stage.cases.Distrust.make({ trust, changed: false })
+                : Stage.cases.Trust.make({ trust }),
+            );
+          }
           case 'move':
             return show(Stage.cases.Groups.make({ groups: $.props.groups }));
           case 'newGroup':
@@ -257,6 +312,12 @@ const ProjectMenuView = Html.component({
               $.model.stage,
               {
                 Bypass: () => update({ bypass: true }),
+                Distrust: ({ trust }) =>
+                  waiting.run(
+                    TrustAnswer.make({ payload: [trust.ask ?? '', false] }).pipe(
+                      Command.match({ ...finished, onSuccess: (now) => Msg.Distrusted({ trust: now }) }),
+                    ),
+                  ),
                 History: () =>
                   waiting.run(P.ProjectEnableHistory.make({ payload: [p.id] }).pipe(Command.match(finished))),
                 RemoveCopy: () => waiting.run(removeCopy(p.id, false)),
@@ -266,6 +327,20 @@ const ProjectMenuView = Html.component({
               },
               () => $.model,
             ),
+      Distrusted: ({ trust }) =>
+        trust.st === 'yes' && trust.ask
+          ? show(Stage.cases.Distrust.make({ trust, changed: true }))
+          : trust.left
+            ? $.emit(
+                Say.Failed({
+                  text: translator($.reads.lang).t(
+                    'trust.left',
+                    'The folder is not trusted any more, but its tabs could not be stopped. Agents and terminals may still be working in them: close these tabs yourself.',
+                  ),
+                }),
+                Say.Closed(),
+              )
+            : closed,
       // As `kermach copy new` says it: the person reads about the files first, then the copy opens.
       Copied: ({ id, seen }) =>
         seen ? show(Stage.cases.Seen.make({ id, files: seen })) : $.emit(Say.Copied({ id }), Say.Closed()),
@@ -319,6 +394,23 @@ const ProjectMenuView = Html.component({
               'Claude edits files and runs commands without asking. Open tabs do not change.',
             ),
             ok: t('projects.bypassOk', 'Turn on'),
+            danger: true,
+          },
+          onEmit: answered,
+        }),
+      Trust: ({ trust }) =>
+        TrustDialog(h, { key: 'trust', props: { trust }, onEmit: { Closed: () => Msg.Finished() } }),
+      Distrust: ({ trust, changed }) =>
+        Confirm(h, {
+          key: `distrust ${trust.ask}`,
+          props: {
+            title: t('trust.offTitle', 'Stop trusting this folder?'),
+            text: t(
+              'trust.offText',
+              'The agents and terminals in its tabs stop now. The tabs and the conversations stay and start again when you trust the folder.',
+            ),
+            note: distrustNote(tr, trust, changed),
+            ok: t('trust.offYes', 'Stop trusting'),
             danger: true,
           },
           onEmit: answered,
@@ -422,6 +514,8 @@ export const ProjectMenu = ProjectMenuView.pipe(
       P.ProjectRemove.layer,
       P.ProjectSetGroup.layer,
       P.GroupAdd.layer,
+      TrustOf.layer,
+      TrustAnswer.layer,
     ),
   ),
 );

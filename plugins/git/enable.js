@@ -5,9 +5,6 @@
 // 3) the first snapshot is the "History enabled" point (points.js). With it, auto-points.js starts setting points on the daemon's done.
 // A project with its own git (answer 1a, 20.10): only the point. No init and no .gitignore, otherwise a change would appear in its git status;
 // the branch, commits and the real index do not change (the snapshot goes through a temporary index).
-const { execFile } = require('child_process');
-// git by its full path (t1280): Windows looks for a short name in the current folder first.
-const { fullGit } = require('../../dist/main/find-program');
 const fs = require('fs');
 const alive = require('../../dist/main/dir-alive');
 const path = require('path');
@@ -15,6 +12,8 @@ const points = require('./points');
 const sizeScan = require('./size-scan');
 /** The name of a point in the language of the program; without the main process it is English. */
 const tr = (/** @type {string} */ k, /** @type {string} */ text) => { try { return require('../../dist/main/i18n').t(k, text); } catch { return text; } };
+
+const { here } = points;
 
 /** The .gitignore template from the spec. */
 const IGNORE = [
@@ -26,11 +25,6 @@ const IGNORE = [
   '.env', '.env.*',
   'dist/', 'build/', '.cache/',
 ];
-
-/** @type {import('./points').Run} */
-const here = (file, args, opts) => new Promise((resolve) => {
-  execFile(...fullGit(file, args), { ...opts, encoding: 'utf8' }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout || ''), stderr: String(stderr || '') }));
-});
 
 /**
  * The .gitignore text after appending the template. A pure function. Lines that already exist (ignoring edge spaces) are not repeated.
@@ -45,7 +39,7 @@ function ignoreText(old) {
 }
 
 /**
- * Whether history is on and whether there is its own git: for the menu item and the panel section.
+ * Whether history is on and whether there is its own git: for the menu item and the panel section. Throws in a folder that is not trusted (isUntrusted).
  * @param {string} dir @param {import('./points').Run} [run]
  * @returns {Promise<{ git: boolean, enabled: boolean }>}
  */
@@ -92,7 +86,7 @@ async function enable(dir, o = {}) {
         return { error: '.gitignore в папке — ссылка на другой файл. Замените её обычным файлом и включите историю снова.', code: 'link' };
       }
       const r = await run('git', ['-C', dir, 'init', '-q'], { timeout: 60000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
-      if (r.err) return { error: `git init: ${String(r.stderr || '').trim() || r.err.message || r.err}`, code: 'fail' };
+      if (r.err) throw points.failed('init', r);
       const old = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
       const next = ignoreText(old);
       if (next !== old) fs.writeFileSync(f, next);

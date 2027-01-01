@@ -92,6 +92,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
   const data = path.join(dir, 'data', 'plugins-data', 'roadmap');
   fs.mkdirSync(root, { recursive: true });
   fs.mkdirSync(data, { recursive: true });
+  fast.trust(project, path.join(dir, 'data'));
   fs.writeFileSync(path.join(project, 'check.cjs'), CHECK);
   fs.writeFileSync(path.join(dir, 'code'), String(o.code ?? 1));
   fs.writeFileSync(
@@ -220,6 +221,7 @@ function copyOf(p: Plugin, code: number) {
   git('add', '-A');
   git('commit', '-qm', 'one');
   git('worktree', 'add', '-q', '-b', BRANCH, copy);
+  fast.trust(copy, path.join(path.dirname(p.project), 'data'));
   const says = (n: number) =>
     fs.writeFileSync(path.join(copy, 'check.cjs'), `console.log('run in the copy'); process.exit(${n});\n`);
   says(code);
@@ -623,6 +625,7 @@ describe('the box of the check in the card', () => {
     const states = [
       { st: 'new', line: LINE, pattern: LINE, folder: '/work/shop' },
       { ...OK, going: 'run' },
+      { ...OK, going: 'trust' },
       result('passed', { code: 0 }),
       result('failed'),
       result('failed', { why: 'noFile' }),
@@ -725,6 +728,7 @@ describe('the mark in the row', () => {
       when: none,
       crBadge: none,
       cardRow: none,
+      standText: (ids: string[]) => ({ text: '', rest: ids }),
       phDone: () => false,
       phStatus: (f: any) => f.status,
       phaseWord: String,

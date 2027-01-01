@@ -706,7 +706,7 @@ async function main(argv) {
     try { id = store.create(data, { project: where, cfg, task, agent: true }); } catch (e) { die(e instanceof Error ? e.message : String(e), 1); }
     const item = store.find(data, id);
     // The template's script file (t2107) goes next to the description, as with the template button in the window. Only a person gives the "yes" for a script.
-    if (script && item) { const sp = store.scriptPath(item, script.file); if (!fs.existsSync(sp)) fs.writeFileSync(sp, script.text); }
+    if (script && item) store.createOnce(store.scriptPath(item, script.file), script.text);
     process.stdout.write(`${say('auto.cli.created', 'created {id}, disabled. A person will turn it on in the "Automations" window with the "Allow and turn on" button.', { id })}\n`);
     process.stdout.write(`${summary(say, cfg, task, { project: where, agent: 'new', on: false, id, dir: item ? item.dir : '' }, data)}\n`);
     if (o.json !== undefined) process.stdout.write(`${JSON.stringify(cfg, null, 2)}\n`);
