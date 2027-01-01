@@ -251,9 +251,10 @@ function namePaths(cx, s) {
 
 /** @param {ReturnType<typeof contextOf>} cx @param {boolean} [withPids] whether a pid of the run becomes <pid> */
 function textOf(cx, withPids = true) {
+  // A percentage is never a pid: the run 53179881662 had a process 100, and «шрифт окон 100 %» became «шрифт окон <pid> %».
   const pidRe =
     withPids && cx.pids.size
-      ? new RegExp(`(?<![\\w.-])(${[...cx.pids].filter((p) => p >= 100).join('|')})(?![\\w.-])`, 'g')
+      ? new RegExp(`(?<![\\w.-])(${[...cx.pids].filter((p) => p >= 100).join('|')})(?![\\w.-]| ?%)`, 'g')
       : null;
   // A pid under 100 only where the text names a process: `[8] ` at the start of a journal line, `pid 8`, `демон 8`, and the name
   // `main 8` a window gives to the daemon. Elsewhere a small number is a count (main's run 49986779543: the daemon was 8).

@@ -49,6 +49,16 @@ describe("normalize: a pid under 100 (main's run 49986779543: the daemon was pro
   });
 });
 
+describe('normalize: a percentage is never a pid (the run 53179881662: a process 100)', () => {
+  const one = (text: string) => answers([ipc(1, 'term:text', text)], 100)[0];
+  it('stays, with a space before the sign and without it', () => {
+    for (const s of ['шрифт окон 100 %, шрифт терминала 17', 'width: 100%']) expect(one(s)).toBe(s);
+  });
+  it('the same number as a process is still a pid', () => {
+    expect(one('[100] масштаб 100 %, pid 100')).toBe('[<pid>] масштаб 100 %, pid <pid>');
+  });
+});
+
 describe('normalize: a pid and the words of the dictionary', () => {
   it('a number in the dictionary stays, whichever channel brings it', () => {
     const dict = { lang: 'ru', dict: WORDS };
