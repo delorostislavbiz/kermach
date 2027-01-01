@@ -226,8 +226,8 @@ html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list.tbl .group 
   html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list .trow .ca .agents { height: auto; gap: 6px; }
 }
 
-/* Уже 800 px списка — без колонки «Папка», имя занимает её место (t2171). */
-@container plist (max-width: 799.98px) {
+/* Уже 900 px списка — без колонки «Папка», имя занимает её место (t2171): при 860 px, обычной ширине окна, имя не помещалось. */
+@container plist (max-width: 899.98px) {
   html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list :is(.trow, .thead) .text .p { display: none; }
   html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #list :is(.trow, .thead) .nc { flex: 1 1 auto; }
 }
