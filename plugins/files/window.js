@@ -86,6 +86,7 @@ function filesSetup(host) {
     ${FRAME} .ftree .frow[data-dir="1"] { padding-left: calc(4px + var(--d) * 14px) !important; }
     ${FRAME} .ftree .frow[data-dir="1"]::before { content: ''; width: 8px; height: 8px; background: currentColor; mask: var(--sign-r) center / contain no-repeat; flex-shrink: 0; }
     ${FRAME} .ftree .frow[data-open="1"]::before { mask-image: var(--sign-d); }
+    @media (forced-colors: active) { ${FRAME} .ftree .frow[data-dir="1"]::before { forced-color-adjust: none; background: CanvasText; } }
     ${FRAME} .ftree .frow[data-open="1"] .n { font-weight: 700; }
     ${FRAME} .ftree .fstat { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 28px; padding: 2px 4px 2px calc(4px + var(--d) * 14px + 12px) !important; overflow-wrap: anywhere; box-sizing: border-box; }
     ${FRAME} .fres .frow { padding-left: 4px !important; }

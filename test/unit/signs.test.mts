@@ -39,6 +39,34 @@ describe('the signs "more", "open" and "folded"', () => {
     expect(files.flatMap(linesOf)).toEqual([]);
   });
 
+  it('a drawing made by a mask is seen in high contrast of Windows', () => {
+    // Chromium takes a background away there: each selector with a mask is named once more, in a rule for high contrast.
+    const sheets = ['renderer', 'plugins'].flatMap((dir) =>
+      fs
+        .readdirSync(path.join(ROOT, dir), { recursive: true, encoding: 'utf8' })
+        .map((f) => `${dir}/${f.split(path.sep).join('/')}`)
+        .filter((f) => /\.css$|\/window\.(js|html)$/.test(f)),
+    );
+    const selectors = (css: string, rule: RegExp): string[] =>
+      [...css.matchAll(rule)].flatMap((m) =>
+        ((m[1] ?? '').trim().split('\n').at(-1) ?? '').split(/,(?![^(]*\))/).map((s) => s.trim()),
+      );
+    const masks: string[] = [];
+    const lost: string[] = [];
+    for (const f of sheets) {
+      const css = read(f)
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\$\{(\w+)\}/g, '$1');
+      const seen = selectors(css, /([^{}]+)\{[^{}]*forced-color-adjust: ?none[^{}]*\}/g);
+      for (const s of selectors(css, /([^{}]+)\{[^{}]*[\s;]mask: ?var\([^{}]*\}/g)) {
+        masks.push(s);
+        if (!seen.includes(s)) lost.push(`${f}: ${s}`);
+      }
+    }
+    expect(masks.length).toBeGreaterThan(5);
+    expect(lost).toEqual([]);
+  });
+
   it('the chevrons of ui.css are the drawings of the icons', () => {
     const css = read('renderer/ui.css');
     for (const [name, icon] of [
