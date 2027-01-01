@@ -97,6 +97,7 @@ const GIT_CSS = `
   ${GIT_FRAME} .grow.sel .nm { font-weight: 600; }
   ${GIT_FRAME} :is(.grow.dir, .gcm, .gpt)::before { content: ''; width: 1rem; height: 1rem; background: var(--muted); mask: var(--k-down) center / contain no-repeat; flex: none; }
   ${GIT_FRAME} .grow.dir[data-shut="1"]::before, ${GIT_FRAME} :is(.gcm:not([data-open]), .gpt:not(.sel))::before { mask-image: var(--k-right); }
+  @media (forced-colors: active) { ${GIT_FRAME} :is(.grow.dir, .gcm, .gpt)::before { forced-color-adjust: none; background: CanvasText; } }
   ${GIT_FRAME} :is(.nm, .was, .gcm .s, .gcf span:last-child) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   ${GIT_FRAME} .was { flex-shrink: 4; font-size: 0.8125rem; color: var(--muted); }
   ${GIT_FRAME} :is(.grow .n, .gcm .w, .gpt .ago) { margin-left: auto; flex: none; font-size: 0.8125rem; color: var(--muted); }

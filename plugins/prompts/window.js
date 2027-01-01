@@ -24,6 +24,7 @@
 .prpane .prctx summary>span:first-of-type{min-width:0;overflow-wrap:anywhere}
 .prpane .prctx summary::before{content:'';flex:none;width:1rem;height:1rem;margin-top:2px;background:var(--muted);mask:var(--k-right) center / contain no-repeat}
 .prpane .prctx details[open]>summary::before{mask-image:var(--k-down)}
+@media (forced-colors: active){.prpane .prctx summary::before{forced-color-adjust:none;background:CanvasText}}
 .prpane .prctx summary:hover{background:var(--selected)}
 .prpane .prctx pre{margin:4px 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--corner, 8px);white-space:pre-wrap;overflow-wrap:anywhere;font:0.8125rem/1.25rem var(--mono,Consolas,monospace)}
 .prpane .muted{color:var(--muted);font-size:0.8125rem}

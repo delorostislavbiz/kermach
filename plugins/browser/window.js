@@ -105,6 +105,7 @@
     .bnbtn.main { border-color: var(--accent); color: var(--accent); }
     .bnbtn[disabled] { opacity: .5; }
     .bnsub { display: inline-block; width: 9px; height: 9px; margin-left: 5px; vertical-align: middle; background: currentColor; mask: var(--sign-d) center / contain no-repeat; }
+    @media (forced-colors: active) { .bnsub { forced-color-adjust: none; background: CanvasText; } }
     .bnitem { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: var(--corner, 4px); }
     .bnitem:hover { background: var(--hover); }
     .bnitem .n { flex-shrink: 0; min-width: 18px; height: 18px; border-radius: 9px; background: #21B568; color: #fff; text-align: center; font-weight: bold; font-size: 11px; line-height: 18px; }
