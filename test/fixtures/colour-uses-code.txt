@@ -649,6 +649,9 @@ css | #plugin-roadmap-panel .bv:not(.wide) .phase { border-top: var(--line-stron
 css | #plugin-roadmap-panel .bv .ph.fold:hover { background: var(--selected) }
 css | #plugin-roadmap-panel .bv .ra .sg[data-k="play"] { color: var(--accent) }
 css | #plugin-roadmap-panel .bv .tail { border-top: var(--line-strong) }
+css | #plugin-roadmap-panel .bv:not(.wide) :is(.phase,.tail) { border-top: 0 }
+css | #plugin-roadmap-panel .bv:not(.wide) .phase::before { border-top: var(--line-strong) }
+css | #plugin-roadmap-panel .bv:not(.wide) .tail::before { border-top: var(--line-strong) }
 
 ## plugins/roadmap/check-form.js
 css | #plugin-roadmap-panel .chk .says { color: var(--rm-say-warn) }

@@ -185,7 +185,7 @@ function roadmapSetup(host) {
     html[data-mode="light"] #plugin-roadmap-panel { --rm-say-ok: var(--text); --rm-say-review: var(--text); --rm-say-info: var(--text); --rm-say-warn: var(--text); }
     #right > #plugin-roadmap-panel { --rm-bg: var(--side); }
     #plugin-roadmap-panel[hidden], #plugin-roadmap-panel [hidden] { display: none !important; }
-    #plugin-roadmap-panel .rh { min-height: 2.75rem; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+    #plugin-roadmap-panel .rh { min-height: 2.75rem; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
     #plugin-roadmap-panel .rh label { display: flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; color: var(--muted); font-size: 0.8125rem; cursor: pointer; }
     #plugin-roadmap-panel .rh label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     /* In a tab (t526) the panel is the whole place of the tab, without the frame of the focus. */
@@ -522,6 +522,16 @@ function roadmapSetup(host) {
       #plugin-roadmap-panel .f .lb { padding-top: 0; }
       #plugin-roadmap-panel .rphase .f :is(.tx, .hl, .prog) { padding-top: 0; }
     }
+    /* The edges of the side panel: the bar of the scroll has its place always, so both sides are the same with it and without it. */
+    #plugin-roadmap-panel .rh .rbtn { width: 1.75rem; height: 1.75rem; }
+    #right > #plugin-roadmap-panel :is(.rbody.bv:not(.wide), .rfound, .rcard, .rprompt, .rpass, .rphase, .rinbox, .rdecs, .rcrd) { scrollbar-gutter: stable; }
+    #right > #plugin-roadmap-panel :is(.rcard, .rprompt, .rpass, .rphase, .rinbox, .rdecs, .rcrd) { padding-right: 4px; }
+    #right > #plugin-roadmap-panel .rfound { padding-right: 0; }
+    #right > #plugin-roadmap-panel .rfound .hit { margin-right: 0; }
+    /* The buttons of a card: .grow keeps them at the right while all is in one line; in a row of their own they begin at the left. */
+    #plugin-roadmap-panel .cbar .back { margin-left: -4px; }
+    #plugin-roadmap-panel .cbar .cbtns { margin-left: 0; justify-content: flex-start; }
+    #plugin-roadmap-panel .cbar .cbtns .two { justify-content: flex-start; }
     #right > #plugin-files-panel:not([hidden]) ~ #plugin-roadmap-panel:not([hidden]) { border-top: 1px solid var(--line-strong); }
   `;
   document.head.appendChild(style);

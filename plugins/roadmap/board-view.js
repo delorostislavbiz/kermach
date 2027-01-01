@@ -562,6 +562,16 @@ roadmapView.css = `
   #plugin-roadmap-panel .bv .tail .lim { padding: 0; }
   #plugin-roadmap-panel:has(.bv:not(.wide):not([hidden])) .rh [data-act="newcard"] { display: none; }
   @container rmp (max-width: 399px) { #plugin-roadmap-panel .bv:not(.wide) .grow-row .by { display: none; } }
+  /* The edges of the side panel (window.js): what stands at the right leaves 8 px to the bar of the scroll; the lines are 12 px from both sides. */
+  #plugin-roadmap-panel .bv:not(.wide) > :is(.ncnote, .box, .note) { margin-right: 4px; }
+  #plugin-roadmap-panel .bv:not(.wide) .chips { padding-right: 4px; }
+  #plugin-roadmap-panel .bv:not(.wide) :is(.phase, .tail) { border-top: 0; padding-top: 0; }
+  #plugin-roadmap-panel .bv:not(.wide) .phase::before { content: ""; display: block; margin: 0 4px 4px 12px; border-top: 1px solid var(--line-strong); }
+  #plugin-roadmap-panel .bv:not(.wide) .tail { padding-right: 0; }
+  #plugin-roadmap-panel .bv:not(.wide) .tail::before { content: ""; display: block; margin: 0 4px; border-top: 1px solid var(--line-strong); }
+  #plugin-roadmap-panel .bv:not(.wide) :is(.ph.fold, .card, .gh.done) { margin-right: 0; }
+  #plugin-roadmap-panel .bv:not(.wide) :is(.ph.sub, .gh:not(.done)) { padding-right: 8px; }
+  #plugin-roadmap-panel .bv:not(.wide) :is(.pbar, .phase .why, .phase .wnote, .phase .wave) { margin-right: 8px; }
   @container rmp (max-width: 239px) { #plugin-roadmap-panel .bv:not(.wide) .grow-row .why2 { display: none; } }
 `;
 
