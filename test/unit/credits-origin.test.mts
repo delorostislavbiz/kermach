@@ -12,6 +12,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
+const { trustFolders } = require('../trusted.cjs');
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 
@@ -48,6 +49,9 @@ fs.writeFileSync(
 );
 process.env.GIT_CONFIG_GLOBAL = path.join(work, 'gitconfig');
 process.env.GIT_CONFIG_NOSYSTEM = '1';
+// The person's answers about the folders are read here, not on this computer.
+process.env.KERMACH_PIPE = guard.mintPipe('test');
+process.env.KERMACH_DATA = path.join(work, 'data');
 process.env.KERMACH_GRADER = path.join(work, 'checker.js');
 process.env.KERMACH_CREDITS_CLAUDE = path.join(work, 'claude.js');
 
@@ -126,6 +130,8 @@ const newProject = (status = 'в очереди') => {
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'start');
   consent(data, dir);
+  // The jobs that run here ask in the folder of this process, the `kermach` command in the one of the project.
+  for (const d of [process.env.KERMACH_DATA, data]) trustFolders(d, dir);
   return { dir, data, bag: {} as any };
 };
 type Project = ReturnType<typeof newProject>;
@@ -207,6 +213,7 @@ const foreign = (p: Project, ch: object = {}) => {
 const newCopy = (p: Project, id = 'c1') => {
   const copy = path.join(p.dir, '..', `credits-${id}`);
   git(p.dir, 'worktree', 'add', '-q', '-b', `kermach/credits-${id}`, copy);
+  for (const d of [process.env.KERMACH_DATA, p.data]) trustFolders(d, copy);
   return { copy, branch: `kermach/credits-${id}` };
 };
 /** Another repository on the disk, with work that is not committed. */
@@ -359,6 +366,36 @@ describe('a job that was sent from this computer', { timeout: 90_000 }, () => {
     openWindow(p);
     await until(() => reworks.length === 2);
     expect({ checked: lines(CHECKED), reworks }).toEqual({ checked: [copy, copy], reworks: [3, 2.5] });
+  });
+
+  it('gets its remarks after the answer about the folder, when the person has taken it back meanwhile', async () => {
+    const p = await sentAndDone();
+    fs.writeFileSync(HOLD, '');
+    const w = openWindow(p);
+    await until(() => lines(CHECKED).length === 1);
+    const trust = require('../../dist/main/folder-trust.js') as typeof import('../../main/folder-trust.ts');
+    const say = (answer: 'yes' | 'no') => trust.sayTrust(String(process.env.KERMACH_DATA), trust.lookAt(p.dir), answer);
+    say('no');
+    const before = fs.readFileSync(jobFile(p), 'utf8');
+    fs.rmSync(HOLD);
+    await until(() => w.log.some((l) => /не доверяют|not trusted/.test(l)));
+    // The folder is asked about every five seconds: more than two times.
+    await pause(1000);
+    // The code map of the project is made meanwhile, on a busy computer as late as this.
+    const ofCard = () => w.log.filter((l) => !l.startsWith('карта кода'));
+    const told = ofCard();
+    await pause(11_000);
+    expect(ofCard()).toEqual(told);
+    expect(told.filter((l) => /не доверяют|not trusted/.test(l))).toHaveLength(1);
+    expect({ status: statusOf(p), reworks, job: fs.readFileSync(jobFile(p), 'utf8') }).toEqual({
+      status: 'готово',
+      reworks: [],
+      job: before,
+    });
+    say('yes');
+    await until(() => reworks.length === 1);
+    await until(() => statusOf(p) === 'в работе');
+    expect({ checked: lines(CHECKED).length, reworks }).toEqual({ checked: 1, reworks: [3] });
   });
 
   it.runIf(process.platform === 'win32')(
@@ -738,6 +775,7 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
       (p: Project) => {
         const own = path.join(p.dir, '..', 'own');
         git(p.dir, 'worktree', 'add', '-q', '-b', 'own', own);
+        for (const d of [process.env.KERMACH_DATA, p.data]) trustFolders(d, own);
         return own;
       },
     ],
@@ -776,6 +814,30 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
     } finally {
       for (const s of spies) s.mockRestore();
     }
+  });
+
+  it('is not touched once the person trusts the project no more: neither taken in, nor thrown away, nor worked on', async () => {
+    const p = await sentAndDone();
+    const { copy } = head(p);
+    fs.writeFileSync(path.join(copy, 'b.txt'), 'of the agent\n');
+    const trust = require('../../dist/main/folder-trust.js') as typeof import('../../main/folder-trust.ts');
+    trust.sayTrust(String(process.env.KERMACH_DATA), trust.lookAt(p.dir), 'no');
+    const asked = lines(ASKED).length;
+    const calls = [
+      () => credits.accept(p.dir, 'c1'),
+      () => credits.reject(p.dir, 'c1'),
+      () => credits.diff(p.dir, 'c1', { stat: true }),
+    ];
+    for (const call of calls) await expect(Promise.resolve().then(call), String(call)).rejects.toThrow('not trusted');
+    const next = newProject();
+    send(next);
+    trust.sayTrust(String(process.env.KERMACH_DATA), trust.lookAt(next.dir), 'no');
+    await expect(run(next)).rejects.toMatchObject({ code: 'UNTRUSTED' });
+    expect(lines(ASKED), 'no agent is started, no money is spent').toHaveLength(asked);
+    expect(fs.readFileSync(path.join(copy, 'b.txt'), 'utf8')).toBe('of the agent\n');
+    expect(fs.existsSync(path.join(p.dir, 'b.txt'))).toBe(false);
+    expect(head(p)).toMatchObject({ copy });
+    expect(head(p).decision ?? '').toBe('');
   });
 
   it('is recorded only while it is still the copy after the turn', async () => {
@@ -919,6 +981,7 @@ describe('the folder a job works in', { timeout: 90_000 }, () => {
       const p = newProject();
       p.dir = share + p.dir.slice(2);
       consent(p.data, p.dir);
+      for (const d of [process.env.KERMACH_DATA, p.data]) trustFolders(d, p.dir);
       send(p);
       return p;
     };

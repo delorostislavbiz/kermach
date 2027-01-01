@@ -6,6 +6,7 @@
 import fs from 'fs';
 import path from 'path';
 import { execTree } from './exec-worker.ts';
+import { isUntrusted } from './find-program.ts';
 
 /** How long to wait for the file list from git; longer, and we walk the folder. */
 const GIT_MS = 10000;
@@ -288,9 +289,12 @@ async function walk(
  * The files of a git folder without the ignored ones (.gitignore): git ls-files gives tracked and new files. Orca searches the same way (ripgrep also reads .gitignore).
  * A measurement of 21.10: in the folder D:\TERMINALUS a walk sees 91 thousand entries, and git 80 thousand in 1.3-1.5 s (12.9 thousand of them tracked).
  * out is the paths separated by a zero byte, with "/" as the path separator;
- * why is the reason there is no list: the folder is not in git, git was not found, did not answer within GIT_MS, or crashed
+ * why is the reason there is no list: the folder is not in git, git was not found, did not answer within GIT_MS, or crashed;
+ * 'untrusted': the person has not trusted the folder, so git was not started
  */
-function gitFiles(root: string): Promise<{ out: string } | { why: 'notRepo' | 'noGit' | 'timeout' | 'error' }> {
+function gitFiles(
+  root: string,
+): Promise<{ out: string } | { why: 'notRepo' | 'noGit' | 'timeout' | 'error' | 'untrusted' }> {
   // -x node_modules: an untracked node_modules without .gitignore is otherwise walked by git entirely (probe t454: 5050 paths instead of 50), and then we throw it away.
   // With -x git does not enter such a folder. Tracked files under it (in the index) are not removed by -x; entriesOf cuts them off.
   const skip = [...SKIP].flatMap((s) => ['-x', s]);
@@ -306,6 +310,7 @@ function gitFiles(root: string): Promise<{ out: string } | { why: 'notRepo' | 'n
       },
       (err, stdout, stderr) => {
         if (!err) return resolve({ out: String(stdout) });
+        if (isUntrusted(err)) return resolve({ why: 'untrusted' });
         if (err.code === 'ENOENT') return resolve({ why: 'noGit' });
         if (err.killed) return resolve({ why: 'timeout' });
         resolve({ why: /not a git repository/i.test(String(stderr)) ? 'notRepo' : 'error' });
@@ -334,7 +339,7 @@ async function entriesOf(
   entries: { rel: string; dir: boolean }[];
   git: boolean;
   gitignore: boolean;
-  noIgnore?: 'notRepo' | 'noGit' | 'timeout' | 'error' | 'empty';
+  noIgnore?: 'notRepo' | 'noGit' | 'timeout' | 'error' | 'untrusted' | 'empty';
   missing?: boolean;
   ignored?: number;
   cut?: 'max' | 'time' | null;

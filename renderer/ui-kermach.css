@@ -26,8 +26,8 @@ html:is([data-ui="kermach"], [data-ui="termius"]) {
   --ease-in: cubic-bezier(.2,.8,.2,1); --ease-spring: cubic-bezier(.3,1.5,.5,1);
 }
 /* The corners of these looks. A radius is written var(--corner, <its number>), and no sheet sets --corner: one line that sets it
-   to 0 makes all of them straight. What is round in any case (a switch, a dot of a state, a bubble with a count) has a plain number, and so have
-   the pages of Tasks, Automations and Dashboard (their window.html), which do not follow --corner. */
+   to 0 makes all of them straight. What is round in any case (a switch, a dot of a state, a bubble with a count, a bar) has a plain number.
+   The pages of Tasks, Automations and Dashboard (their window.html) follow it too. */
 /* The program sets --r-sm, --r-md and --r-lg of a look on <html> itself: only !important is above that. */
 html:is([data-ui="kermach"], [data-ui="termius"]) {
   --r-sm: var(--corner, 6px) !important; --r-md: var(--corner, 8px) !important; --r-lg: var(--corner, 10px) !important;

@@ -21,9 +21,9 @@ const realpath = (p) => new Promise((resolve, reject) => {
 });
 
 /**
- * own: the copy, with its path and branch as git knows them: from here on this path is used, not the one in the file; gone: there is no such folder; other: the folder is something else;
- * unknown: git gave no answer, and why.
- * @typedef {{ is: 'own', path: string, branch: string } | { is: 'gone' } | { is: 'other' } | { is: 'unknown', why: string }} Found
+ * own: the copy, with its path and branch as git knows them, and the folder of git of the project (common): from here on this path is used, not the one in the file; gone: there is no such folder; other: the folder is something else;
+ * unknown: git gave no answer, and why; untrusted: it was not started, the person has not trusted the project.
+ * @typedef {{ is: 'own', path: string, branch: string, common: string } | { is: 'gone' } | { is: 'other' } | { is: 'unknown', why: string, untrusted?: true }} Found
  */
 
 /** The share of a path on a server, \\server\share; '' for any other, \\?\ and \\.\ too. @param {string} p */
@@ -37,9 +37,16 @@ const onServer = (p, dir) => WIN && path.resolve(p).startsWith('\\\\') && !(shar
 /** The folder is there; another server is not asked. For what is shown: it does not say whose the folder is. @param {string | undefined} copy @param {string} dir the project, or a folder in it */
 const there = (copy, dir) => !!copy && path.isAbsolute(copy) && !onServer(copy, dir) && fs.existsSync(copy);
 
-/** @param {string} dir @param {string[]} args @returns {Promise<{ out: string, why: string }>} */
-function git(dir, args) {
-  const g = require('../../dist/main/find-program').gitExe();
+/** @param {string} dir @param {string[]} args @returns {Promise<{ out: string, why: string, untrusted?: true }>} */
+async function git(dir, args) {
+  const { gitExe, gitNear, isUntrusted } = require('../../dist/main/find-program');
+  await gitNear(dir);
+  /** @type {ReturnType<typeof gitExe>} */
+  let g;
+  try { g = gitExe(dir); } catch (e) {
+    if (!isUntrusted(e)) throw e;
+    return { out: '', why: require('../../dist/main/worktree').inWords(e).message, untrusted: true };
+  }
   return new Promise((resolve) => {
     execFile(g.file, [...g.pre, ...args], { cwd: dir, timeout: 60000, windowsHide: true, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' }, (e, out, err) => {
       resolve({ out: String(out || ''), why: e ? String(err || e.message).trim().split('\n').pop() || 'git' : '' });
@@ -80,7 +87,7 @@ async function find(dir, id, copy, branch) {
   if (!copy) return { is: 'gone' };
   if (!path.isAbsolute(copy) || onServer(copy, dir)) return { is: 'other' };
   const [list, common] = await Promise.all([git(dir, ['worktree', 'list', '--porcelain']), git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir'])]);
-  if (list.why || common.why) return { is: 'unknown', why: list.why || common.why };
+  if (list.why || common.why) return { is: 'unknown', why: list.why || common.why, ...(list.untrusted || common.untrusted ? { untrusted: true } : {}) };
   const name = `kermach/credits-${id}`;
   // The first one is the main folder of the project.
   for (const block of list.out.split(/\r?\n\r?\n/).slice(1)) {
@@ -91,9 +98,21 @@ async function find(dir, id, copy, branch) {
     if (!await same(own, copy, dir) || await same(own, dir, dir)) continue;
     // For git a network drive is the address of its server, and cmd.exe does not start in one: the letter stays.
     if (shareOf(own) && !shareOf(copy)) own = path.resolve(copy);
-    return await linked(own, common.out.trim(), dir) ? { is: 'own', path: own, branch: on } : { is: 'other' };
+    return await linked(own, common.out.trim(), dir) ? { is: 'own', path: own, branch: on, common: common.out.trim() } : { is: 'other' };
   }
   return await exists(copy) ? { is: 'other' } : { is: 'gone' };
+}
+
+/**
+ * The commit the branch of a copy stands on, by the files of git of the project: git may not start in a folder that is not trusted any more.
+ * '' when it is not in them. @param {string} common the folder of git @param {string} branch
+ */
+function tipOf(common, branch) {
+  if (!common || !branch) return '';
+  const ref = `refs/heads/${branch}`;
+  const read = (/** @type {string} */ name) => { try { return fs.readFileSync(path.join(common, name), 'utf8'); } catch { return ''; } };
+  const packed = () => read('packed-refs').split(/\r?\n/).find((l) => l.slice(l.indexOf(' ') + 1) === ref) || '';
+  return (/^(?:[0-9a-f]{40}|[0-9a-f]{64})(?=\s|$)/.exec(read(ref) || packed()) || [''])[0];
 }
 
 /** @param {string} p */
@@ -102,7 +121,8 @@ const exists = (p) => fs.promises.lstat(p).then(() => true, () => false);
 /** Why nothing is done with the folder; '' if it is the copy or is not there. @param {string} id @param {string | undefined} copy @param {Found} at */
 function refusal(id, copy, at) {
   if (at.is === 'other') return `${id}: папка ${copy} — не копия этого проекта для задания ${id}, поэтому Kermach с ней ничего не делает`;
+  if (at.is === 'unknown' && at.untrusted) return `${id}: ${at.why}`;
   return at.is === 'unknown' ? `${id}: git не ответил, копия ли этого проекта папка ${copy}: ${at.why}` : '';
 }
 
-module.exports = { find, there, refusal };
+module.exports = { find, there, refusal, tipOf };

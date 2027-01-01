@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const headKeys = require('./head-keys.js');
+const own = require('./own-files.js');
 // Whether the folder is alive, without freezing windows on a dead network path (t1300); outside the program, existsSync.
 const alive = (() => { try { return require('../../dist/main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p) }; } })();
 
@@ -457,17 +458,12 @@ function ownRoot(project, dir) {
 }
 
 /**
- * The board folder for writing: the project exists, .kermach and roadmap are created one by one and each is checked before the next step:
- * otherwise mkdir through a .kermach junction would create a folder outside the project. dir is another folder beside the board one (goal.js).
+ * The board folder for writing: the project exists, and no part of the way to the folder is a link (own-files.js). dir is another folder beside the board one (goal.js).
  * @param {string} project @param {string} [dir]
  */
 function ensureRoot(project, dir = root(project)) {
   if (!alive.ok(path.resolve(project)) || !fs.statSync(path.resolve(project)).isDirectory()) throw new Error(`нет папки проекта ${project}`);
-  for (const d of [path.dirname(dir), dir]) {
-    // recursive: another process may have just made it.
-    if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
-    ownRoot(project, d);
-  }
+  own.folder(path.resolve(project), path.relative(path.resolve(project), dir));
   return dir;
 }
 
@@ -1737,17 +1733,11 @@ const SAVE_PAUSE_MS = 150;
  * is checked against old: if it is different or gone, we do not write and throw "the file was changed during the write", and the caller rereads the file. If it did not read
  * (busy), the attempt goes without rename: we do not write blind. The check and rename are one synchronous piece after the pause, as in grader.js (t1889).
  * t2100: the check also before the first attempt: the file could have changed between the read and the write (milliseconds); the read is small, there is no pause. Without old there is no check.
- * @param {string} file @param {string} text @param {string} [old]
+ * @param {string} file @param {string} text @param {string | null} [old] null: there was no file
  */
 function replace(file, text, old) {
-  const dir = path.dirname(file);
-  let tmp = '';
-  for (let i = 0; ; i++) {
-    tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.${Math.random().toString(36).slice(2, 10)}.tmp`);
-    try { fs.writeFileSync(tmp, text, { encoding: 'utf8', flag: 'wx' }); break; } catch (e) {
-      if (!e || /** @type {any} */ (e).code !== 'EEXIST' || i >= 9) throw e;
-    }
-  }
+  own.stays(...own.placeOf(file));
+  const tmp = own.beside(file, text);
   const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, SAVE_PAUSE_MS);
   let last;
   for (let i = 0; i < SAVE_TRIES; i++) {
@@ -1771,7 +1761,17 @@ function replace(file, text, old) {
   try { fs.unlinkSync(tmp); } catch { /* the temp file is already gone */ }
   throw new Error(`файл ${path.basename(file)} не записан (занят другой программой?): ${(last && /** @type {any} */ (last).message) || last}`);
 }
-/** Write a board file, as in replace, and keep its text in the memory of the board. @param {string} file @param {string} text @param {string} [old] */
+/**
+ * t2100: the file was changed between the read and the write (save threw KERMACH_CHANGED): it is read again and the edit is made anew, up to 3 times.
+ * @template T @param {() => T} once reads, edits and writes with a check @returns {T}
+ */
+function again(once) {
+  for (let i = 0; ; i++) {
+    try { return once(); } catch (e) { if (!own.isAltered(e) || i >= 2) throw e; }
+  }
+}
+
+/** Write a board file, as in replace, and keep its text in the memory of the board. @param {string} file @param {string} text @param {string | null} [old] null: there was no file */
 function save(file, text, old) {
   replace(file, text, old);
   remember(file, text);
@@ -1873,28 +1873,22 @@ function addServed(project, ref, ids) {
   if (!fs.existsSync(file)) throw new Error(`нет файла ${path.basename(file)}`);
   const r = item(kind, num, path.basename(file), readSmall(file));
   if ('error' in r) throw new Error(`файл с ошибкой не правим: ${r.error}`);
-  const old = /** @type {Card} */ (r.item).served;
-  const all = [...new Set([...old, ...ids.filter((id) => /^d\d{1,6}$/.test(id))])];
-  return all.length === old.length ? r.item : update(project, ref, { served: all });
+  const more = (/** @type {Card} */ c) => [...new Set([...c.served, ...ids.filter((id) => /^d\d{1,6}$/.test(id))])];
+  const card = /** @type {Card} */ (r.item);
+  return more(card).length === card.served.length ? r.item : update(project, ref, (now) => ({ served: more(now) }));
 }
 
 /**
  * An edit of the fields of one file. Only the lines of these fields change.
  * changes: header keys (status, phase, health…), body fields (what, goal, criteria…), passport sections (transport…), title.
  * criteria is a list { text, done }. Returns the new item after parsing.
- * @param {string} project @param {string} ref @param {Record<string, unknown>} changes
+ * changes made from what is in the file are a function of its item: an edit made anew counts them anew.
+ * @param {string} project @param {string} ref @param {Record<string, unknown> | ((item: any) => Record<string, unknown>)} changes
  */
-function update(project, ref, changes) {
-  // t2100: the file was changed between the read and the write (save threw KERMACH_CHANGED): reread and apply the edit anew, up to 3 times.
-  for (let i = 0; ; i++) {
-    try { return updateOnce(project, ref, changes); } catch (e) {
-      if (!e || /** @type {any} */ (e).code !== 'KERMACH_CHANGED' || i >= 2) throw e;
-    }
-  }
-}
+const update = (project, ref, changes) => again(() => updateOnce(project, ref, changes));
 
-/** One update attempt: read, edit, a write with a check. @param {string} project @param {string} ref @param {Record<string, unknown>} changes */
-function updateOnce(project, ref, changes) {
+/** One update attempt: read, edit, a write with a check. @param {string} project @param {string} ref @param {Record<string, unknown> | ((item: any) => Record<string, unknown>)} make */
+function updateOnce(project, ref, make) {
   const { kind, num, file } = locate(project, ref);
   if (!fs.existsSync(file)) throw new Error(`нет файла ${path.basename(file)}`);
   const old = readSmall(file);
@@ -1902,6 +1896,7 @@ function updateOnce(project, ref, changes) {
   const lang = kind === 'passport' ? langOfText(old) : boardLang(project);
   const before = item(kind, num, path.basename(file), old, lang);
   if ('error' in before) throw new Error(`файл с ошибкой не правим: ${before.error}`);
+  const changes = typeof make === 'function' ? make(before.item) : make;
   const p = parse(old);
   const lines = p.lines;
   const fields = kind === 't' ? CARD_FIELDS : kind === 'f' ? PHASE_FIELDS : {};
@@ -2027,6 +2022,38 @@ function section(d) {
  * @returns {Decision & { repointed: string[] }} repointed are the patterns whose from had the repeat replaced by the old one (t1014)
  */
 function merge(project, from, into, retitle, remove = fs.unlinkSync) {
+  const { src, isP, relink, after, dst } = again(() => mergeInto(project, from, into, retitle));
+  // t1014: the repeat was in the from of other patterns: its cause is now in the old one, we move the link to it. The approval of these patterns goes away by itself:
+  // the sha1 fingerprint counts from. We do it before deleting the repeat: a failure here leaves its file, and a repeated "merge" will finish.
+  /** @type {string[]} */
+  const repointed = [];
+  for (const d of read(project).decisions) {
+    if (!isP(d) || d.id === src.d.id || d.id === dst.d.id || !d.from.includes(src.d.id)) continue;
+    again(() => {
+      const at = locate(project, d.id);
+      const was = readSmall(at.file);
+      const q = parse(was);
+      const h = (q.head || []).find((x) => x.key === 'from');
+      if (!h) return;
+      q.lines[h.line] = `from: ${headValue(relink(list(blank(h.value)), d.id))}`;
+      const t = joined(q);
+      const r = item('d', d.num, path.basename(at.file), t);
+      if ('error' in r) throw new Error(`${into} дописана, from паттерна ${d.id} не поправлен: ${r.error}`);
+      save(at.file, t, was);
+      repointed.push(d.id);
+    });
+  }
+  try {
+    if (readSmall(src.file) !== src.text) throw new Error('его поменяли во время объединения');
+    remove(src.file);
+  } catch (e) {
+    throw new Error(`${into} дописана, файл ${path.basename(src.file)} не удалён: ${e instanceof Error ? e.message : e}. Удалите его сами или нажмите «объединить» ещё раз`);
+  }
+  return Object.assign(/** @type {Decision} */ (after.item), { repointed });
+}
+
+/** The older record with the repeat in it. @param {string} project @param {string} from @param {string} into @param {(old: string, rep: string) => string} [retitle] */
+function mergeInto(project, from, into, retitle) {
   if (![from, into].every((r) => /^d\d+$/.test(String(r))) || from === into) throw new Error('объединяются две разные записи d<N>');
   const [src, dst] = [from, into].map((ref) => {
     const at = locate(project, ref);
@@ -2091,28 +2118,7 @@ function merge(project, from, into, retitle, remove = fs.unlinkSync) {
   if ('error' in after) throw new Error(`объединение не принято: ${after.error}`);
   // t2011: dst.text is the check before a rename retry (as update, t2000): the old record was edited while it was busy: we do not overwrite.
   save(dst.file, text, dst.text);
-  // t1014: the repeat was in the from of other patterns: its cause is now in the old one, we move the link to it. The approval of these patterns goes away by itself:
-  // the sha1 fingerprint counts from. We do it before deleting the repeat: a failure here leaves its file, and a repeated "merge" will finish.
-  /** @type {string[]} */
-  const repointed = [];
-  for (const d of read(project).decisions) {
-    if (!isP(d) || d.id === src.d.id || d.id === dst.d.id || !d.from.includes(src.d.id)) continue;
-    const at = locate(project, d.id);
-    const was = readSmall(at.file);
-    const q = parse(was);
-    const h = (q.head || []).find((x) => x.key === 'from');
-    if (!h) continue;
-    q.lines[h.line] = `from: ${headValue(relink(d.from, d.id))}`;
-    const t = joined(q);
-    const r = item('d', d.num, path.basename(at.file), t);
-    if ('error' in r) throw new Error(`${into} дописана, from паттерна ${d.id} не поправлен: ${r.error}`);
-    save(at.file, t, was);
-    repointed.push(d.id);
-  }
-  try { remove(src.file); } catch (e) {
-    throw new Error(`${into} дописана, файл ${path.basename(src.file)} не удалён: ${e instanceof Error ? e.message : e}. Удалите его сами или нажмите «объединить» ещё раз`);
-  }
-  return Object.assign(/** @type {Decision} */ (after.item), { repointed });
+  return { src, dst, isP, relink, after };
 }
 
 /**
@@ -2127,7 +2133,7 @@ function differ(project, from, other) {
   if ('error' in r) throw new Error(`файл с ошибкой не правим: ${r.error}`);
   const d = /** @type {Decision} */ (r.item);
   if (d.differs.includes(other)) return d;
-  return /** @type {Decision} */ (update(project, from, { differs: [...d.differs, other] }));
+  return /** @type {Decision} */ (update(project, from, (now) => ({ differs: [...new Set([...now.differs, other])] })));
 }
 
 /** The time for created fields: YYYY-MM-DD HH:MM by local time. */
@@ -2143,7 +2149,9 @@ function stamp() {
  * stay as they were, so the record returns to the selection. Returns the previous lines, for the journal and the rollback.
  * @param {string} project @param {string} ref d<N> @param {string} card t<N> @returns {string[]}
  */
-function reviewed(project, ref, card) {
+const reviewed = (project, ref, card) => again(() => reviewedOnce(project, ref, card));
+/** @param {string} project @param {string} ref @param {string} card @returns {string[]} */
+function reviewedOnce(project, ref, card) {
   if (!/^d\d+$/.test(String(ref))) throw new Error('проверяется запись d<N>');
   if (!/^t\d{1,6}$/.test(String(card))) throw new Error('отзыв снимается с карты t<N>');
   const { num, file } = locate(project, ref);
@@ -2180,7 +2188,9 @@ function reviewed(project, ref, card) {
  * @param {string} [expect] the part text the person saw: if the file changed and another one is under the number, a refusal
  * @returns {{ id: string, text: string, state: string, date: string, why: string, was: string, file: string }}
  */
-function humanMark(project, ref, action, why = '', expect = '') {
+const humanMark = (project, ref, action, why = '', expect = '') => again(() => humanMarkOnce(project, ref, action, why, expect));
+/** @param {string} project @param {string} ref @param {'done' | 'skip'} action @param {string} why @param {string} expect */
+function humanMarkOnce(project, ref, action, why, expect) {
   const m = /^(f\d{1,6})\.(\d{1,4})$/.exec(String(ref));
   if (!m) throw new Error(`неверная ссылка «${ref}»: нужно f<номер>.<номер части>, например f19.1`);
   if (action !== 'done' && action !== 'skip') throw new Error('отметка — done или skip');
@@ -2263,7 +2273,7 @@ function create(project, what, data) {
   let id = '';
   for (let tries = 0; ; tries++) {
     id = kind === 'f' ? `f${maxNum(scan(dir).byId, 'f') + 1}` : nextId(project, /** @type {'t' | 'd'} */ (kind));
-    try { fs.writeFileSync(inside(dir, `${id}.md`), textOf(id), { encoding: 'utf8', flag: 'wx' }); break; } catch (e) {
+    try { own.create(...own.placeOf(inside(dir, `${id}.md`)), textOf(id)); break; } catch (e) {
       if (!e || /** @type {any} */ (e).code !== 'EEXIST' || tries >= 19) throw e;
     }
   }
@@ -2459,9 +2469,9 @@ function noteCardNow(project, refs, data) {
  * The line goes before "## Portable conclusion": otherwise it would land in a foreign section. @param {string} project @param {string} ref d<N> @param {string} why
  * @returns {{ id: string, date: string, why: string, file: string }}
  */
-function noteDrop(project, ref, why) { return withNoteLock(project, () => noteDropNow(project, ref, why)); }
+function noteDrop(project, ref, why) { return withNoteLock(project, () => again(() => noteDropNow(project, ref, why))); }
 /** noteDrop for the program main process (t1992). @param {string} project @param {string} ref @param {string} why @returns {Promise<{ id: string, date: string, why: string, file: string }>} */
-function noteDropAsync(project, ref, why) { return withNoteLockAsync(project, () => noteDropNow(project, ref, why)); }
+function noteDropAsync(project, ref, why) { return withNoteLockAsync(project, () => again(() => noteDropNow(project, ref, why))); }
 /** @param {string} project @param {string} ref @param {string} why */
 function noteDropNow(project, ref, why) {
   const reason = String(why || '').replace(/\s+/g, ' ').trim();
@@ -2503,7 +2513,7 @@ function noteDropNow(project, ref, why) {
  * Return a dropped note (t1692): the cancelled line leaves the header, the "Dropped (date): reason" lines leave the text. The file is otherwise the same.
  * @param {string} project @param {string} ref d<N> @returns {{ id: string, was: string, file: string }}
  */
-function noteRestore(project, ref) { return withNoteLock(project, () => noteRestoreNow(project, ref)); }
+function noteRestore(project, ref) { return withNoteLock(project, () => again(() => noteRestoreNow(project, ref))); }
 /** @param {string} project @param {string} ref */
 function noteRestoreNow(project, ref) {
   if (!/^d\d{1,6}$/.test(String(ref))) throw new Error(`«${ref}» — нужно d<номер> заметки`);
@@ -2625,10 +2635,12 @@ function setLang(project, lang) {
   const base = path.join(path.dirname(dir), `roadmap-backup-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`);
   // A second language change in the same second: a numbered copy, the previous one is not touched.
   let backup = base;
+  const at = (/** @type {string} */ p) => path.relative(path.resolve(project), p);
+  own.stays(path.resolve(project), at(base));
   for (let i = 2; ; i++) {
     try { fs.mkdirSync(backup); break; } catch (e) { if (!e || /** @type {any} */ (e).code !== 'EEXIST' || i > 99) throw e; backup = `${base}-${i}`; }
   }
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isFile()) fs.copyFileSync(path.join(dir, e.name), path.join(backup, e.name), fs.constants.COPYFILE_EXCL);
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) if (e.isFile()) own.create(path.resolve(project), at(path.join(backup, e.name)), { from: path.join(dir, e.name) });
   /** @type {string[]} */
   const changed = [];
   for (const x of plan) {
@@ -2641,7 +2653,7 @@ function setLang(project, lang) {
     } catch (e) { skipped.push({ file: x.name, reason: e instanceof Error ? e.message : String(e) }); }
   }
   // There is no passport: there is nowhere to write the language: we create a passport of one header.
-  if (to !== 'ru' && !fs.existsSync(path.join(dir, 'passport.md'))) { save(inside(dir, 'passport.md'), `---\nlang: ${to}\n---\n`); changed.push('passport.md'); }
+  if (to !== 'ru' && !fs.existsSync(path.join(dir, 'passport.md'))) { save(inside(dir, 'passport.md'), `---\nlang: ${to}\n---\n`, null); changed.push('passport.md'); }
   return { lang: to, backup, changed, skipped };
 }
 
@@ -3290,6 +3302,7 @@ const CLOSE_SAY = /** @type {Record<string, string>} */ ({
   'close.listOld': 'в {rel} все файлы старше начала работы карты {since}: самый новый — {newest}. Что сделать: перегоните проверку, сохраните её вывод заново файлом в {dir} и назовите его в списке у пункта, который он доказывает. Остальные пункты могут ссылаться на старые файлы',
   'close.redNames': 'в итоге --only не прошли проверки: {names} ({files}). Красную проверку не закрывают: почините и прогоните --only заново. Провал не из-за вашей работы — карту не закрывайте, поставьте status: ждёт ответа и спросите человека',
   'close.copyStale': 'не менялся с создания копии',
+  'close.copyAway': 'в проекте {at} — ссылка или место вне папки проекта, туда доказательства не записываются',
   'close.redVerdict': 'в итоге --only гейт не дал итога: «{verdict}» ({files}). Красную проверку не закрывают: почините и прогоните --only заново. Провал не из-за вашей работы — карту не закрывайте, поставьте status: ждёт ответа и спросите человека',
   'close.redMain': '. Человек велел закрыть, хотя проверка красная, — сперва kermach roadmap answer {ref} "слова человека", потом закройте с --no-file "причина" вместо --proof; --no-file доступен только главной сессии',
   'close.links': 'неверные ссылки файл:строка {where}. Что сделать: откройте каждую ссылку, поправьте путь (от папки проекта; путь с пробелом — в обратных кавычках) или номер строки и закройте снова. Ссылка из цитаты (текст чужой ошибки, слова проверяющего) или на удалённый файл — возьмите цитату в «…» вместе со словами вокруг или напишите перед ссылкой «удалил», «было», «Текст ошибки:» — такие ссылки не сверяются',

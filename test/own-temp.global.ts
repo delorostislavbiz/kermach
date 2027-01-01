@@ -9,10 +9,13 @@ import os from 'node:os';
 
 const require = createRequire(import.meta.url);
 const { ownTemp } = require('./own-temp.cjs');
+const { inChildren } = require('./silent.cjs');
 const { goldenFolders, newFolders } = require('../scripts/leftover-guard.cjs');
 
 export default function setup(): () => void {
   ownTemp();
+  // No notification of a test comes to the person, also from a command that is started without the variables of Kermach.
+  inChildren(process.env);
   const before = goldenFolders(os.tmpdir());
   return () => {
     const stayed: string[] = newFolders(goldenFolders(os.tmpdir()), before);

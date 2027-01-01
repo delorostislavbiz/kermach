@@ -6,6 +6,7 @@
   const w = /** @type {any} */ (window);
   const A = w.auto;
   const I18n = w.I18n;
+  const Icons = w.Icons;
   const t = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => I18n.t(`auto.${k}`, ru, v);
   const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
   const esc = (/** @type {any} */ s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -16,6 +17,7 @@
     file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
     bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
+    sidebar: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/>',
     back: '<path d="M15 5l-7 7 7 7"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="1"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
   };
   const ic = (/** @type {string} */ n, s = 14, c = '') => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${c ? ` style="color:${c}"` : ''}>${ICONS[n]}</svg>`;
@@ -65,6 +67,10 @@
     const hint = esc(t('costEstimateHint', 'Цена не пришла: прогон остановлен до итога. В лимит месяца вошёл его бюджет — это оценка, а не настоящая цена'));
     return `<span class="est" title="${hint}">≈${money(e)}${long ? ` <span class="faint">${esc(t('costEstimate', 'оценка по бюджету'))}</span>` : ''}</span>`;
   };
+  // Something is not in order: bwarn asks to look, bbad stops the work. The class has the colour (window.html), the sign says it without one: in Light the words are plain.
+  const toned = (/** @type {string} */ tone) => (tone ? `<i class="k-sign" data-k="${tone === 'bbad' ? 'stopped' : 'warn'}"></i> ` : '');
+  /** A card that warns. @param {string} tone @param {string} html already escaped @param {string} [id] */
+  const toneCard = (tone, html, id = '') => `<div class="card ${tone}"${id ? ` id="${id}"` : ''}><div class="bnote">${toned(tone)}${html}</div></div>`;
   const MODELS = ['auto', 'haiku', 'sonnet', 'opus'];
   /** The limit from the file: for a description with an error, only if it is written as a number. @param {any} a */
   const budgetOf = (a) => (a.cfg ? a.cfg.budget : a.raw && typeof a.raw.budget === 'number' ? a.raw.budget : undefined);
@@ -203,8 +209,8 @@
    * If no limit is recorded, the field for it is right here and the "yes" button is locked. @param {any} a @param {any} b the auto:review answer (batch)
    */
   function batchPanel(a, b) {
-    const cell = (/** @type {string} */ id, /** @type {string} */ k, /** @type {string} */ v, /** @type {string} */ color = '') => `<div id="${id}">${esc(k)}<b${color ? ` style="color:var(--${color})"` : ''}>${esc(v)}</b></div>`;
-    const note = (/** @type {string} */ id, /** @type {string} */ color, /** @type {string} */ s) => `<div id="${id}" style="grid-column:1/-1;flex-basis:100%;color:var(--${color})">${esc(s)}</div>`;
+    const cell = (/** @type {string} */ id, /** @type {string} */ k, /** @type {string} */ v, /** @type {string} */ tone = '') => `<div id="${id}">${esc(k)}<b${tone ? ` class="${tone}"` : ''}>${toned(tone)}${esc(v)}</b></div>`;
+    const note = (/** @type {string} */ id, /** @type {string} */ tone, /** @type {string} */ s) => `<div id="${id}" class="bnote${tone ? ` ${tone}` : ''}">${toned(tone)}${esc(s)}</div>`;
     const num = (/** @type {number} */ n) => Number(n || 0).toLocaleString(I18n.lang() || 'ru');
     const c = a.cfg || {};
     let h = `<div class="lab" style="padding:4px 20px 4px">${b.recipeName && !(c.batch && c.batch.prompt) ? esc(t('bt.instrRecipe', 'Указание для каждого запроса — рецепт «{name}»', { name: b.recipeName })) : esc(t('bt.instr', 'Указание для каждого запроса'))}</div>
@@ -214,25 +220,25 @@
     if (b.files.length) h += cell('batchFiles', t('bt.masks', 'Маски файлов'), b.files.join(', ')) + cell('batchCount', t('bt.nowFiles', 'Подходит файлов сейчас'), b.fileCount === undefined ? '—' : b.fileTotal > b.fileCount ? t('bt.goFiles', '{n}, из них уйдёт {go}', { n: b.fileTotal, go: b.fileCount }) : String(b.fileCount));
     h += cell('batchChars', t('bt.volume', 'Объём'), b.chars === undefined ? '—' : t('bt.volumeN', 'запросов: {n}, знаков: {c}', { n: num(b.count), c: num(b.chars) }))
       + cell('batchModel', t('fModel', 'Модель'), b.modelId || b.model) + cell('batchWeb', t('bt.web', 'Веб-поиск'), b.web ? t('bt.yes', 'да') : t('bt.no', 'нет'));
-    if (b.skipped && b.skipped.length) h += note('batchSkipped', 'warn', t('bt.skipped', 'Не уйдут: {list}', { list: b.skipped.map((/** @type {any} */ s) => `${s.file} (${s.why})`).join(', ') + (b.skippedMore ? ` … +${b.skippedMore}` : '') }));
+    if (b.skipped && b.skipped.length) h += note('batchSkipped', 'bwarn', t('bt.skipped', 'Не уйдут: {list}', { list: b.skipped.map((/** @type {any} */ s) => `${s.file} (${s.why})`).join(', ') + (b.skippedMore ? ` … +${b.skippedMore}` : '') }));
     h += `</div><div class="card" id="batchCost">`;
     h += cell('batchTypical', t('bt.typical', 'Одна пачка обычно'), b.priced ? approx(b.typical) : '—')
-      + cell('batchWorst', t('bt.worst', 'В худшем случае'), b.priced ? bMoney(b.worst) : '—', b.priced && b.worst > b.cap ? 'danger' : '')
+      + cell('batchWorst', t('bt.worst', 'В худшем случае'), b.priced ? bMoney(b.worst) : '—', b.priced && b.worst > b.cap ? 'bbad' : '')
       + cell('batchCap', t('bt.cap', 'Порог одной пачки'), money(b.cap))
       + cell('batchMonth', t('bt.perMonth', 'По расписанию'), `${repeatText(c.repeat)} — ${b.once ? t('bt.onceN', 'одна пачка') : t('bt.perMonthN', 'пачек в месяц: {n}', { n: b.perMonth })}`)
       + cell('batchMonthCost', t('bt.monthCost', 'За месяц, обычно и в худшем случае'), b.priced ? `${approx(b.typical * b.perMonth)} / ${bMoney(b.worst * b.perMonth)}` : '—')
-      + cell('batchLimit', t('bt.limit', 'Месячный лимит на API-ключе'), b.limitSet ? t('bt.limitN', '{limit}, уже занято {busy}', { limit: money(b.limit), busy: money(b.busy) }) : t('bt.limitNo', 'не записан; уже занято {busy}', { busy: money(b.busy) }), b.limitSet ? '' : 'danger');
-    h += note('batchHow', 'muted', t('bt.how', 'Это оценка по длине текста, без обращения к серверу. Число файлов и цена считаются заново перед каждой отправкой. Дороже порога или остатка лимита — пачка не уйдёт, и вы получите уведомление.'));
-    if (b.web && b.searchUsd) h += note('batchWebNote', 'warn', t('bt.webNote', 'Веб-поиск платный и без скидки: {usd} за поиск. В цену «обычно» поиски не входят, в худший случай — входят.', { usd: bMoney(b.searchUsd) }));
-    if (b.error) h += note('batchErr', 'danger', b.error);
-    else if (!b.count) h += note('batchErr', 'danger', t('bt.empty', 'Сейчас под маски не подходит ни один файл: отправлять нечего.'));
-    else if (!b.priced) h += note('batchErr', 'danger', t('bt.unpriced', 'Цены модели {model} нет в таблице «Пачек»: оценить пачку нельзя, она не уйдёт. Попросите агента сменить модель: {models}.', { model: b.modelId, models: b.pricedModels }));
-    else if (b.worst > b.cap) h += note('batchErr', 'danger', t('bt.overCap', 'В худшем случае дороже порога: с такими файлами пачка не уйдёт.'));
-    else if (b.limitSet && b.worst > b.limit - b.busy) h += note('batchErr', 'danger', t('bt.overLimit', 'Остатка месячного лимита на такую пачку не хватит: она не уйдёт.'));
-    if (!b.keySet) h += note('batchKey', 'warn', t('payNoKey', 'Ключ не задан: «Настройки» → «Кредиты API». Без него прогон не начнётся'));
+      + cell('batchLimit', t('bt.limit', 'Месячный лимит на API-ключе'), b.limitSet ? t('bt.limitN', '{limit}, уже занято {busy}', { limit: money(b.limit), busy: money(b.busy) }) : t('bt.limitNo', 'не записан; уже занято {busy}', { busy: money(b.busy) }), b.limitSet ? '' : 'bbad');
+    h += note('batchHow', '', t('bt.how', 'Это оценка по длине текста, без обращения к серверу. Число файлов и цена считаются заново перед каждой отправкой. Дороже порога или остатка лимита — пачка не уйдёт, и вы получите уведомление.'));
+    if (b.web && b.searchUsd) h += note('batchWebNote', 'bwarn', t('bt.webNote', 'Веб-поиск платный и без скидки: {usd} за поиск. В цену «обычно» поиски не входят, в худший случай — входят.', { usd: bMoney(b.searchUsd) }));
+    if (b.error) h += note('batchErr', 'bbad', b.error);
+    else if (!b.count) h += note('batchErr', 'bbad', t('bt.empty', 'Сейчас под маски не подходит ни один файл: отправлять нечего.'));
+    else if (!b.priced) h += note('batchErr', 'bbad', t('bt.unpriced', 'Цены модели {model} нет в таблице «Пачек»: оценить пачку нельзя, она не уйдёт. Попросите агента сменить модель: {models}.', { model: b.modelId, models: b.pricedModels }));
+    else if (b.worst > b.cap) h += note('batchErr', 'bbad', t('bt.overCap', 'В худшем случае дороже порога: с такими файлами пачка не уйдёт.'));
+    else if (b.limitSet && b.worst > b.limit - b.busy) h += note('batchErr', 'bbad', t('bt.overLimit', 'Остатка месячного лимита на такую пачку не хватит: она не уйдёт.'));
+    if (!b.keySet) h += note('batchKey', 'bwarn', t('payNoKey', 'Ключ не задан: «Настройки» → «Кредиты API». Без него прогон не начнётся'));
     h += '</div>';
-    if (!b.limitSet) h += `<div class="card" id="batchNoLimit" style="color:var(--danger)"><div style="flex-basis:100%">${esc(t('bt.noLimit', 'Включить нельзя: не записан месячный лимит денег на API-ключе. Запишите его здесь или в списке автоматизаций — «Изменить лимит».'))}</div>
-      <div class="rowf"><label for="revLimitIn">${esc(t('spend.limitLabel', 'Лимит в месяц, $'))}</label><input type="number" id="revLimitIn" min="0.01" step="0.5" style="width:90px"><button class="bbtn small" id="revLimitSave" style="width:auto">${esc(t('bt.limitSave', 'Записать лимит'))}</button><span class="msg" id="revLimitMsg"></span></div></div>`;
+    if (!b.limitSet) h += `<div class="card" id="batchNoLimit"><div class="bnote bbad">${toned('bbad')}${esc(t('bt.noLimit', 'Включить нельзя: не записан месячный лимит денег на API-ключе. Запишите его здесь или в списке автоматизаций — «Изменить лимит».'))}</div>
+      <div class="rowf"><label for="revLimitIn">${esc(t('spend.limitLabel', 'Лимит в месяц, $'))}</label><input class="k-box" type="number" id="revLimitIn" min="0.01" step="0.5" style="width:90px"><button class="bbtn btn small" id="revLimitSave" style="width:auto">${esc(t('bt.limitSave', 'Записать лимит'))}</button><span class="msg" id="revLimitMsg"></span></div></div>`;
     return h;
   }
   /** The batch card on the run screen. @param {any} r */
@@ -292,7 +298,7 @@
     const last = a.running ? `${running()}<div class="w">${when(new Date(a.running.start))}</div>`
       : a.last ? `${status(a.last)}<div class="w">${when(stampDate(a.last.stamp))}</div>` : `<span class="st off">—</span><div class="w">${t('never', 'ещё не было')}</div>`;
     const next = !a.on ? `<span class="faint">${t('off', 'выключена')}</span>` : a.next ? `${t('next', 'Следующий:')}<br>${when(new Date(a.next))}` : '—';
-    const right = a.foreign ? `<button class="bbtn small" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>`
+    const right = a.foreign ? `<button class="bbtn btn small" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>`
       : `<button class="sw${a.on ? ' on' : ''}" data-toggle="${esc(a.dir)}" title="${a.on ? t('turnOff', 'Выключить') : t('turnOn', 'Включить')}"></button>`;
     // The row is a grid of the header's columns (D-21, t671): a 30×30 tile in the project's colour (grey for shared ones), and the new-result mark is a capsule.
     return `<div class="row${a.foreign ? ' foreign' : ''}${a.on ? '' : ' disabled'}${a.error ? ' broken' : ''}" data-open="${esc(a.dir)}">
@@ -326,7 +332,7 @@
   const KEEP = 'kermach.auto.listFilter';
   /** The last run ended badly: an error, a refusal before start, or interrupted. Stops by a limit or by the person, and skips, are not a failure. @param {any} a */
   const lastBad = (a) => !!a.last && !a.running && !['done', 'budget', 'skipped', 'cancelled', 'stopped'].includes(a.last.status);
-  /** The red stripe: broken and will not pass by itself: a description with an error, switched itself off, or the last run ended with an error. @param {any} a */
+  /** Red: broken and will not pass by itself: a description with an error, switched itself off, or the last run ended with an error. @param {any} a */
   const badOf = (a) => !!a.error || !!a.selfOff || lastBad(a);
   /** "Need attention" (question 2, A): will not run or will not switch on without the person. @param {any} a */
   const needsOf = (a) => badOf(a) || !!a.foreign || !!a.agent || !!(a.script && a.script.code !== 'ok') || !!(a.perms && !a.perms.ok);
@@ -352,25 +358,28 @@
     view.fresh = k.fresh === true;
   }
 
+  /** What stands for a project everywhere: its picture if it has one, otherwise the tile in its colour with its icon (.ptile in ui-kermach.css; the place gives the size). @param {any} p */
+  const pTile = (p) => (Icons.isImage(p.image) ? Icons.projectArt({ icon: p.icon || 'folder', image: p.image }, p.color, 20)
+    : `<span class="ptile" style="--p:${esc(p.color || 'var(--muted)')}">${Icons.svg(p.icon || 'folder', p.color || '', 14)}</span>`);
   /** A table row: the switch on the left, the name and the importance line, "Where", last, next, price (mockup a13; N7–N13). @param {any} a */
   function rowNew(a) {
-    const pr = a.project ? projectOf(a.project) : null;
-    const color = pr && pr.color ? pr.color : '';
     const p = rowLine(a);
     const bad = badOf(a), need = needsOf(a);
-    // Important things get a colour and a 3 px stripe on the left (N9): red means broken, orange means waiting for the person. A repeat is grey.
+    // Important things get a colour and a sign (N9): red means broken, orange means waiting for the person. A repeat is grey.
     const tone = bad ? ' bad' : need ? ' wait' : '';
-    const last = a.running ? `${running()}<div class="w">${when(new Date(a.running.start))}</div>`
-      : a.last ? `${status(a.last)}<div class="w">${when(stampDate(a.last.stamp))}</div>` : `<span class="st off">—</span><div class="w">${t('never', 'ещё не было')}</div>`;
+    // The sign before the reason, unless the row has it already: in the switch's cell (foreign) or beside the last run (it ended badly).
+    const sign = !need || a.foreign || (bad && !a.error && !a.selfOff) ? '' : `<i class="k-sign" data-k="${bad ? 'stopped' : 'needs'}"></i> `;
+    const last = a.running ? `${glyphed(running(), 'working')}<div class="w">${when(new Date(a.running.start))}</div>`
+      : a.last ? `${glyphed(status(a.last), glyphOf(a.last))}<div class="w">${when(stampDate(a.last.stamp))}</div>` : `<span class="st off">—</span><div class="w">${t('never', 'ещё не было')}</div>`;
     const next = !a.on ? `<span class="faint">${t('off', 'выключена')}</span>` : a.next ? when(new Date(a.next)) : '—';
-    // Came with the folder (N13): instead of the switch there is a button, wider than the cell and placed to the right of the name; the switch's cell holds "!".
-    const sw = a.foreign ? `<span class="fmark" title="${esc(t('foreign', 'пришла с папкой проекта — включите на этом компьютере'))}">!</span>`
+    // Came with the folder (N13): instead of the switch there is a button, wider than the cell and placed to the right of the name; the switch's cell holds the sign "needs you".
+    const sw = a.foreign ? `<span class="fmark" title="${esc(t('foreign', 'пришла с папкой проекта — включите на этом компьютере'))}"><i class="k-sign" data-k="needs"></i></span>`
       : `<button class="sw${a.on ? ' on' : ''}" data-toggle="${esc(a.dir)}" title="${a.on ? t('turnOff', 'Выключить') : t('turnOn', 'Включить')}"></button>`;
-    const on = a.foreign ? `<button class="bbtn small" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>` : '';
-    const where = `<div class="where" title="${esc(projectName(a.project))}"><span class="wsq"${color ? ` style="background:${esc(color)}"` : ''}></span><span class="wn">${esc(projectName(a.project))}</span></div>`;
+    const on = a.foreign ? `<button class="bbtn btn small" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>` : '';
+    const where = `<div class="where" title="${esc(projectName(a.project))}">${a.project ? pTile(projectOf(a.project) || {}) : ''}<span class="wn">${esc(projectName(a.project))}</span></div>`;
     return `<div class="row${a.foreign ? ' foreign' : ''}${a.on ? '' : ' disabled'}${a.error ? ' broken' : ''}${need ? ' att' : ''}${tone}" data-open="${esc(a.dir)}">
       <div class="csw">${sw}</div>
-      <div class="who"><div class="text"><span class="n">${a.unseen ? `<span class="dot new" title="${esc(t('unseen', 'Новый результат'))}" aria-label="${esc(t('unseen', 'Новый результат'))}"></span>` : ''}<span class="nm">${esc(nameOf(a))}</span>${a.batch ? `<span class="tag" data-batchtag>${esc(t('bt.tag', 'пачка'))}</span>` : ''}</span><span class="p">${esc(p)}</span>${a.batch ? `<span class="p" data-batchwhat title="${esc(batchWhat(a))}">${esc(batchWhat(a))}</span>` : ''}</div>${on}</div>
+      <div class="who"><div class="text"><span class="n">${a.unseen ? `<span class="dot new" title="${esc(t('unseen', 'Новый результат'))}" aria-label="${esc(t('unseen', 'Новый результат'))}"></span>` : ''}<span class="nm">${esc(nameOf(a))}</span>${a.batch ? `<span class="tag" data-batchtag>${esc(t('bt.tag', 'пачка'))}</span>` : ''}</span><span class="p">${sign}${esc(p)}</span>${a.batch ? `<span class="p" data-batchwhat title="${esc(batchWhat(a))}">${esc(batchWhat(a))}</span>` : ''}</div>${on}</div>
       ${where}<div class="col">${last}</div><div class="col2">${next}</div><div class="col3">${a.last ? runCost(a.last, budgetOf(a)) : '—'}</div></div>`;
   }
 
@@ -391,7 +400,7 @@
     return `<div class="aspend${cls}" id="spendLine"><div class="sh">${esc(t('spend.title', 'Расход за {month}', { month: mon }))}</div>
       <div class="k">${esc(t('spend.keyLine', 'Ключ: {spent} из {limit}', { spent: money(s.spent), limit: money(s.limit) }))}${pct}</div>${over}
       <div>${subs}</div>${unpriced || estimated ? `<div class="faint">${unpriced}${unpriced && estimated ? ' ' : ''}${estimated}</div>` : ''}
-      <button class="bbtn plain" id="spendEdit" title="${esc(t('spend.editHint', 'Лимит денег в месяц на прогоны с API-ключом. Прогоны по подписке он не касается'))}">${t('spend.edit', 'Изменить лимит')}</button></div>`;
+      <button class="bbtn btn plain" id="spendEdit" title="${esc(t('spend.editHint', 'Лимит денег в месяц на прогоны с API-ключом. Прогоны по подписке он не касается'))}">${t('spend.edit', 'Изменить лимит')}</button></div>`;
   }
 
   /** The limit dialog (N6, the 460 "dialog" sample): a field, "Cancel" and "Save", with the same ids as the old field in the row. */
@@ -402,9 +411,9 @@
       <div class="bt">${t('spend.limitTitle', 'Лимит денег на прогоны с ключом')}</div>
       <div class="hint">${esc(t('spend.editHint', 'Лимит денег в месяц на прогоны с API-ключом. Прогоны по подписке он не касается'))}</div>
       <label class="lab" for="spendIn">${t('spend.limitLabel', 'Лимит в месяц, $')}</label>
-      <input type="number" id="spendIn" min="0.01" step="0.5" value="${esc(String(s.limit))}">
+      <input class="k-box" type="number" id="spendIn" min="0.01" step="0.5" value="${esc(String(s.limit))}">
       <span class="msg" id="spendMsg"></span>
-      <div class="bb"><span class="sp"></span><button class="bbtn plain" id="spendCancel">${t('cancel', 'Отмена')}</button><button class="bbtn fill" id="spendSave">${t('save', 'Сохранить')}</button></div></div></div>`;
+      <div class="bb"><span class="sp"></span><button class="bbtn btn plain" id="spendCancel">${t('cancel', 'Отмена')}</button><button class="bbtn btn pri" id="spendSave">${t('save', 'Сохранить')}</button></div></div></div>`;
   }
 
   /** A column item: a label with "…" and a number on the right. @param {string} attr @param {string} label @param {number} n @param {boolean} on @param {string} [extra] */
@@ -413,7 +422,7 @@
   /**
    * The filter column (t2162). On the card and the run screen (t2165, N31–N32) it is the same column: the screen is to its right, and the filter item leads to the list.
    * mark (t2169): '' means the filter choice is highlighted; 'none' means the "yes" screens and "New", with no item highlighted (N16, N31); 'tpl' means "Templates" is highlighted (a53).
-   * When narrower than 1000 pixels (question 7, A) the column hides: a narrow strip with "☰" stays on the left and the column slides out over the screen (body.navOpen).
+   * When narrower than 1000 pixels (question 7, A) the column hides: a narrow strip with a button stays on the left and the column slides out over the screen (body.navOpen).
    * @param {string} [mark]
    */
   function navNew(mark = '') {
@@ -427,20 +436,20 @@
     const byPlace = (/** @type {string} */ k) => data.items.filter((a) => placeOk(a, k) && queryOk(a)).length;
     const on = (/** @type {boolean} */ b) => !mark && b;
     const tgl = esc(t('navToggle', 'Показать колонку: отбор, расход, шаблоны'));
-    let nav = `<div class="arail"><button class="bbtn plain" id="navTgl" title="${tgl}" aria-label="${tgl}" aria-controls="anav">☰</button></div>
-      <nav id="anav" class="anav"><button class="bbtn fill" id="new">${ic('plus')}<span class="al">${t('new', 'Новая автоматизация')}</span></button>
-      <input type="text" id="aSearch" placeholder="${esc(t('search', 'Найти автоматизацию…'))}" aria-label="${esc(t('search', 'Найти автоматизацию…'))}" value="${esc(query)}" spellcheck="false">
-      <div class="ascroll"><div class="ah">${t('showGroup', 'Показать')}</div>`;
+    let nav = `<div class="arail"><button class="k-ib" id="navTgl" title="${tgl}" aria-label="${tgl}" aria-controls="anav">${ic('sidebar', 16)}</button></div>
+      <nav id="anav" class="anav"><button class="bbtn btn pri" id="new">${ic('plus')}<span class="al">${t('new', 'Новая автоматизация')}</span></button>
+      <input class="k-box" type="text" id="aSearch" placeholder="${esc(t('search', 'Найти автоматизацию…'))}" aria-label="${esc(t('search', 'Найти автоматизацию…'))}" value="${esc(query)}" spellcheck="false">
+      <div class="ascroll"><div class="ah k-head">${t('showGroup', 'Показать')}</div>`;
     nav += navItem('data-show=""', t('chipAll', 'Все'), placed.length, all);
     nav += navItem('data-show="attn"', t('showAttn', 'Требуют внимания'), attn, on(view.show === 'attn'), attn ? ' wait' : '');
     nav += navItem('id="fresh"', t('showFresh', 'С новым результатом'), cnt((a) => !!a.unseen), on(view.fresh));
     nav += navItem('data-show="running"', t('showRunning', 'Работают сейчас'), cnt((a) => !!a.running), on(view.show === 'running'));
     nav += navItem('data-show="off"', t('showOff', 'Выключены'), cnt((a) => !a.on), on(view.show === 'off'));
-    nav += `<div class="ah">${t('whereGroup', 'Где работает')}</div>`;
+    nav += `<div class="ah k-head">${t('whereGroup', 'Где работает')}</div>`;
     nav += navItem('data-chip=""', t('whereAll', 'Везде'), byPlace(''), on(!chip));
     nav += navItem('data-chip="_common"', t('commonGroup', 'Общие'), byPlace('_common'), on(chip === '_common'));
     for (const p of projs) {
-      nav += `<button class="ai${on(!!chip && chip.toLowerCase() === p.path.toLowerCase()) ? ' on' : ''}" data-chip="${esc(p.path)}" title="${esc(p.name)}"><span class="wsq"${p.color ? ` style="background:${esc(p.color)}"` : ''}></span><span class="al">${esc(p.name)}</span><span class="ac">${byPlace(p.path)}</span></button>`;
+      nav += `<button class="ai${on(!!chip && chip.toLowerCase() === p.path.toLowerCase()) ? ' on' : ''}" data-chip="${esc(p.path)}" title="${esc(p.name)}">${pTile(p)}<span class="al">${esc(p.name)}</span><span class="ac">${byPlace(p.path)}</span></button>`;
     }
     nav += `</div><div class="afoot">${spendBlock()}<button class="ai tplbtn${mark === 'tpl' ? ' on' : ''}" id="toTpl" title="${esc(t('tmpl.hint', 'Готовые автоматизации: одна кнопка создаёт автоматизацию выключенной'))}">${ic('file')}<span class="al">${t('tmpl.btn', 'Шаблоны')}</span></button></div></nav>`;
     return nav;
@@ -460,23 +469,23 @@
     if (foreign) {
       h += `<div class="fbar" id="foreignBar"><div class="ft"><b>${esc(I18n.n('auto.foreignSum', foreign, ['{n} пришла с папкой проекта', '{n} пришли с папкой проекта', '{n} пришли с папкой проекта']))}</b>
         <span>${esc(t('foreignHint', 'Они выключены на этом компьютере. Включите нужные по одной: у каждой своя кнопка в строке.'))}</span></div>
-        <button class="bbtn plain${view.show === 'foreign' ? ' on' : ''}" data-show="foreign">${t('foreignOnly', 'Показать только их')}</button></div>`;
+        <button class="bbtn btn plain${view.show === 'foreign' ? ' on' : ''}" data-show="foreign">${t('foreignOnly', 'Показать только их')}</button></div>`;
     }
     // "Registry too big" (t527) and "Agent deleted..." (t2109) are banners above the table, as before.
-    if (data.warn) h += `<div class="card" id="regWarn" style="color:var(--danger)">${esc(data.warn)}</div>`;
+    if (data.warn) h += toneCard('bbad', esc(data.warn), 'regWarn');
     const dd = (/** @type {string} */ iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
     // "Agent deleted..." (N14): what lies in the trash and until which date, as a line; the restore command appears on the "How to restore" button, not as text in the line.
     for (const m of data.trashed || []) {
       const open = trashOpen.has(m.id);
       h += `<div class="card agentDeleted" data-trashed="${esc(m.id)}"><div class="trow"><span class="tt">${esc(t('trash.line', 'Агент удалил «{name}» ({date}). Лежит в корзине до {until}.', { name: m.name, date: dd(m.at), until: dd(m.until) }))}</span>
-        <button class="bbtn plain small" data-howback="${esc(m.id)}" aria-expanded="${open}">${t('trash.how', 'Как вернуть')}</button></div>${open ? `<div class="thow">${esc(t('trash.howText', 'Вернуть можно до {until}: попросите агента в чате или выполните команду kermach auto restore {id}', { until: dd(m.until), id: m.id }))}</div>` : ''}</div>`;
+        <button class="bbtn btn plain small" data-howback="${esc(m.id)}" aria-expanded="${open}">${t('trash.how', 'Как вернуть')}</button></div>${open ? `<div class="thow">${esc(t('trash.howText', 'Вернуть можно до {until}: попросите агента в чате или выполните команду kermach auto restore {id}', { until: dd(m.until), id: m.id }))}</div>` : ''}</div>`;
     }
     // If one project or "Shared" is selected, the "Where" column hides (N7): every row would show the same thing.
-    h += `<div class="alist${chip ? ' nw' : ''}"><div class="thead"><span class="csw"></span><span class="who">${t('colName', 'Название и повтор')}</span><span class="where">${t('colWhere', 'Где')}</span><span class="col">${t('colLast', 'Последний прогон')}</span><span class="col2">${t('colNext', 'Следующий')}</span><span class="col3" title="${esc(t('costHint', 'Сколько стоил последний прогон, в долларах'))}">${t('colCost', 'Цена')}</span></div>`;
+    h += `<div class="alist${chip ? ' nw' : ''}"><div class="thead k-head"><span class="csw"></span><span class="who">${t('colName', 'Название и повтор')}</span><span class="where">${t('colWhere', 'Где')}</span><span class="col">${t('colLast', 'Последний прогон')}</span><span class="col2">${t('colNext', 'Следующий')}</span><span class="col3" title="${esc(t('costHint', 'Сколько стоил последний прогон, в долларах'))}">${t('colCost', 'Цена')}</span></div>`;
     // Empty states (N15): there are no automations; the filter is empty; the search found nothing.
-    if (!data.items.length) h += `<div class="empty"><div class="et">${t('emptyTitle', 'Автоматизаций пока нет')}</div><button class="bbtn fill" id="newEmpty">${ic('plus')}${t('new', 'Новая автоматизация')}</button></div>`;
-    else if (!shown.length && query.trim()) h += `<div class="empty"><div class="et">${t('notFound', 'Ничего не найдено')}</div><button class="bbtn plain" id="clearSearch">${t('clearSearch', 'Стереть поиск')}</button></div>`;
-    else if (!shown.length) h += `<div class="empty"><div class="et">${t('emptyFilter', 'Здесь пусто')}</div><button class="bbtn plain" id="showAll">${t('showAll', 'Показать все')}</button></div>`;
+    if (!data.items.length) h += `<div class="empty"><div class="et">${t('emptyTitle', 'Автоматизаций пока нет')}</div><button class="bbtn btn pri" id="newEmpty">${ic('plus')}${t('new', 'Новая автоматизация')}</button></div>`;
+    else if (!shown.length && query.trim()) h += `<div class="empty"><div class="et">${t('notFound', 'Ничего не найдено')}</div><button class="bbtn btn plain" id="clearSearch">${t('clearSearch', 'Стереть поиск')}</button></div>`;
+    else if (!shown.length) h += `<div class="empty"><div class="et">${t('emptyFilter', 'Здесь пусто')}</div><button class="bbtn btn plain" id="showAll">${t('showAll', 'Показать все')}</button></div>`;
     h += shown.map(rowNew).join('');
     return `<div class="alay">${nav}${h}</div></div>${limitModal()}</div>`;
   }
@@ -500,8 +509,8 @@
     // The share of estimates in the total (t1947): runs on a key that were cut off entered by budget, so the sum is not exact.
     const estimated = s.estimated > 0 ? ` <span class="faint" title="${esc(t('costEstimateHint', 'Цена не пришла: прогон остановлен до итога. В лимит месяца вошёл его бюджет — это оценка, а не настоящая цена'))}">${esc(t('spend.estimated', '(из них оценка {sum})', { sum: money(s.estimated) }))}</span>` : '';
     const edit = view.spendEdit
-      ? `<input type="number" id="spendIn" min="0.01" step="0.5" value="${esc(String(s.limit))}" aria-label="${esc(t('spend.limitLabel', 'Лимит в месяц, $'))}"><button class="bbtn small" id="spendSave">${t('save', 'Сохранить')}</button><button class="bbtn small" id="spendCancel">${t('cancel', 'Отмена')}</button><span class="msg" id="spendMsg"></span>`
-      : `<button class="bbtn small" id="spendEdit" title="${esc(t('spend.editHint', 'Лимит денег в месяц на прогоны с API-ключом. Прогоны по подписке он не касается'))}">${t('spend.edit', 'Изменить лимит')}</button>`;
+      ? `<input class="k-box" type="number" id="spendIn" min="0.01" step="0.5" value="${esc(String(s.limit))}" aria-label="${esc(t('spend.limitLabel', 'Лимит в месяц, $'))}"><button class="bbtn btn small" id="spendSave">${t('save', 'Сохранить')}</button><button class="bbtn btn small" id="spendCancel">${t('cancel', 'Отмена')}</button><span class="msg" id="spendMsg"></span>`
+      : `<button class="bbtn btn small" id="spendEdit" title="${esc(t('spend.editHint', 'Лимит денег в месяц на прогоны с API-ключом. Прогоны по подписке он не касается'))}">${t('spend.edit', 'Изменить лимит')}</button>`;
     return `<div class="spend${cls}" id="spendLine"><span>${esc(mon)}: ${t('spend.key', 'на ключе')} <b class="k">${money(s.spent)}</b> ${t('spend.of', 'из')} <b>${money(s.limit)}</b>${estimated} · ${subs}</span>${tail}${unpriced}${edit}</div>`;
   }
 
@@ -513,16 +522,16 @@
     const one = chip && chip !== '_common' ? projectOf(chip) : null;
     let h = `<div class="head big"><div class="ht"><h1>${one ? esc(t('projectTitle', 'Автоматизации проекта {name}', { name: one.name })) : t('allTitle', 'Все автоматизации')}</h1>
       <span class="hs">${t('allSub', 'Агент сам выполняет задачи по расписанию')}</span></div>
-      <button class="bbtn plain" id="toTpl" title="${esc(t('tmpl.hint', 'Готовые автоматизации: одна кнопка создаёт автоматизацию выключенной'))}">${ic('file')}${t('tmpl.btn', 'Шаблоны')}</button>
-      <button class="bbtn fill" id="new">${ic('plus')}${t('new', 'Новая автоматизация')}</button></div>`;
+      <button class="bbtn btn plain" id="toTpl" title="${esc(t('tmpl.hint', 'Готовые автоматизации: одна кнопка создаёт автоматизацию выключенной'))}">${ic('file')}${t('tmpl.btn', 'Шаблоны')}</button>
+      <button class="bbtn btn pri" id="new">${ic('plus')}${t('new', 'Новая автоматизация')}</button></div>`;
     // The filter is our own chips per project, shown as segments (D-21: more precise than the mockup's three segments "All / Shared / Project").
     const chips = [['', t('chipAll', 'Все')], ['_common', t('commonGroup', 'Общие')]].concat(groups.slice(1).map((g) => [g.key, g.name]));
-    h += `<div class="filter"><div class="segs">${chips.map(([k, n]) => `<button class="chip${chip === k ? ' on' : ''}" data-chip="${esc(k)}">${esc(n)}</button>`).join('')}</div>
+    h += `<div class="filter"><div class="segs k-tabs">${chips.map(([k, n]) => `<button class="chip${chip === k ? ' on' : ''}" data-chip="${esc(k)}">${esc(n)}</button>`).join('')}</div>
       <button class="chip right${view.fresh ? ' on' : ''}" id="fresh"><span class="dot"></span>${t('onlyNew', 'Только с новым результатом')}</button></div>`;
     h += spendLine();
     h += `<div class="count thead"><span>${t('colName', 'Название и повтор')}</span><span>${t('colLast', 'Последний прогон')}</span><span>${t('colNext', 'Следующий')}</span><span class="r" title="${esc(t('costHint', 'Сколько стоил последний прогон, в долларах'))}">${t('colCost', 'Цена')}</span><span></span></div><div class="list"><div class="tbl">`;
     // The registry is too big (t527): the main process read it as empty, and the reason is visible above the list.
-    if (data.warn) h += `<div class="card" id="regWarn" style="color:var(--danger)">${esc(data.warn)}</div>`;
+    if (data.warn) h += toneCard('bbad', esc(data.warn), 'regWarn');
     // Deleted by an agent (t2109): one line for each within 7 days: what, when, and which command restores it before the trash is cleared.
     const dd = (/** @type {string} */ iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
     for (const m of data.trashed || []) h += `<div class="card agentDeleted" data-trashed="${esc(m.id)}">${esc(t('agentDeleted', 'Агент удалил «{name}» ({date}). Лежит в корзине до {until}; вернуть — попросите агента или выполните kermach auto restore {id}', { name: m.name, date: dd(m.at), until: dd(m.until), id: m.id }))}</div>`;
@@ -551,7 +560,7 @@
     let h = `<div class="back" id="toBack">${ic('back', 13)}${t('allTitle', 'Все автоматизации')}</div>
       <div class="head big"><div class="ht"><h1>${t('tmpl.title', 'Готовые шаблоны')}</h1><span class="hs">${t('tmpl.sub', 'Кнопка создаёт автоматизацию выключенной: посмотрите задание и права, потом включите')}</span></div></div>
       <div class="tplwhere"><label for="tplWhere">${t('tmpl.where', 'Куда добавить')}</label><select id="tplWhere">${o('', t('commonLong', 'Общая (не для проекта)'))}${data.projects.map((p) => o(p.path, p.name)).join('')}</select></div>
-      <div class="tplwhere"><div class="segs">${[['', t('tmpl.grpAll', 'Для всех')], ['wp', 'WordPress']].map(([g, n]) => `<button class="chip${g === tplGroup ? ' on' : ''}" data-tplgroup="${g || 'all'}">${esc(n)}</button>`).join('')}</div></div>
+      <div class="tplwhere"><div class="segs k-tabs">${[['', t('tmpl.grpAll', 'Для всех')], ['wp', 'WordPress']].map(([g, n]) => `<button class="chip${g === tplGroup ? ' on' : ''}" data-tplgroup="${g || 'all'}">${esc(n)}</button>`).join('')}</div></div>
       <div class="list"><div class="tpls">`;
     return h + tplCards(list, where) + '</div></div>';
   }
@@ -577,7 +586,7 @@
       h += `<div class="tpl" data-tplcard="${esc(x.id)}"><div class="tn">${esc(x.name)}</div><div class="td">${esc(x.desc)}</div>
         <div class="tt">${tags.map((g) => `<span>${esc(g)}</span>`).join('')}${ext ? `<span class="red" data-tplext="${ext}">${esc(extSsh ? I18n.n('auto.tmpl.tagExt', ext, ['{n} команда ssh — нужно ваше «да»', '{n} команды ssh — нужно ваше «да»', '{n} команд ssh — нужно ваше «да»'])
           : I18n.n('auto.tmpl.tagExtAny', ext, ['{n} команда может выйти за пределы компьютера — нужно ваше «да»', '{n} команды могут выйти за пределы компьютера — нужно ваше «да»', '{n} команд могут выйти за пределы компьютера — нужно ваше «да»']))}</span>` : ''}</div>
-        <div class="ta"><span class="faint">${off ? esc(t('tmpl.needProjectShort', 'выберите проект в поле «Куда добавить»')) : ''}</span><button class="bbtn" data-tpl="${esc(x.id)}"${off ? ' disabled' : ''}>${ic('plus')}${t('tmpl.add', 'Добавить')}</button></div></div>`;
+        <div class="ta"><span class="faint">${off ? esc(t('tmpl.needProjectShort', 'выберите проект в поле «Куда добавить»')) : ''}</span><button class="bbtn btn" data-tpl="${esc(x.id)}"${off ? ' disabled' : ''}>${ic('plus')}${t('tmpl.add', 'Добавить')}</button></div></div>`;
     }
     return h;
   }
@@ -594,7 +603,7 @@
     const top = `<div class="back" id="toBack">${ic('back', 13)}${t('allTitle', 'Все автоматизации')}</div>
       <div class="head big"><div class="ht"><h1>${t('tmpl.title', 'Готовые шаблоны')}</h1><span class="hs">${t('tmpl.sub', 'Кнопка создаёт автоматизацию выключенной: посмотрите задание и права, потом включите')}</span></div></div>`;
     const bar = `<div class="tplbar"><label for="tplWhere">${t('tmpl.where', 'Куда добавить')}</label><select id="tplWhere">${o('', t('commonLong', 'Общая (не для проекта)'))}${data.projects.map((p) => o(p.path, p.name)).join('')}</select>
-      <span class="sp"></span><div class="segs">${[['', t('tmpl.grpAll', 'Для всех')], ['wp', 'WordPress']].map(([g, s]) => `<button class="chip${g === tplGroup ? ' on' : ''}" data-tplgroup="${g || 'all'}">${esc(`${s} · ${n(g)}`)}</button>`).join('')}</div></div>`;
+      <span class="sp"></span><div class="segs k-tabs">${[['', t('tmpl.grpAll', 'Для всех')], ['wp', 'WordPress']].map(([g, s]) => `<button class="chip${g === tplGroup ? ' on' : ''}" data-tplgroup="${g || 'all'}">${esc(`${s} · ${n(g)}`)}</button>`).join('')}</div></div>`;
     return yesLay('atpl', top, `${bar}<div class="tpls">${tplCards(list, where)}</div>`, '', 'tpl');
   }
 
@@ -616,13 +625,13 @@
       <div class="head big"><div class="ht"><h1>${t('newTitle', 'Новая автоматизация')}</h1><span class="hs">${t('compose.sub', 'Напишите своими словами. Агент задаст вопросы, перескажет, что создаст, и создаст её выключенной — включаете вы.')}</span></div></div>
       <div class="compose">
         <label for="cText" class="lab">${t('compose.label', 'Что должна делать автоматизация и когда?')}</label>
-        <textarea id="cText" placeholder="${esc(examples()[0])}">${esc(composeText)}</textarea>
+        <textarea class="k-box" id="cText" placeholder="${esc(examples()[0])}">${esc(composeText)}</textarea>
         <div class="lab">${t('compose.examples', 'Например — щелчок подставит фразу в поле:')}</div>
-        <div class="cex">${examples().map((x, i) => `<button class="chip" data-ex="${i}">${esc(x)}</button>`).join('')}</div>
+        <div class="cex">${examples().map((x, i) => `<button class="chip btn" data-ex="${i}">${esc(x)}</button>`).join('')}</div>
         ${tpls.length ? `<div class="lab">${t('compose.tpls', 'Готовые шаблоны — щелчок подставит фразу:')}</div>
-        <div class="cex">${tpls.map((x) => `<button class="chip" data-tplfill="${esc(x.id)}" title="${esc(x.desc)}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+        <div class="cex">${tpls.map((x) => `<button class="chip btn" data-tplfill="${esc(x.id)}" title="${esc(x.desc)}">${esc(x.name)}</button>`).join('')}</div>` : ''}
         <div class="crow"><label for="cWhere" class="lab">${t('fWhere', 'Где работает')}</label><select id="cWhere">${o('', t('commonLong', 'Общая (не для проекта)'))}${data.projects.map((p) => o(p.path, p.name)).join('')}</select>
-          <span class="sp"></span><button class="bbtn fill" id="cGo">${ic('plus')}${t('compose.go', 'Создать с агентом')}</button></div>
+          <span class="sp"></span><button class="bbtn btn pri" id="cGo">${ic('plus')}${t('compose.go', 'Создать с агентом')}</button></div>
         <div class="hint">${t('compose.how', 'Откроется вкладка Claude в окне проекта, ему уйдут ваши слова и инструкция kermach auto guide. Дальше — обычный разговор.')}</div>
         <div class="msg" id="fMsg"></div>
       </div>`;
@@ -704,12 +713,12 @@
       <div class="head"><h1>${t('editTitle', 'Настройки автоматизации')}</h1><span class="tag">${esc(t('bt.tag', 'пачка'))}</span><span class="sp"></span>
       <span class="muted" id="onText">${a.on ? t('on', 'включена') : t('off', 'выключена')}</span><button class="sw${a.on ? ' on' : ''}" id="fOn"></button></div>
       <div class="form" id="form" data-batch="1">
-      <div class="fld"><label for="fName">${t('fName', 'Название')}</label><input type="text" id="fName" value="${esc(typeof c.name === 'string' ? c.name : '')}" maxlength="200" spellcheck="false"></div>
+      <div class="fld"><label for="fName">${t('fName', 'Название')}</label><input class="k-box" type="text" id="fName" value="${esc(typeof c.name === 'string' ? c.name : '')}" maxlength="200" spellcheck="false"></div>
       <div class="fld"><label>${esc(t('bt.whatTitle', 'Что отправляет'))}</label><span class="hint">${a.cfg ? esc(batchWhat(a)) : esc(a.error || '')}</span><span class="hint">${esc(t('bt.editByAgent', 'Указание, файлы и модель меняет агент из чата: попросите его, и правка придёт сюда на подтверждение'))}</span></div>
       <div class="fld"><label for="fKind">${t('fRepeat', 'Повтор')}</label><select id="fKind">${r.kind ? '' : '<option value="" selected>—</option>'}${opt('once', t('k.once', 'Один раз'), r.kind)}${opt('daily', t('k.daily', 'Каждый день'), r.kind)}${opt('weekdays', t('k.weekdays', 'По будням'), r.kind)}${opt('weekly', t('k.weekly', 'Раз в неделю'), r.kind)}${opt('hours', t('k.hours', 'Каждые N часов'), r.kind)}</select></div>
-      <div class="fld" id="fTimeBox"><label>${t('fTime', 'Время')}</label><div class="rowf"><input type="time" id="fTime" value="${esc(typeof r.time === 'string' ? r.time : '')}" style="width:110px">
-        <input type="date" id="fDate" value="${esc(date)}" style="width:150px"><select id="fDay" style="width:80px">${DAYS().map((d, i) => opt(String(i), d, day)).join('')}</select>
-        <span id="fHoursBox" class="rowf"><span class="muted">N</span><input type="number" id="fHours" min="1" max="24" value="${esc(Number.isInteger(r.hours) ? r.hours : 6)}" style="width:70px"></span></div>
+      <div class="fld" id="fTimeBox"><label>${t('fTime', 'Время')}</label><div class="rowf"><input class="k-box" type="time" id="fTime" value="${esc(typeof r.time === 'string' ? r.time : '')}" style="width:110px">
+        <input class="k-box" type="date" id="fDate" value="${esc(date)}" style="width:150px"><select id="fDay" style="width:80px">${DAYS().map((d, i) => opt(String(i), d, day)).join('')}</select>
+        <span id="fHoursBox" class="rowf"><span class="muted">N</span><input class="k-box" type="number" id="fHours" min="1" max="24" value="${esc(Number.isInteger(r.hours) ? r.hours : 6)}" style="width:70px"></span></div>
         <span class="hint" id="kindHint"></span></div>
       <div class="fld wide">${cb('fCatch', t('fCatch', 'Компьютер был выключен в это время — запустить один раз после включения'), c.catchUp !== false)}</div>
       <div class="fld wide">${cb('fNotify', t('fNotify', 'Показать уведомление Windows, когда прогон закончится'), c.notify !== false)}</div>
@@ -718,8 +727,8 @@
       <div class="sec">${t('condTitle', 'Когда не запускать')}</div>
       <div class="fld wide" style="gap:8px">${['load', 'gate', 'cards', 'busy'].map((k) => cb(`fCond_${k}`, condText(k), !!(c.conditions && c.conditions[k]))).join('')}</div>
       </div>
-      <div class="foot"><button class="bbtn danger" id="fDel">${t('delete', 'Удалить')}</button><span class="msg" id="fMsg"></span><span class="sp"></span>
-        <button class="bbtn plain" id="fCancel">${t('cancel', 'Отмена')}</button><button class="bbtn fill" id="fSave">${t('save', 'Сохранить')}</button></div>`;
+      <div class="foot"><button class="bbtn btn danger" id="fDel">${t('delete', 'Удалить')}</button><span class="msg" id="fMsg"></span><span class="sp"></span>
+        <button class="bbtn btn plain" id="fCancel">${t('cancel', 'Отмена')}</button><button class="bbtn btn pri" id="fSave">${t('save', 'Сохранить')}</button></div>`;
   }
   /** The batch form to auto:save: the main process takes the rest from disk. */
   function batchForm() {
@@ -793,53 +802,53 @@
       <div class="head"><h1>${a ? t('editTitle', 'Настройки автоматизации') : t('newTitle', 'Новая автоматизация')}</h1><span class="sp"></span>
       <span class="muted" id="onText">${!a || a.on ? t('on', 'включена') : t('off', 'выключена')}</span><button class="sw${!a || a.on ? ' on' : ''}" id="fOn"></button></div>
       <div class="form" id="form">
-      <div class="fld"><label for="fName">${t('fName', 'Название')}</label><input type="text" id="fName" value="${esc(c.name || '')}" maxlength="200" spellcheck="false">${mark('name')}</div>
+      <div class="fld"><label for="fName">${t('fName', 'Название')}</label><input class="k-box" type="text" id="fName" value="${esc(c.name || '')}" maxlength="200" spellcheck="false">${mark('name')}</div>
       <div class="fld"><label for="fWhere">${t('fWhere', 'Где работает')}</label><select id="fWhere"${a ? ' disabled' : ''}>${opt('', t('commonLong', 'Общая (не для проекта)'), project)}${data.projects.map((p) => opt(p.path, p.name, project)).join('')}</select>
         <span class="hint">${a ? t('whereFixed', 'Место нельзя поменять: создайте новую автоматизацию') : t('whereHint', 'Проектная работает в папке проекта и лежит в нём, в .kermach\\automations')}</span></div>
-      <div class="fld wide"><label for="fTask">${t('fTask', 'Задание для агента')}</label><textarea id="fTask" spellcheck="false">${esc(a ? a.task : '')}</textarea></div>
+      <div class="fld wide"><label for="fTask">${t('fTask', 'Задание для агента')}</label><textarea class="k-box" id="fTask" spellcheck="false">${esc(a ? a.task : '')}</textarea></div>
       <div class="fld"><label for="fMode">${t('fMode', 'Что запускать')}</label><select id="fMode">${opt('agent', t('mode.agent', 'Агента'), mode)}${opt('script', t('mode.script', 'Скрипт'), mode)}${opt('both', t('mode.both', 'Скрипт, а если он вернул 1 — агента'), mode)}</select>
         <span class="hint" id="modeHint"></span>${mark('script')}</div>
       <div class="fld" id="fScriptBox"><label for="fScriptKind">${t('fScriptShort', 'Скрипт')}</label><div class="rowf"><select id="fScriptKind" style="width:120px">${opt('file', t('sk.file', 'Файл'), sc.command !== undefined ? 'command' : 'file')}${opt('command', t('sk.command', 'Команда'), sc.command !== undefined ? 'command' : 'file')}</select>
-        <input type="text" id="fScriptFile" value="${esc(sc.file || '')}" maxlength="500" spellcheck="false" placeholder="run.js"><input type="text" id="fScriptCmd" value="${esc(sc.command || '')}" maxlength="2000" spellcheck="false" placeholder="npm test"></div>
+        <input class="k-box" type="text" id="fScriptFile" value="${esc(sc.file || '')}" maxlength="500" spellcheck="false" placeholder="run.js"><input class="k-box" type="text" id="fScriptCmd" value="${esc(sc.command || '')}" maxlength="2000" spellcheck="false" placeholder="npm test"></div>
         <span class="hint">${t('scriptHint', 'run.js, run.ps1 или run.sh. Имя без папки — файл в папке автоматизации (его заготовку Kermach создаст сам); путь — от папки проекта. Код выхода: 0 — сообщать нечего, 1 — есть что сообщить, другой — сбой')}</span>
         <span class="hint warn">${t('scriptWarn', 'Скрипт работает с полными правами Windows. Запустится только после того, как вы посмотрите его и нажмёте «Да, включить». Изменится файл — автоматизация встанет до нового «да»')}</span></div>
-      ${Array.isArray(c.sites) ? `<div class="fld wide" id="fSitesBox" style="gap:8px"><label for="fSites">${t('fSites', 'Адреса сайтов')}</label><textarea id="fSites" spellcheck="false" style="min-height:70px" placeholder="https://example.com">${esc(c.sites.join('\n'))}</textarea>
+      ${Array.isArray(c.sites) ? `<div class="fld wide" id="fSitesBox" style="gap:8px"><label for="fSites">${t('fSites', 'Адреса сайтов')}</label><textarea class="k-box" id="fSites" spellcheck="false" style="min-height:70px" placeholder="https://example.com">${esc(c.sites.join('\n'))}</textarea>
         <span class="hint">${t('sitesHint', 'По одному адресу в строке, например https://example.com. Адрес без https:// программа дополнит сама. Адреса можно менять когда угодно: разрешать скрипт заново не нужно')}</span>
         <span class="hint warn" id="sitesWarn"></span>${mark('sites')}</div>` : ''}
       <div class="fld"><label for="fKind">${t('fRepeat', 'Повтор')}</label><select id="fKind">${none(!r.kind)}${opt('once', t('k.once', 'Один раз'), r.kind)}${opt('daily', t('k.daily', 'Каждый день'), r.kind)}${opt('weekdays', t('k.weekdays', 'По будням'), r.kind)}${opt('weekly', t('k.weekly', 'Раз в неделю'), r.kind)}${opt('hours', t('k.hours', 'Каждые N часов'), r.kind)}${opt('event', t('k.event', 'Нет — только по событию'), r.kind)}</select>${mark('kind')}</div>
-      <div class="fld" id="fTimeBox"><label>${t('fTime', 'Время')}</label><div class="rowf"><input type="time" id="fTime" value="${esc(r.time || '')}" style="width:110px">
-        <input type="date" id="fDate" value="${esc(date)}" style="width:150px"><select id="fDay" style="width:80px">${none('day' in bad)}${DAYS().map((d, i) => opt(String(i), d, r.day === undefined ? ('day' in bad ? '' : 1) : r.day)).join('')}</select>
-        <span id="fHoursBox" class="rowf"><span class="muted">N</span><input type="number" id="fHours" min="1" max="24" value="${esc(r.hours || ('hours' in bad ? '' : 6))}" style="width:70px"></span></div>
+      <div class="fld" id="fTimeBox"><label>${t('fTime', 'Время')}</label><div class="rowf"><input class="k-box" type="time" id="fTime" value="${esc(r.time || '')}" style="width:110px">
+        <input class="k-box" type="date" id="fDate" value="${esc(date)}" style="width:150px"><select id="fDay" style="width:80px">${none('day' in bad)}${DAYS().map((d, i) => opt(String(i), d, r.day === undefined ? ('day' in bad ? '' : 1) : r.day)).join('')}</select>
+        <span id="fHoursBox" class="rowf"><span class="muted">N</span><input class="k-box" type="number" id="fHours" min="1" max="24" value="${esc(r.hours || ('hours' in bad ? '' : 6))}" style="width:70px"></span></div>
         <span class="hint" id="kindHint"></span>${mark('time', 'date', 'day', 'hours')}</div>
       <div class="fld" data-ag><label for="fAgent">${t('fAgent', 'Агент')}</label><select id="fAgent">${agentOptions(agent)}</select>
         <span class="hint">${t('agentHint', 'Только установленные агенты, которых Kermach умеет запускать без человека')}</span>${mark('agent')}</div>
       <div class="fld" data-ag><label for="fModel">${t('fModel', 'Модель')}</label><select id="fModel">${modelOptions(agent, c.model)}</select>${mark('model')}</div>
-      <div class="fld" data-ag><label for="fBudget">${t('fBudget', 'Лимит денег на прогон, $')}</label><div class="rowf"><input type="number" id="fBudget" min="0.01" max="100" step="0.01" value="${esc(c.budget === undefined ? '' : c.budget)}" style="width:90px"><span class="muted" id="budgetHint">${t('budgetHint', 'дошёл до лимита — прогон остановится')}</span></div>${mark('budget')}</div>
+      <div class="fld" data-ag><label for="fBudget">${t('fBudget', 'Лимит денег на прогон, $')}</label><div class="rowf"><input class="k-box" type="number" id="fBudget" min="0.01" max="100" step="0.01" value="${esc(c.budget === undefined ? '' : c.budget)}" style="width:90px"><span class="muted" id="budgetHint">${t('budgetHint', 'дошёл до лимита — прогон остановится')}</span></div>${mark('budget')}</div>
       <div class="fld" data-ag><label for="fPay">${t('fPay', 'Оплата')}</label><select id="fPay">${opt('sub', t('pay.sub', 'Подписка'), c.pay || 'sub')}${opt('key', t('pay.key', 'API-ключ («Кредиты»)'), c.pay || 'sub')}</select>
         <span class="hint" id="payHint"></span>${mark('pay')}</div>
       <div class="fld wide">${cb('fCatch', t('fCatch', 'Компьютер был выключен в это время — запустить один раз после включения'), c.catchUp !== false && !('catchUp' in bad))}${mark('catchUp')}</div>
       <div class="fld wide">${cb('fNotify', t('fNotify', 'Показать уведомление Windows, когда прогон закончится'), c.notify !== false && !('notify' in bad))}${mark('notify')}</div>
       <div class="fld"><label for="fTg">${t('fTg', 'Сообщение в Telegram')}</label><select id="fTg">${opt('text', t('tg.text', 'С текстом итога'), c.telegram || 'text')}${opt('status', t('tg.status', 'Только статус'), c.telegram || 'text')}${opt('off', t('tg.off', 'Не отправлять'), c.telegram || 'text')}</select>
         <span class="hint">${t('tgHint', 'Бот из «Настроек». «Только статус» — для заданий с личными данными клиентов: текст итога не уйдёт через Telegram')}</span>${mark('telegram')}</div>
-      <div class="fld"><label for="fMemory">${t('fMemory', 'Сколько прошлых итогов помнить')}</label><div class="rowf"><input type="number" id="fMemory" min="0" max="5" step="1" value="${esc(c.memory === undefined ? 1 : c.memory)}" style="width:60px"><span class="muted">${t('memoryHint', 'агент видит ответы прошлых прогонов, каждый до 4000 знаков; 0 — не помнить')}</span></div>${mark('memory')}</div>
+      <div class="fld"><label for="fMemory">${t('fMemory', 'Сколько прошлых итогов помнить')}</label><div class="rowf"><input class="k-box" type="number" id="fMemory" min="0" max="5" step="1" value="${esc(c.memory === undefined ? 1 : c.memory)}" style="width:60px"><span class="muted">${t('memoryHint', 'агент видит ответы прошлых прогонов, каждый до 4000 знаков; 0 — не помнить')}</span></div>${mark('memory')}</div>
       <div class="sec">${t('evTitle', 'Когда запускать по событию')}</div>
       <div class="fld wide" style="gap:8px" id="fEvBox">${EVENT_NAMES.map((k) => cb(`fEv_${k}`, eventText(k), evOn.includes(k))).join('')}
         <span class="hint">${t('evHint', 'Проектная слушает только свой проект, общая — все проекты. События видит открытая программа Kermach: пока она закрыта, по событию ничего не запускается. Коммиты самих автоматизаций событием не считаются')}</span></div>
-      <div class="fld wide" style="gap:8px" id="fEvBoardBox"><label>${t('evBoard', 'События «Роадмапа»')}</label>${BOARD_EVENT_NAMES.map((k) => cb(`fEv_${k}`, eventText(k), evOn.includes(k))).join('')}
-        <span class="rowf"><span class="muted">${t('evWait', 'Карта ждёт ответа дольше, ч')}</span><input type="number" id="fEvWait" min="1" max="168" step="1" value="${esc(Number.isInteger(ev.waitHours) ? ev.waitHours : 2)}" style="width:70px"></span>
+      <div class="fld wide" style="gap:8px" id="fEvBoardBox"><label>${t('evBoard', 'События «Роадмапа»')}</label>${BOARD_EVENT_NAMES.map((k) => cb(`fEv_${k}`, eventText(k), evOn.includes(k)) + (k === 'phase-cards-done' ? `<span class="hint" id="evPull">${pullText()}</span>` : '')).join('')}
+        <span class="rowf"><span class="muted">${t('evWait', 'Карта ждёт ответа дольше, ч')}</span><input class="k-box" type="number" id="fEvWait" min="1" max="168" step="1" value="${esc(Number.isInteger(ev.waitHours) ? ev.waitHours : 2)}" style="width:70px"></span>
         <span class="hint">${t('evBoardHint', 'Есть только у проекта с «Роадмапом». Правки доски, которые сделал прогон автоматизации (закрыл карту, завёл заметку), событием не считаются')}</span></div>
       <div class="fld wide" style="gap:8px" id="fFolderBox"><label>${t('evFolder', 'Новые файлы в папке')}</label>${cb('fFolderOn', t('evFolderOn', 'Запускать, когда в папке появились или изменились файлы'), !!evFolder)}
-        <span class="rowf"><span class="muted">${t('evFolderPath', 'Папка')}</span><input type="text" id="fFolderPath" value="${esc(evFolder && typeof evFolder.path === 'string' ? evFolder.path : '')}" placeholder="${esc(t('evFolderPathHint', 'D:\\Входящие'))}" style="flex:1;min-width:260px"></span>
-        <span class="rowf"><span class="muted">${t('evFolderMask', 'Маска имён')}</span><input type="text" id="fFolderMask" value="${esc(evFolder && typeof evFolder.mask === 'string' ? evFolder.mask : '')}" placeholder="*.pdf, *.docx" style="width:200px"><span class="muted">${t('evFolderMaskHint', 'пусто — все файлы')}</span></span>
+        <span class="rowf"><span class="muted">${t('evFolderPath', 'Папка')}</span><input class="k-box" type="text" id="fFolderPath" value="${esc(evFolder && typeof evFolder.path === 'string' ? evFolder.path : '')}" placeholder="${esc(t('evFolderPathHint', 'D:\\Входящие'))}" style="flex:1;min-width:260px"></span>
+        <span class="rowf"><span class="muted">${t('evFolderMask', 'Маска имён')}</span><input class="k-box" type="text" id="fFolderMask" value="${esc(evFolder && typeof evFolder.mask === 'string' ? evFolder.mask : '')}" placeholder="*.pdf, *.docx" style="width:200px"><span class="muted">${t('evFolderMaskHint', 'пусто — все файлы')}</span></span>
         ${cb('fFolderEach', t('evFolderEach', 'Отдельный прогон на каждый файл'), !!(evFolder && evFolder.each === true))}
         <span class="hint">${t('evFolderHint', 'По умолчанию — пачкой: программа ждёт 30 с после последнего нового файла и запускает один прогон со списком всех файлов. Вложенные папки не смотрятся. Файл, который ещё пишется, ждут. Файлы, которые записал прогон автоматизации, событием не считаются — и файл, положенный в папку во время такого прогона, тоже')}</span></div>
       <div class="fld wide" style="gap:8px" id="fAfterBox"><label>${t('evAfter', 'Запускать после автоматизации')}</label>
         ${afterIds.length ? afterIds.map((/** @type {string} */ id) => { const x = others.find((/** @type {any} */ y) => y.id === id); return cb(`fAfter_${id}`, esc(x ? nameOf(x) : id), evAfter.includes(id)); }).join('') : `<span class="muted">${t('evAfterNone', 'других автоматизаций пока нет')}</span>`}
         <span class="hint">${t('evAfterHint', 'Запустится, когда выбранная закончит прогон: готово, ошибка или остановлена лимитом. Цепочку, которая замыкается в круг, сохранить нельзя')}</span></div>
-      <div class="fld"><label for="fEvPer">${t('evPer', 'Не чаще, раз в час')}</label><div class="rowf"><input type="number" id="fEvPer" min="1" max="60" step="1" value="${esc(Number.isInteger(ev.perHour) ? ev.perHour : 6)}" style="width:70px"><span class="muted">${t('evPerHint', 'запусков по событию; лишние за этот час пропускаются')}</span></div>${mark('events')}</div>
+      <div class="fld"><label for="fEvPer">${t('evPer', 'Не чаще, раз в час')}</label><div class="rowf"><input class="k-box" type="number" id="fEvPer" min="1" max="60" step="1" value="${esc(Number.isInteger(ev.perHour) ? ev.perHour : 6)}" style="width:70px"><span class="muted">${t('evPerHint', 'запусков по событию; лишние за этот час пропускаются')}</span></div>${mark('events')}</div>
       <div class="sec">${t('brTitle', 'Встроенный браузер')}</div>
-      <div class="fld wide" style="gap:8px"><label for="fBrowser">${t('brPages', 'Страницы, которые прогон прочитает')}</label><textarea id="fBrowser" spellcheck="false" style="min-height:60px" placeholder="https://example.com/admin/orders">${esc(c.browser && Array.isArray(c.browser.pages) ? c.browser.pages.join('\n') : '')}</textarea>
-        <div class="rowf"><button class="bbtn" id="loginSites" type="button">${t('brLogin', 'Войти на сайты')}</button><span class="muted">${esc(project ? t('brPart', 'вход для проекта «{name}»', { name: projectName(project) }) : t('brPartCommon', 'вход в общем разделе «Автоматизации»'))}</span></div>
+      <div class="fld wide" style="gap:8px"><label for="fBrowser">${t('brPages', 'Страницы, которые прогон прочитает')}</label><textarea class="k-box" id="fBrowser" spellcheck="false" style="min-height:60px" placeholder="https://example.com/admin/orders">${esc(c.browser && Array.isArray(c.browser.pages) ? c.browser.pages.join('\n') : '')}</textarea>
+        <div class="rowf"><button class="bbtn btn" id="loginSites" type="button">${t('brLogin', 'Войти на сайты')}</button><span class="muted">${esc(project ? t('brPart', 'вход для проекта «{name}»', { name: projectName(project) }) : t('brPartCommon', 'вход в общем разделе «Автоматизации»'))}</span></div>
         <span class="hint">${t('brHint', 'Адрес на строку, до 10. Перед скриптом и агентом прогон откроет их в скрытом окне и только прочитает: текст и снимок, без кликов и ввода. Текст получит агент, файлы — скрипт (папка в KERMACH_BROWSER). Входы у автоматизаций свои, отдельно от браузера проекта: нажмите «Войти на сайты», войдите и закройте окно. Браузерные прогоны идут по одному')}</span>${mark('browser')}</div>
       <div class="sec">${t('condTitle', 'Когда не запускать')}</div>
       <div class="fld wide" style="gap:8px">${['load', 'gate', 'cards', 'busy'].map((k) => cb(`fCond_${k}`, condText(k), !!(c.conditions && c.conditions[k]))).join('')}
@@ -849,18 +858,18 @@
         <span id="fWriteBox">${cb('fWrite', t('fWrite', 'Писать в папку проекта'), !!c.writeProject)}</span><span class="hint" id="writeHint">${t('writeHint', 'Только у проектной')}</span>
         <span class="hint warn" id="netCodex" style="display:none">${t('netCodex', 'У codex интернета нет: в его песочнице на Windows сеть не работает')}</span>${mark('internet', 'writeProject')}</div>
       <div class="fld" data-ag style="gap:8px">${cb('fCmd', t('fCmd', 'Запускать команды'), !!cmds)}${cb('fMcp', t('fMcp', 'Использовать MCP'), false, true)}
-        <label for="fCmds" style="margin-top:2px">${t('fCmds', 'Команды без вопроса')}</label><input type="text" id="fCmds" value="${esc(cmds)}" spellcheck="false" placeholder="git status, hostname">
+        <label for="fCmds" style="margin-top:2px">${t('fCmds', 'Команды без вопроса')}</label><input class="k-box" type="text" id="fCmds" value="${esc(cmds)}" spellcheck="false" placeholder="git status, hostname">
         <span class="hint">${t('cmdHint', 'Через запятую, каждая целиком, без * и цепочек. Без этого команды не запускаются. MCP у автоматизаций выключены')}</span>
         <span class="hint warn" id="cmdCodex" style="display:none">${t('cmdCodex', 'У codex список не действует: он запускает любые команды сам, но в песочнице — писать только в свою папку (или в папку проекта, если разрешено), без сети')}</span>
         <span class="hint warn" id="cmdWarn">${t('cmdWarn', 'Эти команды могут менять файлы в любой папке. Ограничение «писать только в…» действует на правку файлов, не на команды')}</span>
         <div id="cmdExt" class="ext" style="display:none"></div>
         <span class="hint">${t('keep', 'Хранятся последние 50 прогонов')}</span>${mark('commands')}</div>
-      <div class="fld" data-ag style="gap:8px"><label for="fSkills">${t('fSkills', 'Скиллы')}</label><input type="text" id="fSkills" value="${esc((c.skills || []).join(', '))}" spellcheck="false" placeholder="wp-backup">
+      <div class="fld" data-ag style="gap:8px"><label for="fSkills">${t('fSkills', 'Скиллы')}</label><input class="k-box" type="text" id="fSkills" value="${esc((c.skills || []).join(', '))}" spellcheck="false" placeholder="wp-backup">
         <span class="hint">${t('skillsHint', 'Имена скиллов через запятую — имя папки в .claude\\skills (вашей или проекта). Агент получит текст SKILL.md только после того, как вы его посмотрите и нажмёте «Да, разрешить». Изменится текст — автоматизация встанет до нового «да». Соседние файлы скилла агент не получает')}</span>
         <span class="hint warn" id="skillsCodex" style="display:none">${t('skillsCodex', 'Скиллы — только для claude: codex их не получает')}</span>${mark('skills')}</div>
       </div>
-      <div class="foot">${a ? `<button class="bbtn danger" id="fDel">${t('delete', 'Удалить')}</button>` : ''}<span class="msg" id="fMsg"></span><span class="sp"></span>
-        <button class="bbtn plain" id="fCancel">${t('cancel', 'Отмена')}</button><button class="bbtn fill" id="fSave">${t('save', 'Сохранить')}</button></div>`;
+      <div class="foot">${a ? `<button class="bbtn btn danger" id="fDel">${t('delete', 'Удалить')}</button>` : ''}<span class="msg" id="fMsg"></span><span class="sp"></span>
+        <button class="bbtn btn plain" id="fCancel">${t('cancel', 'Отмена')}</button><button class="bbtn btn pri" id="fSave">${t('save', 'Сохранить')}</button></div>`;
     return h;
   }
 
@@ -882,9 +891,9 @@
   /** The row's name and the hints under it. @param {string} id @param {string} name @param {string} [hints] */
   const elab = (id, name, hints = '') => `<label${id ? ` for="${id}"` : ''} class="en">${name}</label>${hints}`;
   /** A switch instead of a checkbox: the same input type=checkbox with the same id, so formOf and the probes read .checked; the look is CSS. @param {string} id @param {boolean} on */
-  const esw = (id, on, dis = false) => `<label class="cb${dis ? ' dis' : ''}"><input type="checkbox" id="${id}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}></label>`;
+  const esw = (id, on, dis = false) => `<label class="cb${dis ? ' dis' : ''}"><input class="k-switch" type="checkbox" id="${id}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}></label>`;
   /** A group heading, with the hint as a line under it (memo 17, item 6). @param {string} s @param {string} name */
-  const egrp = (s, name, hint = '', attrs = '') => `<div class="eg" data-s="${s}"${attrs}>${name}${hint ? `<span class="egh">${hint}</span>` : ''}</div>`;
+  const egrp = (s, name, hint = '', attrs = '') => `<div class="eg k-head" data-s="${s}"${attrs}>${name}${hint ? `<span class="egh">${hint}</span>` : ''}</div>`;
   /** A hint as a line. @param {string} text */
   const ehint = (text, id = '', warn = false, hidden = false) => `<span class="hint${warn ? ' warn' : ''}"${id ? ` id="${id}"` : ''}${hidden ? ' style="display:none"' : ''}>${text}</span>`;
   /** The selected section: the previous one if this form has it, otherwise "Main". @param {string[]} keys */
@@ -894,14 +903,14 @@
   function editNav(a, keys, cur, marks = {}) {
     const items = SECS().filter(([k]) => keys.includes(k)).map(([k, n]) => `<button class="ai${k === cur ? ' on' : ''}" data-sec="${k}" title="${esc(n)}"><span class="al">${esc(n)}</span><span class="ac${marks[k] ? ' wait' : ''}" data-secmark="${k}">${marks[k] || ''}</span></button>`).join('');
     return `<nav id="enav" class="anav enav"><div class="back" id="toBack" title="${esc(a ? nameOf(a) : t('backList', 'Назад к списку'))}">${ic('back', 13)}<span class="al">${a ? esc(nameOf(a)) : t('backList', 'Назад к списку')}</span></div>
-      <div class="ascroll">${items}</div>${a ? `<div class="afoot"><button class="bbtn danger" id="fDel">${t('ed.delete', 'Удалить автоматизацию…')}</button></div>` : ''}</nav>`;
+      <div class="ascroll">${items}</div>${a ? `<div class="afoot"><button class="bbtn btn danger" id="fDel">${t('ed.delete', 'Удалить автоматизацию…')}</button></div>` : ''}</nav>`;
   }
   /** The section heading and the "enabled" switch on the right. @param {string[]} keys @param {string} cur @param {boolean} on */
   const editHead = (keys, cur, on, tag = '') => `<div class="head"><h1 id="secTitle">${esc((SECS().find(([k]) => k === cur) || SECS()[0])[1])}</h1>${tag}<span class="sp"></span>
       <span class="muted onw" id="onText">${on ? t('on', 'включена') : t('off', 'выключена')}</span><button class="sw${on ? ' on' : ''}" id="fOn"></button></div>`;
   /** The bottom strip: on the left "There are unsaved changes" or a save error (N29), on the right "Cancel" and "Save". */
   const editFoot = () => `<div class="foot"><span class="msg" id="fMsg"></span><span class="dirty" id="fDirty"></span><span class="sp"></span>
-      <button class="bbtn plain" id="fCancel">${t('cancel', 'Отмена')}</button><button class="bbtn fill" id="fSave">${t('save', 'Сохранить')}</button></div>`;
+      <button class="bbtn btn plain" id="fCancel">${t('cancel', 'Отмена')}</button><button class="bbtn btn pri" id="fSave">${t('save', 'Сохранить')}</button></div>`;
 
   function editScreenNew() {
     const a = view.dir ? itemOf(view.dir) : null;
@@ -913,12 +922,12 @@
     const pm = a && !a.foreign ? a.perms : null;
     const extWait = pm ? (pm.external || []).filter((/** @type {any} */ x) => x.code !== 'ok') : [];
     const skWait = pm ? (pm.skills || []).filter((/** @type {any} */ k) => k.code !== 'ok') : [];
-    const wait = `● ${t('ed.waitYes', 'ждёт «да»')}`;
+    const wait = `<i class="k-sign" data-k="needs"></i> ${t('ed.waitYes', 'ждёт «да»')}`;
     const AG = ' data-ag';
     const scriptOnly = `<div class="enote" data-s="{s}">${t('ed.scriptOnly', 'Агент не запускается: в разделе «Основное» в «Что запускать» выбран скрипт')}</div>`;
     let f = '';
     // Main: the name, the place, what to run, the script and the site addresses (N25), the task.
-    f += erow('main', elab('fName', t('fName', 'Название'), mark('name')), `<input type="text" id="fName" value="${esc(c.name || '')}" maxlength="200" spellcheck="false">`);
+    f += erow('main', elab('fName', t('fName', 'Название'), mark('name')), `<input class="k-box" type="text" id="fName" value="${esc(c.name || '')}" maxlength="200" spellcheck="false">`);
     f += erow('main', elab('fWhere', t('fWhere', 'Где работает'), ehint(a ? t('whereFixed', 'Место нельзя поменять: создайте новую автоматизацию') : t('whereHint', 'Проектная работает в папке проекта и лежит в нём, в .kermach\\automations'))),
       `<select id="fWhere"${a ? ' disabled' : ''}>${opt('', t('commonLong', 'Общая (не для проекта)'), project)}${data.projects.map((p) => opt(p.path, p.name, project)).join('')}</select>`);
     f += erow('main', elab('fMode', t('fMode', 'Что запускать'), `${ehint('', 'modeHint')}${mark('script')}`),
@@ -926,36 +935,36 @@
     f += erow('main', elab('fScriptKind', t('fScriptShort', 'Скрипт'), ehint(t('scriptHint', 'run.js, run.ps1 или run.sh. Имя без папки — файл в папке автоматизации (его заготовку Kermach создаст сам); путь — от папки проекта. Код выхода: 0 — сообщать нечего, 1 — есть что сообщить, другой — сбой'))
       + ehint(t('scriptWarn', 'Скрипт работает с полными правами Windows. Запустится только после того, как вы посмотрите его и нажмёте «Да, включить». Изменится файл — автоматизация встанет до нового «да»'), '', true)),
       `<div class="rowf"><select id="fScriptKind">${opt('file', t('sk.file', 'Файл'), sc.command !== undefined ? 'command' : 'file')}${opt('command', t('sk.command', 'Команда'), sc.command !== undefined ? 'command' : 'file')}</select>
-        <input type="text" id="fScriptFile" value="${esc(sc.file || '')}" maxlength="500" spellcheck="false" placeholder="run.js"><input type="text" id="fScriptCmd" value="${esc(sc.command || '')}" maxlength="2000" spellcheck="false" placeholder="npm test"></div>`, ' id="fScriptBox"');
+        <input class="k-box" type="text" id="fScriptFile" value="${esc(sc.file || '')}" maxlength="500" spellcheck="false" placeholder="run.js"><input class="k-box" type="text" id="fScriptCmd" value="${esc(sc.command || '')}" maxlength="2000" spellcheck="false" placeholder="npm test"></div>`, ' id="fScriptBox"');
     if (Array.isArray(c.sites)) {
       f += erow('main', elab('fSites', t('fSites', 'Адреса сайтов'), ehint(t('sitesHint', 'По одному адресу в строке, например https://example.com. Адрес без https:// программа дополнит сама. Адреса можно менять когда угодно: разрешать скрипт заново не нужно'))
-        + `${ehint('', 'sitesWarn', true)}${mark('sites')}`), `<textarea id="fSites" spellcheck="false" placeholder="https://example.com">${esc(c.sites.join('\n'))}</textarea>`, ' id="fSitesBox"', true);
+        + `${ehint('', 'sitesWarn', true)}${mark('sites')}`), `<textarea class="k-box" id="fSites" spellcheck="false" placeholder="https://example.com">${esc(c.sites.join('\n'))}</textarea>`, ' id="fSitesBox"', true);
     }
-    f += erow('main', elab('fTask', t('fTask', 'Задание для агента')), `<textarea id="fTask" spellcheck="false">${esc(a ? a.task : '')}</textarea>`, ' id="fTaskBox"', true);
+    f += erow('main', elab('fTask', t('fTask', 'Задание для агента')), `<textarea class="k-box" id="fTask" spellcheck="false">${esc(a ? a.task : '')}</textarea>`, ' id="fTaskBox"', true);
     // When to run (N26, N28): the schedule, events, the board, the folder, after others; several at once, as now (flaw 6 of the mockup), the per-hour limit, and "When not to run".
     f += egrp('when', t('ed.schedule', 'По расписанию'));
     f += erow('when', elab('fKind', t('fRepeat', 'Повтор'), mark('kind')),
       `<select id="fKind">${none(!r.kind)}${opt('once', t('k.once', 'Один раз'), r.kind)}${opt('daily', t('k.daily', 'Каждый день'), r.kind)}${opt('weekdays', t('k.weekdays', 'По будням'), r.kind)}${opt('weekly', t('k.weekly', 'Раз в неделю'), r.kind)}${opt('hours', t('k.hours', 'Каждые N часов'), r.kind)}${opt('event', t('k.event', 'Нет — только по событию'), r.kind)}</select>`);
     f += erow('when', elab('fTime', t('fTime', 'Время'), `${ehint('', 'kindHint')}${mark('time', 'date', 'day', 'hours')}`),
-      `<div class="rowf"><input type="time" id="fTime" value="${esc(r.time || '')}"><input type="date" id="fDate" value="${esc(date)}">
+      `<div class="rowf"><input class="k-box" type="time" id="fTime" value="${esc(r.time || '')}"><input class="k-box" type="date" id="fDate" value="${esc(date)}">
         <select id="fDay">${none('day' in bad)}${DAYS().map((d, i) => opt(String(i), d, r.day === undefined ? ('day' in bad ? '' : 1) : r.day)).join('')}</select>
-        <span id="fHoursBox" class="rowf"><span class="muted">N</span><input type="number" id="fHours" min="1" max="24" value="${esc(r.hours || ('hours' in bad ? '' : 6))}"></span></div>`, ' id="fTimeBox"');
+        <span id="fHoursBox" class="rowf"><span class="muted">N</span><input class="k-box" type="number" id="fHours" min="1" max="24" value="${esc(r.hours || ('hours' in bad ? '' : 6))}"></span></div>`, ' id="fTimeBox"');
     f += erow('when', elab('fCatch', t('fCatch', 'Компьютер был выключен в это время — запустить один раз после включения'), mark('catchUp')), esw('fCatch', c.catchUp !== false && !('catchUp' in bad)));
     f += egrp('when', t('evTitle', 'Когда запускать по событию'), t('evHint', 'Проектная слушает только свой проект, общая — все проекты. События видит открытая программа Kermach: пока она закрыта, по событию ничего не запускается. Коммиты самих автоматизаций событием не считаются'));
     f += `<div data-s="when" id="fEvBox">${EVENT_NAMES.map((k) => erow('when', elab(`fEv_${k}`, eventText(k)), esw(`fEv_${k}`, evOn.includes(k)))).join('')}</div>`;
     f += `<div data-s="when" id="fEvBoardBox">${egrp('when', t('evBoard', 'События «Роадмапа»'), t('evBoardHint', 'Есть только у проекта с «Роадмапом». Правки доски, которые сделал прогон автоматизации (закрыл карту, завёл заметку), событием не считаются'))}
-      ${BOARD_EVENT_NAMES.map((k) => erow('when', elab(`fEv_${k}`, eventText(k)), esw(`fEv_${k}`, evOn.includes(k)))).join('')}
-      ${erow('when', elab('fEvWait', t('evWait', 'Карта ждёт ответа дольше, ч')), `<input type="number" id="fEvWait" min="1" max="168" step="1" value="${esc(Number.isInteger(ev.waitHours) ? ev.waitHours : 2)}">`)}</div>`;
+      ${BOARD_EVENT_NAMES.map((k) => erow('when', elab(`fEv_${k}`, eventText(k)), esw(`fEv_${k}`, evOn.includes(k))) + (k === 'phase-cards-done' ? `<div class="enone muted" data-s="when" id="evPull">${pullText()}</div>` : '')).join('')}
+      ${erow('when', elab('fEvWait', t('evWait', 'Карта ждёт ответа дольше, ч')), `<input class="k-box" type="number" id="fEvWait" min="1" max="168" step="1" value="${esc(Number.isInteger(ev.waitHours) ? ev.waitHours : 2)}">`)}</div>`;
     f += `<div data-s="when" id="fFolderBox">${egrp('when', t('evFolder', 'Новые файлы в папке'), t('evFolderHint', 'По умолчанию — пачкой: программа ждёт 30 с после последнего нового файла и запускает один прогон со списком всех файлов. Вложенные папки не смотрятся. Файл, который ещё пишется, ждут. Файлы, которые записал прогон автоматизации, событием не считаются — и файл, положенный в папку во время такого прогона, тоже'))}
       ${erow('when', elab('fFolderOn', t('evFolderOn', 'Запускать, когда в папке появились или изменились файлы')), esw('fFolderOn', !!evFolder))}
-      ${erow('when', elab('fFolderPath', t('evFolderPath', 'Папка')), `<input type="text" id="fFolderPath" value="${esc(evFolder && typeof evFolder.path === 'string' ? evFolder.path : '')}" placeholder="${esc(t('evFolderPathHint', 'D:\\Входящие'))}">`)}
-      ${erow('when', elab('fFolderMask', t('evFolderMask', 'Маска имён'), ehint(t('evFolderMaskHint', 'пусто — все файлы'))), `<input type="text" id="fFolderMask" value="${esc(evFolder && typeof evFolder.mask === 'string' ? evFolder.mask : '')}" placeholder="*.pdf, *.docx">`)}
+      ${erow('when', elab('fFolderPath', t('evFolderPath', 'Папка')), `<input class="k-box" type="text" id="fFolderPath" value="${esc(evFolder && typeof evFolder.path === 'string' ? evFolder.path : '')}" placeholder="${esc(t('evFolderPathHint', 'D:\\Входящие'))}">`)}
+      ${erow('when', elab('fFolderMask', t('evFolderMask', 'Маска имён'), ehint(t('evFolderMaskHint', 'пусто — все файлы'))), `<input class="k-box" type="text" id="fFolderMask" value="${esc(evFolder && typeof evFolder.mask === 'string' ? evFolder.mask : '')}" placeholder="*.pdf, *.docx">`)}
       ${erow('when', elab('fFolderEach', t('evFolderEach', 'Отдельный прогон на каждый файл')), esw('fFolderEach', !!(evFolder && evFolder.each === true)))}</div>`;
     f += `<div data-s="when" id="fAfterBox">${egrp('when', t('evAfter', 'Запускать после автоматизации'), t('evAfterHint', 'Запустится, когда выбранная закончит прогон: готово, ошибка или остановлена лимитом. Цепочку, которая замыкается в круг, сохранить нельзя'))}
       ${afterIds.length ? afterIds.map((/** @type {string} */ id) => { const x = others.find((/** @type {any} */ y) => y.id === id); return erow('when', elab(`fAfter_${id}`, esc(x ? nameOf(x) : id)), esw(`fAfter_${id}`, evAfter.includes(id))); }).join('')
         : `<div class="enone muted" data-s="when">${t('evAfterNone', 'других автоматизаций пока нет')}</div>`}</div>`;
     f += erow('when', elab('fEvPer', t('evPer', 'Не чаще, раз в час'), `${ehint(t('evPerHint', 'запусков по событию; лишние за этот час пропускаются'))}${mark('events')}`),
-      `<input type="number" id="fEvPer" min="1" max="60" step="1" value="${esc(Number.isInteger(ev.perHour) ? ev.perHour : 6)}">`);
+      `<input class="k-box" type="number" id="fEvPer" min="1" max="60" step="1" value="${esc(Number.isInteger(ev.perHour) ? ev.perHour : 6)}">`);
     f += egrp('when', t('condTitle', 'Когда не запускать'), t('condHint', 'Пропущенный прогон запустится один раз, когда условие снимется. Пропуск старше следующего планового не догоняется'));
     f += ['load', 'gate', 'cards', 'busy'].map((k) => erow('when', elab(`fCond_${k}`, condText(k)), esw(`fCond_${k}`, !!(c.conditions && c.conditions[k])))).join('');
     // The agent and payment (N27): for codex the rows are grey and the hint under the row is orange, as now (agentFields, payFields).
@@ -963,19 +972,19 @@
     f += erow('agent', elab('fModel', t('fModel', 'Модель'), mark('model')), `<select id="fModel">${modelOptions(agent, c.model)}</select>`, AG);
     f += erow('agent', elab('fPay', t('fPay', 'Оплата'), `${ehint('', 'payHint')}${mark('pay')}`), `<select id="fPay">${opt('sub', t('pay.sub', 'Подписка'), c.pay || 'sub')}${opt('key', t('pay.key', 'API-ключ («Кредиты»)'), c.pay || 'sub')}</select>`, AG);
     f += erow('agent', elab('fBudget', t('fBudget', 'Лимит денег на прогон, $'), `${ehint(t('budgetHint', 'дошёл до лимита — прогон остановится'), 'budgetHint')}${mark('budget')}`),
-      `<input type="number" id="fBudget" min="0.01" max="100" step="0.01" value="${esc(c.budget === undefined ? '' : c.budget)}"><span class="muted">$</span>`, AG);
+      `<input class="k-box" type="number" id="fBudget" min="0.01" max="100" step="0.01" value="${esc(c.budget === undefined ? '' : c.budget)}"><span class="muted">$</span>`, AG);
     f += scriptOnly.replace('{s}', 'agent');
     // Results and notifications.
     f += erow('out', elab('fNotify', t('fNotify', 'Показать уведомление Windows, когда прогон закончится'), mark('notify')), esw('fNotify', c.notify !== false && !('notify' in bad)));
     f += erow('out', elab('fTg', t('fTg', 'Сообщение в Telegram'), `${ehint(t('tgHint', 'Бот из «Настроек». «Только статус» — для заданий с личными данными клиентов: текст итога не уйдёт через Telegram'))}${mark('telegram')}`),
       `<select id="fTg">${opt('text', t('tg.text', 'С текстом итога'), c.telegram || 'text')}${opt('status', t('tg.status', 'Только статус'), c.telegram || 'text')}${opt('off', t('tg.off', 'Не отправлять'), c.telegram || 'text')}</select>`);
     f += erow('out', elab('fMemory', t('fMemory', 'Сколько прошлых итогов помнить'), `${ehint(t('memoryHint', 'агент видит ответы прошлых прогонов, каждый до 4000 знаков; 0 — не помнить'))}${ehint(t('keep', 'Хранятся последние 50 прогонов'))}${mark('memory')}`),
-      `<input type="number" id="fMemory" min="0" max="5" step="1" value="${esc(c.memory === undefined ? 1 : c.memory)}">`);
+      `<input class="k-box" type="number" id="fMemory" min="0" max="5" step="1" value="${esc(c.memory === undefined ? 1 : c.memory)}">`);
     // Agent permissions: the frame of a command waiting for a "yes"; "Files", "Network and commands"; the "Built-in browser" is a group here (N25), and it works for a script too.
     if (extWait.length) {
       f += `<div data-s="rights"${AG}>${riskBox('permsEdit', t('ed.extWait', 'Команда за пределами компьютера ждёт вашего «да»'), extWait.map((/** @type {any} */ x) => `<div class="permrow pext"><span class="extLine">${esc(x.cmd)}</span>
         <span class="pst">${t('extWarnShort', 'действует за пределами этого компьютера: отправляет данные, заходит на серверы или публикует код. Агент сможет запускать её без вопроса каждый прогон')}</span>
-        <span class="pb"><button class="bbtn small danger" data-permyes="ext" data-name="${esc(x.cmd)}">${t('permYes', 'Да, разрешить')}</button></span></div>`).join(''), '')}</div>`;
+        <span class="pb"><button class="bbtn btn small danger" data-permyes="ext" data-name="${esc(x.cmd)}">${t('permYes', 'Да, разрешить')}</button></span></div>`).join(''), '')}</div>`;
     }
     f += egrp('rights', t('ed.files', 'Файлы'), '', AG);
     f += erow('rights', elab('fRead', t('fRead', 'Читать файлы'), ehint(t('ed.always', 'Всегда'))), esw('fRead', true, true), AG);
@@ -986,16 +995,16 @@
     f += erow('rights', elab('fCmd', t('fCmd', 'Запускать команды'), ehint(t('cmdWarn', 'Эти команды могут менять файлы в любой папке. Ограничение «писать только в…» действует на правку файлов, не на команды'), 'cmdWarn', true)), esw('fCmd', !!cmds), AG);
     f += erow('rights', elab('fCmds', t('fCmds', 'Команды без вопроса'), `${ehint(t('cmdHint', 'Через запятую, каждая целиком, без * и цепочек. Без этого команды не запускаются. MCP у автоматизаций выключены'))}
       ${ehint(t('cmdCodex', 'У codex список не действует: он запускает любые команды сам, но в песочнице — писать только в свою папку (или в папку проекта, если разрешено), без сети'), 'cmdCodex', true, true)}<div id="cmdExt" class="ext" style="display:none"></div>${mark('commands')}`),
-      `<input type="text" id="fCmds" value="${esc(cmds)}" spellcheck="false" placeholder="git status, hostname">`, AG);
+      `<input class="k-box" type="text" id="fCmds" value="${esc(cmds)}" spellcheck="false" placeholder="git status, hostname">`, AG);
     f += erow('rights', elab('fMcp', t('fMcp', 'Использовать MCP'), ehint(t('ed.mcpOff', 'У автоматизаций MCP выключены'))), esw('fMcp', false, true), AG);
     f += egrp('rights', t('brTitle', 'Встроенный браузер'), t('brHint', 'Адрес на строку, до 10. Перед скриптом и агентом прогон откроет их в скрытом окне и только прочитает: текст и снимок, без кликов и ввода. Текст получит агент, файлы — скрипт (папка в KERMACH_BROWSER). Входы у автоматизаций свои, отдельно от браузера проекта: нажмите «Войти на сайты», войдите и закройте окно. Браузерные прогоны идут по одному'));
     f += erow('rights', elab('fBrowser', t('brPages', 'Страницы, которые прогон прочитает'), mark('browser')),
-      `<textarea id="fBrowser" spellcheck="false" placeholder="https://example.com/admin/orders">${esc(c.browser && Array.isArray(c.browser.pages) ? c.browser.pages.join('\n') : '')}</textarea>
-      <div class="rowf"><button class="bbtn plain" id="loginSites" type="button">${t('brLogin', 'Войти на сайты')}</button><span class="muted">${esc(project ? t('brPart', 'вход для проекта «{name}»', { name: projectName(project) }) : t('brPartCommon', 'вход в общем разделе «Автоматизации»'))}</span></div>`, '', true);
+      `<textarea class="k-box" id="fBrowser" spellcheck="false" placeholder="https://example.com/admin/orders">${esc(c.browser && Array.isArray(c.browser.pages) ? c.browser.pages.join('\n') : '')}</textarea>
+      <div class="rowf"><button class="bbtn btn plain" id="loginSites" type="button">${t('brLogin', 'Войти на сайты')}</button><span class="muted">${esc(project ? t('brPart', 'вход для проекта «{name}»', { name: projectName(project) }) : t('brPartCommon', 'вход в общем разделе «Автоматизации»'))}</span></div>`, '', true);
     // Skills: a field and a hint; a skill waiting for a "yes" is a line (look and allow in the card, whose screen does not lose the form's edit).
     if (skWait.length) f += `<div data-s="skills"${AG}>${riskBox('skillsEdit', t('ed.skillWait', 'Ждёт вашего «да»: {names}. Посмотреть и разрешить — в карточке автоматизации', { names: skWait.map((/** @type {any} */ k) => k.name).join(', ') }), '', '')}</div>`;
     f += erow('skills', elab('fSkills', t('fSkills', 'Скиллы'), `${ehint(t('skillsHint', 'Имена скиллов через запятую — имя папки в .claude\\skills (вашей или проекта). Агент получит текст SKILL.md только после того, как вы его посмотрите и нажмёте «Да, разрешить». Изменится текст — автоматизация встанет до нового «да». Соседние файлы скилла агент не получает'))}
-      ${ehint(t('skillsCodex', 'Скиллы — только для claude: codex их не получает'), 'skillsCodex', true, true)}${mark('skills')}`), `<input type="text" id="fSkills" value="${esc((c.skills || []).join(', '))}" spellcheck="false" placeholder="wp-backup">`, AG);
+      ${ehint(t('skillsCodex', 'Скиллы — только для claude: codex их не получает'), 'skillsCodex', true, true)}${mark('skills')}`), `<input class="k-box" type="text" id="fSkills" value="${esc((c.skills || []).join(', '))}" spellcheck="false" placeholder="wp-backup">`, AG);
     f += scriptOnly.replace('{s}', 'skills');
     /** @type {Record<string, string>} */
     const marks = {};
@@ -1016,14 +1025,14 @@
     const s = data.spend;
     const cur = secOf(BATCH_SECS);
     let f = '';
-    f += erow('main', elab('fName', t('fName', 'Название')), `<input type="text" id="fName" value="${esc(typeof c.name === 'string' ? c.name : '')}" maxlength="200" spellcheck="false">`);
+    f += erow('main', elab('fName', t('fName', 'Название')), `<input class="k-box" type="text" id="fName" value="${esc(typeof c.name === 'string' ? c.name : '')}" maxlength="200" spellcheck="false">`);
     f += erow('main', elab('', esc(t('bt.whatTitle', 'Что отправляет')), `<span class="hint ev">${a.cfg ? esc(batchWhat(a)) : esc(a.error || '')}</span>${ehint(esc(t('bt.editByAgent', 'Указание, файлы и модель меняет агент из чата: попросите его, и правка придёт сюда на подтверждение')))}`), '', ' id="batchWhatRow"', true);
     f += egrp('when', t('ed.schedule', 'По расписанию'));
     f += erow('when', elab('fKind', t('fRepeat', 'Повтор')),
       `<select id="fKind">${r.kind ? '' : '<option value="" selected>—</option>'}${opt('once', t('k.once', 'Один раз'), r.kind)}${opt('daily', t('k.daily', 'Каждый день'), r.kind)}${opt('weekdays', t('k.weekdays', 'По будням'), r.kind)}${opt('weekly', t('k.weekly', 'Раз в неделю'), r.kind)}${opt('hours', t('k.hours', 'Каждые N часов'), r.kind)}</select>`);
     f += erow('when', elab('fTime', t('fTime', 'Время'), ehint('', 'kindHint')),
-      `<div class="rowf"><input type="time" id="fTime" value="${esc(typeof r.time === 'string' ? r.time : '')}"><input type="date" id="fDate" value="${esc(date)}"><select id="fDay">${DAYS().map((d, i) => opt(String(i), d, day)).join('')}</select>
-        <span id="fHoursBox" class="rowf"><span class="muted">N</span><input type="number" id="fHours" min="1" max="24" value="${esc(Number.isInteger(r.hours) ? r.hours : 6)}"></span></div>`, ' id="fTimeBox"');
+      `<div class="rowf"><input class="k-box" type="time" id="fTime" value="${esc(typeof r.time === 'string' ? r.time : '')}"><input class="k-box" type="date" id="fDate" value="${esc(date)}"><select id="fDay">${DAYS().map((d, i) => opt(String(i), d, day)).join('')}</select>
+        <span id="fHoursBox" class="rowf"><span class="muted">N</span><input class="k-box" type="number" id="fHours" min="1" max="24" value="${esc(Number.isInteger(r.hours) ? r.hours : 6)}"></span></div>`, ' id="fTimeBox"');
     f += erow('when', elab('fCatch', t('fCatch', 'Компьютер был выключен в это время — запустить один раз после включения')), esw('fCatch', c.catchUp !== false));
     f += egrp('when', t('condTitle', 'Когда не запускать'));
     f += ['load', 'gate', 'cards', 'busy'].map((k) => erow('when', elab(`fCond_${k}`, condText(k)), esw(`fCond_${k}`, !!(c.conditions && c.conditions[k])))).join('');
@@ -1042,12 +1051,12 @@
     if (!d || view.name !== 'edit') return;
     d.textContent = editNow() !== editSnap ? t('ed.dirty', 'Есть несохранённые изменения') : '';
   }
-  /** Section marks: "●" at a section with a wrong field (N29); editNav sets the "● waiting for a yes" mark. */
+  /** Section marks: the sign "stopped" at a section with a wrong field (N29); editNav sets the mark "waiting for a yes". */
   function secMarks() {
     for (const m of /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#enav [data-secmark]')])) {
       const k = m.dataset.secmark || '';
-      if (m.textContent) continue;
-      if (document.querySelector(`#form [data-s="${k}"] [data-bad]`)) { m.textContent = '●'; m.classList.add('bad'); m.title = t('ed.bad', 'Здесь поле с ошибкой'); }
+      if (m.innerHTML) continue;
+      if (document.querySelector(`#form [data-s="${k}"] [data-bad]`)) { m.innerHTML = '<i class="k-sign" data-k="stopped"></i>'; m.classList.add('bad'); m.title = t('ed.bad', 'Здесь поле с ошибкой'); }
     }
   }
   /** A switch between sections without a redraw: what was typed into the form stays. @param {string} k */
@@ -1096,7 +1105,7 @@
     budget.disabled = codex;
     $('budgetHint').textContent = codex ? t('budgetCodex', 'У codex лимита на прогон нет: он не сообщает цену и не останавливается по деньгам. Поле работает только у claude')
       : t('budgetHint', 'дошёл до лимита — прогон остановится');
-    $('budgetHint').style.color = codex ? 'var(--warn)' : '';
+    $('budgetHint').classList.toggle('warn', codex);
     // The checkboxes show what codex actually does: no internet (unchecked), commands are run (checked). Both are grey.
     for (const [id, codexOn] of /** @type {[string, boolean][]} */ ([['fNet', false], ['fCmd', true]])) {
       const box = /** @type {HTMLInputElement} */ ($(id));
@@ -1165,7 +1174,7 @@
     const write = fw.checked && !fw.disabled;
     const ext = on && !codex ? /** @type {HTMLInputElement} */ ($('fCmds')).value.split(',').map((s) => s.trim()).filter((s) => extOf(s, write)) : [];
     box.style.display = ext.length ? '' : 'none';
-    box.innerHTML = ext.length ? `<div class="extHead">${t('extHead', 'За пределами компьютера — после сохранения каждой нужно отдельное «да» в карточке автоматизации:')}</div>${ext.map((x) => `<div class="extLine">${esc(x)}</div>`).join('')}` : '';
+    box.innerHTML = ext.length ? `<div class="extHead bbad">${toned('bbad')}${t('extHead', 'За пределами компьютера — после сохранения каждой нужно отдельное «да» в карточке автоматизации:')}</div>${ext.map((x) => `<div class="extLine">${esc(x)}</div>`).join('')}` : '';
   }
 
   /** The script fields (t1911): in the "script only" mode the agent's fields are hidden because no agent runs; a file or a command is one field out of two. */
@@ -1269,6 +1278,8 @@
     const has = where ? ps.some((/** @type {any} */ p) => p.path === where && p.board) : ps.some((/** @type {any} */ p) => p.board);
     return has || BOARD_EVENT_NAMES.some((k) => { const x = /** @type {HTMLInputElement | null} */ ($(`fEv_${k}`)); return !!(x && x.checked); });
   }
+  /** What the two events of cards that are done count too: the line stands right under them. */
+  const pullText = () => t('evPull', 'Для событий «Карта закрылась» и «Все карты фазы готовы» считается и «готово», которое пришло с git pull');
   /** The events in one line, such as "Commit in git; after Report". @param {any} e */
   function eventsText(e) {
     if (!e || typeof e !== 'object') return '—';
@@ -1308,18 +1319,18 @@
     const rep = raw ? (repOk ? r0 : null) : c.repeat;
     let h =`<div class="back" id="toBack">${ic('back', 13)}${view.back === 'list' ? t('allTitle', 'Все автоматизации') : ''}</div>
       <div class="head"><h1>${esc(nameOf(a))}</h1><span class="tag">${esc(projectName(a.project))}</span>${isBatch(a) ? `<span class="tag">${esc(t('bt.tag', 'пачка'))}</span>` : ''}<span class="sp"></span>
-      ${a.foreign ? `<button class="bbtn" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>` : `<span class="muted">${a.on ? t('on', 'включена') : t('off', 'выключена')}</span><button class="sw${a.on ? ' on' : ''}" data-toggle="${esc(a.dir)}"></button>`}
-      <button class="bbtn plain" id="toEdit">${ic('gear')}${t('settings', 'Настройки')}</button>
-      ${a.running && !a.foreign ? `<button class="bbtn" id="stopRun">${ic('stop', 12)}${t('stop', 'Стоп')}</button>` : `<button class="bbtn" id="runNow"${a.foreign || a.error ? ' disabled' : ''}>${ic('play', 13)}${t('runNow', 'Запустить сейчас')}</button>`}</div>`;
-    if (a.error) h += `<div class="card" style="color:var(--danger)">${esc(a.error)}</div>`;
+      ${a.foreign ? `<button class="bbtn btn" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>` : `<span class="muted">${a.on ? t('on', 'включена') : t('off', 'выключена')}</span><button class="sw${a.on ? ' on' : ''}" data-toggle="${esc(a.dir)}"></button>`}
+      <button class="bbtn btn plain" id="toEdit">${ic('gear')}${t('settings', 'Настройки')}</button>
+      ${a.running && !a.foreign ? `<button class="bbtn btn" id="stopRun">${ic('stop', 12)}${t('stop', 'Стоп')}</button>` : `<button class="bbtn btn" id="runNow"${a.foreign || a.error ? ' disabled' : ''}>${ic('play', 13)}${t('runNow', 'Запустить сейчас')}</button>`}</div>`;
+    if (a.error) h += toneCard('bbad', esc(a.error));
     // An edit by an agent (t1915, item 16): it stays off until "Enable" on the "was, now" screen.
     // Bypassing the window (t1973): the description files were edited directly, and the same card is shown with its own words.
-    if (a.agent && !a.foreign) h += `<div class="card" id="agentCard" style="color:var(--warn)"><div style="grid-column:1/-1">${a.agent === 'new'
+    if (a.agent && !a.foreign) h += `<div class="card bwarn" id="agentCard"><div class="bnote">${toned('bwarn')}${a.agent === 'new'
       ? t('rev.cardNew', 'Эту автоматизацию создал агент. Она выключена и не запустится, пока вы её не посмотрите и не включите.')
       : a.agent === 'outside' ? t('rev.cardOutside', 'Файлы этой автоматизации изменили мимо окна — прямой записью в automation.json или задание.md. Она не запустится, пока вы не посмотрите «было — стало» и не включите её.')
       : a.agent === 'foreign' ? t('rev.cardForeign', 'Эта пачка пришла с папкой проекта. Она не запустится, пока вы не посмотрите, что она отправит и сколько стоит, и не включите её.')
       : t('rev.cardEdit', 'Эту автоматизацию изменил агент. Она выключена и не запустится, пока вы не посмотрите «было — стало» и не включите её.')}</div>
-      <div><button class="bbtn" id="reviewView">${a.agent === 'outside' ? t('rev.view', 'Посмотреть «было — стало»') : t('rev.viewAll', 'Посмотреть и включить')}</button></div></div>`;
+      <div><button class="bbtn btn" id="reviewView">${a.agent === 'outside' ? t('rev.view', 'Посмотреть «было — стало»') : t('rev.viewAll', 'Посмотреть и включить')}</button></div></div>`;
     h += `<div class="card"><div>${t('fRepeat', 'Повтор')}<b>${esc(!rep && c.events ? t('k.event', 'Нет — только по событию') : repeatText(rep))}</b></div><div>${t('nextRun', 'Следующий прогон')}<b>${a.on && a.next ? when(new Date(a.next)) : '—'}</b></div>
       ${isBatch(a) ? `<div style="flex-basis:100%" id="batchWhat">${esc(t('bt.whatTitle', 'Что отправляет'))}<b>${a.cfg ? esc(batchWhat(a)) : '—'}</b></div>` : `<div>${t('fAgent', 'Агент')}<b>${c.script && !c.script.agent ? t('noAgent', 'не запускается — только скрипт') : esc(agent)}</b></div><div>${t('fModel', 'Модель')}<b>${esc(model)}</b></div><div>${t('budget', 'Лимит на прогон')}<b>${codexA ? t('budgetNone', 'нет у codex') : money(raw ? raw.budget : c.budget)}</b></div><div>${t('fMemoryShort', 'Прошлых итогов')}<b>${c.memory === undefined ? 1 : c.memory}</b></div>`}
       <div>${t('fPay', 'Оплата')}<b>${!codexA && (raw ? raw.pay : c.pay) === 'key' ? t('pay.key', 'API-ключ («Кредиты»)') : t('pay.sub', 'Подписка')}</b></div>
@@ -1330,29 +1341,29 @@
     const s = a.script;
     if (s) h += `<div class="card" id="scriptCard"><div>${t('fScriptShort', 'Скрипт')}<b>${esc(s.kind === 'command' ? s.command : s.path)}</b></div>
       <div>${t('fMode', 'Что запускать')}<b>${s.agent ? t('mode.both', 'Скрипт, а если он вернул 1 — агента') : t('mode.script', 'Скрипт')}</b></div>
-      <div>${t('scState', 'Состояние')}<b id="scriptState"${s.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${esc(scriptStateText(s))}</b></div>
-      ${Array.isArray(c.sites) ? `<div id="scriptSitesRow">${t('fSites', 'Адреса сайтов')}<b${c.sites.length ? '' : ' style="color:var(--danger)"'}>${c.sites.length ? esc(c.sites.join(', ')) : esc(t('sitesNone', 'не вписаны — нажмите «Настройки» и впишите их в поле «Адреса сайтов»'))}</b></div>` : ''}
-      ${s.net && s.net.length ? `<div id="scriptNetRow">${t('scNet', 'Ходит в сеть')}<b style="color:var(--danger)">${esc(s.net.join(', '))}</b></div>` : ''}
-      ${a.foreign ? '' : `<div><button class="bbtn${s.code === 'ok' ? ' plain' : ''}" id="scriptView">${s.code === 'ok' ? t('scriptLook', 'Посмотреть скрипт') : t('scriptView', 'Посмотреть и разрешить')}</button></div>`}</div>`;
+      <div>${t('scState', 'Состояние')}<b${s.code === 'ok' ? '' : ' class="bbad"'} id="scriptState">${toned(s.code === 'ok' ? '' : 'bbad')}${esc(scriptStateText(s))}</b></div>
+      ${Array.isArray(c.sites) ? `<div id="scriptSitesRow">${t('fSites', 'Адреса сайтов')}<b${c.sites.length ? '' : ' class="bbad"'}>${toned(c.sites.length ? '' : 'bbad')}${c.sites.length ? esc(c.sites.join(', ')) : esc(t('sitesNone', 'не вписаны — нажмите «Настройки» и впишите их в поле «Адреса сайтов»'))}</b></div>` : ''}
+      ${s.net && s.net.length ? `<div id="scriptNetRow">${t('scNet', 'Ходит в сеть')}<b class="bbad">${toned('bbad')}${esc(s.net.join(', '))}</b></div>` : ''}
+      ${a.foreign ? '' : `<div><button class="bbtn btn${s.code === 'ok' ? ' plain' : ''}" id="scriptView">${s.code === 'ok' ? t('scriptLook', 'Посмотреть скрипт') : t('scriptView', 'Посмотреть и разрешить')}</button></div>`}</div>`;
     // Permissions (t1912, item 18): skills by name and commands outside the computer, each with its own "yes".
     const pm = a.perms;
     if (pm) {
       const skillRows = (pm.skills || []).map((/** @type {any} */ k) => `<div class="permrow"><span>${t('skill', 'Скилл')} <b>${esc(k.name)}</b></span>
-        <span class="pst"${k.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${esc(skillStateText(k))}</span>
-        ${a.foreign || k.code === 'bad' ? '' : `<button class="bbtn small${k.code === 'ok' ? ' plain' : ''}" data-perm="skill" data-name="${esc(k.name)}">${k.code === 'ok' ? t('skillLook', 'Посмотреть') : t('scriptView', 'Посмотреть и разрешить')}</button>`}</div>`).join('');
+        <span class="pst${k.code === 'ok' ? '' : ' bbad'}">${toned(k.code === 'ok' ? '' : 'bbad')}${esc(skillStateText(k))}</span>
+        ${a.foreign || k.code === 'bad' ? '' : `<button class="bbtn btn small${k.code === 'ok' ? ' plain' : ''}" data-perm="skill" data-name="${esc(k.name)}">${k.code === 'ok' ? t('skillLook', 'Посмотреть') : t('scriptView', 'Посмотреть и разрешить')}</button>`}</div>`).join('');
       const extRows = (pm.external || []).map((/** @type {any} */ x) => `<div class="permrow"><span class="extLine">${esc(x.cmd)}</span>
-        <span class="pst"${x.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${x.code === 'ok' ? t('extOk', 'разрешена') : t('extNone', 'ждёт отдельного «да» — без него агент не запустится')}</span>
-        ${a.foreign || x.code === 'ok' ? '' : `<button class="bbtn small" data-perm="ext" data-name="${esc(x.cmd)}">${t('extView', 'Разрешить…')}</button>`}</div>`).join('');
-      h += `<div class="card perms" id="permsCard"><div style="grid-column:1/-1">${t('perms', 'Права с вашим «да»')}${pm.error ? `<b style="color:var(--danger)">${esc(pm.error)}</b>` : ''}</div>${skillRows}${extRows}</div>`;
+        <span class="pst${x.code === 'ok' ? '' : ' bbad'}">${toned(x.code === 'ok' ? '' : 'bbad')}${x.code === 'ok' ? t('extOk', 'разрешена') : t('extNone', 'ждёт отдельного «да» — без него агент не запустится')}</span>
+        ${a.foreign || x.code === 'ok' ? '' : `<button class="bbtn btn small" data-perm="ext" data-name="${esc(x.cmd)}">${t('extView', 'Разрешить…')}</button>`}</div>`).join('');
+      h += `<div class="card perms" id="permsCard"><div style="grid-column:1/-1">${t('perms', 'Права с вашим «да»')}${pm.error ? `<b class="bbad">${toned('bbad')}${esc(pm.error)}</b>` : ''}</div>${skillRows}${extRows}</div>`;
     }
     h += pendingCard(a);
-    h += `<div class="count"><span style="width:150px">${t('colWhen', 'Когда')}</span><span style="flex:1">${t('colResult', 'Итог')}</span><span style="width:150px">${t('colAgentModel', 'Агент · модель')}</span><span style="width:90px">${t('colLasted', 'Длилось')}</span><span style="width:80px;text-align:right">${t('colCost', 'Цена')}</span></div><div class="list">`;
+    h += `<div class="count k-head"><span style="width:150px">${t('colWhen', 'Когда')}</span><span style="flex:1">${t('colResult', 'Итог')}</span><span style="width:150px">${t('colAgentModel', 'Агент · модель')}</span><span style="width:90px">${t('colLasted', 'Длилось')}</span><span style="width:80px;text-align:right">${t('colCost', 'Цена')}</span></div><div class="list">`;
     if (a.running) h += `<div class="runrow" data-run="${esc(a.running.stamp)}"><span style="width:150px">${when(new Date(a.running.start))}</span><span style="flex:1">${running()}</span></div>`;
     const done = runs.filter((r) => !a.running || r.stamp !== a.running.stamp);
-    h += done.map((r) => `<div class="runrow" data-run="${esc(r.stamp)}"><span style="width:150px">${when(stampDate(r.stamp))}</span><span style="flex:1">${status(r)}${batchHasFile(r) && !a.foreign ? ` <button class="bbtn small plain" style="width:auto" data-batchopen="${esc(r.stamp)}">${esc(t('bt.open', 'Открыть итог'))}</button>` : ''}</span>
+    h += done.map((r) => `<div class="runrow" data-run="${esc(r.stamp)}"><span style="width:150px">${when(stampDate(r.stamp))}</span><span style="flex:1">${status(r)}${batchHasFile(r) && !a.foreign ? ` <button class="bbtn btn small plain" style="width:auto" data-batchopen="${esc(r.stamp)}">${esc(t('bt.open', 'Открыть итог'))}</button>` : ''}</span>
       <span class="muted" style="width:150px">${esc(runModel(r))}</span><span class="muted" style="width:90px">${lasted(Date.parse(r.end) - Date.parse(r.start))}</span><span class="muted" style="width:80px;text-align:right">${runCost(r, budgetOf(a))}</span></div>`).join('');
     if (!done.length && !a.running) h += `<div class="empty">${t('noRuns', 'Прогонов ещё не было.')}</div>`;
-    else h += `<div class="faint" style="padding:10px;font-size:11px">${esc(t('shown', 'Показаны {n} из {n}. Хранятся последние 50.', { n: done.length }))}</div>`;
+    else h += `<div class="faint" style="padding:10px;font-size:0.8125rem">${esc(t('shown', 'Показаны {n} из {n}. Хранятся последние 50.', { n: done.length }))}</div>`;
     return h + '</div>';
   }
 
@@ -1360,24 +1371,23 @@
   // No theme draws the old autoScreen and runScreen any more. The screen stands to the right of the filter column (N31, N32).
   // The ids and classes the probes rely on are the same: .card, #agentCard, #scriptCard, #permsCard, #evCard, #scriptState, .runrow, #answer.
   /**
-   * The result sign as a shape (N23) follows the meaning of the result, while the colour is the old state class: done is ○ (both "done, with refusals" and "quiet"), error and interrupted are ✕,
-   * halted or stopped (a refusal before start, a limit, a time stop, a skip, stopped by you) is (!), and a batch waiting for its result is ●. Running is ◉. @param {any} r
+   * The result sign as a shape (N23) follows the meaning of the result, while the colour is the old state class: done is a tick (both "done, with refusals" and "quiet"), stopped by
+   * a limit or by the person is the square, an error or a refusal is the octagon, and a batch waiting for its result is the ring, as a running one. @param {any} r
    */
   function glyphOf(r) {
     const b = r && r.batch && typeof r.batch === 'object' ? r.batch : null;
-    if (b && b.state === 'sent') return '●';
-    if (b && (['expired', 'lost', 'unknown'].includes(b.state) || (b.state === 'done' && !Number(b.ok) && Number(b.failed)))) return '✕';
-    if (b && ['canceled', 'removed'].includes(b.state)) return '(!)';
-    if (b && b.state === 'done') return '○';
-    const s = r ? r.status : '';
-    return s === 'done' ? '○' : ['refused', 'budget', 'stopped', 'skipped', 'cancelled'].includes(s) ? '(!)' : '✕';
+    if (b && b.state === 'sent') return 'working';
+    if (b && (['expired', 'lost', 'unknown'].includes(b.state) || (b.state === 'done' && !Number(b.ok) && Number(b.failed)))) return 'stopped';
+    if (b && ['canceled', 'removed'].includes(b.state)) return 'stop';
+    if (b && b.state === 'done') return 'ready';
+    return !r ? 'stopped' : r.status === 'done' ? 'ready' : ['budget', 'skipped', 'cancelled', 'stopped'].includes(r.status) ? 'stop' : 'stopped';
   }
   /** The result in words with a sign instead of an icon. @param {string} html the answer of status() or running() @param {string} g the sign */
-  const glyphed = (html, g) => html.replace(/^(<span class="st \w+">)(?:<svg[\s\S]*?<\/svg>|<span class="dot"><\/span>)/, (m, open) => `${open}<span class="gl" aria-hidden="true">${g}</span>`);
-  /** A summary line "name — value" (memo 17, item 4). @param {string} k @param {string} v already escaped @param {string} [attrs] on the value */
-  const sumRow = (k, v, attrs = '') => `<div><span class="rk">${k}</span><b class="rv"${attrs}>${v}</b></div>`;
+  const glyphed = (html, g) => html.replace(/^(<span class="st \w+">)(?:<svg[\s\S]*?<\/svg>|<span class="dot"><\/span>)/, (m, open) => `${open}<span class="gl" aria-hidden="true"><i class="k-sign" data-k="${g}"></i></span>`);
+  /** A summary line "name — value" (memo 17, item 4). @param {string} k @param {string} v already escaped @param {string} [attrs] on the value @param {string} [tone] bwarn or bbad */
+  const sumRow = (k, v, attrs = '', tone = '') => `<div><span class="rk">${k}</span><b class="rv${tone ? ` ${tone}` : ''}"${attrs}>${toned(tone)}${v}</b></div>`;
   /** A risk frame with "!" (N19, N21; README: a risk is shown by a dark frame and a sign, not by colour alone). @param {string} id @param {string} title @param {string} body @param {string} btns @param {string} [cls] */
-  const riskBox = (id, title, body, btns, cls = ' risk') => `<div class="card abox2${cls}" id="${id}">${cls.includes('risk') ? '<span class="rmark" aria-hidden="true">!</span>' : ''}<div class="rb"><div class="rt">${title}</div>${body}</div>${btns ? `<div class="rbtn">${btns}</div>` : ''}</div>`;
+  const riskBox = (id, title, body, btns, cls = ' risk') => `<div class="card abox2${cls}" id="${id}">${cls.includes('risk') ? `<span class="rmark" aria-hidden="true"><i class="k-sign" data-k="${cls.includes('bad') ? 'stopped' : 'needs'}"></i></span>` : ''}<div class="rb"><div class="rt">${title}</div>${body}</div>${btns ? `<div class="rbtn">${btns}</div>` : ''}</div>`;
 
   /** The automation card (mockup a14). @param {any[]} runs */
   function autoScreenNew(runs) {
@@ -1396,9 +1406,9 @@
     // The heading (memo 17, item 4): the switch, "Edit", and "▶ Run now" as the main button. While a run is going, "Stop" is an ordinary button (N18).
     let h = `<div class="back" id="toBack">${ic('back', 13)}${view.back === 'list' ? t('allTitle', 'Все автоматизации') : ''}</div>
       <div class="head"><h1 title="${esc(nameOf(a))}">${esc(nameOf(a))}</h1><span class="tag">${esc(projectName(a.project))}</span>${isBatch(a) ? `<span class="tag">${esc(t('bt.tag', 'пачка'))}</span>` : ''}<span class="sp"></span>
-      ${a.foreign ? `<button class="bbtn" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>` : `<span class="muted onw">${a.on ? t('on', 'включена') : t('off', 'выключена')}</span><button class="sw${a.on ? ' on' : ''}" data-toggle="${esc(a.dir)}" title="${a.on ? t('turnOff', 'Выключить') : t('turnOn', 'Включить')}"></button>`}
-      <button class="bbtn plain" id="toEdit">${t('edit', 'Изменить')}</button>
-      ${a.running && !a.foreign ? `<button class="bbtn plain" id="stopRun">${ic('stop', 12)}${t('stop', 'Стоп')}</button>` : `<button class="bbtn fill" id="runNow"${a.foreign || a.error ? ' disabled' : ''}>${ic('play', 13)}${t('runNow', 'Запустить сейчас')}</button>`}</div>`;
+      ${a.foreign ? `<button class="bbtn btn" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>` : `<span class="muted onw">${a.on ? t('on', 'включена') : t('off', 'выключена')}</span><button class="sw${a.on ? ' on' : ''}" data-toggle="${esc(a.dir)}" title="${a.on ? t('turnOff', 'Выключить') : t('turnOn', 'Включить')}"></button>`}
+      <button class="bbtn btn plain" id="toEdit">${t('edit', 'Изменить')}</button>
+      ${a.running && !a.foreign ? `<button class="bbtn btn plain" id="stopRun">${ic('stop', 12)}${t('stop', 'Стоп')}</button>` : `<button class="bbtn btn pri" id="runNow"${a.foreign || a.error ? ' disabled' : ''}>${ic('play', 13)}${t('runNow', 'Запустить сейчас')}</button>`}</div>`;
     // A description error is a red frame, as it used to be a red banner (N4).
     if (a.error) h += riskBox('errCard', t('errTitle', 'Описание не читается — автоматизация не запустится'), `<div class="rd">${esc(a.error)}</div>`, '', ' risk bad');
     // Created or changed by an agent, changed bypassing the window, or a batch that came with the folder: a risk frame with "!" above the summary (N19).
@@ -1408,30 +1418,30 @@
         : a.agent === 'outside' ? t('rev.cardOutside', 'Файлы этой автоматизации изменили мимо окна — прямой записью в automation.json или задание.md. Она не запустится, пока вы не посмотрите «было — стало» и не включите её.')
         : a.agent === 'foreign' ? t('rev.cardForeign', 'Эта пачка пришла с папкой проекта. Она не запустится, пока вы не посмотрите, что она отправит и сколько стоит, и не включите её.')
         : t('rev.cardEdit', 'Эту автоматизацию изменил агент. Она выключена и не запустится, пока вы не посмотрите «было — стало» и не включите её.')}</div>`,
-      `<button class="bbtn" id="reviewView">${a.agent === 'outside' ? t('rev.view', 'Посмотреть «было — стало»') : t('rev.viewAll', 'Посмотреть и включить')}</button>`);
+      `<button class="bbtn btn" id="reviewView">${a.agent === 'outside' ? t('rev.view', 'Посмотреть «было — стало»') : t('rev.viewAll', 'Посмотреть и включить')}</button>`);
     // A script gets a frame above the summary (N21); if it is not allowed, a risk frame with "!".
     const s = a.script;
     if (s) {
       const rows = sumRow(t('fScriptShort', 'Скрипт'), esc(s.kind === 'command' ? s.command : s.path))
         + sumRow(t('fMode', 'Что запускать'), s.agent ? t('mode.both', 'Скрипт, а если он вернул 1 — агента') : t('mode.script', 'Скрипт'))
-        + sumRow(t('scState', 'Состояние'), esc(scriptStateText(s)), ` id="scriptState"${s.code === 'ok' ? '' : ' style="color:var(--danger)"'}`)
-        + (Array.isArray(c.sites) ? `<div id="scriptSitesRow"><span class="rk">${t('fSites', 'Адреса сайтов')}</span><b class="rv"${c.sites.length ? '' : ' style="color:var(--danger)"'}>${c.sites.length ? esc(c.sites.join(', ')) : esc(t('sitesNoneEdit', 'не вписаны — нажмите «Изменить» и впишите их в поле «Адреса сайтов»'))}</b></div>` : '')
-        + (s.net && s.net.length ? `<div id="scriptNetRow"><span class="rk">${t('scNet', 'Ходит в сеть')}</span><b class="rv" style="color:var(--danger)">${esc(s.net.join(', '))}</b></div>` : '');
+        + sumRow(t('scState', 'Состояние'), esc(scriptStateText(s)), ' id="scriptState"', s.code === 'ok' ? '' : 'bbad')
+        + (Array.isArray(c.sites) ? `<div id="scriptSitesRow"><span class="rk">${t('fSites', 'Адреса сайтов')}</span><b class="rv${c.sites.length ? '' : ' bbad'}">${toned(c.sites.length ? '' : 'bbad')}${c.sites.length ? esc(c.sites.join(', ')) : esc(t('sitesNoneEdit', 'не вписаны — нажмите «Изменить» и впишите их в поле «Адреса сайтов»'))}</b></div>` : '')
+        + (s.net && s.net.length ? `<div id="scriptNetRow"><span class="rk">${t('scNet', 'Ходит в сеть')}</span><b class="rv bbad">${toned('bbad')}${esc(s.net.join(', '))}</b></div>` : '');
       h += riskBox('scriptCard', s.code === 'ok' ? t('fScriptShort', 'Скрипт') : `${t('fScriptShort', 'Скрипт')}: ${esc(scriptStateText(s))}`, `<div class="sum2">${rows}</div>`,
-        a.foreign ? '' : `<button class="bbtn${s.code === 'ok' ? ' plain' : ''}" id="scriptView">${s.code === 'ok' ? t('scriptLook', 'Посмотреть скрипт') : t('scriptView', 'Посмотреть и разрешить')}</button>`, s.code === 'ok' ? ' plainbox' : ' risk');
+        a.foreign ? '' : `<button class="bbtn btn${s.code === 'ok' ? ' plain' : ''}" id="scriptView">${s.code === 'ok' ? t('scriptLook', 'Посмотреть скрипт') : t('scriptView', 'Посмотреть и разрешить')}</button>`, s.code === 'ok' ? ' plainbox' : ' risk');
     }
     // Permissions with a "yes" (answer 4A): a command gets "Yes, allow" right in the frame, with the whole command visible; a skill gets "Look and allow" on its own screen.
     const pm = a.perms;
     if (pm) {
       const wait = !pm.ok || (pm.skills || []).some((/** @type {any} */ k) => k.code !== 'ok') || (pm.external || []).some((/** @type {any} */ x) => x.code !== 'ok');
       const skillRows = (pm.skills || []).map((/** @type {any} */ k) => `<div class="permrow"><span>${t('skill', 'Скилл')} <b>${esc(k.name)}</b></span>
-        <span class="pst"${k.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${esc(skillStateText(k))}</span>
-        ${a.foreign || k.code === 'bad' ? '' : `<button class="bbtn small${k.code === 'ok' ? ' plain' : ''}" data-perm="skill" data-name="${esc(k.name)}">${k.code === 'ok' ? t('skillLook', 'Посмотреть') : t('scriptView', 'Посмотреть и разрешить')}</button>`}</div>`).join('');
+        <span class="pst${k.code === 'ok' ? '' : ' bbad'}">${toned(k.code === 'ok' ? '' : 'bbad')}${esc(skillStateText(k))}</span>
+        ${a.foreign || k.code === 'bad' ? '' : `<button class="bbtn btn small${k.code === 'ok' ? ' plain' : ''}" data-perm="skill" data-name="${esc(k.name)}">${k.code === 'ok' ? t('skillLook', 'Посмотреть') : t('scriptView', 'Посмотреть и разрешить')}</button>`}</div>`).join('');
       const extRows = (pm.external || []).map((/** @type {any} */ x) => `<div class="permrow pext"><span class="extLine">${esc(x.cmd)}</span>
-        <span class="pst"${x.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${x.code === 'ok' ? t('extOk', 'разрешена') : t('extWarnShort', 'действует за пределами этого компьютера: отправляет данные, заходит на серверы или публикует код. Агент сможет запускать её без вопроса каждый прогон')}</span>
-        ${a.foreign || x.code === 'ok' ? '' : `<span class="pb"><button class="bbtn small plain" data-perm="ext" data-name="${esc(x.cmd)}">${t('skillLook', 'Посмотреть')}</button><button class="bbtn small danger" data-permyes="ext" data-name="${esc(x.cmd)}">${t('permYes', 'Да, разрешить')}</button></span>`}</div>`).join('');
+        <span class="pst${x.code === 'ok' ? '' : ' bbad'}">${toned(x.code === 'ok' ? '' : 'bbad')}${x.code === 'ok' ? t('extOk', 'разрешена') : t('extWarnShort', 'действует за пределами этого компьютера: отправляет данные, заходит на серверы или публикует код. Агент сможет запускать её без вопроса каждый прогон')}</span>
+        ${a.foreign || x.code === 'ok' ? '' : `<span class="pb"><button class="bbtn btn small plain" data-perm="ext" data-name="${esc(x.cmd)}">${t('skillLook', 'Посмотреть')}</button><button class="bbtn btn small danger" data-permyes="ext" data-name="${esc(x.cmd)}">${t('permYes', 'Да, разрешить')}</button></span>`}</div>`).join('');
       h += riskBox('permsCard', wait ? t('permsWaitTitle', 'Ждёт вашего «да» — без него агент не запустится') : t('perms', 'Права с вашим «да»'),
-        `${pm.error ? `<div class="rd" style="color:var(--danger)">${esc(pm.error)}</div>` : ''}${skillRows}${extRows}`, '', wait ? ' risk perms' : ' plainbox perms');
+        `${pm.error ? `<div class="rd bbad">${toned('bbad')}${esc(pm.error)}</div>` : ''}${skillRows}${extRows}`, '', wait ? ' risk perms' : ' plainbox perms');
     }
     // The summary is two columns of "name — value" lines (memo 17, item 4); "Past results" is a summary line (N20).
     h += `<div class="card sum" id="sumCard">${sumRow(t('fRepeat', 'Повтор'), esc(!rep && c.events ? t('k.event', 'Нет — только по событию') : repeatText(rep)))}${sumRow(t('nextRun', 'Следующий прогон'), a.on && a.next ? when(new Date(a.next)) : '—')}
@@ -1442,12 +1452,12 @@
       ${isBatch(a) ? '' : sumRow(t('evShort', 'По событию'), `${esc(eventsText(c.events))}${c.events ? esc(t('evPerCard', ', не чаще {n} в час', { n: Number.isInteger(c.events.perHour) ? c.events.perHour : 6 })) : ''}`, ' id="evCard"')}</div>`;
     // Edits in a copy that wait for a decision (N22) form a block above "Runs".
     h += pendingCard(a);
-    // "Runs" (N23): a running one is the first line, "◉ Running now"; results get a sign and a colour. If empty, a phrase without a second main button (flaw 1).
-    h += `<div class="rhead" id="runsTitle">${t('runsTitle', 'Прогоны')}</div>
-      <div class="count"><span class="c1">${t('colWhen', 'Когда')}</span><span class="c2">${t('colResult', 'Итог')}</span><span class="c3">${t('colAgentModel', 'Агент · модель')}</span><span class="c4">${t('colLasted', 'Длилось')}</span><span class="c5">${t('colCost', 'Цена')}</span></div><div class="list">`;
-    if (a.running) h += `<div class="runrow" data-run="${esc(a.running.stamp)}"><span class="c1">${when(new Date(a.running.start))}</span><span class="c2">${glyphed(running(), '◉')}</span></div>`;
+    // "Runs" (N23): a running one is the first line, "Running now"; results get a sign and a colour. If empty, a phrase without a second main button (flaw 1).
+    h += `<div class="rhead k-head" id="runsTitle">${t('runsTitle', 'Прогоны')}</div>
+      <div class="count k-head"><span class="c1">${t('colWhen', 'Когда')}</span><span class="c2">${t('colResult', 'Итог')}</span><span class="c3">${t('colAgentModel', 'Агент · модель')}</span><span class="c4">${t('colLasted', 'Длилось')}</span><span class="c5">${t('colCost', 'Цена')}</span></div><div class="list">`;
+    if (a.running) h += `<div class="runrow" data-run="${esc(a.running.stamp)}"><span class="c1">${when(new Date(a.running.start))}</span><span class="c2">${glyphed(running(), 'working')}</span></div>`;
     const done = runs.filter((r) => !a.running || r.stamp !== a.running.stamp);
-    h += done.map((r) => `<div class="runrow" data-run="${esc(r.stamp)}"><span class="c1">${when(stampDate(r.stamp))}</span><span class="c2">${glyphed(status(r), glyphOf(r))}${batchHasFile(r) && !a.foreign ? ` <button class="bbtn small plain" style="width:auto" data-batchopen="${esc(r.stamp)}">${esc(t('bt.open', 'Открыть итог'))}</button>` : ''}</span>
+    h += done.map((r) => `<div class="runrow" data-run="${esc(r.stamp)}"><span class="c1">${when(stampDate(r.stamp))}</span><span class="c2">${glyphed(status(r), glyphOf(r))}${batchHasFile(r) && !a.foreign ? ` <button class="bbtn btn small plain" style="width:auto" data-batchopen="${esc(r.stamp)}">${esc(t('bt.open', 'Открыть итог'))}</button>` : ''}</span>
       <span class="muted c3">${esc(runModel(r))}</span><span class="muted c4">${lasted(Date.parse(r.end) - Date.parse(r.start))}</span><span class="muted c5">${runCost(r, budgetOf(a))}</span></div>`).join('');
     if (!done.length && !a.running) h += `<div class="empty">${t('noRuns', 'Прогонов ещё не было.')}</div>`;
     else h += `<div class="faint shown">${esc(t('shown', 'Показаны {n} из {n}. Хранятся последние 50.', { n: done.length }))}</div>`;
@@ -1468,12 +1478,12 @@
     const live = !!(a.running && a.running.stamp === r.stamp);
     const start = new Date(live ? a.running.start : r.start);
     const h = `<div class="back" id="toBack">${ic('back', 13)}${esc(nameOf(a))}</div>
-      <div class="head"><h1>${esc(t('runTitle', 'Прогон {when}', { when: when(stampDate(r.stamp)) }))}</h1>${glyphed(live ? running() : status(r), live ? '◉' : glyphOf(r))}<span class="sp"></span>
-      ${live ? `<button class="bbtn plain" id="stopRun">${ic('stop', 12)}${t('stop', 'Стоп')}</button>` : ''}
-      ${!live && r.session && !a.foreign ? `<button class="bbtn plain" id="resumeRun" title="${esc(a.project ? t('resumeHint', 'Открыть разговор во вкладке проекта; агент будет спрашивать разрешение на действия')
+      <div class="head"><h1>${esc(t('runTitle', 'Прогон {when}', { when: when(stampDate(r.stamp)) }))}</h1>${glyphed(live ? running() : status(r), live ? 'working' : glyphOf(r))}<span class="sp"></span>
+      ${live ? `<button class="bbtn btn plain" id="stopRun">${ic('stop', 12)}${t('stop', 'Стоп')}</button>` : ''}
+      ${!live && r.session && !a.foreign ? `<button class="bbtn btn plain" id="resumeRun" title="${esc(a.project ? t('resumeHint', 'Открыть разговор во вкладке проекта; агент будет спрашивать разрешение на действия')
         : t('resumeHintCommon', 'Открыть разговор во вкладке окна проекта, из которого открыты «Автоматизации», в папке этой автоматизации; агент будет спрашивать разрешение на действия'))}">${ic('play', 13)}${t('resume', 'Продолжить')}</button>` : ''}
-      ${!live && batchHasFile(r) && !a.foreign ? `<button class="bbtn plain" data-batchopen="${esc(r.stamp)}">${ic('file')}${esc(t('bt.open', 'Открыть итог'))}</button>` : ''}
-      <button class="bbtn plain" id="openRun">${ic('folder')}${t('openFolder', 'Открыть папку')}</button></div>
+      ${!live && batchHasFile(r) && !a.foreign ? `<button class="bbtn btn plain" data-batchopen="${esc(r.stamp)}">${ic('file')}${esc(t('bt.open', 'Открыть итог'))}</button>` : ''}
+      <button class="bbtn btn plain" id="openRun">${ic('folder')}${t('openFolder', 'Открыть папку')}</button></div>
       ${r.batch ? batchRunCard(r) : ''}
       <div class="card sum">${r.batch ? '' : sumRow(t('fAgent', 'Агент'), esc(r.agent || (r.script ? `${t('script', 'скрипт')} · ${r.script.runner || '—'}` : 'claude')))}${r.script ? sumRow(t('scExit', 'Код выхода скрипта'), esc(r.script.exit === null || r.script.exit === undefined ? '—' : String(r.script.exit))) : ''}${sumRow(t('fModel', 'Модель'), esc(r.model || (r.agent ? t('model.codexDefault', 'по умолчанию') : '—')))}
       ${sumRow(t('start', 'Начало'), isNaN(start.getTime()) ? '—' : `${pad(start.getDate())}.${pad(start.getMonth() + 1)} ${pad(start.getHours())}:${pad(start.getMinutes())}:${pad(start.getSeconds())}`)}
@@ -1501,7 +1511,7 @@
       box.id = 'askBox';
       box.className = 'amodal';
       box.innerHTML = `<div class="abox" role="alertdialog" aria-modal="true" aria-label="${esc(text)}"><div class="bt">${esc(text)}</div>
-        <div class="bb"><span class="sp"></span><button class="bbtn plain" id="askNo">${esc(t('cancel', 'Отмена'))}</button><button class="bbtn fill${danger ? ' danger' : ''}" id="askYes">${esc(yes)}</button></div></div>`;
+        <div class="bb"><span class="sp"></span><button class="bbtn btn plain" id="askNo">${esc(t('cancel', 'Отмена'))}</button><button class="bbtn btn fill${danger ? ' red' : ' pri'}" id="askYes">${esc(yes)}</button></div></div>`;
       /** @param {KeyboardEvent} e */
       const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } };
       /** @param {boolean} v */
@@ -1518,6 +1528,83 @@
     });
   }
 
+  // ---- "Do you trust this folder?" (docs/divergence-register.md D-106): the same question as in the project window ----
+  /**
+   * Turning on and "Run now" in a folder that is not trusted: main refuses with a question, the person answers, and after "Trust"
+   * the same call is made again. After "Not now" the refusal is the answer. @param {() => Promise<any>} run @returns {Promise<any>}
+   */
+  async function withTrust(run) {
+    let r = await run();
+    while (r && r.code === 'UNTRUSTED' && r.trust && r.trust.ask && await askTrust(r.trust, !!r.script)) r = await run();
+    return r;
+  }
+  /**
+   * The question. "Not now" has the focus; Esc and a press outside mean it. "Trust" is off for the first second of each question and
+   * takes only a press that has begun on it after that, and so does the place outside (trust-press.js). When the folder is not what was shown, main writes nothing
+   * and gives the new question, which is shown here. Main gives the folder as it is to be seen (main/shown-path.ts).
+   * @param {any} first @param {boolean} script it is the folder of the script, asked about after the project @returns {Promise<boolean>} trusted by the person
+   */
+  function askTrust(first, script) {
+    return new Promise((res) => {
+      const old = document.getElementById('trustBox');
+      if (old) old.remove();
+      const box = document.createElement('div');
+      box.id = 'trustBox';
+      box.className = 'amodal';
+      let trust = first, busy = false, unhear = () => {};
+      const folder = (/** @type {string} */ dir) => `<div class="tx mono fpath">${esc(dir)}</div>`;
+      /** @param {string} why @param {string} error */
+      const draw = (why, error) => {
+        const title = I18n.t('trust.title', 'Доверяете ли вы этой папке?');
+        box.innerHTML = `<div class="abox" role="alertdialog" aria-modal="true" aria-label="${esc(title)}" aria-describedby="trustText"><div class="bt">${esc(title)}</div>
+        <div id="trustText">${why ? `<div class="tx">${esc(why)}</div>` : ''}${folder(trust.project)}
+        ${script ? `<div class="tx" id="trustScript">${esc(I18n.t('trust.script', 'В этой папке лежит скрипт автоматизации. Он может запускать и другие файлы из неё.'))}</div>` : ''}
+        ${trust.top ? `<div class="tx">${esc(I18n.t('trust.top', 'Git берёт настройки из папки выше:'))}</div>${folder(trust.top)}` : ''}
+        <div class="tx">${esc(I18n.t('trust.text', 'Kermach может запускать в ней git, команды проверки и агентов. Настройки в самой папке могут запустить другие программы.'))}</div>
+        ${trust.auto ? `<div class="tx" id="trustAuto">${esc(I18n.t('trust.auto', 'В этой папке может работать автоматизация. После «Не сейчас» она здесь тоже не запустится.'))}</div>` : ''}
+        <div class="tx">${esc(I18n.t('trust.stranger', 'Если папка пришла от незнакомого человека, сначала посмотрите файлы.'))}</div>
+        <div class="tx muted">${esc(I18n.t('trust.own', 'Это вопрос самого Kermach. Агент может задать свой.'))}</div>
+        ${error ? `<div class="tx bad" role="alert">${esc(error)}</div>` : ''}</div>
+        <div class="bb"><span class="sp"></span><button class="bbtn btn plain" id="trustNo">${esc(I18n.t('trust.no', 'Не сейчас'))}</button><button class="bbtn btn fill" id="trustYes">${esc(I18n.t('trust.yes', 'Доверять'))}</button></div></div>`;
+        unhear();
+        const offs = [trustPress(/** @type {HTMLButtonElement} */ ($('trustYes')), () => say(true)), besidePress(box, () => say(false))];
+        unhear = () => offs.forEach((off) => off());
+        $('trustNo').focus();
+      };
+      /** @param {boolean} yes */
+      const end = (yes) => { unhear(); document.removeEventListener('keydown', key, true); box.remove(); res(yes); };
+      /** @param {boolean} yes */
+      const say = async (yes) => {
+        if (busy) return;
+        busy = true;
+        const r = await A.trust(trust.ask, yes).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
+        busy = false;
+        if (r.st === 'yes') return end(yes);
+        if (!yes && (r.error || r.st === 'no' || !r.ask)) return end(false);
+        if (r.error) return draw('', r.error);
+        if (!r.ask) return draw('', r.why === 'offline'
+          ? I18n.t('trust.barOffline', 'Сервер этой папки не отвечает: агенты и git в ней не запускаются')
+          : I18n.t('trust.barList', 'Kermach не может прочитать или записать список доверенных папок: агенты и git не запускаются. Проверьте, не заполнен ли диск, и перезапустите Kermach'));
+        trust = r;
+        draw(I18n.t('trust.changed', 'Папка уже не та, что была показана, поэтому ответ не записан. Посмотрите ещё раз.'), '');
+      };
+      /** @param {KeyboardEvent} e */
+      const key = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); say(false); }
+        // Tab goes between the two buttons: the window under the question is not reached.
+        if (e.key === 'Tab') { e.preventDefault(); $(document.activeElement === $('trustNo') ? 'trustYes' : 'trustNo').focus(); }
+      };
+      box.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const b = /** @type {HTMLElement} */ (e.target).closest('button');
+        if (b && b.id === 'trustNo') say(false);
+      });
+      document.addEventListener('keydown', key, true);
+      document.body.appendChild(box);
+      draw(trust.why === 'damaged' ? I18n.t('trust.damaged', 'Прежний ответ об этой папке не читается, поэтому Kermach спрашивает снова.') : '', '');
+    });
+  }
+
   // ---- Script: look and allow (t1911, the automation functions spec, item 4) ----
   /** The script's text and hash at the moment the screen was opened: "Yes, enable" sends this hash, and the main process refuses if the file has changed since. @type {any} */
   let scriptCache = null;
@@ -1530,15 +1617,15 @@
     const net = Array.isArray(x.net) ? x.net : [];
     return `<div class="back" id="toBack">${ic('back', 13)}${esc(nameOf(a))}</div>
       <div class="head"><h1>${t('scriptTitle', 'Скрипт автоматизации')}</h1><span class="sp"></span></div>
-      ${net.length ? `<div class="card" id="scriptNetWarn" style="color:var(--danger)"><div style="grid-column:1/-1">${esc(t('scNetWarn', 'В скрипте есть команды, которые ходят в сеть: {list}. Такой скрипт может отправить данные с этого компьютера наружу. Разрешайте, только если вы знаете, куда и что он отправляет. Изменится текст — понадобится новое красное «да»', { list: net.join(', ') }))}</div></div>` : ''}
+      ${net.length ? `<div class="card bbad" id="scriptNetWarn"><div class="bnote">${toned('bbad')}${esc(t('scNetWarn', 'В скрипте есть команды, которые ходят в сеть: {list}. Такой скрипт может отправить данные с этого компьютера наружу. Разрешайте, только если вы знаете, куда и что он отправляет. Изменится текст — понадобится новое красное «да»', { list: net.join(', ') }))}</div></div>` : ''}
       <div class="card"><div>${x.kind === 'command' ? t('sk.command', 'Команда') : t('sk.file', 'Файл')}<b>${esc(x.kind === 'command' ? x.text : x.path)}</b></div>
       <div>${t('scRunner', 'Чем запускается')}<b>${esc(x.kind === 'command' ? 'cmd.exe' : x.runner)}</b></div>
-      <div>${t('scState', 'Состояние')}<b${x.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${esc(scriptStateText(x))}</b></div>
-      ${x.outside ? `<div id="scriptOutside" style="color:var(--warn);grid-column:1/-1">${t('scOutside', 'Файл вне проекта: он лежит не в папке проекта и не в папке автоматизации')}</div>` : ''}</div>
-      <div class="card" style="color:var(--warn)">${t('scriptWarn', 'Скрипт работает с полными правами Windows. Запустится только после того, как вы посмотрите его и нажмёте «Да, включить». Изменится файл — автоматизация встанет до нового «да»')}</div>
+      <div>${t('scState', 'Состояние')}<b${x.code === 'ok' ? '' : ' class="bbad"'}>${toned(x.code === 'ok' ? '' : 'bbad')}${esc(scriptStateText(x))}</b></div>
+      ${x.outside ? `<div id="scriptOutside" class="bnote bwarn">${toned('bwarn')}${t('scOutside', 'Файл вне проекта: он лежит не в папке проекта и не в папке автоматизации')}</div>` : ''}</div>
+      ${toneCard('bwarn', t('scriptWarn', 'Скрипт работает с полными правами Windows. Запустится только после того, как вы посмотрите его и нажмёте «Да, включить». Изменится файл — автоматизация встанет до нового «да»'))}
       ${x.kind === 'command' ? '' : `<div class="lab" style="padding:4px 20px 4px">${t('scriptText', 'Текст скрипта')}</div><div class="panel" id="scriptText">${x.text ? esc(x.text) : `<span class="faint">${esc(x.error || t('scriptEmpty', 'файл пустой'))}</span>`}</div>`}
-      <div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn plain" id="scriptBack">${t('cancel', 'Отмена')}</button>
-      ${can ? `<button class="bbtn fill${net.length ? ' danger' : ''}" id="scriptYes">${net.length ? t('scriptYesNet', 'Да, разрешить сеть и включить') : t('scriptYes', 'Да, включить')}</button>` : ''}</div>`;
+      <div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn btn plain" id="scriptBack">${t('cancel', 'Отмена')}</button>
+      ${can ? `<button class="bbtn btn fill${net.length ? ' red' : ' pri'}" id="scriptYes">${net.length ? t('scriptYesNet', 'Да, разрешить сеть и включить') : t('scriptYes', 'Да, включить')}</button>` : ''}</div>`;
   }
 
   // ---- An agent's edit: was, now (t1915, the automation functions spec, item 16) ----
@@ -1583,15 +1670,15 @@
     const at = x.last ? when(new Date(x.last)) : '';
     return `<div class="back" id="toBack">${ic('back', 13)}${esc(nameOf(a))}</div>
       <div class="head"><h1>${x.kind === 'new' ? t('rev.titleNew', 'Создал агент') : x.kind === 'foreign' ? t('rev.titleForeign', 'Пришла с папкой проекта') : x.kind === 'outside' ? t('rev.titleOutside', 'Изменено мимо окна: было — стало') : t('rev.titleEdit', 'Изменил агент: было — стало')}</h1><span class="sp"></span></div>
-      <div class="card" style="color:var(--warn)"><div style="grid-column:1/-1">${x.kind === 'new'
+      <div class="card bwarn"><div class="bnote">${toned('bwarn')}${x.kind === 'new'
         ? t('rev.warnNew1', 'Агент создал эту автоматизацию. Ниже — что она будет делать. После «Разрешить и включить» она пойдёт по расписанию.')
         : x.kind === 'foreign' ? t('rev.warnForeign', 'Эта пачка пришла с папкой проекта, на этом компьютере её никто не подтверждал. Она платит по вашему API-ключу. Ниже — что она отправит и сколько стоит. После «Разрешить и включить» она пойдёт по расписанию.')
         : x.kind === 'outside' ? t('rev.warnOutside', 'Файлы автоматизации изменили не через это окно и не командой kermach auto. Красным — версия, которую вы одобрили ({at}), зелёным — что стало. После «Включить» она пойдёт по расписанию.', { at: x.at ? when(new Date(x.at)) : '—' })
         : t('rev.warnEdit1', 'Агент изменил эту автоматизацию (правок: {n}, последняя — {at}). Ниже — что она будет делать; что именно поменялось, видно в «Показать подробно». После «Разрешить и включить» она пойдёт по расписанию.', { n: x.edits, at })}</div></div>
       ${x.kind === 'outside' ? `${x.batch ? batchPanel(a, x.batch) : ''}${diffPanel(t('rev.cfg', 'Настройки (automation.json)'), x.was.cfg, x.now.cfg, 'revCfg')}
       ${diffPanel(t('rev.task', 'Задание (задание.md)'), x.was.task, x.now.task, 'revTask')}
-      <div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn plain" id="reviewBack">${t('cancel', 'Отмена')}</button>
-      ${a.error ? '' : `<button class="bbtn${x.batch && !x.batch.limitSet ? '' : ' fill'}" id="reviewYes"${x.batch && !x.batch.limitSet ? ' disabled' : ''}>${t('rev.yes', 'Включить')}</button>`}</div>` : reviewOne(a, x)}`;
+      <div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn btn plain" id="reviewBack">${t('cancel', 'Отмена')}</button>
+      ${a.error ? '' : `<button class="bbtn btn${x.batch && !x.batch.limitSet ? '' : ' pri'}" id="reviewYes"${x.batch && !x.batch.limitSet ? ' disabled' : ''}>${t('rev.yes', 'Включить')}</button>`}</div>` : reviewOne(a, x)}`;
   }
   /**
    * One button (t2110, the owner's answer of 21.11 on the dashboard): a four-line retelling, the same text as in kermach auto, and "Allow and enable".
@@ -1608,27 +1695,26 @@
     // A non-template script without a "yes" (t2111): the program does not know what it does, so the text is expanded and the button has a warning colour.
     const risky = !!sc && sc.code !== 'ok' && !sc.tpl;
     const open = risky && sc.kind !== 'command';
-    const yesCls = net.length && sc.code !== 'ok' ? ' danger' : risky ? ' warnYes' : '';
-    const yesStyle = yesCls === ' warnYes' ? ' style="background:var(--warn);border-color:var(--warn);color:#1a1a1a"' : '';
+    const yesCls = net.length && sc.code !== 'ok' ? ' red' : risky ? ' wait' : ' pri';
     const bt = x.batch;
     return `${bt ? `<div style="overflow-y:auto;flex:1;min-height:0" id="batchReview">${batchPanel(a, bt)}` : `<div class="card" id="revSum"><div style="grid-column:1/-1">${lines.map((l) => `<div class="sumLine">${esc(l)}</div>`).join('')}</div></div>`}
-      ${sc ? `<div class="card" id="revScript" style="color:var(--warn)"><div style="grid-column:1/-1">${esc(sc.code === 'ok'
+      ${sc ? `<div class="card${sc.code === 'ok' ? '' : ' bwarn'}" id="revScript"><div class="bnote">${toned(sc.code === 'ok' ? '' : 'bwarn')}${esc(sc.code === 'ok'
         ? t('rev.scriptOk', 'Скрипт {file} вы уже разрешили раньше.', { file: scName })
         : sc.tpl
           ? t('rev.scriptTpl', 'Вместе с автоматизацией вы разрешаете скрипт {file}. Это готовый скрипт шаблона «{tpl}» из Kermach, его текст не менялся. Он получает доступ к этому компьютеру: запускается с вашими правами Windows и может читать и менять файлы.', { file: scName, tpl: sc.tpl })
           : t('rev.scriptAgent', 'Вместе с автоматизацией вы разрешаете скрипт {file}. Этот скрипт написал агент. Kermach не проверяет, что он делает: строка «Что» взята из описания, а не из скрипта. Скрипт получит доступ к этому компьютеру: запустится с вашими правами Windows и сможет читать и менять файлы. Прочитайте его текст ниже, прежде чем разрешать.', { file: scName }))}</div></div>` : ''}
       ${open ? `<div class="lab" style="padding:4px 20px 4px">${t('scriptText', 'Текст скрипта')}</div><div class="panel" id="revScriptText">${sc.text ? esc(sc.text) : `<span class="faint">${esc(sc.error || t('scriptEmpty', 'файл пустой'))}</span>`}</div>` : ''}
-      ${sc && sc.error ? `<div class="card" style="color:var(--danger)"><div style="grid-column:1/-1">${esc(sc.error)}</div></div>` : ''}
-      ${net.length && sc.code !== 'ok' ? `<div class="card" id="scriptNetWarn" style="color:var(--danger)"><div style="grid-column:1/-1">${esc(t('scNetWarn', 'В скрипте есть команды, которые ходят в сеть: {list}. Такой скрипт может отправить данные с этого компьютера наружу. Разрешайте, только если вы знаете, куда и что он отправляет. Изменится текст — понадобится новое красное «да»', { list: net.join(', ') }))}</div></div>` : ''}
-      <details id="revMore" style="padding:4px 20px"><summary style="cursor:pointer">${t('rev.more', 'Показать подробно')}</summary>
+      ${sc && sc.error ? `<div class="card bbad"><div class="bnote">${toned('bbad')}${esc(sc.error)}</div></div>` : ''}
+      ${net.length && sc.code !== 'ok' ? `<div class="card bbad" id="scriptNetWarn"><div class="bnote">${toned('bbad')}${esc(t('scNetWarn', 'В скрипте есть команды, которые ходят в сеть: {list}. Такой скрипт может отправить данные с этого компьютера наружу. Разрешайте, только если вы знаете, куда и что он отправляет. Изменится текст — понадобится новое красное «да»', { list: net.join(', ') }))}</div></div>` : ''}
+      <details id="revMore" style="padding:4px 20px"><summary>${t('rev.more', 'Показать подробно')}</summary>
       ${diffPanel(t('rev.cfg', 'Настройки (automation.json)'), x.was.cfg, x.now.cfg, 'revCfg')}
       ${diffPanel(t('rev.task', 'Задание (задание.md)'), x.was.task, x.now.task, 'revTask')}
       ${sc && sc.kind !== 'command' && !open ? `<div class="lab" style="padding:4px 20px 4px">${t('scriptText', 'Текст скрипта')}</div><div class="panel" id="revScriptText">${sc.text ? esc(sc.text) : `<span class="faint">${esc(sc.error || t('scriptEmpty', 'файл пустой'))}</span>`}</div>` : ''}
       </details>${bt ? '</div>' : ''}
       <div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span>
       ${bt ? `<span class="muted" id="revCost" style="margin-right:10px">${esc(bt.priced ? t('bt.costShort', 'одна пачка обычно {typ}, в худшем случае {worst}', { typ: approx(bt.typical), worst: bMoney(bt.worst) }) : '')}</span>` : x.paid && lines[2] ? `<span class="muted" id="revCost" style="margin-right:10px">${esc(lines[2])}</span>` : ''}
-      <button class="bbtn plain" id="reviewBack">${t('cancel', 'Отмена')}</button>
-      ${can ? `<button class="bbtn${bt && !bt.limitSet ? '' : ' fill'}${yesCls}"${yesStyle} id="reviewYes"${bt && !bt.limitSet ? ' disabled' : ''}>${t('rev.yesAll', 'Разрешить и включить')}</button>` : ''}</div>`;
+      <button class="bbtn btn plain" id="reviewBack">${t('cancel', 'Отмена')}</button>
+      ${can ? `<button class="bbtn btn${bt && !bt.limitSet ? '' : yesCls}" id="reviewYes"${bt && !bt.limitSet ? ' disabled' : ''}>${t('rev.yesAll', 'Разрешить и включить')}</button>` : ''}</div>`;
   }
 
   // ---- A permission: look and allow (t1912, item 18) ----
@@ -1650,21 +1736,21 @@
     const x = permCache;
     if (!a || !x || (x.error && !x.path && !x.cmd)) return `<div class="empty">${esc((x && x.error) || t('gone', 'Автоматизации больше нет.'))}</div>`;
     const can = !x.error && !x.foreign && x.code !== 'ok';
-    const foot = (/** @type {string} */ yes) => `<div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn plain" id="permBack">${t('cancel', 'Отмена')}</button>
-      ${can ? `<button class="bbtn fill${x.kind === 'ext' ? ' danger' : ''}" id="permYes">${yes}</button>` : ''}</div>`;
+    const foot = (/** @type {string} */ yes) => `<div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn btn plain" id="permBack">${t('cancel', 'Отмена')}</button>
+      ${can ? `<button class="bbtn btn fill${x.kind === 'ext' ? ' red' : ' pri'}" id="permYes">${yes}</button>` : ''}</div>`;
     const back = `<div class="back" id="toBack">${ic('back', 13)}${esc(nameOf(a))}</div>`;
     if (x.kind === 'ext') return `${back}
       <div class="head"><h1>${t('extTitle', 'Команда за пределами компьютера')}</h1><span class="sp"></span></div>
       <div class="card"><div style="grid-column:1/-1">${t('extCmd', 'Команда')}<b class="extLine" id="extCmd">${esc(x.cmd)}</b></div>
-      <div>${t('scState', 'Состояние')}<b${x.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${x.code === 'ok' ? t('extOk', 'разрешена') : t('extNone', 'ждёт отдельного «да» — без него агент не запустится')}</b></div></div>
-      <div class="card" id="extWarn" style="color:var(--danger)">${esc(t('extWarn', '«{what}» действует за пределами этого компьютера: отправляет данные, заходит на серверы или публикует код. Агент сможет запускать её без вопроса каждый прогон. Разрешайте, только если задание без неё не обойтись. Изменится текст команды — понадобится новое «да»', { what: extWhatOf(x.what, x.cmd) }))}</div>
+      <div>${t('scState', 'Состояние')}<b${x.code === 'ok' ? '' : ' class="bbad"'}>${toned(x.code === 'ok' ? '' : 'bbad')}${x.code === 'ok' ? t('extOk', 'разрешена') : t('extNone', 'ждёт отдельного «да» — без него агент не запустится')}</b></div></div>
+      ${toneCard('bbad', esc(t('extWarn', '«{what}» действует за пределами этого компьютера: отправляет данные, заходит на серверы или публикует код. Агент сможет запускать её без вопроса каждый прогон. Разрешайте, только если задание без неё не обойтись. Изменится текст команды — понадобится новое «да»', { what: extWhatOf(x.what, x.cmd) })), 'extWarn')}
       ${foot(t('permYes', 'Да, разрешить'))}`;
     return `${back}
       <div class="head"><h1>${esc(t('skillTitle', 'Скилл «{name}»', { name: x.name }))}</h1><span class="sp"></span></div>
       <div class="card"><div style="grid-column:1/-1">${t('sk.file', 'Файл')}<b id="skillPath">${esc(x.path || '—')}</b></div>
-      <div style="grid-column:1/-1">${t('skillHash', 'Хэш SHA-256')}<b id="skillHash" style="font-family:var(--mono, monospace);font-size:11px">${esc(x.hash || '—')}</b></div>
-      <div>${t('scState', 'Состояние')}<b${x.code === 'ok' ? '' : ' style="color:var(--danger)"'}>${esc(skillStateText(x))}</b></div></div>
-      <div class="card" style="color:var(--warn)">${t('skillWarn', 'Текст скилла уйдёт агенту как часть задания, каждый прогон. Агент получит только SKILL.md — соседние файлы скилла нет. Изменится текст — автоматизация встанет до нового «да»')}</div>
+      <div style="grid-column:1/-1">${t('skillHash', 'Хэш SHA-256')}<b id="skillHash" style="font-family:var(--mono, monospace);font-size:0.8125rem">${esc(x.hash || '—')}</b></div>
+      <div>${t('scState', 'Состояние')}<b${x.code === 'ok' ? '' : ' class="bbad"'}>${toned(x.code === 'ok' ? '' : 'bbad')}${esc(skillStateText(x))}</b></div></div>
+      ${toneCard('bwarn', t('skillWarn', 'Текст скилла уйдёт агенту как часть задания, каждый прогон. Агент получит только SKILL.md — соседние файлы скилла нет. Изменится текст — автоматизация встанет до нового «да»'))}
       <div class="lab" style="padding:4px 20px 4px">${t('skillText', 'Текст скилла')}</div><div class="panel" id="skillText">${x.text ? esc(x.text) : `<span class="faint">${esc(x.error || t('scriptEmpty', 'файл пустой'))}</span>`}</div>
       ${foot(t('permYes', 'Да, разрешить'))}`;
   }
@@ -1687,12 +1773,12 @@
     let b = net.length ? riskBox('scriptNetWarn', esc(t('scNetWarn', 'В скрипте есть команды, которые ходят в сеть: {list}. Такой скрипт может отправить данные с этого компьютера наружу. Разрешайте, только если вы знаете, куда и что он отправляет. Изменится текст — понадобится новое красное «да»', { list: net.join(', ') })), '', '', ' risk bad') : '';
     b += `<div class="card sum" id="scriptInfo">${sumRow(x.kind === 'command' ? t('sk.command', 'Команда') : t('sk.file', 'Файл'), esc(x.kind === 'command' ? x.text : x.path))}
       ${sumRow(t('scRunner', 'Чем запускается'), esc(x.kind === 'command' ? 'cmd.exe' : x.runner))}
-      ${sumRow(t('scState', 'Состояние'), esc(scriptStateText(x)), x.code === 'ok' ? '' : ' style="color:var(--danger)"')}
-      ${x.outside ? `<div id="scriptOutside" class="wide" style="color:var(--warn)">${t('scOutside', 'Файл вне проекта: он лежит не в папке проекта и не в папке автоматизации')}</div>` : ''}</div>`;
+      ${sumRow(t('scState', 'Состояние'), esc(scriptStateText(x)), '', x.code === 'ok' ? '' : 'bbad')}
+      ${x.outside ? `<div id="scriptOutside" class="wide bwarn">${toned('bwarn')}${t('scOutside', 'Файл вне проекта: он лежит не в папке проекта и не в папке автоматизации')}</div>` : ''}</div>`;
     b += riskBox('scriptWarnBox', t('scriptWarn', 'Скрипт работает с полными правами Windows. Запустится только после того, как вы посмотрите его и нажмёте «Да, включить». Изменится файл — автоматизация встанет до нового «да»'), '', '', x.code === 'ok' ? ' plainbox' : ' risk');
     if (x.kind !== 'command') b += `<div class="lab">${t('scriptText', 'Текст скрипта')}</div><div class="panel" id="scriptText">${x.text ? esc(x.text) : `<span class="faint">${esc(x.error || t('scriptEmpty', 'файл пустой'))}</span>`}</div>`;
-    const foot = `<div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn plain" id="scriptBack">${t('cancel', 'Отмена')}</button>
-      ${can ? `<button class="bbtn fill${net.length ? ' danger' : ''}" id="scriptYes">${net.length ? t('scriptYesNet', 'Да, разрешить сеть и включить') : t('scriptYes', 'Да, включить')}</button>` : ''}</div>`;
+    const foot = `<div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn btn plain" id="scriptBack">${t('cancel', 'Отмена')}</button>
+      ${can ? `<button class="bbtn btn fill${net.length ? ' red' : ' pri'}" id="scriptYes">${net.length ? t('scriptYesNet', 'Да, разрешить сеть и включить') : t('scriptYes', 'Да, включить')}</button>` : ''}</div>`;
     return yesLay('ascript', yesTop(a, t('scriptTitle', 'Скрипт автоматизации')), b, foot);
   }
 
@@ -1715,8 +1801,8 @@
     let foot = '';
     if (x.kind === 'outside') {
       b += `${x.batch ? batchPanel(a, x.batch) : ''}${diffPanel(t('rev.cfg', 'Настройки (automation.json)'), x.was.cfg, x.now.cfg, 'revCfg')}${diffPanel(t('rev.task', 'Задание (задание.md)'), x.was.task, x.now.task, 'revTask')}`;
-      foot = `<div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn plain" id="reviewBack">${t('cancel', 'Отмена')}</button>
-      ${a.error ? '' : `<button class="bbtn${x.batch && !x.batch.limitSet ? '' : ' fill'}" id="reviewYes"${x.batch && !x.batch.limitSet ? ' disabled' : ''}>${t('rev.yes', 'Включить')}</button>`}</div>`;
+      foot = `<div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn btn plain" id="reviewBack">${t('cancel', 'Отмена')}</button>
+      ${a.error ? '' : `<button class="bbtn btn${x.batch && !x.batch.limitSet ? '' : ' pri'}" id="reviewYes"${x.batch && !x.batch.limitSet ? ' disabled' : ''}>${t('rev.yes', 'Включить')}</button>`}</div>`;
     } else {
       // Text from files reaches the screen only through esc, so a "<div class="foot">" string cannot be in it, and the last such piece is the bottom.
       const one = reviewOne(a, x);
@@ -1733,9 +1819,9 @@
     const x = permCache;
     if (!a || !x || (x.error && !x.path && !x.cmd)) return yesGone(x);
     const can = !x.error && !x.foreign && x.code !== 'ok';
-    const foot = `<div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn plain" id="permBack">${t('cancel', 'Отмена')}</button>
-      ${can ? `<button class="bbtn fill${x.kind === 'ext' ? ' danger' : ''}" id="permYes">${t('permYes', 'Да, разрешить')}</button>` : ''}</div>`;
-    const state = (/** @type {string} */ s) => sumRow(t('scState', 'Состояние'), s, x.code === 'ok' ? '' : ' style="color:var(--danger)"');
+    const foot = `<div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn btn plain" id="permBack">${t('cancel', 'Отмена')}</button>
+      ${can ? `<button class="bbtn btn fill${x.kind === 'ext' ? ' red' : ' pri'}" id="permYes">${t('permYes', 'Да, разрешить')}</button>` : ''}</div>`;
+    const state = (/** @type {string} */ s) => sumRow(t('scState', 'Состояние'), s, '', x.code === 'ok' ? '' : 'bbad');
     if (x.kind === 'ext') {
       const b = `<div class="card sum" id="extInfo"><div class="wide"><span class="rk">${t('extCmd', 'Команда')}</span><b class="rv extLine" id="extCmd">${esc(x.cmd)}</b></div>
         ${state(x.code === 'ok' ? t('extOk', 'разрешена') : t('extNone', 'ждёт отдельного «да» — без него агент не запустится'))}</div>
@@ -1743,7 +1829,7 @@
       return yesLay('aperm', yesTop(a, t('extTitle', 'Команда за пределами компьютера')), b, foot);
     }
     const b = `<div class="card sum" id="skillInfo"><div class="wide"><span class="rk">${t('sk.file', 'Файл')}</span><b class="rv" id="skillPath">${esc(x.path || '—')}</b></div>
-      <div class="wide"><span class="rk">${t('skillHash', 'Хэш SHA-256')}</span><b class="rv" id="skillHash" style="font-family:var(--mono, monospace);font-size:11px">${esc(x.hash || '—')}</b></div>
+      <div class="wide"><span class="rk">${t('skillHash', 'Хэш SHA-256')}</span><b class="rv" id="skillHash" style="font-family:var(--mono, monospace);font-size:0.8125rem">${esc(x.hash || '—')}</b></div>
       ${state(esc(skillStateText(x)))}</div>
       ${riskBox('skillWarnBox', t('skillWarn', 'Текст скилла уйдёт агенту как часть задания, каждый прогон. Агент получит только SKILL.md — соседние файлы скилла нет. Изменится текст — автоматизация встанет до нового «да»'), '', '', x.code === 'ok' ? ' plainbox' : ' risk')}
       <div class="lab">${t('skillText', 'Текст скилла')}</div><div class="panel" id="skillText">${x.text ? esc(x.text) : `<span class="faint">${esc(x.error || t('scriptEmpty', 'файл пустой'))}</span>`}</div>`;
@@ -1774,18 +1860,18 @@
     const start = new Date(live ? a.running.start : r.start);
     return `<div class="back" id="toBack">${ic('back', 13)}${esc(nameOf(a))}</div>
       <div class="head"><h1>${esc(t('runTitle', 'Прогон {when}', { when: when(stampDate(r.stamp)) }))}</h1>${live ? running() : status(r)}<span class="sp"></span>
-      ${live ? `<button class="bbtn" id="stopRun">${ic('stop', 12)}${t('stop', 'Стоп')}</button>` : ''}
-      ${!live && r.session && !a.foreign ? `<button class="bbtn" id="resumeRun" title="${esc(a.project ? t('resumeHint', 'Открыть разговор во вкладке проекта; агент будет спрашивать разрешение на действия')
+      ${live ? `<button class="bbtn btn" id="stopRun">${ic('stop', 12)}${t('stop', 'Стоп')}</button>` : ''}
+      ${!live && r.session && !a.foreign ? `<button class="bbtn btn" id="resumeRun" title="${esc(a.project ? t('resumeHint', 'Открыть разговор во вкладке проекта; агент будет спрашивать разрешение на действия')
         : t('resumeHintCommon', 'Открыть разговор во вкладке окна проекта, из которого открыты «Автоматизации», в папке этой автоматизации; агент будет спрашивать разрешение на действия'))}">${ic('play', 13)}${t('resume', 'Продолжить')}</button>` : ''}
-      ${!live && batchHasFile(r) && !a.foreign ? `<button class="bbtn" data-batchopen="${esc(r.stamp)}">${ic('file')}${esc(t('bt.open', 'Открыть итог'))}</button>` : ''}
-      <button class="bbtn plain" id="openRun">${ic('folder')}${t('openFolder', 'Открыть папку')}</button></div>
+      ${!live && batchHasFile(r) && !a.foreign ? `<button class="bbtn btn" data-batchopen="${esc(r.stamp)}">${ic('file')}${esc(t('bt.open', 'Открыть итог'))}</button>` : ''}
+      <button class="bbtn btn plain" id="openRun">${ic('folder')}${t('openFolder', 'Открыть папку')}</button></div>
       ${r.batch ? batchRunCard(r) : ''}
       <div class="card">${r.batch ? '' : `<div>${t('fAgent', 'Агент')}<b>${esc(r.agent || (r.script ? `${t('script', 'скрипт')} · ${r.script.runner || '—'}` : 'claude'))}</b></div>`}${r.script ? `<div>${t('scExit', 'Код выхода скрипта')}<b>${esc(r.script.exit === null || r.script.exit === undefined ? '—' : String(r.script.exit))}</b></div>` : ''}<div>${t('fModel', 'Модель')}<b>${esc(r.model || (r.agent ? t('model.codexDefault', 'по умолчанию') : '—'))}</b></div>
       <div>${t('start', 'Начало')}<b>${isNaN(start.getTime()) ? '—' : `${pad(start.getDate())}.${pad(start.getMonth() + 1)} ${pad(start.getHours())}:${pad(start.getMinutes())}:${pad(start.getSeconds())}`}</b></div>
       <div>${t('colLasted', 'Длилось')}<b>${lasted(Date.parse(r.end) - Date.parse(r.start))}</b></div>
       <div>${t('colCost', 'Цена')}<b>${runCost(r, budgetOf(a), true)}${!r.batch && typeof budgetOf(a) === 'number' && !r.costUnknown && typeof r.costEstimate !== 'number' && r.agent !== 'codex' ? ` ${t('of', 'из')} ${money(budgetOf(a))}` : ''}</b></div>${r.batch ? '' : `<div>${t('files', 'Файлов')}<b>${files.length + more}</b></div>`}</div>
       ${copyCard(r, x.copyState, a)}
-      ${r.denials > 0 ? `<div class="card" id="denials" style="color:var(--danger)">${esc(t('denied', 'Агенту отказали в правах {n} раз — часть задания могла остаться невыполненной. Посмотрите ответ агента и добавьте нужное в «Команды без вопроса» или права', { n: r.denials }))}</div>` : ''}
+      ${r.denials > 0 ? toneCard('bbad', esc(t('denied', 'Агенту отказали в правах {n} раз — часть задания могла остаться невыполненной. Посмотрите ответ агента и добавьте нужное в «Команды без вопроса» или права', { n: r.denials })), 'denials') : ''}
       <div class="lab" style="padding:4px 20px 4px">${r.batch ? t('bt.answer', 'Что записано в итоге прогона') : r.script && !r.agent ? t('answerScript', 'Вывод скрипта') : t('answer', 'Ответ агента')}</div>
       <div class="panel" id="answer">${md || r.error ? esc(md || r.error) : `<span class="faint">${esc(live ? t('liveWait', 'Агент ещё ничего не написал') : noAnswer(r, a))}</span>`}</div>
       ${r.batch ? '' : `<div class="lab" style="padding:12px 20px 4px">${t('made', 'Созданные и изменённые файлы')}</div>
@@ -1805,21 +1891,21 @@
     const max = 3;
     const rows = pendingCopies.map((/** @type {any} */ p) => `<div class="permrow" data-copyrow="${esc(p.stamp)}"><span>${esc(when(stampDate(p.stamp)))}</span>
       <span class="pst">${p.files < 0 ? '—' : esc(t('copyFiles', 'файлов: {n}', { n: p.files }))}</span>
-      ${a.foreign ? '' : `<button class="bbtn small plain" data-copy="diff" data-stamp="${esc(p.stamp)}">${t('copyView', 'Посмотреть изменения')}</button>
-      <button class="bbtn small" data-copy="merge" data-stamp="${esc(p.stamp)}">${t('copyMerge', 'Влить')}</button>
-      <button class="bbtn small plain danger" data-copy="drop" data-stamp="${esc(p.stamp)}">${t('copyDrop', 'Выбросить')}</button>`}</div>`).join('');
+      ${a.foreign ? '' : `<button class="bbtn btn small plain" data-copy="diff" data-stamp="${esc(p.stamp)}">${t('copyView', 'Посмотреть изменения')}</button>
+      <button class="bbtn btn small" data-copy="merge" data-stamp="${esc(p.stamp)}">${t('copyMerge', 'Влить')}</button>
+      <button class="bbtn btn small plain danger" data-copy="drop" data-stamp="${esc(p.stamp)}">${t('copyDrop', 'Выбросить')}</button>`}</div>`).join('');
     const shown = pendingCopies.some((/** @type {any} */ p) => p.stamp === copyDiff.stamp);
-    return `<div class="card perms" id="pendingCopies"><div style="grid-column:1/-1">${t('copyPending', 'Правки ждут решения')}<b${pendingCopies.length >= max ? ' style="color:var(--warn)"' : ''}>${esc(pendingCopies.length >= max ? t('copyPendingPaused', '{n} из {max} — автоматизация на паузе', { n: pendingCopies.length, max }) : t('copyPendingN', '{n} из {max}', { n: pendingCopies.length, max }))}</b></div>${rows}</div>
-      ${shown ? `<div class="panel" id="copyDiff" style="font-family:var(--mono, monospace);font-size:11px;white-space:pre">${esc(copyDiff.text || t('copyNoDiff', 'отличий нет'))}${copyDiff.cut ? `\n${esc(t('copyCut', '… дифф обрезан'))}` : ''}</div>` : ''}`;
+    return `<div class="card perms" id="pendingCopies"><div style="grid-column:1/-1">${t('copyPending', 'Правки ждут решения')}<b${pendingCopies.length >= max ? ' class="bwarn"' : ''}>${toned(pendingCopies.length >= max ? 'bwarn' : '')}${esc(pendingCopies.length >= max ? t('copyPendingPaused', '{n} из {max} — автоматизация на паузе', { n: pendingCopies.length, max }) : t('copyPendingN', '{n} из {max}', { n: pendingCopies.length, max }))}</b></div>${rows}</div>
+      ${shown ? `<div class="panel" id="copyDiff" style="font-family:var(--mono, monospace);font-size:0.8125rem;white-space:pre">${esc(copyDiff.text || t('copyNoDiff', 'отличий нет'))}${copyDiff.cut ? `\n${esc(t('copyCut', '… дифф обрезан'))}` : ''}</div>` : ''}`;
   }
   /**
    * A run's edit in a project copy (t1920, item 20): it is not merged into the project by itself; the buttons are "View changes", "Merge" and "Discard".
    * A pause because of unmerged copies is a line with the reason. @param {any} r @param {string} state @param {any} a
    */
   function copyCard(r, state, a) {
-    if (r.paused && r.paused.length) return `<div class="card" id="copyPaused" style="color:var(--warn)">${esc(t('copyPaused', 'Автоматизация на паузе: {n} подготовленных правок ждут решения. Откройте прошлые прогоны и нажмите «Влить» или «Выбросить» — после этого прогоны пойдут снова', { n: r.paused.length }))}</div>`;
+    if (r.paused && r.paused.length) return toneCard('bwarn', esc(t('copyPaused', 'Автоматизация на паузе: {n} подготовленных правок ждут решения. Откройте прошлые прогоны и нажмите «Влить» или «Выбросить» — после этого прогоны пойдут снова', { n: r.paused.length })), 'copyPaused');
     const c = r.copy;
-    if (!c || !c.files) return c && c.error ? `<div class="card" id="copyErr" style="color:var(--danger)">${esc(t('copyErr', 'Правки копии не сохранены: {msg}', { msg: c.error }))}</div>` : '';
+    if (!c || !c.files) return c && c.error ? toneCard('bbad', esc(t('copyErr', 'Правки копии не сохранены: {msg}', { msg: c.error })), 'copyErr') : '';
     const list = (c.list || []).map((/** @type {string} */ f) => `<div class="file">${ic('file', 14)}${esc(f)}</div>`).join('');
     const head = `<div style="grid-column:1/-1">${t('copyTitle', 'Правка в копии проекта')}<b id="copyFiles">${esc(t('copyFiles', 'файлов: {n}', { n: c.files }))}</b></div>`;
     if (state !== 'pending') {
@@ -1830,10 +1916,10 @@
       <div style="grid-column:1/-1">${t('scState', 'Состояние')}<b id="copyState">${esc(t('copyWait', 'ждёт решения: сама в проект правка не вливается'))}</b></div></div>
       <div class="files">${list}</div>
       ${a.foreign ? '' : `<div class="foot" style="justify-content:flex-start;gap:8px;padding:4px 20px 8px">
-        <button class="bbtn" id="copyView">${t('copyView', 'Посмотреть изменения')}</button>
-        <button class="bbtn fill" id="copyMerge">${t('copyMerge', 'Влить')}</button>
-        <button class="bbtn plain danger" id="copyDrop">${t('copyDrop', 'Выбросить')}</button></div>`}
-      ${shown ? `<div class="panel" id="copyDiff" style="font-family:var(--mono, monospace);font-size:11px;white-space:pre">${esc(copyDiff.text || t('copyNoDiff', 'отличий нет'))}${copyDiff.cut ? `\n${esc(t('copyCut', '… дифф обрезан'))}` : ''}</div>` : ''}`;
+        <button class="bbtn btn" id="copyView">${t('copyView', 'Посмотреть изменения')}</button>
+        <button class="bbtn btn pri" id="copyMerge">${t('copyMerge', 'Влить')}</button>
+        <button class="bbtn btn plain danger" id="copyDrop">${t('copyDrop', 'Выбросить')}</button></div>`}
+      ${shown ? `<div class="panel" id="copyDiff" style="font-family:var(--mono, monospace);font-size:0.8125rem;white-space:pre">${esc(copyDiff.text || t('copyNoDiff', 'отличий нет'))}${copyDiff.cut ? `\n${esc(t('copyCut', '… дифф обрезан'))}` : ''}</div>` : ''}`;
   }
 
   // ---- Drawing and events ----
@@ -1869,7 +1955,7 @@
     $('screen').innerHTML = html;
     const se = /** @type {HTMLInputElement | null} */ (document.getElementById('aSearch'));
     if (se && sel) { se.focus(); se.setSelectionRange(sel[0], sel[1]); }
-    $('sub').textContent = `— ${t('name', 'Автоматизации')}${sub}`;
+    $('sub').textContent = `${t('name', 'Автоматизации')}${sub}`;
     document.title = `Kermach — ${t('name', 'Автоматизации')}${sub}`;
     if (view.name === 'edit' && $('form').dataset.batch) { $('fKind').addEventListener('change', whenFields); whenFields(); }
     else if (view.name === 'edit') {
@@ -1901,11 +1987,11 @@
   function alertLine(m, warn = false) {
     const el = document.getElementById('fMsg');
     if (el) { el.textContent = m; el.className = warn ? 'msg warn' : 'msg'; return; }
-    $('sub').textContent = `— ${m}`;
+    $('sub').textContent = `${t('name', 'Автоматизации')} — ${m}`;
   }
 
   document.addEventListener('click', async (e) => {
-    // A narrow window (t2169, question 7, A): "☰" opens the column over the screen; a click outside the column or on its button closes it.
+    // A narrow window (t2169, question 7, A): a button opens the column over the screen; a click outside the column or on its button closes it.
     // The flag is a class on body and not markup of #screen, so a redraw does not erase it.
     const tg = /** @type {HTMLElement} */ (e.target);
     // The fake document of probe t1208 has no body, so the column has nothing to do here.
@@ -1916,8 +2002,8 @@
     if (!el) return;
     const d = /** @type {HTMLElement} */ (el).dataset;
     if (el.id === 'min' || el.id === 'max' || el.id === 'close') return A.win(el.id);
-    if (d.toggle) { e.stopPropagation(); const a = itemOf(d.toggle); if (a && a.agent && !a.on) { reviewCache = await A.review(a.dir); return go({ name: 'review', dir: a.dir }); } if (a) { const r = await A.toggle(a.dir, !a.on); said(r); if (r && r.dir) view.dir = view.dir === a.dir ? r.dir : view.dir; render(); } return; }
-    if (d.on) { e.stopPropagation(); const a = itemOf(d.on); if (a && isBatch(a)) { reviewCache = await A.review(a.dir); return go({ name: 'review', dir: a.dir }); } const r = await A.toggle(d.on, true); said(r); if (r && r.dir && view.dir === d.on) view.dir = r.dir; render(); return; }
+    if (d.toggle) { e.stopPropagation(); const a = itemOf(d.toggle); if (a && a.agent && !a.on) { reviewCache = await A.review(a.dir); return go({ name: 'review', dir: a.dir }); } if (a) { const r = await withTrust(() => A.toggle(a.dir, !a.on)); if (r && r.dir) view.dir = view.dir === a.dir ? r.dir : view.dir; await render(); said(r); } return; }
+    if (d.on) { e.stopPropagation(); const a = itemOf(d.on); if (a && isBatch(a)) { reviewCache = await A.review(a.dir); return go({ name: 'review', dir: a.dir }); } const r = await withTrust(() => A.toggle(d.on, true)); if (r && r.dir && view.dir === d.on) view.dir = r.dir; await render(); said(r); return; }
     if (d.batchopen) { e.stopPropagation(); const r = await A.batchOpen(view.dir, d.batchopen); return said(r); }
     if (el.id === 'revLimitSave') {
       const typed = /** @type {HTMLInputElement} */ ($('revLimitIn')).value;
@@ -2047,11 +2133,11 @@
       const sc = seen.kind !== 'outside' ? seen.script : null;
       // A script allowed earlier is also checked by hash: if it was swapped after being shown, it is a refusal, not an enabling with foreign text.
       if (sc) {
-        const s1 = await A.scriptOk(view.dir, sc.hash, Array.isArray(sc.net) ? sc.net : []);
+        const s1 = await withTrust(() => A.scriptOk(view.dir, sc.hash, Array.isArray(sc.net) ? sc.net : []));
         // The script changed after being shown, so it is a refusal: show it again, and enabling needs a new click.
         if (s1 && s1.error) { reviewCache = await A.review(view.dir); await render(); return alertLine(s1.error); }
       }
-      const r = await A.reviewOk(view.dir, seen.hash);
+      const r = await withTrust(() => A.reviewOk(view.dir, seen.hash));
       // The agent edited it again while the person was reading, so it is a refusal: show the new difference, and enabling needs a new click.
       if (r && r.error) { reviewCache = await A.review(view.dir); await render(); return alertLine(r.error); }
       view = { ...view, name: 'auto', dir: r.dir || view.dir };
@@ -2063,14 +2149,15 @@
     if (el.id === 'scriptYes') {
       /** @type {HTMLButtonElement} */ (el).disabled = true;
       // The network commands the person saw on the red screen (t2034): the main process will compare them with the text itself.
-      const r = await A.scriptOk(view.dir, scriptCache && scriptCache.hash, scriptCache && Array.isArray(scriptCache.net) ? scriptCache.net : []);
+      const r = await withTrust(() => A.scriptOk(view.dir, scriptCache && scriptCache.hash, scriptCache && Array.isArray(scriptCache.net) ? scriptCache.net : []));
       // The file changed while the person was reading, so it is a refusal: show the new text, and the "yes" for it is separate.
       if (r && r.error) { scriptCache = await A.script(view.dir); await render(); return alertLine(r.error); }
       return go({ name: 'auto' });
     }
     if (el.id === 'fOn') { el.classList.toggle('on'); $('onText').textContent = el.classList.contains('on') ? t('on', 'включена') : t('off', 'выключена'); setTimeout(dirtyCheck, 0); return; }
     if (el.id === 'fSave') {
-      const r = await A.save($('form').dataset.batch ? batchForm() : formOf());
+      const form = $('form').dataset.batch ? batchForm() : formOf();
+      const r = await withTrust(() => A.save(form));
       if (r && r.error) return alertLine(r.error);
       view = { ...view, name: 'auto', dir: r.dir };
       await render();
@@ -2084,7 +2171,7 @@
       if (r && r.error) return alertLine(r.error);
       return go({ name: 'list', dir: '' });
     }
-    if (el.id === 'runNow') { const r = await A.runNow(view.dir); said(r); return render(); }
+    if (el.id === 'runNow') { const dir = view.dir; const r = await withTrust(() => A.runNow(dir)); await render(); return said(r); }
     // "Sign in to sites" (t1922): a sign-in window for the automations storage, using the project's section from "Where it works" or the shared one; the address is the first page.
     if (el.id === 'loginSites') {
       const url = String(/** @type {HTMLTextAreaElement} */ ($('fBrowser')).value || '').split(/\r?\n/).map((s) => s.trim()).find(Boolean) || '';
@@ -2130,6 +2217,8 @@
   // The appearance was changed on the fly: the list, the card and the run change their look (with the filter column or the old one).
   // The "yes" screens, "New" and the templates (t2169) too: the redraw takes what is stored (the screen caches, the text typed into "New") and does not read again. The edit screen does not: people type in it.
   if (w.Theme && typeof w.Theme.onChange === 'function') w.Theme.onChange(() => { if (['list', 'auto', 'run', 'script', 'perm', 'review', 'tpl', 'create'].includes(view.name)) render(); });
+  // An own icon was added or removed: the tiles of the projects stand in the list and at the left.
+  window.addEventListener('kermach-icons', () => { if (view.name === 'list') render(); });
   document.addEventListener('input', (e) => {
     const el = /** @type {HTMLInputElement} */ (e.target);
     // Search from the card or a run (t2165) leads to the list: there is nowhere else to search.
@@ -2139,7 +2228,6 @@
   });
   document.addEventListener('change', (e) => { const el = /** @type {HTMLElement} */ (e.target); if (el && el.closest && el.closest('#form')) setTimeout(dirtyCheck, 0); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body && document.body.classList.contains('navOpen')) { document.body.classList.remove('navOpen'); const b = document.getElementById('navTgl'); if (b) b.focus(); } });
-  $('appIcon').innerHTML = ic('clock', 15);
   (async () => {
     data = await A.list();
     view.chip = (data && data.filter) || '';

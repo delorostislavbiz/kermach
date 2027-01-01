@@ -12,6 +12,7 @@ const checkAllow = require('../roadmap/check-allow');
 const checkRun = require('../roadmap/check-run');
 const checkClose = require('../roadmap/check-close');
 const folder = require('./copy.js');
+const own = require('../roadmap/own-files.js');
 
 const DIR = path.join('.kermach', 'credits');
 const NAME_RE = /^c(\d{1,6})\.md$/;
@@ -126,7 +127,7 @@ const scanMemo = () => ({ dir: '', names: [], files: new Map() });
 /**
  * t1986: the same jobs as read, without synchronous fs, for polling once a second (the Roadmap panel, askPoll).
  * File names are re-read only when the folder modification time changed: a job was added, removed or renamed.
- * A file is re-read only when its modification time or size changed: patch and done write the file in place, and the folder time stays the same.
+ * A file is re-read only when its modification time or size changed: one that another program holds is written in place, and the folder time stays the same.
  * If there is no folder, one stat per call.
  * @param {string} dir @param {ScanMemo} memo @returns {Promise<Job[]>}
  */
@@ -219,21 +220,21 @@ function add(dir, f) {
   if (bad !== undefined) throw new Error('allow: каждая команда — одна непустая строка');
   head.allow = `[${allowLine([...new Set(cmds.map((c) => c.trim()))])}]`;
   const body = String(f.body || '').trim();
-  fs.mkdirSync(root(dir), { recursive: true });
   for (let i = 0; i < 50; i++) {
     const num = nextNum(dir) + i;
     const id = `c${num}`;
     try {
-      fs.writeFileSync(path.join(root(dir), `${id}.md`), render({ id, ...head }, body), { flag: 'wx' });
+      own.create(dir, path.join(DIR, `${id}.md`), render({ id, ...head }, body));
     } catch (e) {
       if (/** @type {any} */ (e).code === 'EEXIST') continue;
       throw e;
     }
     try {
-      const cf = path.join(root(dir), 'counter.json');
-      let last = 0;
-      try { last = Number(JSON.parse(fs.readFileSync(cf, 'utf8')).last) || 0; } catch { /* none */ }
-      if (num > last) fs.writeFileSync(cf, `${JSON.stringify({ last: num })}\n`);
+      own.change(dir, path.join(DIR, 'counter.json'), (was) => {
+        let last = 0;
+        try { last = Number(JSON.parse(was || '').last) || 0; } catch { /* none */ }
+        return num > last ? `${JSON.stringify({ last: num })}\n` : was;
+      });
     } catch { /* the counter is a hint; the id is also taken from the files */ }
     return id;
   }
@@ -250,11 +251,16 @@ function get(dir, id) {
 }
 
 /**
- * Change header lines: existing lines are replaced, a missing line is added before the end of the header. We leave the rest alone.
- * @param {string} file @param {Record<string, string>} ch
+ * Change header lines in the file of a job, as it is at that moment. What is made from the header is a function of it.
+ * @param {string} file @param {Record<string, string> | ((head: Record<string, string>) => Record<string, string>)} ch
  */
-function patch(file, ch) {
-  const src = fs.readFileSync(file, 'utf8');
+const patch = (file, ch) => own.edit(file, (src) => patched(src, typeof ch === 'function' ? ch(parse(src).head) : ch));
+
+/**
+ * Existing header lines are replaced, a missing line is added before the end of the header. We leave the rest alone.
+ * @param {string} src @param {Record<string, string>} ch
+ */
+function patched(src, ch) {
   const m = /^(﻿?---\r?\n)([\s\S]*?)(\r?\n---)/.exec(src);
   if (!m) throw new Error('нет шапки между строками ---');
   const eol = m[1].includes('\r\n') ? '\r\n' : '\n';
@@ -264,8 +270,7 @@ function patch(file, ch) {
     const ln = `${k}: ${v}`.trimEnd();
     if (i >= 0) lines[i] = ln; else lines.push(ln);
   }
-  const out = m[1] + lines.join(eol) + src.slice(m[1].length + m[2].length);
-  if (out !== src) fs.writeFileSync(file, out);
+  return m[1] + lines.join(eol) + src.slice(m[1].length + m[2].length);
 }
 
 /**
@@ -310,9 +315,7 @@ function edit(dir, id, o, allow) {
   if (Object.keys(ch).length) patch(j.file, ch);
   if (ch.title) {
     // The "# ..." heading under the header is the same title.
-    const src = fs.readFileSync(j.file, 'utf8');
-    const out = src.replace(/(\r?\n---\r?\n)# [^\r\n]*/, `$1# ${ch.title}`);
-    if (out !== src) fs.writeFileSync(j.file, out);
+    own.edit(j.file, (src) => src.replace(/(\r?\n---\r?\n)# [^\r\n]*/, (_all, end) => `${end}# ${ch.title}`));
   }
   return Object.keys(ch).filter((k) => k !== 'kind_by');
 }
@@ -426,10 +429,14 @@ function worktree() {
   return wt;
 }
 
-/** git in a folder; the code and the output. @param {string[]} args @param {string} cwd @param {Record<string, string>} [env] @returns {Promise<{ code: number, out: string, err: string }>} */
-function git(args, cwd, env) {
+/** git in a folder; the code and the output. Throws if the folder is not trusted: that is no code of git. @param {string[]} args @param {string} cwd @param {Record<string, string>} [env] @returns {Promise<{ code: number, out: string, err: string }>} */
+async function git(args, cwd, env) {
   const { execFile } = require('child_process');
-  const g = require('../../dist/main/find-program').gitExe();
+  const { gitExe, gitNear } = require('../../dist/main/find-program');
+  await gitNear(cwd);
+  /** @type {ReturnType<typeof gitExe>} */
+  let g;
+  try { g = gitExe(cwd); } catch (e) { throw worktree().inWords(e); }
   return new Promise((resolve) => {
     execFile(g.file, [...g.pre, ...args], { cwd, timeout: 60000, windowsHide: true, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8', env: { ...process.env, ...(env || {}) } }, (e, out, err) => {
       resolve({ code: e ? (typeof (/** @type {any} */ (e)).code === 'number' ? /** @type {any} */ (e).code : 1) : 0, out: String(out || ''), err: String(err || (e && e.message) || '') });
@@ -438,22 +445,36 @@ function git(args, cwd, env) {
 }
 const WHO = { GIT_AUTHOR_NAME: 'Kermach', GIT_AUTHOR_EMAIL: 'credits@kermach.local', GIT_COMMITTER_NAME: 'Kermach', GIT_COMMITTER_EMAIL: 'credits@kermach.local' };
 
+/** An error made of an answer about a folder. One that git was not started for, because the folder is not trusted, stays that (isUntrusted): it is no failure of git. @param {string} text @param {object} answer */
+const failed = (text, answer) => Object.assign(new Error(text), 'untrusted' in answer && answer.untrusted ? { code: 'UNTRUSTED' } : {});
+
 /** The folder of the job, asked of git of the project; one that is not its copy is an error. @param {string} dir @param {Job} j */
 async function ownCopy(dir, j) {
   const at = await folder.find(dir, j.id, j.head.copy, j.head.branch);
   const why = folder.refusal(j.id, j.head.copy, at);
-  if (why) throw new Error(why);
+  if (why) throw failed(why, at);
   return at;
 }
 
 /** Commit everything in the copy but the settings files of the project (worktree.saveCopy); false if there is nothing to commit. @param {string} dir the project @param {string} id @param {string} copy @param {string} msg */
 async function commitCopy(dir, id, copy, msg) {
   const at = await folder.find(dir, id, copy);
-  if (at.is !== 'own') throw new Error(folder.refusal(id, copy, at) || `папки копии нет: ${copy}`);
+  if (at.is !== 'own') throw failed(folder.refusal(id, copy, at) || `папки копии нет: ${copy}`, at);
   const r = await worktree().saveCopy(at.path, msg, { who: WHO, noVerify: true });
-  if ('error' in r) throw new Error(`копия: ${r.error}`);
+  if ('error' in r) throw failed(`копия: ${r.error}`, r);
   return r.saved;
 }
+
+/** Loaded with the first run. @returns {typeof import('../../main/run-trust')} */
+const runTrust = () => require('../../dist/main/run-trust');
+/** An agent and its check start only in a folder the person has trusted: throws otherwise (isUntrusted), before anything is written into the job. A request starts nothing there. @param {string} dir @param {Job} j */
+const needTrust = async (dir, j) => {
+  if (j.head.kind !== 'агент') return;
+  await runTrust().need(dir);
+  // The copy goes with the project, but it may have a "no" of its own.
+  const at = await folder.find(dir, j.id, j.head.copy, j.head.branch);
+  if (at.is === 'own') await runTrust().need(at.path);
+};
 
 /** Whether the process is alive. @param {string} pid */
 function alive(pid) {
@@ -691,21 +712,20 @@ function redoAdd(dir, id, text, opt = {}) {
     if (l.cap > 0 && l.left < REDO_MIN) throw new Error(`${id}: потолок доработок исчерпан — потрачено $${l.spent} из $${l.cap}; поднимите потолок задания (budget) или заведите новое задание`);
     budget = l.cap > 0 ? l.left : 0;
   }
-  const b = redoBlocks(j.body);
-  const n = (b.length ? b[b.length - 1].n : 0) + 1;
-  const src = fs.readFileSync(j.file, 'utf8');
-  const eol = src.includes('\r\n') ? '\r\n' : '\n';
-  // A waiting rework without a result (the run did not start) is replaced by a new one: otherwise the agent would get the old remarks.
-  let base = src;
-  const last = b[b.length - 1];
-  if (last && !last.done) {
-    const i = src.lastIndexOf(`## Доработка ${last.n} · `);
-    if (i >= 0) base = src.slice(0, i);
-  }
-  const cap = budget > 0 ? `Потолок доработки: $${Math.round(budget * 100) / 100}${eol}` : '';
-  const block = `## Доработка ${last && !last.done ? last.n : n} · ${stamp()}${eol}${cap}Замечания:${eol}${t.split('\n').join(eol)}${eol}`;
-  fs.writeFileSync(j.file, `${base.replace(/\s+$/, '')}${eol}${eol}${block}`);
-  return { id, n: last && !last.done ? last.n : n, budget };
+  let n = 0;
+  own.edit(j.file, (src) => {
+    const b = redoBlocks(src.replace(/\r\n/g, '\n'));
+    const last = b[b.length - 1];
+    const eol = src.includes('\r\n') ? '\r\n' : '\n';
+    // A waiting rework without a result (the run did not start) is replaced by a new one: otherwise the agent would get the old remarks.
+    const open = !!last && !last.done;
+    n = open ? last.n : (last ? last.n : 0) + 1;
+    const i = open ? src.lastIndexOf(`## Доработка ${last.n} · `) : -1;
+    const base = i >= 0 ? src.slice(0, i) : src;
+    const cap = budget > 0 ? `Потолок доработки: $${Math.round(budget * 100) / 100}${eol}` : '';
+    return `${base.replace(/\s+$/, '')}${eol}${eol}## Доработка ${n} · ${stamp()}${eol}${cap}Замечания:${eol}${t.split('\n').join(eol)}${eol}`;
+  });
+  return { id, n, budget };
 }
 
 /** A remainder below this means no rework (t1547, t1842): a run on cents can accomplish nothing. */
@@ -721,6 +741,34 @@ function redoLeft(j) {
   return { cap, spent, left: Math.floor((cap - spent) * 100) / 100 };
 }
 
+/** @param {number} n dollars */
+const usd4 = (n) => String(Math.round(n * 1e4) / 1e4);
+
+/**
+ * The price of an agent that has ended goes into the header once: it is added to the one that is there at that moment. Before that keep writes down what
+ * was there. After a break that tells whether it was added: a header with another price than that counts as having it, so nothing is ever added twice.
+ * @param {string} file @param {import('./origin.js').Turn} turn @param {(ch: Partial<import('./origin.js').Turn>) => void} keep
+ */
+function pay(file, turn, keep) {
+  if (turn.paid) return;
+  const { had, cost } = turn;
+  patch(file, (h) => {
+    const has = h.cost || '';
+    if (had !== undefined && had !== has) return {};
+    keep({ had: has });
+    return { cost: usd4((Number(has) || 0) + cost) };
+  });
+  keep({ paid: true });
+}
+
+/** The same for a run that was cut short. @param {string} dir @param {string} dataDir @param {Job} j @param {ReturnType<typeof origin.unchecked>} turn */
+function payLeft(dir, dataDir, j, turn) {
+  if (!turn || turn.paid) return j;
+  const { off: _off, ...rec } = turn;
+  pay(j.file, rec, (ch) => { origin.ran(dir, dataDir, j.id, { turn: Object.assign(rec, ch) }); });
+  return get(dir, j.id);
+}
+
 /**
  * Close a started rework without a result (t1842): "Stop", a crashed runner. The wrapper is killed as a tree, and it writes the spending journal line
  * only at the end of a turn, so the price of an interrupted turn is often unknown. The price is the journal sum for the job (the job field) since the start of the run
@@ -731,13 +779,21 @@ function redoLeft(j) {
 function redoAbort(j, result, dataDir) {
   const last = redoPending(j);
   if (!last) return null;
+  const dir = path.resolve(path.dirname(j.file), '..', '..');
+  const turn = dataDir ? origin.unchecked(dir, dataDir, j) : null;
+  if (dataDir && turn && turn.redo === last.n) {
+    // Its agent had ended.
+    redoFinish(j, 'не прошло', oneLine(result), turn.cost, payLeft(dir, dataDir, j, turn).head.cost || '0');
+    origin.turned(dir, dataDir, j, null);
+    return { n: last.n, cost: turn.cost, priced: true };
+  }
   const since = Number(j.head.pid_at) || 0;
   const rows = dataDir && since ? journalRows(dataDir).filter((r) => r.job === j.id && r.at >= since) : [];
   const priced = rows.some((r) => r.cost > 0);
   const cap = last.budget > 0 ? last.budget : Number(j.head.budget) || 0;
   const runCost = Math.round((priced ? rows.reduce((s, r) => s + r.cost, 0) : cap) * 1e4) / 1e4;
-  const cost = String(Math.round(((Number(j.head.cost) || 0) + runCost) * 1e4) / 1e4);
-  patch(j.file, { cost });
+  let cost = '';
+  patch(j.file, (h) => ({ cost: cost = usd4((Number(h.cost) || 0) + runCost) }));
   redoFinish(j, 'не прошло', oneLine(result), runCost, cost, priced ? '' : ` (журнал расходов цены не знает — засчитан потолок запуска $${cap})`);
   return { n: last.n, cost: runCost, priced };
 }
@@ -750,9 +806,10 @@ function redoPrompt(j, text) {
 
 /** Append the result and the run price to the rework block (the block is at the end of the file). @param {Job} j @param {string} status @param {string} result @param {number} runCost @param {string} cost @param {string} [note] */
 function redoFinish(j, status, result, runCost, cost, note = '') {
-  const src = fs.readFileSync(j.file, 'utf8');
-  const eol = src.includes('\r\n') ? '\r\n' : '\n';
-  fs.writeFileSync(j.file, `${src.replace(/\s+$/, '')}${eol}Итог: ${status} — ${result}${eol}Цена доработки: $${runCost} · всего по заданию $${cost}${note}${eol}`);
+  own.edit(j.file, (src) => {
+    const eol = src.includes('\r\n') ? '\r\n' : '\n';
+    return `${src.replace(/\s+$/, '')}${eol}Итог: ${status} — ${result}${eol}Цена доработки: $${runCost} · всего по заданию $${cost}${note}${eol}`;
+  });
 }
 
 /** The system text from agent.md. @param {Job} j @param {string} copy @param {string[]} allow */
@@ -810,72 +867,175 @@ function checkNow(dir, h, dataDir, files) {
  * @returns {Promise<{ id: string, status: string, result: string, cost: string, need: string[], copy: string, session: string, redo?: number }>}
  */
 async function run(dir, id, opt) {
-  const j = get(dir, id);
-  const h = j.head;
+  let j = get(dir, id);
+  let h = j.head;
   if (h.kind !== 'агент') throw new Error(`${id}: вид «${h.kind}» — run запускает задания вида «агент»`);
   // t1559: the panel bridge and "Use up the remainder" write "running" with this process's pid before the copy exists; this is not a second run.
   const mine = h.pid === String(process.pid);
   if (!mine && running(h)) throw new Error(busyText(id, h));
-  const redo = opt.redo ? redoPending(j) : null;
+  const say = opt.out || (() => {});
+  const log = (/** @type {string} */ s) => { try { own.append(dir, path.join(DIR, `${id}.log`), s.endsWith('\n') ? s : `${s}\n`); } catch { /* the journal is secondary */ } };
+  let waits = false;
+  /** How many times it has waited for the answer. */
+  let waited = 0;
+  /** The agent has finished: what waits now is the check of its work. */
+  let worked = false;
+  const me = String(process.pid);
+  /** The header as it is in the file now; null: the job is gone. */
+  const now = () => { try { return get(dir, id).head; } catch { return null; } };
+  /** The job is still that of this process: it may have been stopped or changed while it waited. */
+  const ours = () => { const n = now(); return !!n && n.pid === me && (worked || n.status === 'идёт'); };
+  /**
+   * The folder is trusted, or an error. A job that is already "running" waits for the answer of the person, as it waits for the load flag:
+   * its work is neither lost nor done twice. @param {string} at @param {boolean} [goes] @returns {Promise<boolean>} whether it has waited
+   */
+  const trusted = async (at, goes = mine) => {
+    for (let n = 0; ; n++) {
+      const no = await runTrust().refused(at);
+      if (!no) {
+        if (waits && opt.dataDir) origin.waiting(dir, opt.dataDir, id, null);
+        waits = false;
+        return n > 0;
+      }
+      if (!goes) throw no;
+      if (!waits) { waits = true; waited++; say(`${no.message}\n`); log(`${stamp()} задание ждёт: ${no.message}`); }
+      if (!n && opt.dataDir) origin.waiting(dir, opt.dataDir, id, no.trust.why === 'offline' || no.trust.why === 'list' ? 'other' : worked && h.check ? 'check' : 'agent');
+      await new Promise((resolve) => { setTimeout(resolve, Number(process.env.KERMACH_LOAD_POLL_MS) || 5000); });
+    }
+  };
+  /**
+   * Why nothing is started in the copy, '' if it may be. The copy goes with the project, so the answer about the project is waited for. After every wait
+   * it is looked for anew and asked about itself: it may be another folder by then, or have a "no" of its own, and nobody will ever be asked about that one.
+   * @param {string} copy @param {string} branch @returns {Promise<string>}
+   */
+  const copyShut = async (copy, branch) => {
+    for (;;) {
+      await trusted(dir, true);
+      const found = await folder.find(dir, id, copy, branch);
+      const no = found.is === 'own' ? await runTrust().refused(found.path) : null;
+      if (found.is === 'own' && !no) return '';
+      if ((no || found.is === 'unknown') && await runTrust().refused(dir)) continue;
+      return no ? no.message : folder.refusal(id, copy, found) || `${id}: копии задания нет: ${copy}`;
+    }
+  };
+  /** Another one has the job now, or the person has stopped it: nothing more is started, and its file stays as it is. */
+  const takenOff = () => {
+    const n = now();
+    const result = `задание сняли или изменили, пока оно ждало: ${worked ? 'проверка не запускалась, правки агента в копии' : 'агент не запускался'}`;
+    log(`${stamp()} ${result}`);
+    if (opt.dataDir) origin.waiting(dir, opt.dataDir, id, null);
+    return { id, status: 'не прошло', result, cost: (n && n.cost) || '0', need: [], copy: (n && n.copy) || '', session: (n && n.session) || '' };
+  };
+  if (await trusted(dir)) {
+    if (!ours()) return takenOff();
+    j = get(dir, id); h = j.head;
+  }
+  /** The agent of a run that was cut short has ended: only the check is left. */
+  const left = opt.dataDir ? origin.unchecked(dir, opt.dataDir, j) : null;
+  if (left && opt.dataDir) { j = payLeft(dir, opt.dataDir, j, left); h = j.head; }
+  const open = redoPending(j);
+  // The rework goes on by "Run" too.
+  if (left && left.redo && open && open.n === left.redo) opt = { ...opt, redo: true };
+  const redo = opt.redo ? open : null;
+  /** What the agent of this very rework has cost, if it has worked. */
+  const spent = left && redo && left.redo === redo.n ? left.cost : 0;
   const other = (opt.dataDir ? origin.refusal(dir, opt.dataDir, j) : '')
     || (opt.redo && h.session && !isTalk(h.session) ? `${id}: в файле задания не номер разговора — заведите новое задание` : '')
     || (opt.redo && opt.dataDir ? origin.otherTalk(dir, opt.dataDir, j) : '');
-  const at = other ? null : await folder.find(dir, id, h.copy, h.branch);
+  let at = other ? null : await folder.find(dir, id, h.copy, h.branch);
+  while (at && at.is === 'unknown' && at.untrusted) { await trusted(dir); at = await folder.find(dir, id, h.copy, h.branch); }
+  if (mine && !ours()) return takenOff();
   if (opt.redo || other || (at && at.is === 'unknown')) {
     // The bridge already wrote "running" with its own pid and checked the state before that (redoAdd); here we check the copy, the conversation, the remarks.
     const why = other || (!opt.redo ? folder.refusal(id, h.copy, at || { is: 'gone' }) : !redo ? `${id}: замечаний для доработки нет — kermach credits redo ${id} "что поправить"`
-      : !at || at.is === 'gone' ? `${id}: копии задания нет — дорабатывать нечего` : at.is !== 'own' ? folder.refusal(id, h.copy, at) : !h.session ? `${id}: разговора прошлого запуска нет` : '');
+      // Its agent has worked: that nothing can be checked, and what the next start costs, is said below.
+      : spent && at && at.is !== 'unknown' ? '' : !at || at.is === 'gone' ? `${id}: копии задания нет — дорабатывать нечего` : at.is !== 'own' ? folder.refusal(id, h.copy, at) : !h.session ? `${id}: разговора прошлого запуска нет` : '');
     if (why) {
       if (mine) patch(j.file, { status: 'не прошло', result: oneLine(`не прошло: ${why}`), pid: '', pid_at: '', closed: stamp() });
       // t1842: claude did not start, so the block is closed with price 0; otherwise the next rework would consider it interrupted and count the ceiling.
-      if (redo) { try { redoFinish(j, 'не прошло', oneLine(`не прошло: ${why}`), 0, String(Number(h.cost) || 0)); } catch { /* the result is in the header */ } }
+      if (redo) { try { redoFinish(j, 'не прошло', oneLine(`не прошло: ${why}`), spent, String(Number(h.cost) || 0)); } catch { /* the result is in the header */ } }
+      if (spent && opt.dataDir) origin.ran(dir, opt.dataDir, id, {}, spent);
       throw new Error(why);
     }
   }
   if (!opt.dataDir) {
     // The bridge wrote the "running" header; without a result the line would hang as "running, but there is no process".
     if (mine) patch(j.file, { status: 'не прошло', result: 'не прошло: нет папки данных Kermach', pid: '', pid_at: '', closed: stamp() });
-    if (redo) { try { redoFinish(j, 'не прошло', 'не прошло: нет папки данных Kermach', 0, String(Number(h.cost) || 0)); } catch { /* the result is in the header */ } }
+    if (redo) { try { redoFinish(j, 'не прошло', 'не прошло: нет папки данных Kermach', spent, String(Number(h.cost) || 0)); } catch { /* the result is in the header */ } }
     throw new Error('нет папки данных Kermach');
   }
-  const say = opt.out || (() => {});
-  const logFile = path.join(root(dir), `${id}.log`);
-  const log = (/** @type {string} */ s) => { try { fs.appendFileSync(logFile, s.endsWith('\n') ? s : `${s}\n`); } catch { /* the journal is secondary */ } };
+  const { dataDir } = opt;
+  /** The job ends, and no agent was started: the conversation and the price are those of before. @param {string} why @param {boolean} [begun] what is kept of the job here is already about this run */
+  const without = (why, begun = true) => {
+    const result = oneLine(why);
+    const cost = String(Number((now() || h).cost) || 0);
+    const session = h.session || '';
+    const lost = origin.ran(dir, dataDir, id, { ok: false, ...(begun ? { session } : {}) }, spent);
+    if (lost) log(lost);
+    patch(j.file, { status: 'не прошло', result, need: '', session, pid: '', pid_at: '', closed: stamp() });
+    if (redo) { try { redoFinish(j, 'не прошло', result, spent, cost); } catch { /* the result is in the header */ } }
+    log(`${stamp()} агент не запускался: ${result}`);
+    return { id, status: 'не прошло', result, cost, need: [], copy: h.copy || '', session, ...(redo ? { redo: redo.n } : {}) };
+  };
+  // New remarks are work for the agent anyway.
+  const goesOn = !!left && (!opt.redo || !!redo && left.redo === redo.n);
+  const lostWork = !left || !goesOn ? '' : !at || at.is !== 'own' ? folder.refusal(id, h.copy, at || { is: 'gone' }) || `копии задания нет${h.copy ? `: ${h.copy}` : ''}`
+    : left.off === 'copy' ? 'в файле задания другая копия или другой разговор' : left.off ? 'после этого задание изменили'
+      : left.redo !== (redo ? redo.n : 0) ? `доработку ${left.redo} уже закрыли` : '';
+  if (left && lostWork && !left.told) {
+    // Never silently: a new agent is paid a second time.
+    if (mine && !ours()) return takenOff();
+    const { off: _off, ...was } = left;
+    const no = origin.ran(dir, dataDir, id, { turn: { ...was, paid: true, told: true } });
+    if (no) log(no);
+    return without(`не прошло: агент уже закончил (цена $${left.cost}), но проверить его работу нельзя: ${lostWork}. Если запустить ещё раз, агент начнёт заново`, false);
+  }
+  const turn = left && goesOn && !lostWork ? left : null;
+  if (at && at.is === 'own') {
+    // The refusal of a job that is not running yet changes nothing in it.
+    const no = await runTrust().refused(at.path);
+    if (no && !mine) throw no;
+    const shut = no && !turn ? await copyShut(at.path, at.branch) : '';
+    if (mine && !ours()) return takenOff();
+    if (shut) return without(`не прошло: ${shut}`);
+  }
   const given = h.check;
-  const rmData = path.join(opt.dataDir, 'plugins-data', 'roadmap');
+  const rmData = path.join(dataDir, 'plugins-data', 'roadmap');
   if (h.card) checkClose.jobStarts(rmData, dir, h.card);
   const first = checkNow(dir, h, opt.dataDir, at && at.is === 'own' ? at.path : dir);
-  if (first.no && !first.later) {
-    const result = oneLine(`не проверено: ${first.no}`);
-    const cost = String(Number(h.cost) || 0);
-    const lost = origin.ran(dir, opt.dataDir, id, { ok: false });
-    if (lost) log(lost);
-    patch(j.file, { status: 'не прошло', result, need: '', pid: '', pid_at: '', closed: stamp() });
-    if (redo) { try { redoFinish(j, 'не прошло', result, 0, cost); } catch { /* the result is in the header */ } }
-    log(`${stamp()} агент не запускался: ${result}`);
-    return { id, status: 'не прошло', result, cost, need: [], copy: h.copy || '', session: h.session || '', ...(redo ? { redo: redo.n } : {}) };
-  }
+  if (first.no && !first.later && !turn) return without(`не проверено: ${first.no}`);
   // The command of a card is not in the list of the job: the agent gets it below, only while it is approved.
   const same = (/** @type {string} */ a, /** @type {string} */ b) => !!b && norm(a) === norm(allowLine([b]));
   const listed = list(h.allow, ';').filter((c) => !h.card || (!same(c, given) && !same(c, first.line)));
   // In the header read above too: origin.js keeps the job as it is in the file.
-  if (first.line !== given) { const ch = { check: first.line, allow: `[${allowLine(listed)}]` }; patch(j.file, ch); Object.assign(h, ch); }
+  if (first.line !== given && !turn) { const ch = { check: first.line, allow: `[${allowLine(listed)}]` }; patch(j.file, ch); Object.assign(h, ch); }
   const wt = worktree();
   let copy = h.copy;
   let branch = h.branch;
-  if (at && at.is === 'own') ({ path: copy, branch } = at);
+  let common = '';
+  if (at && at.is === 'own') ({ path: copy, branch, common } = at);
   else {
     if (at && at.is === 'other') log(`${folder.refusal(id, copy, at)}; делаю новую копию`);
     // The copy's progress goes to the job journal too: a runner started from the panel has no output (stdio: ignore).
     const step = (/** @type {string} */ m) => { say(`${m}\n`); log(`копия: ${plain(String(m)).trim()}`); };
     try {
       // After "Reject" the unmerged branch stays (remove deletes only a merged one), so the next run takes a name with a number.
-      let r = await wt.create(dir, { name: `credits-${id}`, log: step });
-      for (let n = 2; 'error' in r && /already exists|уже есть/.test(r.error) && n < 20; n++) r = await wt.create(dir, { name: `credits-${id}-${n}`, log: step });
-      if ('error' in r) throw new Error(`копия проекта не создана: ${r.error}`);
+      const create = async (/** @type {string} */ name) => {
+        for (;;) {
+          await trusted(dir);
+          if (mine && !ours()) return null;
+          const made = await wt.create(dir, { name, log: step });
+          if (!('untrusted' in made && made.untrusted)) return made;
+        }
+      };
+      let r = await create(`credits-${id}`);
+      for (let n = 2; r && 'error' in r && /already exists|уже есть/.test(r.error) && n < 20; n++) r = await create(`credits-${id}-${n}`);
+      if (!r) return takenOff();
+      if ('error' in r) throw failed(`копия проекта не создана: ${r.error}`, r);
       // By the name git has for it, as in a rework: claude keeps a conversation by its folder.
       const at1 = await folder.find(dir, id, r.path, r.branch);
       copy = at1.is === 'own' ? at1.path : r.path;
+      if (at1.is === 'own') common = at1.common;
       branch = r.branch;
     } catch (e) {
       // The "running" header was written for us (the panel), so the result is "failed"; otherwise the line would hang as "running, but there is no process".
@@ -888,47 +1048,109 @@ async function run(dir, id, opt) {
   const allow = h.card && first.line && !first.no ? [first.line, ...listed] : listed;
   const crypto = require('crypto');
   // A rework continues the previous conversation: the agent remembers what it did and sees its own changes in the copy.
-  const session = redo ? h.session : crypto.randomUUID();
-  const unkept = origin.begin(dir, opt.dataDir, j, { copy, session }, redoLeft(j).spent);
+  const session = redo || turn ? h.session : crypto.randomUUID();
+  const unkept = turn ? '' : origin.begin(dir, opt.dataDir, j, { copy, session }, redoLeft(j).spent);
   if (unkept) log(unkept);
   patch(j.file, { status: 'идёт', result: '', need: '', copy, branch, session, pid: String(process.pid), pid_at: selfStart(), decision: '', closed: '' });
-  log(`\n=== ${stamp()} ${redo ? `доработка ${redo.n}` : 'запуск'} ${id} · ${h.model || 'модель по умолчанию'}${h.effort ? ` · усилие ${h.effort}` : ''} · копия ${copy} (${branch}) · разговор ${session}${redo ? ' (продолжение)' : ''}`);
+  log(`\n=== ${stamp()} ${turn ? 'агент уже закончил, осталась проверка:' : redo ? `доработка ${redo.n}` : 'запуск'} ${id} · ${h.model || 'модель по умолчанию'}${h.effort ? ` · усилие ${h.effort}` : ''} · копия ${copy} (${branch}) · разговор ${session}${redo ? ' (продолжение)' : ''}`);
+  if (turn && !turn.saved) {
+    const m = 'правки агента ещё не сохранены коммитом: они лежат в копии, сохраняю сейчас';
+    say(`${m}\n`);
+    log(m);
+  }
   if (redo) log(`замечания: ${oneLine(redo.text)}`);
   log(`разрешённые команды: ${allow.join(' ; ') || '—'}`);
-  const tmp = path.join(opt.dataDir, 'credits');
-  fs.mkdirSync(tmp, { recursive: true });
-  const gate = path.join(tmp, `${session}.gate.json`);
-  const outFile = path.join(tmp, `${session}.job-out.json`);
-  const jobFile = path.join(tmp, `${session}.job.json`);
-  fs.writeFileSync(gate, JSON.stringify({ allow, copy }));
-  fs.writeFileSync(jobFile, JSON.stringify({ id, project: dir, prompt: redo ? redoPrompt(j, redo.text) : jobPrompt(j), system: systemText(j, copy, allow), allow, model: h.model || '',
-    effort: EFFORT_EN[/** @type {'низкое'} */ (h.effort)] || '', out: outFile, gate,
-    // t1522: the job ceiling; the wrapper daemon\credits-tab.js will apply it once it starts reading the budget field (the card in "Inbox").
-    // t1547: a rework has its own ceiling, the block's "Rework ceiling" line (a rework from the card reviewer's remarks).
-    ...(redo && redo.budget > 0 ? { budget: redo.budget } : Number(h.budget) > 0 ? { budget: Number(h.budget) } : {}) }));
-  /** @type {any} */
-  let res = null;
-  try {
-    res = await new Promise((resolve) => {
-      const { spawn } = require('child_process');
-      const c = spawn(process.execPath, [path.join(__dirname, '..', '..', 'daemon', 'credits-tab.js'), '--data', opt.dataDir, '--session', session, ...(redo ? ['--resume'] : []), '--job', jobFile],
-        { cwd: copy, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      const feed = (/** @type {string} */ s) => { say(s); log(plain(s).replace(/\n$/, '')); };
-      readOut(c, feed);
-      c.on('error', (e) => resolve({ ok: false, subtype: 'spawn', error: e.message, cost: 0, denied: [], text: '' }));
-      c.on('close', () => {
-        try { resolve(JSON.parse(fs.readFileSync(outFile, 'utf8'))); } catch { resolve({ ok: false, subtype: 'no_result', error: 'обёртка вышла без итога', cost: 0, denied: [], text: '' }); }
+  /** The turn of the agent; over: it was not started, and this is the result of the run. @returns {Promise<any>} */
+  const agent = async () => {
+    const tmp = path.join(opt.dataDir, 'credits');
+    fs.mkdirSync(tmp, { recursive: true });
+    const gate = path.join(tmp, `${session}.gate.json`);
+    const outFile = path.join(tmp, `${session}.job-out.json`);
+    const jobFile = path.join(tmp, `${session}.job.json`);
+    fs.writeFileSync(gate, JSON.stringify({ allow, copy }));
+    fs.writeFileSync(jobFile, JSON.stringify({ id, project: dir, prompt: redo ? redoPrompt(j, redo.text) : jobPrompt(j), system: systemText(j, copy, allow), allow, model: h.model || '',
+      effort: EFFORT_EN[/** @type {'низкое'} */ (h.effort)] || '', out: outFile, gate,
+      // t1522: the job ceiling; the wrapper daemon\credits-tab.js will apply it once it starts reading the budget field (the card in "Inbox").
+      // t1547: a rework has its own ceiling, the block's "Rework ceiling" line (a rework from the card reviewer's remarks).
+      ...(redo && redo.budget > 0 ? { budget: redo.budget } : Number(h.budget) > 0 ? { budget: Number(h.budget) } : {}) }));
+    try {
+      // Right before the start: the answer, the copy and the job itself are asked for once more.
+      const shut = await copyShut(copy, branch);
+      if (!ours()) return { over: takenOff() };
+      if (shut) return { over: without(`не прошло: ${shut}`) };
+      return await new Promise((resolve) => {
+        const { spawn } = require('child_process');
+        const c = spawn(process.execPath, [path.join(__dirname, '..', '..', 'daemon', 'credits-tab.js'), '--data', opt.dataDir, '--session', session, ...(redo ? ['--resume'] : []), '--job', jobFile],
+          { cwd: copy, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+        const feed = (/** @type {string} */ s) => { say(s); log(plain(s).replace(/\n$/, '')); };
+        readOut(c, feed);
+        c.on('error', (e) => resolve({ ok: false, subtype: 'spawn', error: e.message, cost: 0, denied: [], text: '' }));
+        c.on('close', () => {
+          try { resolve(JSON.parse(fs.readFileSync(outFile, 'utf8'))); } catch { resolve({ ok: false, subtype: 'no_result', error: 'обёртка вышла без итога', cost: 0, denied: [], text: '' }); }
+        });
       });
-    });
-  } finally {
-    // Also what the wrapper writes for the conversation (the tab sum, the --settings file): a job's conversation is single-use.
-    for (const f of [gate, outFile, jobFile, path.join(tmp, `${session}.json`), path.join(tmp, `${session}.settings.json`)]) { try { fs.unlinkSync(f); } catch { /* already gone */ } }
-  }
-  const runCost = Number(res.cost) || 0;
-  const cost = String(Math.round(((Number(h.cost) || 0) + runCost) * 1e4) / 1e4);
+    } finally {
+      // Also what the wrapper writes for the conversation (the tab sum, the --settings file): a job's conversation is single-use.
+      for (const f of [gate, outFile, jobFile, path.join(tmp, `${session}.json`), path.join(tmp, `${session}.settings.json`)]) { try { fs.unlinkSync(f); } catch { /* already gone */ } }
+    }
+  };
+  /** The commit the copy stands on; '' if git does not say. */
+  const headNow = async () => { try { const tip = folder.tipOf(common, branch); if (tip) return tip; const r = await git(['rev-parse', 'HEAD'], copy); return r.code ? '' : r.out.trim(); } catch { return ''; } };
+  const base = turn ? turn.base || '' : await headNow();
+  const res = turn ? turn.res : await agent();
+  if (res.over) return res.over;
+  const runCost = turn ? turn.cost : Number(res.cost) || 0;
   let committed = false;
-  try { committed = await commitCopy(dir, id, copy, `Kermach: задание ${id} (${session.slice(0, 8)})`); } catch (e) { log(`коммит копии не удался: ${e instanceof Error ? e.message : e}`); }
-  log(`агент: ${res.subtype}${res.error ? ` — ${res.error}` : ''} · $${runCost} · правки в копии ${committed ? 'закоммичены' : 'не появились'}`);
+  worked = true;
+  const { ok, subtype, error, denied, text } = res;
+  /** Without git: it may not start here any more, and the agent is kept first of all. */
+  const tip = turn ? turn.tip || '' : folder.tipOf(common, branch);
+  /** @type {import('./origin.js').Turn} */
+  const rec = { redo: redo ? redo.n : 0, cost: runCost, paid: !!turn, base, tip, saved: !!turn && !!turn.saved, res: { ok, subtype, error, denied, text } };
+  /** @param {Partial<import('./origin.js').Turn>} ch */
+  const keepTurn = (ch) => {
+    const lostTurn = origin.turned(dir, dataDir, j, Object.assign(rec, ch));
+    if (lostTurn) log(lostTurn);
+  };
+  if (!turn) {
+    // Before any wait: whatever ends this process now, the agent is neither lost nor paid a second time.
+    keepTurn({});
+    if (now()) pay(j.file, rec, keepTurn);
+    if (!rec.tip) keepTurn({ tip: await headNow() });
+  }
+  /** What the copy stands on now is not what the agent has left. @param {string} head */
+  const moved = (head) => {
+    const [was, is] = [rec.tip, head].map((c) => (c ? c.slice(0, 8) : 'неизвестно какой'));
+    return `агент закончил (цена $${runCost}), но копия стоит не на том коммите, который был после его работы (был ${was}, сейчас ${is}): его правок в ней может не быть. Если запустить ещё раз, агент начнёт заново`;
+  };
+  /** Why the work of the agent is not checked: it is not where it should be, or it is not kept. */
+  let shut = '';
+  /** The copy stands on another commit; or its work was not saved at once, and there is none in the copy now: whether there was any, nobody can say. */
+  let gone = false;
+  const before = waited;
+  for (;;) {
+    shut = await copyShut(copy, branch);
+    if (!ours()) return takenOff();
+    if (shut) break;
+    try {
+      const head = await headNow();
+      if (!head) throw new Error('git не ответил, на каком коммите стоит копия');
+      gone = head !== rec.tip;
+      if (gone) { shut = moved(head); break; }
+      committed = await commitCopy(dir, id, copy, `Kermach: задание ${id} (${session.slice(0, 8)})`);
+      const late = turn ? !turn.saved : waited > before;
+      gone = late && !committed && (!base || head === base);
+      if (gone) shut = `агент закончил (цена $${runCost}), его правки не успели сохранить сразу, и сейчас правок агента в копии нет: проверять нечего. Если запустить ещё раз, агент начнёт заново`;
+      else keepTurn({ saved: true, tip: committed ? await headNow() : head });
+      break;
+    } catch (e) {
+      if (await runTrust().refused(dir)) continue;
+      shut = `правки агента не сохранены в копии: ${e instanceof Error ? e.message : e}`;
+      log(`коммит копии не удался: ${e instanceof Error ? e.message : e}`);
+      break;
+    }
+  }
+  log(`агент: ${res.subtype}${res.error ? ` — ${res.error}` : ''} · $${runCost} · правки в копии ${committed ? 'закоммичены' : turn && turn.saved ? 'закоммичены раньше' : 'не появились'}`);
   // A permission is needed: commands rejected by the gatekeeper and the agent's line saying it lacked permission for X.
   const need = [...new Set([
     ...(Array.isArray(res.denied) ? res.denied : []).filter((d) => /^(Bash|PowerShell)$/.test(d.tool) && d.command).map((d) => norm(d.command)),
@@ -938,6 +1160,7 @@ async function run(dir, id, opt) {
   let result;
   if (need.length) result = `не прошло: нужно разрешение ${need.join(' ; ')}`;
   else if (!res.ok) result = `не прошло: агент не закончил (${res.subtype}${res.error ? `: ${res.error}` : ''})`;
+  else if (shut) result = `не проверено: ${shut}`;
   else if (h.check) {
     const now = checkNow(dir, h, opt.dataDir, copy);
     const from = { root: copy, job: id };
@@ -950,16 +1173,33 @@ async function run(dir, id, opt) {
       const cmd = now.line;
       say(`\n▸ Как проверить: ${cmd}\n`);
       let at = stamp();
-      const ck = await checkRun.run({
+      const check = () => checkRun.run({
         cmd, cwd: copy, turn: opt.turn, heavy: now.heavy, flag: path.join(dir, LOAD_FLAG),
         // It may have waited for hours: the line and the consent are looked at again.
-        may: () => { at = stamp(); const v = checkNow(dir, h, opt.dataDir, copy); return v.no || (v.line === cmd ? '' : 'команду проверки изменили, пока она ждала очереди'); },
+        may: async () => {
+          at = stamp();
+          if (!ours()) return 'задание сняли';
+          // The one that waits for the answer gives its turn away: copyShut below waits.
+          const found = await folder.find(dir, id, copy, branch);
+          again = found.is === 'unknown' && !!found.untrusted;
+          if (found.is !== 'own') return folder.refusal(id, copy, found) || `${id}: копии задания нет: ${copy}`;
+          const head = await headNow();
+          again = !head && !!(await runTrust().refused(dir));
+          if (head !== rec.tip) return moved(head);
+          const v = checkNow(dir, h, opt.dataDir, copy); return v.no || (v.line === cmd ? '' : 'команду проверки изменили, пока она ждала очереди');
+        },
         onWait: (what) => { const m = what === 'load' ? `проверка тяжёлая и ждёт: стоит флаг нагрузки ${LOAD_FLAG}` : 'проверка ждёт: на этом компьютере идёт другая'; say(`${m}\n`); log(m); },
       });
+      let again = false;
+      let ck = await check();
+      let foreign = '';
+      while ((ck.untrusted || again) && !(foreign = await copyShut(copy, branch))) { again = false; ck = await check(); }
+      if (!ours()) return takenOff();
+      if (foreign) shut = foreign;
       log(`--- как проверить: ${cmd} (${ck.st}, код ${ck.code}, ${Math.round(ck.ms / 1000)} с)\n${plain(ck.out).trimEnd()}`);
       say(ck.out);
       // The window shows in the card how its command went here too.
-      if (h.card) checkClose.ran(rmData, dir, h.card, cmd, ck, from, at);
+      if (h.card && !foreign) checkClose.ran(rmData, dir, h.card, cmd, ck, from, at);
       const last = plain(ck.out).trim().split('\n').pop() || '';
       if (ck.st === 'passed') {
         status = 'прошло'; result = `прошло: проверка прошла (${cmd})`;
@@ -968,7 +1208,7 @@ async function run(dir, id, opt) {
       }
       else if (ck.st === 'failed') result = `не прошло: проверка не прошла, код ${ck.code}${last ? ` — ${last}` : ''}`;
       else if (ck.st === 'timeout') result = `не прошло: проверка не уложилась в ${checkRun.LIMIT_MS / 60000} мин и остановлена (${cmd})`;
-      else if (ck.why === 'refused') result = `не проверено: ${ck.what}`;
+      else if (ck.why === 'refused') result = `не проверено: ${foreign || ck.what}`;
       else if (ck.why === 'lost') result = `не проверено: проверка оборвалась, её вспомогательный процесс закрылся раньше времени (${cmd}). Правки агента целы, они в копии`;
       else result = `не проверено: команда проверки не запустилась — ${ck.why === 'program' ? 'на компьютере нет нужной программы' : ck.why === 'helper' ? 'не ответил PowerShell, а без него программа не закрыла бы всё, что команда запустит' : ck.what || ck.why} (${cmd}). Правки агента целы, они в копии`;
     }
@@ -977,10 +1217,11 @@ async function run(dir, id, opt) {
   // Before the file: the window looks at the file, and "passed" there is worth something only with this.
   const lost = origin.ran(dir, opt.dataDir, id, { ok: status === 'прошло' });
   if (lost) log(lost);
-  patch(j.file, { status, result, need: need.join(' ; '), cost, pid: '', pid_at: '', closed: stamp() });
+  let cost = '';
+  patch(j.file, (head) => { cost = head.cost || '0'; return { status, result, need: need.join(' ; '), pid: '', pid_at: '', closed: stamp() }; });
   if (redo) { try { redoFinish(j, status, result, runCost, cost); } catch (e) { log(`итог доработки в задание не дописан: ${e instanceof Error ? e.message : e}`); } }
-  // After the block: the price here is never ahead of the file.
-  if (redo) origin.ran(dir, opt.dataDir, id, {}, runCost);
+  // After the block: the price here is never ahead of the file. The work that could not be looked at in the copy stays unchecked: the next start goes on with it.
+  origin.ran(dir, opt.dataDir, id, shut && !gone && res.ok && !need.length ? {} : { turn: null }, redo ? runCost : 0);
   log(`итог: ${status} — ${result} · цена запуска $${runCost}, всего по заданию $${cost}`);
   return { id, status, result, cost, need, copy, session, ...(redo ? { redo: redo.n } : {}) };
 }
@@ -997,7 +1238,7 @@ async function copyOf(dir, j) {
 async function diff(dir, id, o = {}) {
   const c = await copyOf(dir, get(dir, id));
   const r = await worktree().diffCopy(dir, c, { stat: !!o.stat });
-  if ('error' in r) throw new Error(r.error);
+  if ('error' in r) throw failed(r.error, r);
   // Job files (.kermach\credits) get into the copy as a project snapshot; they are not the agent's changes, so we do not show them to the person.
   const svc = `${DIR.replace(/\\/g, '/')}/`;
   if ('files' in r) {
@@ -1011,42 +1252,49 @@ async function diff(dir, id, o = {}) {
 /**
  * "Accept": merge the copy into the project and delete it. Only for a job that passed.
  * The project's .kermach\credits files visible to git are first put into the copy: the runner changes them along the way (status, journal), and without this
- * kermach copy merge would refuse with "the person's changes in the merge files".
- * @param {string} dir @param {string} id
+ * kermach copy merge would refuse with "the person's changes in the merge files". They go only into the copy: where a part of the path is a link there, nothing is written and nothing is merged.
+ * @param {string} dir @param {string} id @param {string} [dataDir] what is kept here of an agent that ended is over with it
  */
-async function accept(dir, id) {
+async function accept(dir, id, dataDir) {
   const j = get(dir, id);
   if (j.head.status !== 'прошло') throw new Error(`${id}: принять можно задание «прошло», а оно «${j.head.status}»`);
   const c = await copyOf(dir, j);
+  const stays = (/** @type {string} */ at) => {
+    const away = own.leaves(c.path, path.normalize(at));
+    if (away) throw new Error(`${id}: в копии ${away} — ссылка или место вне копии, файлы заданий туда не записываются. Копия не принята, проект не изменён`);
+  };
+  stays(DIR);
   await commitCopy(dir, id, c.path, `Kermach: задание ${id}, остаток перед слиянием`);
-  const names = fs.readdirSync(root(dir)).filter((n) => fs.statSync(path.join(root(dir), n)).isFile());
+  const names = fs.readdirSync(root(dir)).filter((n) => !n.endsWith('.tmp') && fs.statSync(path.join(root(dir), n)).isFile());
   const rel = names.map((n) => `${DIR.replace(/\\/g, '/')}/${n}`);
   const ign = rel.length ? await git(['check-ignore', '--', ...rel], c.path) : { code: 1, out: '' };
   const ignored = new Set(ign.out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean));
   const sync = rel.filter((r) => !ignored.has(r));
   if (sync.length) {
-    fs.mkdirSync(path.join(c.path, DIR), { recursive: true });
-    for (const r of sync) fs.copyFileSync(path.join(dir, r), path.join(c.path, r));
+    for (const r of sync) stays(r);
+    for (const r of sync) own.write(c.path, path.normalize(r), { from: path.join(dir, r) });
     await commitCopy(dir, id, c.path, `Kermach: задание ${id}, файлы заданий проекта`);
   }
   const wt = worktree();
   const m = await wt.mergeCopy(dir, c);
   if ('conflict' in m) throw new Error(`конфликт слияния, проект не изменён: ${m.conflict.map((x) => `${x.file}${x.lines ? ` (строки ${x.lines})` : ''}`).join(', ')}`);
-  if ('error' in m) throw new Error(`${m.error}${m.humanDirty ? `: ${m.humanDirty.join(', ')}` : ''}${m.copyDirty ? `: ${m.copyDirty.join(', ')}` : ''}`);
+  if ('error' in m) throw failed(`${m.error}${m.humanDirty ? `: ${m.humanDirty.join(', ')}` : ''}${m.copyDirty ? `: ${m.copyDirty.join(', ')}` : ''}`, m);
   const rm = await wt.remove(c.path, { force: true });
   const files = 'files' in m ? m.files.filter((f) => !f.startsWith(`${DIR.replace(/\\/g, '/')}/`)) : [];
   patch(j.file, { decision: 'принято', copy: '', branch: '', closed: stamp() });
+  if (dataDir) origin.turned(dir, dataDir, j, null);
   return { id, merged: files, commit: 'commit' in m ? m.commit : '', removed: 'removed' in rm, removeError: 'error' in rm ? rm.error : '' };
 }
 
-/** "Reject": delete the copy with its changes; the job stays as it was. @param {string} dir @param {string} id */
-async function reject(dir, id) {
+/** "Reject": delete the copy with its changes; the job stays as it was. @param {string} dir @param {string} id @param {string} [dataDir] as in accept */
+async function reject(dir, id, dataDir) {
   // The pid comparison in the background (t2045): the window's "Reject" runs in the main process.
   const j = await idleJob(dir, id, (x) => `${id} ещё идёт (процесс ${x.head.pid}) — дождитесь итога`);
   const c = await copyOf(dir, j);
   const r = await worktree().remove(c.path, { force: true });
-  if ('error' in r) throw new Error(`копия не удалена: ${r.error}`);
+  if ('error' in r) throw failed(`копия не удалена: ${r.error}`, r);
   patch(j.file, { decision: 'отклонено', copy: '', branch: '', closed: stamp() });
+  if (dataDir) origin.turned(dir, dataDir, j, null);
   return { id, removed: c.path, branch: r.branch, branchDeleted: r.branchDeleted };
 }
 
@@ -1057,10 +1305,11 @@ async function reject(dir, id) {
 async function retry(dir, id, opt) {
   const j = get(dir, id);
   const need = list(j.head.need, ';');
+  if (!need.length && origin.unchecked(dir, opt.dataDir, j)) return { added: need, ...(await run(dir, id, opt)) };
   if (!need.length) throw new Error(`${id}: разрешение не требовалось — запустите заново: kermach credits run ${id}`);
-  const allow = [...new Set([...list(j.head.allow, ';'), ...need])];
+  await needTrust(dir, j);
   const same = !origin.changed(dir, opt.dataDir, j);
-  patch(j.file, { allow: `[${allowLine(allow)}]`, need: '' });
+  patch(j.file, (h) => ({ allow: `[${allowLine([...new Set([...list(h.allow, ';'), ...need])])}]`, need: '' }));
   if (same) origin.renew(dir, opt.dataDir, get(dir, id));
   return { added: need, ...(await run(dir, id, opt)) };
 }
@@ -1076,14 +1325,17 @@ const { read: settings, save: saveSettings, former } = require('./settings.js');
 const origin = require('./origin.js');
 const LOG_TAIL = 64 * 1024;
 
-/** Credit grants from <data>\credits\grants.json (t1521); empty if missing or corrupt. @param {string} dataDir */
-function grants(dataDir) {
+/** Credit grants from <data>\credits\grants.json (t1521); empty if missing or corrupt. change: a file that cannot be read now is an error, or it would be written over. @param {string} dataDir @param {boolean} [change] */
+function grants(dataDir, change = false) {
   try {
-    const g = JSON.parse(fs.readFileSync(path.join(dataDir, 'credits', 'grants.json'), 'utf8'));
+    const g = JSON.parse(origin.held(() => fs.readFileSync(path.join(dataDir, 'credits', 'grants.json'), 'utf8')));
     return (Array.isArray(g) ? g : []).filter((x) => x && Number.isFinite(Number(x.amount)) && /^\d{4}-\d\d-\d\d/.test(String(x.expires)))
       .map((x) => ({ amount: Number(x.amount), expires: String(x.expires).slice(0, 10), from: /^\d{4}-\d\d-\d\d/.test(String(x.from)) ? String(x.from).slice(0, 10) : '' }))
       .sort((a, b) => a.expires.localeCompare(b.expires));
-  } catch { return []; }
+  } catch (e) {
+    if (change && origin.isBusy(e)) throw e;
+    return [];
+  }
 }
 
 // ── The remainder by grants, the queue and "Use up the remainder" (t1521; spec, items 4, 5, 8) ──
@@ -1181,27 +1433,43 @@ function balance(gs, entries, now) {
 }
 
 /**
- * The "Use up the remainder" decision for now. A pure function: the clock, the journal, the flag and the jobs are inputs.
+ * The next job of the queue; the jobs go one at a time. While the folder is not trusted (shut), or a running job waits for the answer
+ * about it (waits), no agent starts, and a "request", which starts none, does not wait for them.
  * mine: the job may start by itself (origin.queued); the others wait for the person.
- * @param {{ nearest: any, jobs: Job[], mine: (j: Job) => boolean, days?: number, reserve?: number, flag?: boolean, alive?: (pid: string) => boolean }} o
- * @returns {{ act: 'run' | 'wait' | 'idle' | 'done', reason: string, job?: Job, low?: boolean }}
+ * @param {{ jobs: Job[], mine: (j: Job) => boolean, runs?: (j: Job) => boolean, waits?: (j: Job) => boolean, shut?: string }} o
+ * @returns {{ job?: Job, going?: Job, held: Job[], why: string }} going: a job is at work, nothing else starts; held and why: the agents that are kept back
+ */
+function next(o) {
+  const runs = o.runs || ((j) => alive(j.head.pid));
+  const busy = o.jobs.filter((j) => !j.error && j.head.status === 'идёт' && runs(j));
+  const going = busy.find((j) => !o.waits || !o.waits(j));
+  if (going) return { going, held: [], why: '' };
+  const inQueue = o.jobs.filter((j) => !j.error && j.head.status === 'в очереди' && o.mine(j));
+  const held = o.shut || busy.length ? inQueue.filter((j) => j.head.kind === 'агент') : [];
+  return { job: inQueue.find((j) => !held.includes(j)), held, why: held.length ? o.shut || `идёт ${busy[0].id}` : '' };
+}
+
+/**
+ * The "Use up the remainder" decision for now. A pure function: the clock, the journal, the flag and the jobs are inputs.
+ * mine, runs, waits, shut and held are those of next().
+ * @param {{ nearest: any, jobs: Job[], mine: (j: Job) => boolean, runs?: (j: Job) => boolean, waits?: (j: Job) => boolean, shut?: string, days?: number, reserve?: number, flag?: boolean }} o
+ * @returns {{ act: 'run' | 'wait' | 'idle' | 'done', reason: string, job?: Job, low?: boolean, held?: Job[] }}
  *   run means start job; wait means a job is running or the load flag is set; idle means not the time (outside the window, no grants); done means "Use up" finished (low means the remainder reached the reserve)
  */
 function plan(o) {
   const days = Number.isFinite(o.days) ? Number(o.days) : TOPUP_DAYS;
   const reserve = Number.isFinite(o.reserve) ? Number(o.reserve) : TOPUP_RESERVE;
-  const isAlive = o.alive || alive;
   const n = o.nearest;
   if (!n) return { act: 'idle', reason: 'начислений нет или все сгорели' };
   if (n.days > days) return { act: 'idle', reason: `до ${n.expires} ещё ${n.days} дн., «Добрать» — в последние ${days}` };
   if (n.left <= reserve) return { act: 'done', low: true, reason: `остаток $${n.left} дошёл до запаса $${reserve}` };
-  const going = o.jobs.find((j) => !j.error && j.head.status === 'идёт' && isAlive(j.head.pid));
+  const { job, going, held, why } = next(o);
   if (going) return { act: 'wait', reason: `идёт ${going.id}` };
   if (o.flag) return { act: 'wait', reason: `флаг нагрузки ${LOAD_FLAG} — пауза` };
+  if (!job && held.length) return { act: 'wait', reason: why, held };
   const inQueue = o.jobs.filter((j) => !j.error && j.head.status === 'в очереди');
-  const job = inQueue.find(o.mine);
   if (!job) return { act: 'done', reason: inQueue.length ? `ждут вашего нажатия «Запустить»: ${inQueue.map((j) => j.id).join(', ')}; остаток $${n.left}` : `очередь пуста, остаток $${n.left}` };
-  return { act: 'run', job, reason: `остаток $${n.left} выше запаса $${reserve}, до ${n.expires} ${n.days} дн.` };
+  return { act: 'run', job, held, reason: `остаток $${n.left} выше запаса $${reserve}, до ${n.expires} ${n.days} дн.` };
 }
 
 /** The load flag in the project root. @param {string} dir */
@@ -1209,11 +1477,7 @@ const loadFlag = (dir) => fs.existsSync(path.join(dir, LOAD_FLAG));
 
 /** Write the grants. @param {string} dataDir @param {{ amount: number, expires: string, from?: string }[]} gs */
 function saveGrants(dataDir, gs) {
-  const d = path.join(dataDir, 'credits');
-  fs.mkdirSync(d, { recursive: true });
-  const f = path.join(d, 'grants.json');
-  fs.writeFileSync(`${f}.tmp`, `${JSON.stringify(gs.map((g) => ({ amount: g.amount, expires: g.expires, ...(g.from ? { from: g.from } : {}) })), null, 2)}\n`);
-  fs.renameSync(`${f}.tmp`, f);
+  origin.replace(path.join(dataDir, 'credits', 'grants.json'), gs.map((g) => ({ amount: g.amount, expires: g.expires, ...(g.from ? { from: g.from } : {}) })));
 }
 
 /** The next grant the program proposes: the same amount, both dates a month after the last one. @param {string} dataDir @param {number} [now] */
@@ -1236,7 +1500,7 @@ function addGrant(dataDir, g, now = Date.now()) {
   const expires = date(g.expires, 'дата, когда сгорает,');
   const from = g.from ? date(g.from, 'дата начисления') : ymd(now);
   if (from > expires) throw new Error(`начисление ${from} позже, чем сгорает ${expires}`);
-  const gs = grants(dataDir);
+  const gs = grants(dataDir, true);
   if (gs.some((x) => x.expires === expires && (x.from || '') === from)) throw new Error(`начисление ${from} → ${expires} уже есть`);
   gs.push({ amount, expires, from });
   gs.sort((a, b) => a.expires.localeCompare(b.expires));
@@ -1246,7 +1510,7 @@ function addGrant(dataDir, g, now = Date.now()) {
 
 /** Remove a grant by its expiry date. @param {string} dataDir @param {string} expires */
 function removeGrant(dataDir, expires) {
-  const gs = grants(dataDir);
+  const gs = grants(dataDir, true);
   const left = gs.filter((x) => x.expires !== expires);
   if (left.length === gs.length) throw new Error(`начисления, которое сгорает ${expires}, нет`);
   saveGrants(dataDir, left);
@@ -1314,15 +1578,18 @@ function spawnRunner(dir, cmd, id) {
  * and the "running" header with its pid, like the bridge's "Rework" button. runner is a substitute for probes. @param {string} dir @param {string} id
  * opt.left and opt.dataDir (t1842) work as for redoAdd: the run ceiling is the remainder after closing an interrupted block.
  * @param {string} text @param {{ budget?: number, left?: boolean, dataDir?: string, why?: string, runner?: (dir: string, cmd: string, id: string) => number }} [opt]
+ * Throws in a folder that is not trusted (isUntrusted), before the remarks are written.
  * @returns {{ n: number, pid: number, budget: number }}
  */
 function redoStart(dir, id, text, opt = {}) {
+  const no = runTrust().refusedNow(dir);
+  if (no) throw no;
   const r = redoAdd(dir, id, text, { budget: opt.budget, left: opt.left, dataDir: opt.dataDir });
   const j = get(dir, id);
   const pid = (opt.runner || spawnRunner)(dir, 'redo', j.id);
   if (!pid) return { n: r.n, pid: 0, budget: r.budget };
   patch(j.file, { status: 'идёт', pid: String(pid), pid_at: String(Date.now()), result: '', closed: '' });
-  try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `\n${stamp()} ${opt.why || 'доработка'}: доработка в прежней копии ${j.head.copy}, тот же разговор (процесс ${pid})\n`); } catch { /* the journal is secondary */ }
+  try { own.append(dir, path.join(DIR, `${j.id}.log`), `\n${stamp()} ${opt.why || 'доработка'}: доработка в прежней копии ${j.head.copy}, тот же разговор (процесс ${pid})\n`); } catch { /* the journal is secondary */ }
   return { n: r.n, pid, budget: r.budget };
 }
 
@@ -1337,7 +1604,9 @@ function killTree(pid) {
   }
   const { execFile } = require('child_process');
   return new Promise((resolve) => {
-    try { execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(pid)], { windowsHide: true, timeout: 15000 }, () => resolve()); } catch { resolve(); }
+    // By its full path: `kermach credits` works in the folder of the project, and Windows looks for a short name there first.
+    const taskkill = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+    try { execFile(taskkill, ['/T', '/F', '/PID', String(pid)], { windowsHide: true, timeout: 15000 }, () => resolve()); } catch { resolve(); }
   });
 }
 
@@ -1525,7 +1794,7 @@ function make(ctx) {
     if (!pid || j.head.kind !== 'агент') return pid || 0;
     patch(j.file, { status: 'идёт', pid: String(pid), pid_at: String(Date.now()), result: '', closed: '' });
     const prep = cmd === 'redo' ? `доработка в прежней копии ${j.head.copy}, тот же разговор` : again ? `запускаю в прежней копии ${j.head.copy}` : 'готовлю копию проекта — у большого проекта до минуты';
-    try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `\n${stamp()} ${why}: ${prep} (процесс ${pid})\n`); } catch { /* the journal is secondary */ }
+    try { own.append(dir, path.join(DIR, `${j.id}.log`), `\n${stamp()} ${why}: ${prep} (процесс ${pid})\n`); } catch { /* the journal is secondary */ }
     return pid;
   };
   /**
@@ -1537,13 +1806,25 @@ function make(ctx) {
   const redoAgain = (j, why, own) => {
     const b = redoBlocks(j.body);
     const last = b[b.length - 1];
+    const cut = j.head.status === 'идёт' && !alive(j.head.pid);
+    // The agent has ended, and its work is not checked: the same run goes on with the check, or says why it cannot.
+    const turn = origin.unchecked(dir, dataDir, j);
+    if (turn && !turn.redo && !turn.told) return null;
+    if (turn && last && !last.done && turn.redo === last.n) return { n: last.n, budget: last.budget, redo: true, pid: start(j, `${why} — проверка доработки ${last.n}`, 'redo') };
     if (!last || last.ok || !last.text || j.head.kind !== 'агент' || !own || !j.head.session) return null;
-    if (j.head.status === 'идёт' && !alive(j.head.pid)) {
+    if (cut) {
       redoAbort(j, 'не прошло: раннер доработки упал, итога нет', dataDir);
       patch(j.file, { status: 'не прошло', result: 'не прошло: раннер доработки упал, итога нет', pid: '', pid_at: '', closed: stamp() });
     }
     const r = redoAdd(dir, j.id, last.text, { left: true, dataDir });
     return { n: r.n, budget: r.budget, redo: true, pid: start(get(dir, j.id), `${why} — повтор доработки ${last.n}`, 'redo') };
+  };
+  /** A stopped rework is closed; the one whose agent has ended stays open for its check. @param {string} id @param {string} result */
+  const endRedo = (id, result) => {
+    const j = get(dir, id);
+    const turn = origin.unchecked(dir, dataDir, j);
+    const last = redoPending(j);
+    if (!turn || !last || turn.redo !== last.n) redoAbort(j, result, dataDir);
   };
   /** The folder of the job is the same as when git was asked about it. @param {Job} j @param {Job} was */
   const sameCopy = (j, was) => {
@@ -1552,9 +1833,17 @@ function make(ctx) {
   /** @param {Job} j an agent job may run again in its copy; git gave no answer: an error */
   const inCopy = async (j) => {
     const at = j.head.kind === 'агент' ? await folder.find(dir, j.id, j.head.copy, j.head.branch) : null;
-    if (at && at.is === 'unknown') throw new Error(folder.refusal(j.id, j.head.copy, at));
+    if (at && at.is === 'unknown') throw failed(folder.refusal(j.id, j.head.copy, at), at);
     return !!at && at.is === 'own';
   };
+  /** The job may start by itself. @param {Job} j */
+  const mine = (j) => origin.queued(dir, dataDir, j);
+  /** A running job waits for the answer about the folder. @param {Job} j */
+  const waits = (j) => !!origin.waitsFor(dir, dataDir, j);
+  /** @param {Job} j */
+  const queuedAgent = (j) => !j.error && j.head.status === 'в очереди' && j.head.kind === 'агент' && mine(j);
+  /** The agents of "Use up the remainder" wait until the folder is trusted. */
+  let shut = false;
   /** A "Use up the remainder" step: the plan() decision and, if it is time, a launch of one job. If the remainder reached the reserve, a notification, even without "Use up". */
   const topupTick = () => {
     const st = settings(dir, dataDir);
@@ -1562,9 +1851,18 @@ function make(ctx) {
     const n = b.nearest;
     if (n && n.left <= st.reserve) tell(n.expires, 'low', `Кредиты: остаток $${n.left} дошёл до запаса $${st.reserve} (начисление до ${n.expires})`);
     if (!st.topup) return { act: 'off', reason: '«Добрать остаток» выключен', nearest: n };
-    const p = plan({ nearest: n, jobs: read(dir), mine: (j) => origin.queued(dir, dataDir, j), days: st.days, reserve: st.reserve, flag: loadFlag(dir) });
+    const jobs = read(dir);
+    const no = jobs.some(queuedAgent) ? runTrust().refusedNow(dir) : null;
+    const p = plan({ nearest: n, jobs, mine, waits, shut: no ? no.message : '', days: st.days, reserve: st.reserve, flag: loadFlag(dir) });
     /** @type {any} */
     const out = { act: p.act, reason: p.reason, nearest: n };
+    const held = !!no && !!p.held && p.held.length > 0;
+    if (no && held) {
+      // Said once. The server of a network folder is asked for the next step.
+      if (!shut) say(`«Добрать остаток» ждёт: ${no.message}`);
+      void runTrust().refused(dir);
+    }
+    shut = held;
     if (p.act === 'run' && p.job) {
       // The "running" header at once: a next tick before the runner writes it itself will not start a second job.
       const pid = start(p.job, '«Добрать остаток»');
@@ -1593,6 +1891,11 @@ function make(ctx) {
   const batchTimer = dir && batchMs > 0 ? setInterval(autoTick, batchMs) : null;
   if (batchTimer && batchTimer.unref) batchTimer.unref();
   if (dir && batchMs >= 0) autoTick();
+  /** For the window: what a running job waits for, if it does (origin.waiting). @param {Job} j */
+  const trustWait = (j) => {
+    const what = !j.error && alive(j.head.pid) ? origin.waitsFor(dir, dataDir, j) : '';
+    return what ? { trustWait: what } : {};
+  };
   /** @type {Record<string, (...a: any[]) => any>} */
   const cmds = {
     async list() {
@@ -1602,13 +1905,17 @@ function make(ctx) {
       let packs = [];
       try { packs = batch.view(dir, dataDir, now()); } catch (e) { say(`пачки: ${e instanceof Error ? e.message : e}`); }
       const was = former(dir, dataDir);
-      return { jobs: read(dir).map((j) => ({ ...view(j, !j.error && origin.known(dir, dataDir, j)), ...(!j.error && j.head.status === 'в очереди' && !origin.queued(dir, dataDir, j) ? { waits: true } : {}) })), spent, grants: grants(dataDir), balance: balanceNow(dataDir, now()), settings: settings(dir, dataDir), now: now(), packs, ...(was.length ? { former: was } : {}) };
+      return { jobs: read(dir).map((j) => ({ ...view(j, !j.error && origin.known(dir, dataDir, j)), ...(!j.error && j.head.status === 'в очереди' && !origin.queued(dir, dataDir, j) ? { waits: true } : {}), ...trustWait(j) })), spent, grants: grants(dataDir), balance: balanceNow(dataDir, now()), settings: settings(dir, dataDir), now: now(), packs, ...(was.length ? { former: was } : {}), ...(await runTrust().refused(dir) ? { untrusted: true } : {}) };
     },
     /** The whole queue one job at a time from top to bottom, as a separate process kermach credits run (without an id). */
     async runQueue() {
+      const jobs = read(dir);
+      // A "request" starts no agent: it waits neither for the answer about the folder nor for a job that waits for it.
+      const request = jobs.some((j) => !j.error && j.head.status === 'в очереди' && j.head.kind !== 'агент' && mine(j));
+      if (!request && jobs.some(queuedAgent)) await runTrust().need(dir);
       // The pid comparison in the background (t2045); if the headers changed while we waited for the shell, compare again.
       /** @param {Job[]} js */
-      const heads = (js) => js.filter((j) => !j.error && j.head.status === 'идёт' && alive(j.head.pid));
+      const heads = (js) => js.filter((j) => !j.error && j.head.status === 'идёт' && alive(j.head.pid) && !(request && waits(j)));
       for (let n = 0; n < 5; n++) {
         const going = heads(read(dir));
         for (const j of going) { const why = await busyAsync(j.id, j.head); if (why) throw new Error(why); }
@@ -1649,6 +1956,7 @@ function make(ctx) {
     /** "Run" and "Run again"; after a failed or crashed rework, its repeat (t1842). @param {string} id */
     async run(id) {
       const j0 = get(dir, ref(id));
+      await needTrust(dir, j0);
       const own = await inCopy(j0);
       const j = await idleJob(dir, j0.id);
       sameCopy(j, j0);
@@ -1663,6 +1971,7 @@ function make(ctx) {
      */
     async redo(id, text) {
       const j0 = get(dir, ref(id));
+      await needTrust(dir, j0);
       if (j0.head.kind === 'агент') await ownCopy(dir, j0);
       const j = get(dir, j0.id);
       sameCopy(j, j0);
@@ -1675,14 +1984,14 @@ function make(ctx) {
     async retry(id) {
       const j0 = get(dir, ref(id));
       if (!list(j0.head.need, ';').length) throw new Error(`${j0.id}: разрешение не требовалось`);
+      await needTrust(dir, j0);
       const own = await inCopy(j0);
       // The comparison in the background (t2045); the header was re-read after it, and need is taken from there.
       const j = await idleJob(dir, j0.id);
       sameCopy(j, j0);
       const need = list(j.head.need, ';');
       if (!need.length) throw new Error(`${j.id}: разрешение не требовалось`);
-      const allow = [...new Set([...list(j.head.allow, ';'), ...need])];
-      patch(j.file, { allow: `[${allowLine(allow)}]`, need: '' });
+      patch(j.file, (h) => ({ allow: `[${allowLine([...new Set([...list(h.allow, ';'), ...need])])}]`, need: '' }));
       origin.renew(dir, dataDir, get(dir, j.id));
       // t1842: if a rework failed, the repeat continues it: the same conversation, the same remarks, the rest of the ceiling.
       const again = redoAgain(get(dir, j.id), 'нажато «Разрешить и повторить»', own);
@@ -1704,24 +2013,24 @@ function make(ctx) {
       if (!(k.status === 'идёт' && alive(k.pid))) throw new Error(`${j.id} не идёт`);
       if (!sameHead(j.head, k)) throw new Error(`${j.id} запущено заново, пока я сверял процесс, — нажмите «Стоп» ещё раз`);
       if (st !== 'yes') {
-        redoAbort(get(dir, j.id), 'не прошло: раннер не опознан — снято человеком', dataDir);
+        endRedo(j.id, 'не прошло: раннер не опознан — снято человеком');
         patch(j.file, { status: 'не прошло', result: `не прошло: процесс ${pid} не опознан как раннер задания (номер мог достаться другой программе) — не гасил`, pid: '', pid_at: '', closed: stamp() });
-        try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `${stamp()} «Стоп»: процесс ${pid} не опознан как раннер (время запуска не совпало) — не гасил, задание снято\n`); } catch { /* the journal is secondary */ }
+        try { own.append(dir, path.join(DIR, `${j.id}.log`), `${stamp()} «Стоп»: процесс ${pid} не опознан как раннер (время запуска не совпало) — не гасил, задание снято\n`); } catch { /* the journal is secondary */ }
         return { stopped: 0, unknown: pid };
       }
       await killTree(pid);
       // While taskkill ran, the main thread was free (t2045): the runner could have written its result, and we do not overwrite it.
       if (!sameHead(k, get(dir, j.id).head)) return { stopped: pid };
       // t1842: for an interrupted rework, the result and price go into the block while the header still has pid_at; otherwise the spent amount would not enter the rest of the ceiling.
-      redoAbort(get(dir, j.id), 'не прошло: остановлено человеком', dataDir);
+      endRedo(j.id, 'не прошло: остановлено человеком');
       patch(j.file, { status: 'не прошло', result: 'не прошло: остановлено человеком', pid: '', pid_at: '', closed: stamp() });
-      try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `${stamp()} остановлено человеком (процесс ${pid})\n`); } catch { /* the journal is secondary */ }
+      try { own.append(dir, path.join(DIR, `${j.id}.log`), `${stamp()} остановлено человеком (процесс ${pid})\n`); } catch { /* the journal is secondary */ }
       return { stopped: pid };
     },
     /** @param {string} id */
-    accept: (id) => accept(dir, ref(id)),
+    accept: (id) => accept(dir, ref(id), dataDir),
     /** @param {string} id */
-    reject: (id) => reject(dir, ref(id)),
+    reject: (id) => reject(dir, ref(id), dataDir),
     /** @param {string} id */
     diff: (id) => diff(dir, ref(id)),
     /** The job journal and answer. @param {string} id */
@@ -1781,5 +2090,5 @@ function make(ctx) {
 
 // The storage is properties of the factory: cli.js and request.js take them as before (require('./main').read and so on).
 module.exports = Object.assign(make, { DIR, KINDS, EFFORTS, STATUS, MODEL, EDITABLE, root, read, scan, scanMemo, add, get, done, edit, guessKind, list, parse,
-  cmdAllowed, splitCmd, alive, sameProc, procState, procStateAsync, busyAsync, running, selfStart, run, accept, reject, retry, diff, ownCopy, redoAdd, redoBlocks, redoBlocked, redoStart, redoLeft, redoAbort, REDO_MIN, journalRows, patchHead: patch, stamp, settings, saveSettings, grants,
+  needTrust, runTrust, next, cmdAllowed, splitCmd, alive, sameProc, procState, procStateAsync, busyAsync, running, selfStart, run, accept, reject, retry, diff, ownCopy, redoAdd, redoBlocks, redoBlocked, redoStart, redoLeft, redoAbort, REDO_MIN, journalRows, patchHead: patch, stamp, settings, saveSettings, grants,
   journal, balance, balanceNow, plan, loadFlag, addGrant, removeGrant, suggestGrant, plusMonth, LOAD_FLAG, TOPUP_DAYS, TOPUP_RESERVE, recipes, packInput, readOut });

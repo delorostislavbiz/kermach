@@ -23,6 +23,9 @@
   const SUM = /** @type {Record<string, (n: number) => string>} */ ({ wait: (n) => t('sum.wait', 'Ждут вас: {n}', { n }), work: (n) => t('sum.work', 'Работает: {n}', { n }), done: (n) => t('sum.done', 'Закончил: {n}', { n }), quiet: (n) => t('sum.quiet', 'Тихо: {n}', { n }) });
   /** A tab state maps to a dot color (a class). */
   const DOT = /** @type {Record<string, string>} */ ({ waiting: 'wait', error: 'err', working: 'work', done: 'done' });
+  /** The sign of a state (ui-kermach.css, .k-sign): its class is that of the lane, its colour comes from the class around it. */
+  const SIGN = /** @type {Record<string, string>} */ ({ wait: 'needs', err: 'stopped', work: 'working' });
+  const dotOf = (/** @type {string} */ c) => `<i class="k-sign dot" data-k="${SIGN[c] || 'ready'}"></i>`;
   const STATES = /** @type {Record<string, () => string>} */ ({ working: () => t('st.working', 'работает'), waiting: () => t('st.waiting', 'ждёт'), done: () => t('st.done', 'закончил'), error: () => t('st.error', 'ошибка'), exited: () => t('st.exited', 'завершён') });
   const LANE_ST = /** @type {Record<string, () => string>} */ ({ wait: () => t('lst.wait', 'ждёт'), work: () => t('lst.work', 'работает'), done: () => t('lst.done', 'закончил'), quiet: () => t('lst.quiet', 'тихо') });
 
@@ -65,10 +68,10 @@
     const out = [];
     const st = n.since ? ` <span class="t">· ${esc(lasts(n.since))}</span>` : '';
     // t2160: a project icon (visible only in the new look, N4) and "window open" instead of "working" when a single open window holds the lane (.lo, section g 8).
-    const pic = w.Icons ? `<span class="pic">${w.Icons.svg(n.icon || 'folder', '#FFFFFF', 12, 2)}</span>` : '';
-    out.push(`<div class="head">${pic}<span class="nm">${esc(n.name)}</span><span class="state ${esc(n.lane)}"><span class="dot"></span><span class="lw">${esc(LANE_ST[n.lane] ? LANE_ST[n.lane]() : n.lane)}</span><span class="lo">${esc(t('lst.open', 'окно открыто'))}</span>${st}</span></div>`);
-    if (!n.ok) out.push(`<div class="row k nodir">${esc(t('noDir', 'папка не отвечает'))}</div>`);
-    if (n.perm) out.push(`<div class="ask perm"><span class="k">${esc(t('perm', 'Просит разрешения:'))}</span> ${esc(n.perm.tool)}${n.perm.what ? ` · <code>${esc(n.perm.what)}</code>` : ''}</div>`);
+    const pic = w.Icons ? `<span class="pic ptile">${w.Icons.svg(n.icon || 'folder', '#FFFFFF', 12, 2)}</span>` : '';
+    out.push(`<div class="head">${pic}<span class="nm">${esc(n.name)}</span><span class="state ${esc(n.lane)}">${dotOf(n.lane)}<span class="lw">${esc(LANE_ST[n.lane] ? LANE_ST[n.lane]() : n.lane)}</span><span class="lo">${esc(t('lst.open', 'окно открыто'))}</span>${st}</span></div>`);
+    if (!n.ok) out.push(`<div class="row k nodir"><i class="k-sign" data-k="stopped"></i>${esc(t('noDir', 'папка не отвечает'))}</div>`);
+    if (n.perm) out.push(`<div class="ask perm"><i class="k-sign" data-k="needs"></i><span><span class="k">${esc(t('perm', 'Просит разрешения:'))}</span> ${esc(n.perm.tool)}${n.perm.what ? ` · <code>${esc(n.perm.what)}</code>` : ''}</span></div>`);
     else if (n.ask) out.push(`<div class="ask"><span class="k">${esc(t('ask', 'Задал вопрос'))}</span>${n.question ? ` <q>${esc(n.question)}</q>` : ''}</div>`);
     // t1507: what is going on in the Roadmap: a card waits for an answer (a question) or cards are in progress.
     if (n.road && n.road.asking.length) {
@@ -90,7 +93,7 @@
       out.push(`<div class="prog"><span class="ph">${n.phase ? esc(n.phase.text) : esc(t('pct', 'Готово:'))}</span>`
         + (n.pct ? `<span class="track"><i style="width:${pct}%"></i></span><b title="${n.pct.done}/${n.pct.total} · ${esc(srcName(n.pct.src))}">${pct}%</b> <span class="src">${n.pct.done}/${n.pct.total} · ${esc(srcName(n.pct.src))}</span>` : src(n.phase.src)) + '</div>');
     }
-    const ag = n.agents.map((/** @type {any} */ a) => `<span class="ag ${DOT[a.state] || 'quiet'}" tabindex="0" data-sid="${esc(a.sid)}" title="${esc(a.title)}"><span class="dot"></span>${esc(kindName(a.kind))} <span class="s">${esc(a.state ? (STATES[a.state] ? STATES[a.state]() : a.state) : t('st.idle', 'тихо'))}</span></span>`);
+    const ag = n.agents.map((/** @type {any} */ a) => `<span class="ag ${DOT[a.state] || 'quiet'}" tabindex="0" data-sid="${esc(a.sid)}" title="${esc(a.title)}">${dotOf(DOT[a.state] || 'quiet')}${esc(kindName(a.kind))} <span class="s">${esc(a.state ? (STATES[a.state] ? STATES[a.state]() : a.state) : t('st.idle', 'тихо'))}</span></span>`);
     if (n.bg) ag.push(`<span class="ag quiet bg"><span class="s">${esc(t('bgMore', '+{n} в фоне', { n: n.bg }))}</span></span>`);
     if (ag.length) out.push(`<div class="agents">${ag.join('')}</div>`);
     else if (n.open) out.push(`<div class="agents none">${esc(t('agentsNone', 'агентов нет'))}</div>`);
@@ -100,7 +103,7 @@
 
   /** The left lane column (t2160, question 2A): "All pinned" and four lanes with counts; a click scrolls, like the count row (data-go). */
   function navOf() {
-    const item = (/** @type {string} */ go, /** @type {string} */ name, /** @type {number} */ n, dot = true) => `<div class="ln ${go}${n ? '' : ' zero'}" tabindex="0" data-go="${go}">${dot ? '<span class="dot"></span>' : ''}<span class="nm2">${esc(name)}</span><span class="cn">${n}</span></div>`;
+    const item = (/** @type {string} */ go, /** @type {string} */ name, /** @type {number} */ n, dot = true) => `<div class="ln ${go}${n ? '' : ' zero'}" tabindex="0" data-go="${go}">${dot ? dotOf(go) : ''}<span class="nm2">${esc(name)}</span><span class="cn">${n}</span></div>`;
     const count = (/** @type {string} */ lane) => nodes.filter((n) => n.lane === lane).length;
     const NAV = /** @type {Record<string, () => string>} */ ({ wait: () => laneName('wait'), work: () => laneName('work'), done: () => t('nav.done', 'Закончил, не смотрел'), quiet: () => laneName('quiet') });
     $('lnav').innerHTML = item('all', t('nav.all', 'Все закреплённые'), nodes.length, false) + '<div class="sep"></div>' + LANES.map((l) => item(l, NAV[l](), count(l))).join('');
@@ -109,14 +112,14 @@
     $('upd').textContent = at ? t('upd', 'обновлено {hm}', { hm: hm(at) }) : '';
     const link = $('link');
     link.hidden = linked;
-    link.textContent = linked ? '' : t('noLink', 'нет связи с демоном — агентов не видно');
+    /** @type {HTMLElement} */ (link.lastElementChild).textContent = linked ? '' : t('noLink', 'нет связи с демоном — агентов не видно');
   }
 
   /** A refusal badge above the lanes (N9): the reason from the main process; it goes away at the next action. @param {string} [msg] */
   function notice(msg) {
     const el = $('notice');
     el.hidden = !msg;
-    el.textContent = msg || '';
+    /** @type {HTMLElement} */ (el.lastElementChild).textContent = msg || '';
   }
 
   function render() {
@@ -136,13 +139,13 @@
       const chip = document.createElement('span');
       chip.className = `chip ${lane}`;
       chip.dataset.go = lane;
-      chip.innerHTML = `<span class="dot"></span>${esc(SUM[lane] ? SUM[lane](list.length) : `${lane}: ${list.length}`)}`;
+      chip.innerHTML = `${esc(SUM[lane] ? SUM[lane](list.length) : `${lane}: ${list.length}`)}`;
       sum.appendChild(chip);
       const sec = document.createElement('section');
       sec.id = `band-${lane}`;
       sec.className = `${lane}${shut.has(lane) ? ' shut' : ''}`;
       sec.dataset.lane = lane;
-      sec.innerHTML = `<h2 tabindex="0"><span class="tw">▼</span><span class="dot"></span>${esc(laneName(lane))} <span class="n">${list.length}</span></h2>`;
+      sec.innerHTML = `<h2 class="k-head" tabindex="0"><i class="k-sign tw" data-k="down"></i><span>${esc(laneName(lane))}, <span class="n">${list.length}</span></span></h2>`;
       const grid = document.createElement('div');
       grid.className = 'grid';
       for (const n of list) {
@@ -150,7 +153,7 @@
         el.className = 'card';
         el.tabIndex = 0;
         el.dataset.id = n.id;
-        // t2160: attention is a left stripe in the new look (waiting or error); the "Working" lane is held only by an open window, shown as "window open".
+        // t2160: attention is the colour of the whole border (waiting or error); the "Working" lane is held only by an open window, shown as "window open".
         if (n.lane === 'wait') el.dataset.att = n.agents.some((/** @type {any} */ a) => a.state === 'error') ? 'err' : 'wait';
         if (n.open && n.lane === 'work' && !n.agents.some((/** @type {any} */ a) => a.state === 'working')) el.dataset.open = '1';
         el.style.setProperty('--p', n.color || 'var(--accent)');

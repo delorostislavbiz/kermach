@@ -12,6 +12,11 @@ import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 const guard = require('./guard.cjs');
+const own = path.join(os.tmpdir(), `kermach-code-command-${process.pid}`);
+// Named before the module is loaded. Both ways read the answers of the person about the folders in this one data folder.
+export const DATA = path.join(own, 'data');
+process.env.KERMACH_PIPE = guard.mintPipe('test');
+process.env.KERMACH_DATA = DATA;
 const cli = require('../plugins/roadmap/codemap/cli.js');
 
 /** The built command. */
@@ -34,10 +39,9 @@ function clean(vars: Vars): Record<string, string | undefined> {
 
 /** The environment of the command in a process of its own. */
 export function commandEnv(vars: Vars = {}) {
-  const own = path.join(os.tmpdir(), `kermach-code-command-${process.pid}`);
   return guard.childOptions({
     KERMACH_PIPE: guard.mintPipe('test'),
-    KERMACH_DATA: path.join(own, 'data'),
+    KERMACH_DATA: DATA,
     ...clean({ APPDATA: path.join(own, 'appdata'), ...vars }),
   });
 }

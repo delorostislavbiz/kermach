@@ -12,18 +12,7 @@ const read = (f: string) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 /** How many lines of a file still have capitals of a style sheet, and how many a character for a mark. */
 const LEFT: Readonly<Record<string, readonly [capitals: number, marks: number]>> = {
-  'plugins/automations/page.js': [0, 8],
-  'plugins/automations/window.html': [4, 0],
-  'plugins/dashboard/window.html': [1, 2],
-  'plugins/git/window.js': [1, 1],
-  'plugins/history/window.js': [1, 3],
   'plugins/markdown/window.js': [0, 1],
-  'plugins/prompts/window.js': [1, 0],
-  'plugins/roadmap/board-view.js': [2, 3],
-  'plugins/roadmap/check-form.js': [0, 16],
-  'plugins/roadmap/window.js': [2, 20],
-  'plugins/tasks/page.js': [0, 4],
-  'plugins/tasks/window.html': [3, 1],
 };
 
 /** The files that a window of a plugin loads or that write its markup. */
@@ -55,6 +44,23 @@ describe('the look of 1.5.2 in the windows of the plugins', () => {
       }).filter(([, [capitals, marks]]) => capitals + marks > 0),
     );
     expect(found).toEqual(LEFT);
+  });
+
+  it('the words of a red note of Roadmap have the colour of the text, and the sign before them is red', () => {
+    const code = ['plugins/roadmap/window.js', 'plugins/roadmap/board-view.js'].map(read).join('\n');
+    // Red on its own ground is 4.35 in Termius Dark and 3.88 in Dark, and a text needs 4.5.
+    const rules = [...code.matchAll(/(?:\.note|\.ncnote\))\.bad \{ color: ([^;]+);/g)].map((m) => m[1]);
+    expect(rules).toEqual(['var(--text)', 'var(--text)']);
+    const notes = code.split('\n').filter((l) => /class="(?:note|cnote|ncnote)\b[^"]*(?:\bbad\b|\.kind\})/.test(l));
+    expect(notes.length).toBeGreaterThan(14);
+    expect(notes.filter((l) => !l.includes("sign('stopped')")).map((l) => l.trim())).toEqual([]);
+  });
+
+  it('no words of Roadmap are red, only the signs', () => {
+    const code = ['window.js', 'board-view.js', 'check-form.js'].map((f) => read(`plugins/roadmap/${f}`)).join('\n');
+    // Red words on the side panel are 4.26 in Dark, and a text needs 4.5. The one rule left is the sign of the button "stop".
+    const red = code.split('\n').filter((l) => /[{;\s]color: var\(--(?:rm-bad|rm-say-bad|danger)\b/.test(l));
+    expect(red.map((l) => l.trim())).toEqual(['#plugin-roadmap-panel .wave [data-k="stop"] { color: var(--rm-bad); }']);
   });
 
   it('the shared signs are the drawings of the new pages', () => {

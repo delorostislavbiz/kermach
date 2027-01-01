@@ -92,6 +92,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: { code?: number } = 
   const data = path.join(dir, 'data', 'plugins-data', 'roadmap');
   fs.mkdirSync(root, { recursive: true });
   fs.mkdirSync(data, { recursive: true });
+  fast.trust(project, path.join(dir, 'data'));
   fs.writeFileSync(path.join(project, 'check.cjs'), CHECK);
   fs.writeFileSync(path.join(dir, 'code'), String(o.code ?? 1));
   fs.writeFileSync(
@@ -220,6 +221,7 @@ function copyOf(p: Plugin, code: number) {
   git('add', '-A');
   git('commit', '-qm', 'one');
   git('worktree', 'add', '-q', '-b', BRANCH, copy);
+  fast.trust(copy, path.join(path.dirname(p.project), 'data'));
   const says = (n: number) =>
     fs.writeFileSync(path.join(copy, 'check.cjs'), `console.log('run in the copy'); process.exit(${n});\n`);
   says(code);
@@ -596,7 +598,10 @@ async function drawn(state: Record<string, unknown>) {
   await form.refresh();
   return { form, calls, html: box.innerHTML, hidden: box.hidden };
 }
-const said = (html: string) => /<div class="res (\w+)">([^<]*)<\/div>/.exec(html)?.slice(1) ?? [];
+/** A sign as its name: "[stopped] The check failed". */
+const signed = (html: string) =>
+  html.replace(/<i class="k-sign" data-k="(\w+)"><\/i>/g, '[$1]').replace(/<[^>]*>/g, '');
+const said = (html: string) => /<div class="res (\w+)">(.*?)<\/div>/.exec(html)?.slice(1).map(signed) ?? [];
 const OK = { st: 'ok', line: LINE, pattern: LINE, folder: '/work/shop' };
 const at = '2026-12-26 10:00';
 const result = (st: string, more: Record<string, unknown> = {}) => ({
@@ -609,9 +614,9 @@ describe('the box of the check in the card', () => {
   it('"did not start" and "failed" differ in the sign, the words and the tone', async () => {
     const failed = said((await drawn(result('failed'))).html);
     const unstarted = said((await drawn(result('start', { why: 'program' }))).html);
-    expect(failed).toEqual(['bad', '✕ Проверка не прошла, код 1.']);
+    expect(failed).toEqual(['bad', '[stopped] Проверка не прошла, код 1.']);
     expect(unstarted[0]).toBe('warn');
-    expect(unstarted[1]).toMatch(/^\(!\) Проверка не запустилась/);
+    expect(unstarted[1]).toMatch(/^\[warn\] Проверка не запустилась/);
   });
 
   it('shows the command, when it ran and the end of its output', async () => {
@@ -623,6 +628,7 @@ describe('the box of the check in the card', () => {
     const states = [
       { st: 'new', line: LINE, pattern: LINE, folder: '/work/shop' },
       { ...OK, going: 'run' },
+      { ...OK, going: 'trust' },
       result('passed', { code: 0 }),
       result('failed'),
       result('failed', { why: 'noFile' }),
@@ -643,10 +649,11 @@ describe('the box of the check in the card', () => {
     'asks for no consent while the check goes and only a file is not there (%s)',
     async (going) => {
       const s = { st: 'new', line: LINE, pattern: LINE, folder: '/work/shop', later: true, absent: 'test/new.cjs' };
-      expect((await drawn(s)).html).toContain('chkOk');
+      const before = (await drawn(s)).html;
+      for (const t of ['k-box pat', 'chkOk']) expect(before).toContain(t);
       const { html } = await drawn({ ...s, going });
-      expect(said(html)[1]).toMatch(/^◉ /);
-      for (const t of ['не запустит', 'class="pat"', 'chkOk']) expect(html).not.toContain(t);
+      expect(said(html)[1]).toMatch(going === 'run' ? /^\[working\] / : /^\[queue\] /);
+      for (const t of ['не запустит', 'k-box pat', 'chkOk']) expect(html).not.toContain(t);
       // A consent that was taken back meanwhile is asked for.
       expect((await drawn({ ...s, later: false, going })).html).toContain('chkOk');
     },
@@ -681,8 +688,30 @@ describe('the mark in the row', () => {
     const codes = ['ask', 'failed', 'timeout', 'start', 'passed', 'person', 'none'];
     expect(new Set(codes.map((c) => mark(c).text)).size).toBe(codes.length);
     expect([mark('failed').tone, mark('start').tone]).toEqual(['bad', 'warn']);
-    expect(mark('failed').text.split(' ')[0]).not.toBe(mark('start').text.split(' ')[0]);
+    expect([mark('failed').sign, mark('start').sign]).toEqual(['stopped', 'warn']);
     expect(mark('')).toBeNull();
+  });
+
+  it('every sign of a mark and of a state is drawn in the shared sheet', () => {
+    const { mark } = page().kermachCheckForm;
+    const css = fs.readFileSync(path.join(ROOT, 'renderer', 'ui-kermach.css'), 'utf8');
+    const states = [
+      ...fs.readFileSync(path.join(PLUGIN, 'window.js'), 'utf8').matchAll(/\bicon: '([^']*)', tone:/g),
+    ].map((m) => m[1]!);
+    expect(states.length).toBe(8);
+    const marks = ['press', 'ask', 'failed', 'timeout', 'start', 'passed'].map((c) => mark(c).sign);
+    for (const k of [...states, ...marks]) {
+      expect(css, k).toContain(`.k-sign[data-k="${k}"] { --k-sign: var(--k-${k}); }`);
+      expect(css, k).toContain(`--k-${k}: url(`);
+    }
+  });
+
+  // A card "on check" has the sign "check" above the field "check": taken for the field, it reads as an emptied one.
+  it('a sign is never taken for a field of the form with the same name', () => {
+    const src = fs.readFileSync(path.join(PLUGIN, 'window.js'), 'utf8');
+    const finders = src.split('\n').filter((l) => /querySelector(All)?\(`[^`]*\[data-k=/.test(l));
+    expect(finders).toHaveLength(1);
+    expect(finders[0]).toContain(']:not(.k-sign)`');
   });
 
   type Row = Record<string, unknown> & { id: string; status: string };
@@ -725,6 +754,7 @@ describe('the mark in the row', () => {
       when: none,
       crBadge: none,
       cardRow: none,
+      standText: (ids: string[]) => ({ text: '', rest: ids }),
       phDone: () => false,
       phStatus: (f: any) => f.status,
       phaseWord: String,
@@ -819,7 +849,7 @@ describe('the mark in the row', () => {
       w: page(),
       T,
       got: (o: any, k: string) => o[k],
-      RM_STATUS: { 'ждёт ответа': { icon: '?', tone: 'warn' }, готово: { icon: 'v', tone: 'ok' } },
+      RM_STATUS: { 'ждёт ответа': { icon: 'needs', tone: 'warn' }, готово: { icon: 'ready', tone: 'ok' } },
       shownWord: (c: any) => c.status,
       wItems: new Map(),
       crBadge: () => '',
@@ -828,10 +858,13 @@ describe('the mark in the row', () => {
       esc: String,
     });
     const meta = (c: Record<string, unknown>) =>
-      /<span class="meta([^"]*)"[^>]*>([^<]*)</.exec(row({ id: 't1', depends: [], ...c }, new Map()))!.slice(1);
+      /<span class="meta([^"]*)"[^>]*>(.*?)<\/span><\/div>/
+        .exec(row({ id: 't1', depends: [], ...c }, new Map()))!
+        .slice(1)
+        .map(signed);
 
     it('a done card says whether it was checked', () => {
-      expect(meta({ status: 'готово', chk: 'passed' })[1]).toContain('✓ проверена');
+      expect(meta({ status: 'готово', chk: 'passed' })[1]).toContain('[ready] проверена');
       expect(meta({ status: 'готово', chk: 'person' })[1]).toContain('без проверки');
       expect(meta({ status: 'готово' })[1]).not.toContain('провер');
     });

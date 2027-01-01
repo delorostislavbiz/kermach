@@ -156,8 +156,12 @@ const MENU = `(() => {
   };
 })()`;
 
-/** What the page has: its ids under #app, and the places of the parts of the frame. */
+/**
+ * What the page has: its ids under #app, and the places of the parts of the frame. Before `data-ready` the page is not drawn
+ * (renderer/next/src/mount.ts): there is nothing to read, and an error here would be one in the console of the page.
+ */
 const FRAME = `(() => {
+  if (!document.documentElement.hasAttribute('data-ready')) return { ready: false };
   const box = (id) => {
     const el = document.getElementById(id);
     if (!el) return null;
@@ -165,7 +169,7 @@ const FRAME = `(() => {
     return { w: Math.round(r.width), h: Math.round(r.height), display: getComputedStyle(el).display };
   };
   return {
-    ready: document.documentElement.hasAttribute('data-ready'),
+    ready: true,
     ui: document.documentElement.getAttribute('data-ui') || '',
     // What the plugins put in their places is theirs, on both pages: the places themselves are compared. So is the
     // drag strip of the Frame plugin, which it puts before #title on both pages.

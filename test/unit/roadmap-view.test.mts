@@ -1,6 +1,6 @@
 // The board in the window of the roadmap: each card stands in exactly one group, and a card that waits says what for.
 // The first part asks the function itself, the second the real main part of the plugin with files of a board.
-import { afterEach, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vite-plus/test';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,6 +8,12 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const { trustFolders } = require('../trusted.cjs');
+/** The data folder of the program, named before its files are loaded: the answers about the folders lie there. */
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-view-data-'));
+process.env.KERMACH_DATA = DATA;
+process.env.KERMACH_PIPE = require('../guard.cjs').mintPipe('test');
+afterAll(() => fs.rmSync(DATA, { recursive: true, force: true, maxRetries: 5 }));
 
 const NAMES = ['wait', 'work', 'ready', 'blocked', 'done'] as const;
 type Name = (typeof NAMES)[number];
@@ -88,7 +94,7 @@ describe('the groups of a phase', () => {
     const items: any[] = [];
     let n = 0;
     const deps = [[], ['t9001'], ['t9002'], ['t9003'], ['t404']];
-    const places = ['', 'slot', 'wait', 'file', 'load', 'run', 'closed', 'fail', 'done'];
+    const places = ['', 'slot', 'wait', 'file', 'load', 'trust', 'run', 'closed', 'fail', 'done'];
     for (const status of STATUSES)
       for (const depends of deps)
         for (const human of ['без человека', 'нужен человек'])
@@ -177,6 +183,7 @@ describe('the groups of a phase', () => {
   it.each([
     ['slot', 'blocked', 'slot'],
     ['load', 'blocked', 'load'],
+    ['trust', 'blocked', 'trust'],
     ['file', 'blocked', 'file'],
     ['fail', 'ready', 'fail'],
   ])('a card of a wave that is %s', (st, group, why) => {
@@ -367,6 +374,7 @@ function plugin(
   fs.mkdirSync(root, { recursive: true });
   fs.mkdirSync(data);
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(root, name), text);
+  trustFolders(DATA, project);
   const key = require('../../plugins/roadmap/project-key.js').keyOf(project);
   let bag: any = { maxRuns: 1, ...saved(key) };
   const tabs: any[] = [];

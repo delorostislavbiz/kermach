@@ -1,6 +1,7 @@
-// kermach-transcript: what every call of git says first (divergence D-105). An entry of divergences.json
+// kermach-transcript: what every call of git says first (divergences D-105 and D-106). An entry of divergences.json
 //   { "id": "D-0xx", "session", "gitFirst": ["-c", "core.fsmonitor=false"] }
-// puts these arguments before the ones of each call of git in the baseline of that session, the launch thread's calls too. Then
+// puts these arguments before the ones of each call of git in the baseline of that session, the launch thread's calls too; of several
+// entries of one session the arguments follow each other in the order of the entries. Then
 // all is compared exactly: a call of git without them, or with them in another place, is red. An entry that finds no call is refused.
 'use strict';
 
@@ -32,13 +33,11 @@ function isGitFirst(d) {
  * @param {any[]} all test/transcripts/divergences.json @returns {any[]}
  */
 function withGitFirst(session, base, all) {
-  let out = base;
-  for (const d of all.filter((e) => isGitFirst(e) && e.session === session)) {
-    if (!out.some(isGit))
-      throw new Error(`divergences.json: "gitFirst" for ${session}, whose baseline has no call of git`);
-    out = out.map((r) => (isGit(r) ? { ...r, args: [...d.gitFirst, ...r.args] } : r));
-  }
-  return out;
+  const first = all.filter((e) => isGitFirst(e) && e.session === session).flatMap((d) => d.gitFirst);
+  if (!first.length) return base;
+  if (!base.some(isGit))
+    throw new Error(`divergences.json: "gitFirst" for ${session}, whose baseline has no call of git`);
+  return base.map((r) => (isGit(r) ? { ...r, args: [...first, ...r.args] } : r));
 }
 
 module.exports = { withGitFirst, isGitFirst };

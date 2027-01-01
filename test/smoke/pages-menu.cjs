@@ -45,6 +45,7 @@ for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINAL
   delete process.env[k];
 const { watch } = require('./stuck.cjs');
 const { opening } = require('./no-window.cjs');
+const { trustFolders } = require('../trusted.cjs');
 const { recordOf, linesOf, ROOM } = require('./window-record.cjs');
 const { version: VERSION } = require('../../package.json');
 const SHOTS = process.env.SMOKE_SHOTS;
@@ -79,6 +80,9 @@ git(SHOP, 'commit', '-qm', 'first');
 fs.mkdirSync(path.dirname(COPY), { recursive: true });
 git(SHOP, 'worktree', 'add', '-q', '-b', 'kermach/spare', COPY);
 for (let i = 10; i < 33; i++) write(path.join(COPY, `unsaved-${i}.txt`), 'x\n');
+// The person has answered for the two projects where this check has git started; the copy is where main puts copies and is
+// trusted with its project.
+trustFolders(process.env.KERMACH_DATA, SHOP, MANY[0]);
 fs.mkdirSync(at('new'));
 // The variants of a new project come from a file of the person's own Claude folder (main/new-project.ts). The words of the dialog
 // depend on whether it is there, so the check has one of its own, with the names and descriptions main has without it.
@@ -762,6 +766,11 @@ const run = async () => {
     await press('#addMenu');
     await need('the menu "+ Project"', has('.dlg-menu .item'));
     await choose('Add folder');
+    // First whether the folder is trusted (divergence: D-106).
+    await need('the question about the folder', has('.dlg .fpath'));
+    // "Trust" is off for the first second of the question.
+    await need('"Trust" can be pressed', has('.dlg [data-testid="dialog.ok"]:not(:disabled)'));
+    await press('.dlg [data-testid="dialog.ok"]');
     await need('the dialog of the colour', has('.dlg.ci'));
     await sleep(400);
     await learn();

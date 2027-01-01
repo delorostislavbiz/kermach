@@ -68,8 +68,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #panes.split .pane.focus::afte
 :root { --rtabs-h: calc(1.25rem + 14px); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #right { width: 380px; padding: var(--rtabs-h) 0 0; background: var(--side); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #right > * { background: var(--side); border: 0; border-radius: 0; overflow: hidden; }
-/* Рядом с панелью 380 вкладке 1366×768 при 125 % остаётся около 430 px: путь в «Промптах» переносится, таблицы «Кредитов» не сжимаются до нуля — страница листается. */
-html:is([data-ui="kermach"], [data-ui="termius"]) .prpane .prctx summary { overflow-wrap: anywhere; }
+/* Рядом с панелью 380 вкладке 1366×768 при 125 % остаётся около 430 px: таблицы «Кредитов» не сжимаются до нуля — страница листается. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-credits-panel .cr-tbl { flex-shrink: 0; }
 
 /* ===== The frame of the project window =====

@@ -167,6 +167,10 @@ function creditsSetup(host) {
   /** The job result: its sign, its words and color. @param {any} j */
   const resultOf = (j) => {
     if (j.error) return { cls: 'bad', k: 'stopped', text: T('broken', 'file unreadable: {e}', { e: j.error }) };
+    if (j.status === 'идёт' && j.running && j.trustWait) {
+      return { cls: 'warn', k: 'needs', text: j.trustWait === 'check' ? T('trustCheck', 'the agent has finished; the check of its work waits for your answer about the folder')
+        : j.trustWait === 'agent' ? T('trustAgent', 'waits for your answer about the folder') : T('trustOther', 'waits: whether the folder is trusted cannot be found out now, the reason is in the log') };
+    }
     if (j.status === 'идёт') return j.running ? { cls: 'run', k: 'working', text: T('running', 'running') } : { cls: 'bad', k: 'stopped', text: T('lost', 'running, but the process is gone — run again') };
     if (j.decision === 'принято') return { cls: 'ok', k: 'ready', text: T('accepted', 'accepted') };
     if (j.decision === 'отклонено') return { cls: 'muted', k: 'x', text: T('rejected', 'rejected') };
@@ -253,6 +257,7 @@ function creditsSetup(host) {
     h += `<div class="cr-card"><label><input type="checkbox" data-act="batchAgents"${agentsPack ? ' checked' : ''}>${esc(T('batchAgents', 'Card agents may send batches'))}</label>`
       + `<span class="l">${esc(T('batchAgentsNote', 'A card agent sends a batch of requests itself with kermach batch new — paid from the API key. Off — only a person sends batches.'))}</span></div>`;
     h += `</div>${formerHtml()}`;
+    if (data && data.untrusted) h += `<div class="res warn">${esc(T('untrusted', 'This folder is not trusted: agents and checks are not started here. A job that is already running waits and goes on by itself when you answer the question about the folder.'))}</div>`;
     if (formOpen) {
       h += `<form class="cr-form" data-form="add"><input class="wide k-box" name="title" placeholder="${esc(T('fTitle', 'What to do — one line'))}">`
         + `<textarea class="wide k-box" name="text" placeholder="${esc(T('fText', 'Details (optional)'))}"></textarea>`

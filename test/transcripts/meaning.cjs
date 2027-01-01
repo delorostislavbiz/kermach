@@ -378,7 +378,10 @@ function meaning(records, isNext = () => false) {
         // The process snapshot (main/proc-table.js PS_COMMAND) a thread takes when a program's output pipes stay open
         // EXIT_QUIET_MS (1 s) after it exited (main/exec-worker.js execTree, leftovers): on a loaded machine `close`
         // lags `exit` by that much without any descendant. Left out (§7.5, added in S3).
-        if (Array.isArray(r.args) && r.args.some((a) => /Get-CimInstance Win32_Process/.test(String(a)))) continue;
+        if (Array.isArray(r.args) && r.args.some((a) => PROC_TABLE.test(String(a)))) continue;
+        // What a stopped thread kills: whether the git of the 2 s tick still runs when its plugin is switched off is the
+        // clock's (main/exec-worker.ts killKids). Left out (§7.5, the run 53184208781).
+        if (threadKill(r)) continue;
         (timers[`${launch} (worker threads)`] ??= new Set()).add(JSON.stringify(r));
         continue;
       }
@@ -423,6 +426,18 @@ function meaning(records, isNext = () => false) {
           (timers[`${launch} (plugin main parts)`] ??= new Set()).add(`${l} #${n}`);
           continue;
         }
+        // The same git ended by itself in the moment of the stop, so taskkill found nothing and main looked at the process
+        // table once (main/exec-worker.ts watchKids, sweep). Only when nothing was alive: the line goes, and with it that
+        // one look, in this step or the one before. A line that names a killed program stays, and so does its look.
+        if (NOTHING_LEFT.test(l)) {
+          for (const s of [cur, steps[steps.indexOf(cur) - 1]]) {
+            const at = s ? s.edges.findLastIndex(tableLook) : -1;
+            if (!s || at < 0) continue;
+            s.edges.splice(at, 1);
+            break;
+          }
+          continue;
+        }
         cur.log.push(l);
       }
       continue;
@@ -451,6 +466,20 @@ function meaning(records, isNext = () => false) {
   const timed = Object.fromEntries(Object.entries(timers).map(([k, v]) => [k, [...v].sort(byText)]));
   return { steps, output: out, timers: timed, counts };
 }
+
+/** The command of main/proc-table.ts, PS_COMMAND. */
+const PROC_TABLE = /Get-CimInstance Win32_Process/;
+/** One look at the process table from main itself. @param {any} r */
+const tableLook = (r) =>
+  r.what === 'execFile' &&
+  Array.isArray(r.args) &&
+  r.args.some((/** @type {unknown} */ a) => PROC_TABLE.test(String(a)));
+/** `taskkill /T /F /PID n`, started by a thread. @param {any} r */
+const threadKill = (r) =>
+  r.what === 'execFileSync' && Array.isArray(r.args) && /^\/T \/F \/PID \S+$/.test(r.args.join(' '));
+/** The line of watchKids when the programs of a stopped thread had already ended. */
+const NOTHING_LEFT =
+  /поток запуска вышел, его программы не догашены \([^)]*\) — погашены по снимку: живых уже не было$/;
 
 /** The start of the process table's PowerShell, main/agents.ts psRows: its arguments as a whole, the file named any way. @param {any} r */
 function shellTable(r) {

@@ -358,7 +358,17 @@
   color: var(--muted);
   font-size: 12px;
   overflow-wrap: anywhere;
-  white-space: pre-line;
+  white-space: break-spaces;
+}
+.dlg .msg .bad {
+  color: var(--danger);
+}
+/* A folder, all of it: every space is there, and a long one goes on in the next line. */
+.dlg .msg .fpath {
+  direction: ltr;
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+  white-space: break-spaces;
 }
 .dlg .btns {
   display: flex;
