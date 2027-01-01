@@ -16,6 +16,7 @@ const folder = (git: boolean): Record<string, FakeHandler> => ({
   'projects:canCopy': () => git,
   'projects:isCopy': () => git,
   'projects:canHistory': () => git && { git },
+  'trust:look': () => ({ st: 'yes', project: project.path, top: '', ask: 'q1' }),
 });
 export const ProjectMenuCases = Case.make(ProjectMenu, {
   plain: { props, layer: pageOf(EMPTY, undefined, folder(false)) },

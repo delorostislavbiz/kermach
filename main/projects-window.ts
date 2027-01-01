@@ -28,6 +28,7 @@ import { isHushed, onHush } from './sound.ts';
 import { countedState, factsOf, needOf } from './tab-need.ts';
 import { pollCopies } from './copies-poll.ts';
 import * as newProject from './new-project.ts';
+import { trustCreated } from './folder-trust.ts';
 // The daemon's reply timeout for list (t2022): if the daemon hangs, the window shows projects without tab counts and does not wait forever.
 import { ANSWER_MS } from '../daemon/client.js';
 
@@ -180,6 +181,10 @@ async function openFolder(
   if (c.openProject) c.openProject(p);
   return { id: p.id, added: !!r.added };
 }
+
+/** The folder of a project of the list, asked by the Projects window itself; '' for another window or another id. */
+export const folderOf = (wc: unknown, id: unknown): string =>
+  (win && !win.isDestroyed() && wc === win.webContents && data?.projects.find((x) => x.id === id)?.path) || '';
 
 /** The handlers, once per process: ipcMain does not allow a second handle on the same channel. */
 function register(c: Ctx) {
@@ -406,6 +411,9 @@ function register(c: Ctx) {
     if (copying.has(p.id)) return { error: i18n.t('projects.removeCopyBusy', 'The copy is already being deleted') };
     copying.add(p.id);
     try {
+      // Before the tabs are stopped: with force nothing below asks git until then.
+      const no = await worktree.refusal(p.path);
+      if (no) return no;
       if (!force) {
         const dirty = await worktree.leftovers(p.path);
         if (dirty === null) return { error: i18n.t('projects.removeCopyGit', 'git status did not answer in the copy') };
@@ -506,6 +514,12 @@ function register(c: Ctx) {
         field: 'dir',
         error: i18n.t('projects.newFail', 'Folder not created: {why}', { why: String((err as any).message || err) }),
       };
+    }
+    // The program has made the folder, so there is no question about it. If the answer is not written, the person is asked, as about any folder.
+    try {
+      trustCreated(c.dataDir, dir);
+    } catch (err) {
+      c.log(`новый проект ${dir}: доверие папке не записано — ${String(err)}`);
     }
     let warn: string = '';
     if (o && o.git) {

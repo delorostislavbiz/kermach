@@ -21,23 +21,31 @@ const pressedFrom = new WeakMap<Document, Element>();
 
 /** The page remembers it for its menus and dialogs, from its start on: when one comes, it is too late to ask. */
 export const rememberPresses = (doc: Document): void => {
-  // The focus has left the page of a site before a press beside it is told; the site hears of it only after the press.
+  // The focus has left the page of a site before a press beside it is told. That the site has it is known only by the
+  // window, which loses the keys to it: the `focus` of the element itself does not come every time.
   let site: Element | null = null;
-  const sites = (ev: Event): void => {
-    const el = ev.target as Element;
-    if (el.tagName === 'WEBVIEW') site = ev.type === 'focus' ? el : null;
+  const gone = (): void => {
+    if (doc.activeElement?.tagName === 'WEBVIEW') site = doc.activeElement;
+  };
+  const taken = (ev: Event): void => {
+    if ((ev.target as Element).tagName !== 'WEBVIEW') site = null;
   };
   const press = (ev: Event): void => {
     const from = lost(doc) && site ? site : doc.activeElement;
+    site = null;
     // A press in another part of a layout has chosen that part, and the focus must not choose the first one again.
     const pane = (ev.target as Element | null)?.closest?.('.pane');
     if (from && (!pane || pane.contains(from))) pressedFrom.set(doc, from);
     else pressedFrom.delete(doc);
   };
-  doc.addEventListener('focus', sites, { capture: true });
-  doc.addEventListener('blur', sites, { capture: true });
+  doc.defaultView?.addEventListener('blur', gone);
+  doc.addEventListener('focus', taken, { capture: true });
   doc.addEventListener('pointerdown', press, { capture: true });
-  doc.addEventListener('keydown', () => void pressedFrom.delete(doc), { capture: true });
+  const key = (): void => {
+    pressedFrom.delete(doc);
+    if (lost(doc)) site = null;
+  };
+  doc.addEventListener('keydown', key, { capture: true });
 };
 
 /** Who may have the focus after a menu or a dialog that opens now, the first one that can take it. */

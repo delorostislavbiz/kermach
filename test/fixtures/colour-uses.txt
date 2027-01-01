@@ -136,6 +136,8 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row.foreign { backgroun
 html:is([data-ui="kermach"],[data-ui="termius"]) .alist .empty .et { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .amodal { background: var(--overlay,rgba(0,0,0,0.5)) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .abox { background: var(--menu,var(--raised)); border: var(--line); box-shadow: rgba(0,0,0,0.35) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox .tx.muted { color: var(--muted) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox .tx.bad { color: var(--danger) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .amain .bbtn.fill:disabled { color: var(--accent); border-color: var(--accent) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2 { background: none; border: var(--line); color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2.risk { border: var(--warn); box-shadow: var(--warn) }
@@ -638,6 +640,7 @@ html[data-mode="light"] :is(.term .st[data-tone],#tabrow #curTab .st[data-tone],
 #layoutBtn { color: var(--muted) }
 #layoutBtn:hover,#layoutBtn.open { background: var(--hover); color: var(--text) }
 #tabrow { border-bottom: var(--line,rgba(141,145,165,0.14)) }
+#trustBar { border-bottom: var(--line,rgba(141,145,165,0.14)) }
 .drag-src { opacity: 0.45 }
 .term.ins-before { box-shadow: var(--info) }
 .term.ins-after { box-shadow: var(--info) }
@@ -753,6 +756,7 @@ html,body { background: var(--bg); color: var(--text) }
 .dlg .field { background: var(--hover); border: rgba(var(--muted-rgb),0.18) }
 .dlg .field:focus { border-color: rgba(var(--muted-rgb),0.4) }
 .dlg .msg .muted { color: var(--muted) }
+.dlg .msg .bad { color: var(--danger) }
 .dlg .btns button { border: rgba(var(--muted-rgb),0.25); background: none; color: var(--text) }
 .dlg .btns button:hover { background: var(--hover) }
 .dlg .btns button:focus-visible { outline: var(--text) }

@@ -3,7 +3,7 @@
 // .gitignore of the project as it is now, so a line that is not committed lets .env or node_modules into the history. In the order of the caller:
 // 1. beforeCopy in the project, before every copy; 2. seenInCopy in the copy that is just made; 3. seenInCopy once more after the preparation;
 // 4. beforeRecord, before the edits of the copy are recorded (worktree.saveCopy).
-// Every function gives { error } when git did not answer: that is no «nothing found».
+// Every function gives { error } when git did not answer or was not started (untrusted): that is no «nothing found».
 // The text of an error is the technical one, for the journal; what a person is told about it is up to the caller.
 import path from 'node:path';
 import { isPilot } from './copies-poll.ts';
@@ -105,7 +105,7 @@ async function broughtOf(dir: string, files: string[]): Promise<Set<string>> {
  * @param {string} project the project folder
  * @param {{ made?: string[], limit?: number }} [opt] made: the folders the preparation makes anew (build), nothing is looked for there
  */
-export async function beforeCopy(
+export const beforeCopy = worktree.told(async function beforeCopy(
   project: string,
   opt: { made?: string[]; limit?: number } = {},
 ): Promise<{ fresh: string[]; ignore: string[]; apart: string[]; unread: string[] } | { error: string }> {
@@ -135,14 +135,16 @@ export async function beforeCopy(
     apart: uniq([...files.filter(worktree.isSecret), ...inside.found]).filter((f) => !got.has(f)),
     unread: inside.unread,
   };
-}
+});
 
 /**
  * The second and the third check: what git sees in a copy nobody has worked in yet. It has to be nothing: the program records everything git sees.
  * A new folder is one line with a slash. Not `git status`: it hides new files when the settings of the person say so.
  * @param {string} copy the copy folder
  */
-export async function seenInCopy(copy: string): Promise<{ files: string[] } | { error: string }> {
+export const seenInCopy = worktree.told(async function seenInCopy(
+  copy: string,
+): Promise<{ files: string[] } | { error: string }> {
   const others = await ask(copy, [
     'ls-files',
     '--others',
@@ -155,7 +157,7 @@ export async function seenInCopy(copy: string): Promise<{ files: string[] } | { 
   const changed = await changedIn(copy);
   if ('error' in changed) return changed;
   return { files: uniq([...others, ...changed.map((x) => x.f)]) };
-}
+});
 
 /**
  * The fourth check: what must not be recorded, seen by git in the copy or already in one of its commits, also when a later one took it out: a merge
@@ -168,7 +170,7 @@ export async function seenInCopy(copy: string): Promise<{ files: string[] } | { 
  * @param {string} project the project folder @param {string} copy the copy folder
  * @param {{ made?: string[] }} [opt] made: the folders the preparation put there, as for worktree.remove
  */
-export async function beforeRecord(
+export const beforeRecord = worktree.told(async function beforeRecord(
   project: string,
   copy: string,
   opt: { made?: string[] } = {},
@@ -197,14 +199,14 @@ export async function beforeRecord(
     settings: uniq([...s.recorded, ...s.seen]),
     made: uniq([...seen, ...written.keys()].map((f) => inMade(f) || asLink(f)).filter(Boolean)),
   };
-}
+});
 
 /**
  * The name for a new copy of a card, pilot-<card>-<number>: one more than the greatest number among the folders of the copies, the branches and the
  * records of the caller. A branch without a folder counts: there is work in it that is not merged. If create still answers taken, ask again.
  * @param {string} project the project folder @param {string} card t12 @param {string[]} [used] the names in the records of the caller
  */
-export async function nextPilot(
+export const nextPilot = worktree.told(async function nextPilot(
   project: string,
   card: string,
   used: string[] = [],
@@ -225,4 +227,4 @@ export async function nextPilot(
     .filter((x) => isPilot(x) && x.startsWith(start))
     .map((x) => Number(x.slice(start.length)));
   return { name: `${start}${Math.max(0, ...numbers) + 1}` };
-}
+});

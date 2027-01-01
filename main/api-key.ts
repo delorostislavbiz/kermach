@@ -200,12 +200,20 @@ async function save(patch: any) {
   return info();
 }
 
-/** The environment of Claude on credits: without the tab's ANTHROPIC_* and CLAUDE* variables, so the key and the login come only through apiKeyHelper. */
+/**
+ * The environment of Claude on credits: without the tab's ANTHROPIC_* and CLAUDE* variables, so the key and the login come only through apiKeyHelper.
+ * The command that gives the key has it too: Windows looks for a short name there in PATH only, not in the current folder.
+ */
 function cleanEnv(env: NodeJS.ProcessEnv = process.env) {
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(env)) if (v !== undefined && !/^(ANTHROPIC|CLAUDE)/i.test(k)) out[k] = v;
+  for (const [k, v] of Object.entries(env))
+    if (v !== undefined && !/^(ANTHROPIC|CLAUDE|NoDefaultCurrentDirectoryInExePath$)/i.test(k)) out[k] = v;
+  if (process.platform === 'win32') out.NoDefaultCurrentDirectoryInExePath = '1';
   return out;
 }
+
+/** Where the command that gives the key works, for "Check" and for a request: never the folder of a project. */
+const helperDir = () => os.homedir();
 
 /**
  * Kills the process tree: claude.cmd → node → claude; kill() would kill only the top one. On Windows through Processes.killTree
@@ -359,8 +367,8 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   serveSettings('apikey:get', (e) => (sender.allowed(e, 'apikey:get') ? info() : sender.refused()));
   serveSettings('apikey:save', (e, patch) => (sender.allowed(e, 'apikey:save') ? save(patch) : sender.refused()));
   serveSettings('apikey:check', (e) =>
-    sender.allowed(e, 'apikey:check') ? check({ cwd: os.homedir() }) : sender.refused(),
+    sender.allowed(e, 'apikey:check') ? check({ cwd: helperDir() }) : sender.refused(),
   );
 }
 
-export { register, init, info, save, helper, check, cleanEnv, BUDGET_DEF, MODELS };
+export { register, init, info, save, helper, helperDir, check, cleanEnv, BUDGET_DEF, MODELS };

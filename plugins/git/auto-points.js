@@ -10,6 +10,7 @@ const fs = require('fs');
 const alive = require('../../dist/main/dir-alive');
 const path = require('path');
 const points = require('./points');
+const { isUntrusted } = require('../../dist/main/find-program');
 
 const PAUSE_MS = 5000;
 
@@ -32,13 +33,14 @@ function labelOf(s, now, look) {
 }
 
 /**
- * History is on: the folder has its own .git (a folder or a worktree file) and it already has a point.
+ * History is on: the folder has its own .git (a folder or a worktree file) and it already has a point. Throws in a folder that is not trusted: that is not "no history".
  * @param {string} dir @param {import('./points').Run} run
  */
 async function enabled(dir, run) {
   if (!dir || (await alive.state(dir)) !== 'dir' || !fs.existsSync(path.join(dir, '.git'))) return false;
   const r = await run('git', ['--no-optional-locks', '-C', dir, 'for-each-ref', '--count=1', '--format=%(refname)', points.PREFIX],
     { timeout: 30000, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' } });
+  if (isUntrusted(r.err)) throw points.failed('for-each-ref', r);
   return !r.err && String(r.stdout).trim() !== '';
 }
 
@@ -80,7 +82,8 @@ function attach(client, c) {
       }
       if (c.onPoint) c.onPoint({ sid, ...p });
     } catch (e) {
-      c.log(`точки: ${sid} — снимок не сделан: ${e instanceof Error ? e.message : e}`);
+      // Without a word when the folder is not trusted: the window asks the person, and this comes after every answer of an agent.
+      if (!isUntrusted(e)) c.log(`точки: ${sid} — снимок не сделан: ${e instanceof Error ? e.message : e}`);
       if (c.onPoint) c.onPoint({ sid, made: false, failed: true });
     }
   };

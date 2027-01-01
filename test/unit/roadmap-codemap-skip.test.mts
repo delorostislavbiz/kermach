@@ -10,11 +10,12 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { COMMAND, asked, commandEnv } from '../kermach-code.ts';
+import { COMMAND, DATA, asked, commandEnv } from '../kermach-code.ts';
 import { mapHost } from '../map-host.ts';
 import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
+const { trustFolders } = require('../trusted.cjs');
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const CODEMAP = path.join(ROOT, 'plugins', 'roadmap', 'codemap');
 const cm = require(path.join(CODEMAP, 'index.js'));
@@ -50,6 +51,7 @@ async function mapped(name: string, files: Record<string, string>, list?: unknow
 
 /** The folder becomes a git project, and all its files are in the index: git goes on naming them after they are deleted. */
 function tracked(root: string) {
+  trustFolders(DATA, root);
   for (const args of [
     ['init', '-q'],
     ['add', '-A'],
@@ -406,6 +408,7 @@ describe('kermach code skip and keep', { timeout: 120000 }, () => {
   it('a link to a folder is refused: the map does not follow it, and the folder behind it is not what was named', async () => {
     fs.symlinkSync(path.join(root, 'src'), path.join(root, 'copy'), 'junction');
     // git on Windows lists the files behind such a link as its own: the map drops them all the same.
+    trustFolders(DATA, root);
     spawnSync('git', ['init', '-q'], { cwd: root, env: commandEnv(), windowsHide: true });
     const map = await cm.build(root);
     expect(map.head.git).toBe(true);

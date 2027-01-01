@@ -44,6 +44,7 @@ function roadmapCheckForm(kit) {
   /** How the check goes or went. @param {any} s */
   const outcome = (s) => {
     if (s.going === 'turn') return res('quiet', 'queue', T('chk.res.turn', 'The check waits: another one goes on this computer.'));
+    if (s.going === 'trust') return res('warn', 'queue', T('chk.res.trust', 'The check waits: this folder is not trusted. It will start by itself when you answer the question about the folder.'));
     if (s.going === 'load') return res('warn', 'queue', T('chk.res.load', 'The check is heavy and waits: the load flag is there.'));
     if (s.going) return res('quiet', 'working', T('chk.res.run', 'The check is running.'));
     if (s.press) return res('warn', 'needs', T('chk.res.press', 'The card came as done: it was finished elsewhere. The program will run its command only when you say so.'));
@@ -80,6 +81,7 @@ function roadmapCheckForm(kit) {
     // The check goes, so there is nothing to ask: the pattern was enough for it.
     const goes = later && !!s.going;
     const says = goes ? '' : later ? T('chk.st.absent', 'The app will not run the command: the file {what} is not there yet. Once it is there, the pattern you have already approved will do. If it is not a file, approve the command as it is.', { what: s.absent }) : s.st === 'ok' ? T('chk.st.ok', 'The command is approved on this computer.')
+      : s.st === 'broken' && s.held ? T('chk.st.held', 'The app will not run the command yet: it cannot read the file with the approvals, another program may hold it. The approvals are not lost. Open the card again in a minute; if it stays so, check that you have the rights to the file: {what}', { what: s.what })
       : s.st === 'broken' ? T('chk.st.broken', 'The app will not run the command: the file with the approvals cannot be read. Delete it and approve the commands again: {what}', { what: s.what })
       : changed && !s.line && whole ? T('chk.all.erased', 'The command was removed from the passport. Without it the program will not check the project at the end of a phase.')
       : changed && !s.line ? T('chk.st.erased', 'There was a command under this number before, now there is none. Without it the app will not check the card itself.')
@@ -172,6 +174,7 @@ function roadmapPhaseCheck(kit) {
   const words = (s) => {
     if (s.st === 'run') return T('chk.all.run', 'The whole project is being checked.');
     if (s.st === 'turn') return T('chk.all.turn', 'The check of the whole project waits: another check is running on this computer.');
+    if (s.st === 'trust') return T('chk.all.trust', 'The check of the whole project waits: this folder is not trusted. It will start by itself when you answer the question about the folder.');
     if (s.st === 'load') return T('chk.all.load', 'The check of the whole project waits: the load flag is set.');
     if (s.st === 'busy') return T('chk.all.busy', 'The check of the whole project will start when the agents stop: {ids}.', { ids: s.ids.join(', ') });
     if (s.st === 'blind') return T('chk.all.blind', 'The check of the whole project waits: the app could not find out whether agents are at work now. It will ask again by itself.');
@@ -220,6 +223,8 @@ function roadmapCheckMark(code) {
   const mark = (/** @type {'bad' | 'warn' | 'quiet'} */ tone, /** @type {string} */ sign, /** @type {string} */ text) => ({ tone, sign, words: text, text });
   if (code === 'press') return mark('warn', 'needs', T('chk.mark.press', 'press “Check”'));
   if (code === 'ask') return mark('warn', 'needs', T('chk.mark.ask', 'consent needed'));
+  if (code === 'list') return mark('warn', 'needs', T('chk.mark.list', 'consents: error'));
+  if (code === 'bad') return mark('warn', 'needs', T('chk.mark.bad', 'mend the command'));
   if (code === 'failed') return mark('bad', 'stopped', T('chk.mark.failed', 'failed'));
   if (code === 'timeout') return mark('bad', 'stopped', T('chk.mark.timeout', 'timed out'));
   if (code === 'start') return mark('warn', 'warn', T('chk.mark.start', 'did not start'));

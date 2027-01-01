@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const board = require('./board.js');
+const own = require('./own-files.js');
 const search = require('./find.js');
 const goal = require('./goal.js');
 
@@ -237,7 +238,7 @@ function change(project, lang, make) {
     // A last line without its end would take the new record to itself, and both would be lost.
     const next = `${list.raw && !list.raw.endsWith('\n') ? '\n' : ''}${line(doc)}\n`;
     if (Buffer.byteLength(list.raw + next) > MAX_LIST) throw refuse('tooLarge', lang, { n: MAX_LIST / 1024 }, 4);
-    fs.appendFileSync(file, next, 'utf8');
+    own.append(path.resolve(project), path.relative(path.resolve(project), file), next);
     return { doc, result: was ? /** @type {const} */ ('updated') : /** @type {const} */ ('added') };
   }));
 }

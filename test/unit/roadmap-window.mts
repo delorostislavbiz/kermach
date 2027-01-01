@@ -11,6 +11,7 @@ const PLUGIN = path.join(import.meta.dirname, '..', '..', 'plugins', 'roadmap');
 /** An element as far as the window of the plugin uses one: a part is made when it is asked for, any other member does nothing. */
 function fakeElement(): any {
   const parts = new Map<string, any>();
+  const heard: ((ev: unknown) => void)[] = [];
   const own: Record<string | symbol, unknown> = {
     hidden: true,
     checked: false,
@@ -22,6 +23,12 @@ function fakeElement(): any {
     children: [],
     classList: { add() {}, remove() {}, toggle() {} },
     querySelectorAll: () => [],
+    addEventListener: (what: string, fn: (ev: unknown) => void) => {
+      if (what === 'click') heard.push(fn);
+    },
+    /** A click on a part of it that this selector finds and no other one does. */
+    clickOn: (selector: string, dataset: object) =>
+      heard.forEach((fn) => fn({ target: { closest: (s: string) => (s === selector ? { dataset } : null) } })),
     querySelector(selector: string) {
       if (!parts.has(selector)) parts.set(selector, fakeElement());
       return parts.get(selector);
@@ -30,8 +37,8 @@ function fakeElement(): any {
   return new Proxy(own, { get: (o, k) => (k in o ? o[k] : () => undefined) });
 }
 
-/** The rows of the cards as the plugin draws them from this answer of the main part: card → what its row says of its state. */
-export async function drawn(answer: unknown): Promise<Record<string, string>> {
+/** The board as the plugin draws it from this answer of the main part; with a phase the page of that phase. */
+export async function picture(answer: unknown, phase = ''): Promise<string> {
   const made: any[] = [];
   const nothing = () => {};
   const quiet = { addEventListener: nothing, removeEventListener: nothing };
@@ -68,15 +75,24 @@ export async function drawn(answer: unknown): Promise<Record<string, string>> {
     call: async (cmd: string) => answers[cmd] ?? {},
   });
   try {
-    const rows = await vi.waitFor(() => {
-      const html = made.map((e) => String(e.querySelector('.rbody').innerHTML)).join('');
-      const row = /<div class="card [^"]*" data-id="(t\d+)".*?<span class="why2[^>]*>(.*?)<\/span><span class="act">/gs;
-      const found = [...html.matchAll(row)].map((m) => [m[0], m[1]!, m[2]!.replace(/<[^>]*>/g, '').trim()] as const);
-      expect(found).not.toEqual([]);
-      return found;
+    const html = await vi.waitFor(() => {
+      const drawn = made.map((e) => String(e.querySelector('.rbody').innerHTML)).join('');
+      if (!drawn.includes('class="box errs"')) expect(drawn).toMatch(ROW);
+      return drawn;
     }, 20000);
-    return Object.fromEntries(rows.map((m) => [m[1], m[2]]));
+    if (!phase) return html;
+    for (const e of made) e.querySelector('.rbody').clickOn('[data-ophase]', { ophase: phase });
+    return made.map((e) => String(e.querySelector('.rphase').innerHTML)).join('');
   } finally {
     stop();
   }
 }
+
+const ROW = /<div class="card [^"]*" data-id="(t\d+)".*?<span class="why2[^>]*>(.*?)<\/span><span class="act">/s;
+
+/** The rows of the cards of such a picture: card → what its row says of its state. */
+export const rowsOf = (html: string): Record<string, string> =>
+  Object.fromEntries([...html.matchAll(new RegExp(ROW, 'gs'))].map((m) => [m[1]!, m[2]!.replace(/<[^>]*>/g, '').trim()]));
+
+/** The rows of the cards as the plugin draws them from this answer of the main part. */
+export const drawn = async (answer: unknown): Promise<Record<string, string>> => rowsOf(await picture(answer));

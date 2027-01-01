@@ -1,4 +1,5 @@
 #!/bin/sh
 # terminalus (t381): the program's command before t1307. A thin shim until 1.0: agents remember it from conversations begun before the rename.
 # Everything is in the kermach next to it.
-exec "$(dirname "$0")/kermach" "$@"
+case $0 in *[/\\]*) dir=${0%[/\\]*} ;; *) dir=. ;; esac
+exec "$dir/kermach" "$@"

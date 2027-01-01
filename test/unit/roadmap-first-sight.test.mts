@@ -9,6 +9,8 @@ import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
+const guard = require('../guard.cjs');
+const { trustFolders } = require('../trusted.cjs');
 const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-first-sight-')));
 const CHECKED = path.join(work, 'checked.txt');
 
@@ -30,6 +32,9 @@ fs.writeFileSync(
 );
 process.env.GIT_CONFIG_GLOBAL = path.join(work, 'gitconfig');
 process.env.GIT_CONFIG_NOSYSTEM = '1';
+// The person's answers about the folders are read here, not on this computer.
+process.env.KERMACH_PIPE = guard.mintPipe('test');
+process.env.KERMACH_DATA = path.join(work, 'data');
 process.env.KERMACH_GRADER = path.join(work, 'checker.js');
 
 const board = require('../../plugins/roadmap/board.js');
@@ -83,6 +88,7 @@ const newProject = (kind: Kind, cards: Record<string, string>): Project => {
   );
   for (const [id, status] of Object.entries(cards)) put(p, id, status, kind.closed);
   git(p.dir, 'init', '-q');
+  trustFolders(process.env.KERMACH_DATA, p.dir);
   git(p.dir, 'add', '-A');
   git(p.dir, 'commit', '-q', '-m', 'start');
   return p;
@@ -91,6 +97,7 @@ const newProject = (kind: Kind, cards: Record<string, string>): Project => {
 const cloneOf = (from: Project): Project => {
   const p = place();
   git(work, 'clone', '-q', from.dir, p.dir);
+  trustFolders(process.env.KERMACH_DATA, p.dir);
   return p;
 };
 /** The status as the program writes it: with the time for a closed card, and with its mark that it was closed here. */

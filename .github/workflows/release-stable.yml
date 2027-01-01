@@ -21,6 +21,9 @@ on:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'scripts/verify-layout.cjs'
+      # The check of the installed app: a change of it must show on main, not first on the tag.
+      - 'test/smoke/installed-pages.cjs'
+      - 'test/trusted.cjs'
 
 permissions:
   contents: read
@@ -107,9 +110,9 @@ jobs:
       # What the users have: 1.0.9 was made by hand, with Electron 44 and node-pty beta.15 and the legacy daemon;
       # 1.1.1 is the last published 1.1.x, with the Effect daemon; 1.2.0 is the first with the rewritten main;
       # 1.3.0 is the first that opens both windows on their new pages; 1.4.0 is the first without the legacy ones;
-      # 1.5.0 is the first with the new look of the project window.
+      # 1.5.0 is the first with the new look of the project window; 1.5.1 is the first that asks about a new folder.
       # Each is pinned by the sha256 of its published setup.
-      - name: The releases the users come from (v1.0.9, v1.1.1, v1.2.0, v1.3.0, v1.4.0, v1.5.0)
+      - name: The releases the users come from (v1.0.9, v1.1.1, v1.2.0, v1.3.0, v1.4.0, v1.5.0, v1.5.1)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -121,6 +124,7 @@ jobs:
             'v1.3.0' = 'bd3a63827e2900d926c4aa71d15f620c1de27bcffd652ba309bbc981b92a2aed'
             'v1.4.0' = '9abc915b99b124bc70569b3106d7810cabcc9296d9fd885af4375c83f1c7cfa4'
             'v1.5.0' = '051340e4c8487d9e8b9d091a68f3af8d5e0754471a3d347de88ae6df95b036c3'
+            'v1.5.1' = 'c0da0899c4c80d0b40b0cf1315031bd71f60b4163510d9f08324e3e9aa32f2e2'
           }
           foreach ($tag in $pins.Keys) {
             gh release download $tag --pattern Kermach-Setup.exe --dir "out\from\$tag"
@@ -129,8 +133,8 @@ jobs:
             if ($h -ne $pins[$tag]) { throw "${tag}: unexpected sha256 $h" }
           }
 
-      - name: Install smoke test (install, run, the real names, update, uninstall, update from 1.0.9, 1.1.1, 1.2.0, 1.3.0, 1.4.0 and 1.5.0)
-        run: node build/smoke-install.cjs --from out/from/v1.0.9/Kermach-Setup.exe --from out/from/v1.1.1/Kermach-Setup.exe --from out/from/v1.2.0/Kermach-Setup.exe --from out/from/v1.3.0/Kermach-Setup.exe --from out/from/v1.4.0/Kermach-Setup.exe --from out/from/v1.5.0/Kermach-Setup.exe
+      - name: Install smoke test (install, run, the real names, update, uninstall, update from 1.0.9, 1.1.1, 1.2.0, 1.3.0, 1.4.0, 1.5.0 and 1.5.1)
+        run: node build/smoke-install.cjs --from out/from/v1.0.9/Kermach-Setup.exe --from out/from/v1.1.1/Kermach-Setup.exe --from out/from/v1.2.0/Kermach-Setup.exe --from out/from/v1.3.0/Kermach-Setup.exe --from out/from/v1.4.0/Kermach-Setup.exe --from out/from/v1.5.0/Kermach-Setup.exe --from out/from/v1.5.1/Kermach-Setup.exe
 
       - name: Checksum
         id: sum

@@ -38,6 +38,12 @@ describe('a row of the list of tabs', () => {
       'failed',
       'Could not restart: no folder',
     ],
+    [
+      { state: 'exited', alive: false, failed: true, why: 'The folder is not trusted' },
+      'you',
+      'failed',
+      'The folder is not trusted',
+    ],
     [{ state: 'working', stateAt: ago(3) }, 'work', 'working', 'Working, 3 min'],
     [{ state: 'working', stateAt: ago(0.9) }, 'work', 'working', 'Working'],
     [{ ...done, stateAt: ago(50) }, 'quiet', 'done', 'Ready, 50 min ago'],

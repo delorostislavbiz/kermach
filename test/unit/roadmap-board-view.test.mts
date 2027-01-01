@@ -36,7 +36,7 @@ function draw(
     { id: 'f1', num: 1, title: 'Phase', status: 'идёт', criteria: [], cards: cards.map((c) => c.id), ...o.phase },
   ];
   const b: any = { phases, cards, inbox: [], waves: [], grades: [], creditJobs: {}, errors: [], ...o.board };
-  b.view = build(b, { depDone: (c: Card) => c.status === 'готово' && !c.grading });
+  b.view = build(b, { depDone: (c: Card) => c.status === 'готово' && !c.grading && !c.stand });
   const none = () => '';
   const body = {
     innerHTML: '',
@@ -59,6 +59,13 @@ function draw(
     when: none,
     crBadge: (c: Card) => (b.creditJobs[c.id] ? '<span data-crb="c1">credits</span>' : ''),
     cardRow: (c: Card) => `<div class="card" data-id="${c.id}"></div>`,
+    standText: (ids: string[], byId: Map<string, Card>) => ({
+      text: ids
+        .filter((id) => byId.get(id)?.stand)
+        .map((id) => `press in ${id}`)
+        .join(', '),
+      rest: ids.filter((id) => !byId.get(id)?.stand),
+    }),
     phDone: (f: any) => f.status === 'готова',
     phStatus: (f: any) => f.status,
     phaseWord: String,
@@ -185,6 +192,12 @@ describe('the picture of the board', () => {
     ['nothing holds it', card('t7', 'в очереди'), '', 'run [play] Запустить'],
     ['after a card', card('t7', 'в очереди', { depends: ['t2'] }), 'после t2', null],
     ['after a check', card('t7', 'в очереди', { depends: ['t3'] }), 'после проверки t3', null],
+    [
+      'after a card that waits for a press',
+      card('t7', 'в очереди', { depends: ['t4', 't2'] }),
+      'press in t4 · после t2',
+      null,
+    ],
     ['no such card', card('t7', 'в очереди', { depends: ['t9'] }), 'нет карты t9', null],
     ['a draft', card('t7', 'в очереди', { draft: true }), 'черновик', null],
     ['no place', card('t7', 'в очереди'), 'ждёт места', null, { waves: waves('slot') }],
@@ -199,7 +212,8 @@ describe('the picture of the board', () => {
     ],
   ];
   it.each(ROWS)('says in the row why the card stands and what to press: %s', (_what, c, why, act, board) => {
-    const d = draw([card('t2', 'в работе'), card('t3', 'готово', { grading: true }), c], { board });
+    const pressed = card('t4', 'готово', { stand: 'press' });
+    const d = draw([card('t2', 'в работе'), card('t3', 'готово', { grading: true }), pressed, c], { board });
     const html = d.row('t7');
     expect(words(/<span class="why2[^>]*>.*?(?=<span class="act">)/.exec(html)![0])).toBe(why);
     // The column is narrow: what is cut on the screen is whole in the hint.

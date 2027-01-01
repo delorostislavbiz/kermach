@@ -223,6 +223,9 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .amodal { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: var(--overlay, rgba(0,0,0,.5)); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .abox { width: min(460px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border-radius: var(--r-lg, 10px); background: var(--menu, var(--raised)); border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(0,0,0,.35); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .abox .bt { font-size: 15px; font-weight: 600; } html:is([data-ui="kermach"], [data-ui="termius"]) .abox #spendIn { width: 140px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .abox .tx { margin-top: 8px; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; user-select: text; } html:is([data-ui="kermach"], [data-ui="termius"]) .abox .tx.muted { font-size: 12px; color: var(--muted); } html:is([data-ui="kermach"], [data-ui="termius"]) .abox .tx.bad { color: var(--danger); }
+  /* A folder in the question about trust, all of it: every space is there, a long one goes on in the next line, and the buttons stay. */
+  #trustText { overflow-y: auto; max-height: calc(100vh - 170px); } #trustText .fpath { white-space: break-spaces; direction: ltr; unicode-bidi: isolate; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .abox .bb { display: flex; gap: 8px; margin-top: 6px; } html:is([data-ui="kermach"], [data-ui="termius"]) .abox .bb .sp { flex: 1; }
   /* Экран 5, карта 3 (t2165): карточка и прогон справа от той же колонки отбора — только Kermach и Termius Dark (Н34).
      Прежние экраны (page.js autoScreen, runScreen) ни одна тема больше не рисует. Шрифт и скругления — как экран 1. */
@@ -481,6 +484,7 @@
   </div>
 </div>
 <div id="screen"></div>
+<script src="trust-press.js"></script>
 <script src="page.js"></script>
 </body>
 </html>

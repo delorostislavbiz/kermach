@@ -5,6 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 // Where else to look outside Windows besides PATH (t222-B): Homebrew on Apple Silicon and Intel.
 import { UNIX_EXTRA } from './os-rules.ts';
+import * as dirAlive from './dir-alive.ts';
+import type { Trust } from './folder-trust.ts';
+import { shownPath } from './shown-path.ts';
 
 /** A found program: the file to run and the arguments before the program's own. */
 export interface Found {
@@ -26,15 +29,46 @@ export function cmdExe(env: NodeJS.ProcessEnv = process.env): string {
 
 let gitFound: Found | null = null;
 
-/** What every call of git says first (D-105). */
-const GIT_PRE = ['-c', 'core.fsmonitor=false'];
+/** What every call of git says first (D-105, D-106). */
+const GIT_PRE = ['-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit'];
+
+/** git was not started: the person has not trusted the folder, or it cannot be told now (trust.why). It is not "git did not answer". */
+export interface Untrusted extends Error {
+  code: 'UNTRUSTED';
+  trust: Trust;
+}
+/** Of an error of another thread too: only its code comes over. */
+export const isUntrusted = (e: unknown): e is Untrusted => !!e && (e as { code?: unknown }).code === 'UNTRUSTED';
+
+/**
+ * The person has trusted the folder (folder-trust.ts), else it throws Untrusted. A place that does not know of the refusal
+ * fails with it and does not take it for an answer of git. It is asked every time: a press of the person counts at once.
+ */
+function needTrust(dir: string): void {
+  // Loaded late: folder-trust.ts takes worktree.ts, and that one takes this file.
+  const { DATA_DIR } = require('../daemon/protocol.js') as typeof import('../daemon/protocol.js');
+  const trust = (require('./folder-trust') as typeof import('./folder-trust.ts')).trustOf(DATA_DIR, dir);
+  if (trust.st === 'yes') return;
+  const why = trust.st === 'broken' ? `the answer is not known (${trust.why})` : 'the folder is not trusted';
+  throw Object.assign(new Error(`git was not started in ${shownPath(trust.project) || '(no folder)'}: ${why}`), {
+    code: 'UNTRUSTED' as const,
+    trust,
+  });
+}
+
+/** Before gitExe, for a caller that can wait: the server of a network folder has been asked, with the limit of dir-alive.ts. */
+export const gitNear = async (dir: string): Promise<void> => {
+  if (dirAlive.isNet(dir)) await dirAlive.state(dir);
+};
 
 /**
  * git by full path, once per process (t1280): execFile('git') with the project's cwd on Windows would run a git.exe or git.cmd from the project folder.
  * If not found, not the short name either (t1281): for a person without Git it would also find a fake in the project folder. A path inside the
  * program's own file cannot exist, so the launch fails with ENOENT, as before without Git. A miss is not remembered: once Git is installed, it will be found.
+ * @param dir the folder whose settings git will read, a full path: where it runs, or its -C. Not trusted: throws Untrusted
  */
-export function gitExe(): Found {
+export function gitExe(dir: string): Found {
+  needTrust(dir);
   if (!gitFound) {
     const g = findProgram('git');
     if (g) gitFound = { file: g.file, pre: [...g.pre, ...GIT_PRE] };
@@ -44,12 +78,21 @@ export function gitExe(): Found {
 
 /**
  * For execFile: the short 'git' becomes the full path (gitExe), everything else stays as it is.
+ * @param dir as for gitExe; not looked at for another program
  */
-export function fullGit(file: string, args: string[]): [string, string[]] {
+export function fullGit(file: string, args: string[], dir: string): [string, string[]] {
   if (file !== 'git') return [file, args];
-  const g = gitExe();
+  const g = gitExe(dir);
   return [g.file, [...g.pre, ...args]];
 }
+
+/** The folders of PATH. One that is no full path, with its drive on Windows, is another folder in every project, so it does not count. */
+const placesOf = (list: string | undefined, sep: string): string[] =>
+  (list || '')
+    .split(sep)
+    .filter(
+      (d) => path.isAbsolute(d) && (process.platform !== 'win32' || sep === ':' || /^(?:[a-z]:|[\\/]{2})/i.test(d)),
+    );
 
 /**
  * First <name>.exe, then <name>.cmd (an npm install, which cmd.exe runs).
@@ -65,7 +108,7 @@ export function findProgram(
 ): Found | null {
   if (platform !== 'win32') return findUnix(name, env);
   // The environment copy is a plain object: the PATH key in it may be spelled Path.
-  const dirs = (env.PATH || env.Path || '').split(path.delimiter).filter(Boolean);
+  const dirs = placesOf(env.PATH || env.Path, path.delimiter);
   dirs.push(path.join(env.USERPROFILE || os.homedir(), '.local', 'bin'));
   if (env.APPDATA) dirs.push(path.join(env.APPDATA, 'npm'));
   for (const d of dirs) {
@@ -94,7 +137,7 @@ export async function findProgramsAsync(
     for (const n of names) out.set(n, findUnix(n, env));
     return out;
   }
-  const dirs = (env.PATH || env.Path || '').split(path.delimiter).filter(Boolean);
+  const dirs = placesOf(env.PATH || env.Path, path.delimiter);
   dirs.push(path.join(env.USERPROFILE || os.homedir(), '.local', 'bin'));
   if (env.APPDATA) dirs.push(path.join(env.APPDATA, 'npm'));
   // File names in lower case: existsSync on Windows is case-insensitive.
@@ -122,7 +165,7 @@ export async function findProgramsAsync(
 
 /** Outside Windows: the PATH separator is a colon; a folder rather than a file, and a file without the execute permission, are not a program. */
 function findUnix(name: string, env: NodeJS.ProcessEnv): Found | null {
-  const dirs = (env.PATH || '').split(':').filter(Boolean);
+  const dirs = placesOf(env.PATH, ':');
   dirs.push(path.join(env.HOME || os.homedir(), '.local', 'bin'), ...UNIX_EXTRA);
   for (const d of dirs) {
     const f = path.join(d, name);
