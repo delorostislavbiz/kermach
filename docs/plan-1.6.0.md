@@ -35,7 +35,7 @@ styles cannot do: new parts, new places, new abilities. So Projects and Settings
 | 8 | High contrast in every window (D-118) | your branch, done | after our word | on a branch, ready; its request opens after the tag `v1.5.2` |
 | 9 | Prompts, Files and Limits on Effect UI (D-116, D-119, D-121, D-122) | your branches, done | after our word, one request each | on branches, ready; their requests open after step 8 |
 | 10 | The limits line for accounts that pay by usage (D-120) | your branch, done | on green CI | on a branch, ready; its request opens after step 9 |
-| 11 | The actions of the goal in its window (§4.4, D-123), the goal in the task of an agent (D-124), the check of a condition by a command (D-125) | not drawn | after the drawing and our word | the parts without a window are on branches; the window waits for the drawing |
+| 11 | The actions of the goal in its window (§4.4, D-123), the goal in the task of an agent (D-124), the check of a condition by a command (D-125) | drawn | after our word | the parts without a window are on branches; both owners said yes to the drawing on 01.01.2027, the window can be built |
 | 12 | The left panel can be made wider (§7.1) | not decided | | |
 | 13 | The test builds, the hours of use, the release (§9) | | the owners make it | |
 
@@ -69,7 +69,11 @@ as soon as 1.5.2 is out, in this order: 8, then 9, then 10.
 ## 4. Roadmap
 
 Boards: "Roadmap, the milestone", "Roadmap, no goal yet", "The goal of the project", "The goal, an error in the file", "The goal, not written
-yet", "Documents", "A card, importance and difficulty".
+yet", "Documents", "A card, importance and difficulty"; for §4.4 the eight boards under them, from "The goal, to approve" to "The goal, lists and
+states".
+
+**The edges of the inner pages** (the goal, the documents): text at 16 px on both sides; fields, buttons and boxes at 12. The signs stand in one
+column with the tick of the top row, their words in the next one, 24 px further. "…" stands under the cross.
 
 ### 4.1 The importance of a card (step 1)
 
@@ -96,9 +100,17 @@ yet", "Documents", "A card, importance and difficulty".
 
 ### 4.4 The actions of the goal (step 11)
 
-Not in the window yet. First write down which actions a person needs (to write a goal, to mark a condition as done or dropped, to close a
-milestone) and what each one asks before it writes. We draw them, both owners say yes, then you build. The half without a window, with its
-tests, may be made before that.
+1. **One quick button on a condition:** "play" runs its command, the tick says that the person has checked it. All the rest stands behind "…":
+   of the condition, of the milestone, of the goal. "Open the file" goes there too; the page with an error keeps its button.
+2. **A form stands at its place** and asks what the drawing shows before anything is written. Only the text of the goal has a page of its own.
+   What is typed is never lost: not by an error, not when the file changed meanwhile.
+3. **A goal that nobody has approved on this computer** is seen by the agents, but none of its commands runs. When the file is changed outside the
+   window, the approved goal stays in force until the person accepts the change; "Restore mine" keeps the other text in a file of its own.
+4. **Only a press of the person starts a command,** and it needs two consents: the goal, and the command with its pattern, as in a card. The words
+   are those of a card.
+5. **Files changed after a check:** the condition stays counted and says so. Closing the milestone runs such a check again first and closes only
+   when it passes. It names the cards that are not finished and can begin the next milestone.
+6. A "done" of the person stays when the check is red later, with a warning beside it. In a copy of the project there are no actions.
 
 ## 5. The Projects window (step 4)
 
@@ -202,7 +214,6 @@ None of it holds the release.
 | How the line around a window looks when its project needs the person (numbers 1 to 7 on the board "To choose") | it blinks as today |
 | The sizes by name (§7, point 2) | the numbers of the drawing |
 | The width of the left panel (§7, point 1) | 288 px, 240 px in a narrow window |
-| The actions of the goal (§4.4) | an agent writes them in the file |
 
 ## 11. Not in 1.6.0
 
