@@ -42,7 +42,7 @@ their place and remove what is no longer used. Take the numbers from the sheets.
 Two more that the trial showed:
 
 - **In Light** the words of a state take `--text`, only the sign keeps its colour.
-- **In high contrast of Windows** (`forced-colors: active`) the signs, the ticks, the lists and what is chosen stay visible. A
+- **In high contrast of Windows** (`forced-colors: active`) the signs, the ticks, the switches, the lists and what is chosen stay visible. A
   drawing made by a mask outside of `k-sign` needs the same rule beside it.
 - **Green for "added" is `--ok`,** never `--accent`: the accent is blue in Light and Dark.
 
