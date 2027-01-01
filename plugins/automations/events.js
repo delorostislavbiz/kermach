@@ -821,7 +821,7 @@ function createHub(c) {
     const runs = store.runsOf(c.dataDir, id);
     const lf = path.join(runs, `folder-${now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.json`);
     try {
-      fs.mkdirSync(runs, { recursive: true });
+      store.folder(runs);
       // Delete the lists of earlier starts that a run never picked up (it was cut off before reading) when they are older than a day.
       for (const f of fs.readdirSync(runs)) if (/^folder-.*\.json$/.test(f)) try { if (Date.now() - fs.statSync(path.join(runs, f)).mtimeMs > 86400000) fs.unlinkSync(path.join(runs, f)); } catch {}
       store.writeAtomic(lf, JSON.stringify({ folder: s.dir, files: list }, null, 1));

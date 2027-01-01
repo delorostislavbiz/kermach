@@ -174,4 +174,4 @@ function drop(files) {
   for (const f of files) fs.rmSync(f, { force: true, recursive: true, maxRetries: 5, retryDelay: 20 });
 }
 
-module.exports = { keyOf, asWritten, same, mainOf, linked, when, namesIn, recsIn, moved, namesBeside, nameOf, formerFiles, drop };
+module.exports = { keyOf, asWritten, same, mainOf, linked, when, namesIn, recsIn, moved, namesBeside, hashOf, nameOf, formerFiles, drop };

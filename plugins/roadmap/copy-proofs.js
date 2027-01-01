@@ -5,13 +5,11 @@ const { isUtf8 } = require('node:buffer');
 const fs = require('node:fs');
 const path = require('node:path');
 const board = require('./board.js');
+const { beside, folder, leaves, outside } = require('./own-files.js');
 
 /** More than this among the proofs of one card is a mistake (a profile of a browser, a build), not proofs. */
 const MAX_FILES = 2000;
 const MAX_BYTES = 1024 * 1024 * 1024;
-
-/** @param {string} rel a path from path.relative */
-const outside = (rel) => !rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
 
 /** The files of a folder with all folders in it; a link is not followed. @param {string} dir @param {string[]} out */
 function walk(dir, out) {
@@ -55,16 +53,34 @@ function localList(file, copy) {
   return out === text ? null : out;
 }
 
-/**
- * Through a file beside it, so that a break does not leave a half; the time is that of the work. text stands in the place of what is in
- * the file. @param {string} from @param {string} to @param {string | null} [text]
- */
-function put(from, to, text = null) {
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  const tmp = `${to}.${process.pid}.tmp`;
+/** The refusal in the language of the board: a template of board.CLOSE_SAY. @param {string} home @param {string} at */
+function notInProject(home, at) {
+  const key = 'close.copyAway';
+  const lang = board.boardLang(home);
+  let text = board.CLOSE_SAY[key];
   try {
-    if (text === null) fs.copyFileSync(from, tmp);
-    else fs.writeFileSync(tmp, text);
+    if (lang) text = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'translate', `${lang}.json`), 'utf8'))[key] || text;
+  } catch { /* no dictionary: Russian, as closeSay of bin/src/kermach.ts */ }
+  return new Error(text.replace('{at}', () => at.split(path.sep).join('/')));
+}
+
+/** Throws when a file of the project would be written elsewhere. @param {string} home @param {string} at a path from home */
+function stays(home, at) {
+  const away = leaves(home, at);
+  if (away) throw notInProject(home, away);
+}
+
+/**
+ * Through a new file beside it, so that a break does not leave a half; the time is that of the work. text stands in the place of what is in
+ * the file. @param {string} from @param {string} home @param {string} at its path from home @param {string | null} [text]
+ */
+function put(from, home, at, text = null) {
+  const to = path.join(home, at);
+  stays(home, at);
+  folder(home, path.dirname(at));
+  stays(home, at);
+  const tmp = beside(to, text === null ? { from } : text);
+  try {
     const st = fs.statSync(from);
     fs.utimesSync(tmp, st.atime, st.mtime);
     fs.renameSync(tmp, to);
@@ -78,7 +94,7 @@ function put(from, to, text = null) {
  * elsewhere in the copy into it, under their path from the copy: close looks for a path there too, so the words of the card stay true.
  * A file git wrote when the copy was made (stale) is not brought: the project has it. Of two files the newer one stays.
  * In the list of the card (checklist.md) the full paths into the copy become paths from the project.
- * An error of the disk is thrown: the caller does not close the card then.
+ * An error of the disk is thrown, and so is a place that is not in the project (stays): the caller does not close the card then.
  * @param {{ copy: string, home: string, id: string, named: string[], stale: (file: string) => boolean, maxBytes?: number }} o named: full paths
  * @returns {{ many: number } | { brought: Map<string, string> }} many: too many files, or too large, nothing is written; brought: a named file and its path from the project
  */
@@ -108,9 +124,11 @@ function bring({ copy, home, id, named, stale, maxBytes = MAX_BYTES }) {
   if (list.length > MAX_FILES || bytes > maxBytes) return { many: list.length };
   // Under any case of the letters, as board.js knows the list of a card.
   const cardList = path.join(...parts, board.CHECKLIST).toLowerCase();
+  // All of them before the first is written, and each once more right before it.
+  for (const [, at] of list) stays(home, at);
   for (const [f, at] of list) {
-    const to = path.join(home, at);
-    if (isNewer(f, to)) put(f, to, at.toLowerCase() === cardList ? localList(f, copy) : null);
+    stays(home, at);
+    if (isNewer(f, path.join(home, at))) put(f, home, at, at.toLowerCase() === cardList ? localList(f, copy) : null);
   }
   return { brought };
 }

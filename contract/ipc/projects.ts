@@ -1,10 +1,10 @@
-// The group `projects` (docs/main-design.md §1.1): 28 invoke, 2 send. Handlers: main/projects-window.js,
+// The group `projects` (docs/main-design.md §1.1): 30 invoke, 2 send. Handlers: main/projects-window.js,
 // main/project-window.js (project:info, projects:rail, projects:railOpen), main/layout.js (layout:*).
 import { Schema } from 'effect';
 import { RpcGroup } from 'effect/rpc';
 import { ErrorAnswer, orError } from '../errors.ts';
 import { invoke0, invokeN, invoke1, opt, send1 } from '../op.ts';
-import { Counts, Group, Num, Project } from '../shapes.ts';
+import { Counts, Group, Num, Project, TrustView } from '../shapes.ts';
 
 const Ok = Schema.Struct({ ok: Schema.Boolean });
 const Id = Schema.String;
@@ -166,6 +166,11 @@ export const projects = RpcGroup.make(
     ),
     { access: 'project' },
   ),
+  // Whether the folder is trusted (main/trust-ask.ts). A project window asks about its own project, the Projects window by the
+  // id of a project of its list.
+  invokeN('trust:look', [opt(Id)], orError(TrustView)),
+  // The answer of the person to the question of this number: the state after it, or the new question when the folder is another by now.
+  invokeN('trust:answer', [Schema.String, Schema.Boolean], orError(TrustView)),
   // The layout of the project window: null when none is saved (main/layout.js:47).
   invoke0('layout:get', Schema.Union([Schema.Null, Schema.Record(Schema.String, Schema.Unknown), ErrorAnswer]), {
     access: 'project',

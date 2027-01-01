@@ -2,6 +2,7 @@
 // removed without a window. Taken out of the window's module so that the round runs in a test without Electron; what
 // it reads and writes comes in `io`, the window gives the real ones.
 import path from 'path';
+import { isUntrusted } from './find-program.ts';
 
 /** A project of the list as the poll needs it. */
 export type PollProject = { id: string; path: string };
@@ -17,7 +18,7 @@ export type PollIo<P extends PollProject> = {
   /** Whether the folder is there (main/dir-alive.ts ok) and whether it is a network folder (isNet). */
   ok: (dir: string) => boolean;
   isNet: (dir: string) => boolean;
-  /** git worktree list of the project with its kermach/… copies; null when git did not answer. */
+  /** git worktree list of the project with its kermach/… copies; null when git did not answer. Throws Untrusted when the project is not trusted. */
   copies: (main: string) => Promise<readonly ListedCopy[] | null>;
   /** The "<Project>-copies" folder of the project (the Russian suffix). */
   root: (main: string) => string;
@@ -60,7 +61,15 @@ export async function pollCopies<P extends PollProject>(io: PollIo<P>, seen: See
       continue;
     }
     seen.set(main.path, t);
-    const list = await io.copies(main.path);
+    let list: readonly ListedCopy[] | null;
+    try {
+      list = await io.copies(main.path);
+    } catch (e) {
+      if (!isUntrusted(e)) throw e;
+      // Without a word: the window asks the person. Looked at again, for the copies to come once the answer is yes.
+      seen.set(main.path, AGAIN);
+      continue;
+    }
     if (!list) continue;
     const root = io.root(main.path);
     const inRoot = (p: string) => key(path.dirname(p)) === key(root);

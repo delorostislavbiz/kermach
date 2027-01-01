@@ -15,6 +15,16 @@ const src = (m: string): string => fs.readFileSync(path.join(import.meta.dirname
 afterEach(() => dist('main-clock.js').useHost(null));
 
 describe('whoOwns of notify.ts', () => {
+  it('the folder of the key is read right when a name in it grows in lower case', async () => {
+    const dir = 'C:\\İİİ\\Kermach';
+    const r = await dist('notify.js').whoOwns('Kermach.Test', 'C:\\x', {
+      locations: async () => [],
+      query: async () => `${dir}\\resources\\app\\icons\\k.png`,
+      exists: () => true,
+    });
+    expect(r).toEqual({ owner: false, why: `ключом владеет ${dir}` });
+  });
+
   it('divergence: D-031 — reads the key through Processes, PowerShell by its full System32 path; the live file port finds the exe', async () => {
     const calls: { file: string; args: readonly string[]; timeout?: number }[] = [];
     const other = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-notify-'));

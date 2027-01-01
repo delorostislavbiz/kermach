@@ -13,7 +13,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { fullGit } = require('../../dist/main/find-program');
+const { fullGit, gitNear, isUntrusted } = require('../../dist/main/find-program');
 const board = require('./board.js');
 const checkAllow = require('./check-allow.js');
 const checkPast = require('./check-past.js');
@@ -21,6 +21,7 @@ const projectKey = require('./project-key.js');
 const checkRun = require('./check-run.js');
 
 const DIR = 'check-results';
+/** The approvals as one look at the board has read them (once of check-allow.js). @typedef {() => import('./check-allow.js').Store} Kept */
 /** So many red checks in a row, and the card goes to the person, as with the checker agent. */
 const TRIES = 3;
 /** The end of the output that is kept with a result. */
@@ -164,12 +165,7 @@ const unsaved = new Map();
 
 /** An antivirus or an indexer holds a file for a moment. @param {string} file */
 function textOf(file) {
-  for (let i = 0; ; i++) {
-    try { return fs.readFileSync(file, 'utf8'); } catch (e) {
-      if (i >= 4 || !['EPERM', 'EBUSY', 'EACCES'].includes(String(/** @type {any} */ (e).code))) throw e;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-    }
-  }
+  return checkAllow.patiently(() => fs.readFileSync(file, 'utf8'));
 }
 
 /** The records of one project from two files, b is the later one. What the person has decided stays, whatever was written later. @param {Store} a @param {Store} b @returns {Store} */
@@ -347,12 +343,58 @@ function held(dataDir, project, c) {
 const any = (dataDir, project) => Object.values(read(dataDir, project).cards).some((r) => r.open !== undefined);
 
 /**
+ * A "done" with a command that has no record here is ours to judge: its agent was started here, or the card was made after this program first saw the board and the person has approved its command.
+ * @param {string} dataDir @param {string} project @param {Store} s @param {any} c @param {(id: string) => boolean} launched its agent was started here
+ * @param {Kept} [kept]
+ */
+const ours = (dataDir, project, s, c, launched, kept) => launched(c.id)
+  || (s.since > 0 && Date.parse(String(c.created || '').replace(' ', 'T')) >= s.since - 60000 && checkAllow.verdict(dataDir, project, c, project, kept).st === 'ok');
+
+/** The next look will take this "done" for ours: until then nothing may take it as done either. @param {string} dataDir @param {string} project @param {any} c @param {(id: string) => boolean} launched @param {Kept} [kept] */
+function coming(dataDir, project, c, launched, kept) {
+  if (c.status !== 'готово' || !c.check_run) return false;
+  const s = read(dataDir, project);
+  const r = s.cards[c.id];
+  return !(r && r.open !== undefined) && !checkPast.okOf(r, c) && ours(dataDir, project, s, c, launched, kept);
+}
+
+/**
+ * A "done" that is not for us to judge by itself (ours) and was not finished here.
+ * @param {string} dataDir @param {string} project @param {any} c
+ */
+function foreign(dataDir, project, c) {
+  const r = read(dataDir, project).cards[c.id];
+  return c.status === 'готово' && !(r && r.open !== undefined) && !checkPast.okOf(r, c) && !finishedHere(dataDir, project, c);
+}
+/**
+ * What the wave of the person waits for in such a "done" with a command: press, ask or list as in waitsFor, '' for nothing.
+ * Only the wave waits: for the reports, the phases and the automations the card is as done as it says. A command that is never run has no button, so the wave goes on and says so (away).
+ * @param {string} dataDir @param {string} project @param {any} c @param {Kept} [kept] @returns {'press' | 'ask' | 'list' | ''}
+ */
+function loose(dataDir, project, c, kept) {
+  if (!c.check_run || !foreign(dataDir, project, c)) return '';
+  const v = checkAllow.verdict(dataDir, project, c, project, kept);
+  if (v.why) return '';
+  return v.st === 'broken' ? 'list' : v.st === 'ok' || (v.st === 'new' && v.later) ? 'press' : 'ask';
+}
+/**
+ * Why the wave goes on without waiting for such a "done": done: it has no command and was finished elsewhere, its agent was never started here; bad: its command is never run. '' if neither is so, or it is not known.
+ * @param {string} dataDir @param {string} project @param {any} c @param {Kept} [kept] @param {boolean} [came] it was seen to come done from elsewhere: that its command is kept does not say then that it was started here @returns {'done' | 'bad' | ''}
+ */
+function away(dataDir, project, c, kept, came = false) {
+  if (!foreign(dataDir, project, c)) return '';
+  const v = checkAllow.verdict(dataDir, project, c, project, kept);
+  if (c.check_run) return v.why ? 'bad' : '';
+  return v.what || mayJudge(dataDir, project, c) || (!came && checkAllow.keeps(dataDir, project, c.id, kept)) ? '' : 'done';
+}
+
+/**
  * Looks at the board: which cards are not done yet, and which "done" is to be judged now. A card that was done before this
  * program has seen it is left alone: a board comes with a project, and nothing here knows how those cards were closed.
- * @param {string} dataDir @param {string} project @param {{ cards: any[], errors: any[] }} b @param {(id: string) => boolean} launched its agent was started here
+ * @param {string} dataDir @param {string} project @param {{ cards: any[], errors: any[] }} b @param {(id: string) => boolean} launched its agent was started here @param {Kept} [kept]
  * @returns {any[]}
  */
-function look(dataDir, project, b, launched) {
+function look(dataDir, project, b, launched, kept) {
   const s = read(dataDir, project);
   /** What becomes of a record; null removes it. close may write the same record at this time, so it is applied to what is on the disk then. @type {Record<string, ((r: Rec) => Rec) | null>} */
   const ch = {};
@@ -391,8 +433,7 @@ function look(dataDir, project, b, launched) {
     if (checkPast.due(r, c)) ch[c.id] = (x) => ({ ...checkPast.here(x, c), open: x.open === undefined ? c.check_run || '' : x.open });
     if (r && (r.open !== undefined || ch[c.id])) { out.push(c); continue; }
     // Made while nobody looked at the board: its command is judged if the person has approved it, else it is one of a foreign board.
-    const mine = launched(c.id) || (s.since > 0 && Date.parse(String(c.created || '').replace(' ', 'T')) >= s.since - 60000 && checkAllow.verdict(dataDir, project, c).st === 'ok');
-    if (mine) { ch[c.id] = (x) => ({ ...x, open: c.check_run }); out.push(c); }
+    if (ours(dataDir, project, s, c, launched, kept)) { ch[c.id] = (x) => ({ ...x, open: c.check_run }); out.push(c); }
   }
   if (!b.errors.length) {
     const ids = new Set(b.cards.map((c) => c.id));
@@ -450,21 +491,25 @@ function waitsPress(dataDir, project, c, worked) {
 /**
  * The verdict on the command of a card (check-allow.js), and whether the card had one when it was seen at work: without it the person is asked too.
  * If the program has started its agent, the command kept from then is what counts.
- * @param {string} dataDir @param {string} project @param {Card} c @param {string} root @returns {import('./check-allow.js').Verdict}
+ * @param {string} dataDir @param {string} project @param {Card} c @param {string} root @param {Kept} [kept] @returns {import('./check-allow.js').Verdict}
  */
-function verdictOf(dataDir, project, c, root) {
-  const v = checkAllow.verdict(dataDir, project, c, root);
+function verdictOf(dataDir, project, c, root, kept) {
+  const v = checkAllow.verdict(dataDir, project, c, root, kept);
   const { open } = v.st === 'none' ? read(dataDir, project, true).cards[c.id] || {} : {};
-  return open && !checkAllow.keeps(dataDir, project, c.id) ? { ...v, st: 'changed', was: open } : v;
+  if (open && v.what) return { ...v, st: 'broken' };
+  return open && !checkAllow.keeps(dataDir, project, c.id, kept) ? { ...v, st: 'changed', was: open } : v;
 }
 /**
- * What a "done" that was finished elsewhere waits for: press: the person starts its check; ask: nobody here has approved its command. Its file stays as it is meanwhile.
- * '' for nothing. @param {string} dataDir @param {string} project @param {Card} c as its work is judged @param {string} [root] the folder of the work, if it is known @returns {'press' | 'ask' | ''}
+ * What a "done" that was finished elsewhere waits for: press: the person starts its check; ask: nobody here has approved its command;
+ * list: the approvals cannot be read; bad: such a command is never run, so it has to be mended in the file of the card. Its file stays as it is meanwhile.
+ * '' for nothing. @param {string} dataDir @param {string} project @param {Card} c as its work is judged @param {string} [root] the folder of the work, if it is known @param {Kept} [kept] @returns {'press' | 'ask' | 'list' | 'bad' | ''}
  */
-function waitsFor(dataDir, project, c, root = '') {
+function waitsFor(dataDir, project, c, root = '', kept) {
   if (!held(dataDir, project, c)) return '';
-  const v = verdictOf(dataDir, project, c, root || (read(dataDir, project).cards[c.id] || {}).root || project);
+  const v = verdictOf(dataDir, project, c, root || (read(dataDir, project).cards[c.id] || {}).root || project, kept);
   if (v.st === 'none') return '';
+  if (v.st === 'broken') return 'list';
+  if (v.why) return 'bad';
   if (v.st !== 'ok' && !v.later) return 'ask';
   return letGo(dataDir, project, c) ? '' : 'press';
 }
@@ -531,25 +576,39 @@ function nearOf(recs, id, cardOf) {
 
 // ── The files a result is about ──
 
-/** The answer of git, or null. @param {string} cwd @param {string[]} args @returns {Promise<string | null>} */
-const git = (cwd, args) => new Promise((resolve) => {
-  const [file, a] = fullGit('git', ['-c', 'core.quotepath=off', ...args]);
-  // Without the lock of the index: an agent may be at work with git in the same folder.
-  execFile(file, a, { cwd, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, windowsHide: true, timeout: 30000, maxBuffer: 64 * 1024 * 1024 }, (e, so) => resolve(e ? null : String(so)));
-});
+/**
+ * The answer of git, or null. Throws if the folder is not trusted (isUntrusted), in the words for the person.
+ * @param {string} cwd @param {string[]} args @param {string} [of] the folder that is asked about, when git runs in the top of its repository @returns {Promise<string | null>}
+ */
+const git = async (cwd, args, of = cwd) => {
+  await gitNear(of);
+  /** @type {[string, string[]]} */
+  let full;
+  try { full = fullGit('git', ['-c', 'core.quotepath=off', ...args], of); } catch (e) { throw require('../../dist/main/worktree').inWords(e); }
+  return new Promise((resolve) => {
+    // Without the lock of the index: an agent may be at work with git in the same folder.
+    execFile(...full, { cwd, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, windowsHide: true, timeout: 30000, maxBuffer: 64 * 1024 * 1024 }, (e, so) => resolve(e ? null : String(so)));
+  });
+};
 
 /**
  * One line for the state of all files of the folder: the commit, the text of every changed file, and the size and time of what git does not follow,
  * since a check may have failed for want of a build. What the program writes into .kermach is left out (OURS): the board changes with every "done".
- * '' if it cannot be told (no git, too much to look at): then every check is made.
+ * '' if it cannot be told (no git, a folder that is not trusted, too much to look at): then every check is made.
  * @param {string} root @returns {Promise<string>}
  */
-async function printOf(root) {
+const printOf = (root) => printIn(root).catch((e) => {
+  if (!isUntrusted(e)) throw e;
+  return '';
+});
+
+/** See printOf. @param {string} root @returns {Promise<string>} */
+async function printIn(root) {
   const top = await git(root, ['rev-parse', '--show-toplevel']);
   if (top === null) return '';
   const base = path.resolve(top.trim());
   const head = await git(root, ['rev-parse', '--verify', '-q', 'HEAD']);
-  const list = await git(base, ['status', '--porcelain', '-z', '-uall', '--ignored=matching', '--no-renames', '--', ':/', ...OURS.map((n) => `:(top,exclude,glob)**/.kermach/${n}/**`)]);
+  const list = await git(base, ['status', '--porcelain', '-z', '-uall', '--ignored=matching', '--no-renames', '--', ':/', ...OURS.map((n) => `:(top,exclude,glob)**/.kermach/${n}/**`)], root);
   if (list === null) return '';
   const h = crypto.createHash('sha1').update(head || '');
   let left = TRACE_MAX, bytes = BYTES_MAX;
@@ -589,6 +648,9 @@ const passed = (dataDir, project, id, line, print) => !!print && (board.oneCard(
 
 // ── One check ──
 
+/** Loaded with the first check. @param {string} root */
+const needTrust = (root) => require('../../dist/main/run-trust').need(root);
+
 /** @param {import('./check-allow.js').Verdict} v @param {string} lang @returns {Outcome} */
 function waiting(v, lang) {
   const key = /** @type {keyof typeof TEXT} */ (v.st === 'changed' && !v.line ? 'gone' : v.st);
@@ -602,6 +664,7 @@ function waiting(v, lang) {
  * @param {{ dataDir: string, project: string, card: Card & { words?: boolean }, root?: string, launched?: number, lang?: string, now?: () => Card, near?: () => string[], signal?: AbortSignal,
  *   onRun?: (line: string) => void, onStart?: () => void, onWait?: (what: 'turn' | 'load') => void }} o root: where the files are, if in a copy of the project; now: the card as it is on the disk by then
  * onStart: the wait is over and the command starts.
+ * Throws if the command would go but its folder is not trusted (isUntrusted): nothing is written about the card then.
  * @returns {Promise<Outcome>}
  */
 async function settle(o) {
@@ -611,6 +674,7 @@ async function settle(o) {
   if (card.status === 'готово' && accepted(read(dataDir, project, true).cards[card.id], card)) return { st: 'green', by: 'kept', line: card.check_run, head: '', same: true };
   const v = verdictOf(dataDir, project, card, root);
   if (v.st === 'none') return { st: 'green', by: 'none', line: '', head: '', same: false };
+  if (v.st === 'ok') await needTrust(root);
   const { open } = read(dataDir, project, true).cards[card.id] || {};
   unaccept(dataDir, project, card.id);
   await sure(dataDir, project);
@@ -646,6 +710,7 @@ async function settle(o) {
           return '';
         },
       });
+      if (got.untrusted) throw got.untrusted;
       if (got.st === 'notStarted') {
         if (got.why === 'stopped') return { st: 'stopped' };
         if (got.why === 'refused') { const w = now(); return w.st === 'ok' || w.st === 'none' ? { st: 'stopped' } : waiting(w, lang); }
@@ -709,6 +774,8 @@ async function close(o) {
   const before = decided();
   if (before) return before;
   const copy = projectKey.same(o.root, project) ? '' : o.root;
+  // The check asks it too, but what was accepted in the copy must not be lost before that.
+  if (copy && verdictOf(dataDir, project, card, copy).st === 'ok') await needTrust(copy);
   if (copy) { unaccept(dataDir, copy, card.id); await sure(dataDir, copy); }
   const near = () => (!copy ? nearOf(require('./accept.js').recsOf(project, dataDir), card.id, (id) => board.oneCard(project, id)) : []);
   const r = await settle({
@@ -747,10 +814,10 @@ function question(r, lang, why = 'limit') {
   return say('askRed', lang, { why: say(why, lang, { n: TRIES, what: whatOf(r, lang), line: short(r.line) }), out }).trim();
 }
 
-/** Whether the folder is a copy of the project (a work tree of the same repository). @param {string} project @param {string} dir */
+/** Whether the folder is a copy of the project (a work tree of the same repository). Throws if one of them is not trusted: that is not "no". @param {string} project @param {string} dir */
 async function isCopy(project, dir) {
   const [a, b] = await Promise.all([project, dir].map((d) => git(d, ['rev-parse', '--path-format=absolute', '--git-common-dir'])));
   return !!a && !!b && projectKey.same(a.trim(), b.trim());
 }
 
-module.exports = { change, held, damage, byPerson, any, look, sure, accept, accepted, okOf: checkPast.okOf, nearOf, markOf, keyOf, hereOf, letGo, waitsPress, waitsFor, verdictOf, closedHere, letJudge, isHere, finishedHere, mayJudge, tabHere, settle, close, passed, printOf, isCopy, question, startWhy, redText, whatOf, say, tail, patch, read, shownOf, asked, repeatable, ran, jobStarts };
+module.exports = { change, held, coming, loose, away, damage, byPerson, any, look, sure, accept, accepted, okOf: checkPast.okOf, nearOf, markOf, keyOf, hereOf, letGo, waitsPress, waitsFor, verdictOf, closedHere, letJudge, isHere, finishedHere, mayJudge, tabHere, settle, close, passed, printOf, isCopy, question, startWhy, redText, whatOf, say, tail, patch, read, shownOf, asked, repeatable, ran, jobStarts };

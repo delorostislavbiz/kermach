@@ -8,6 +8,7 @@ const store = require('./main');
 const request = require('./request');
 const origin = require('./origin.js');
 const { cardAgent, autoRun, agent } = require('./caller.js');
+const { isUntrusted } = require('../../dist/main/find-program');
 
 const HELP = `kermach credits — задания на кредитах API: файлы .kermach\\credits\\cN.md, одно задание на файл. Окно Kermach и «Роадмап» не нужны.
 Папка проекта — первая от текущей папки вверх, где есть .kermach. Чужие проекты команда не видит.
@@ -127,6 +128,8 @@ async function runOne(dir, j, dataDir) {
     process.stdout.write(`\n${r.id}: ${r.result}${r.cost ? ` · по заданию $${r.cost}` : ''}\n`);
     return r.status;
   } catch (e) {
+    // The folder is not trusted: the job stays in the queue.
+    if (isUntrusted(e)) throw e;
     const m = e instanceof Error ? e.message : String(e);
     // The job already runs in another process (the "request" lock, t1574): that process maintains its header, so we leave it alone.
     if (/** @type {any} */ (e).code === 'BUSY') { process.stdout.write(`\n${j.id}: не запустилось — ${m}\n`); return 'не прошло'; }
@@ -140,7 +143,8 @@ async function runOne(dir, j, dataDir) {
 }
 
 /**
- * The queue goes one job at a time from top to bottom. topup is the "Use up the remainder" mode: before each job store.plan decides by the remaining credit grants.
+ * The queue goes one job at a time from top to bottom. What needs the answer about the folder does not hold the jobs that start no agent: they go
+ * past the agents that may not start, and beside the agent of this queue while it waits. Agents left for that reason: code 5 at the end. topup is the "Use up the remainder" mode: before each job store.plan decides by the remaining credit grants.
  * @param {string} dir @param {{ topup?: { days: number, reserve: number } }} o
  */
 async function queue(dir, o) {
@@ -152,31 +156,69 @@ async function queue(dir, o) {
   const tried = new Set();
   // Only what the person has queued on this computer starts by itself. A job that came with the folder, or that an agent has queued, waits.
   const mine = (/** @type {import('./main').Job} */ j) => origin.queued(dir, dataDir, j);
-  for (;;) {
+  const waits = (/** @type {import('./main').Job} */ j) => !!origin.waitsFor(dir, dataDir, j);
+  /** The agent of this queue is at work or waits. */
+  let own = false;
+  // t1675: the pid of a crashed runner could have been given to a foreign program, so we compare by start time (pid_at), not by the pid alone.
+  const runs = (/** @type {import('./main').Job} */ j) => (j.head.pid === String(process.pid) ? own : !!j.head.pid && store.running(j.head));
+  /** Why an agent was not started. @type {Error | null} */
+  let refused = null;
+  const look = async () => {
     const jobs = store.read(dir).filter((j) => !tried.has(j.id) || j.head.status === 'идёт');
-    if (o.topup) {
-      const b = store.balanceNow(dataDir);
-      const p = store.plan({ nearest: b.nearest, jobs, mine, days: o.topup.days, reserve: o.topup.reserve, flag: store.loadFlag(dir) });
-      if (p.act !== 'run' || !p.job) { process.stdout.write(`«Добрать остаток»: ${p.reason}. Запущено заданий: ${ran}\n`); return; }
+    const no = jobs.some((j) => !j.error && j.head.status === 'в очереди' && j.head.kind === 'агент' && mine(j)) ? await store.runTrust().refused(dir) : null;
+    const q = { jobs, mine, waits, runs, shut: no ? no.message : '' };
+    const flag = store.loadFlag(dir);
+    const p = o.topup ? store.plan({ ...q, nearest: store.balanceNow(dataDir).nearest, days: o.topup.days, reserve: o.topup.reserve, flag }) : null;
+    const n = store.next(q);
+    return { jobs, no, flag, p, n, job: p ? (p.act === 'run' ? p.job : undefined) : flag ? undefined : n.job };
+  };
+  /** @param {import('./main').Job} j */
+  const go = async (j) => {
+    tried.add(j.id);
+    try { await runOne(dir, j, dataDir); ran++; } catch (e) {
+      if (!isUntrusted(e)) throw e;
+      refused = /** @type {Error} */ (e);
+    }
+  };
+  /** An agent; while its work waits for the answer about the folder, the jobs that start no agent have their turn. @param {import('./main').Job} j */
+  const goAgent = async (j) => {
+    own = true;
+    const turn = go(j).finally(() => { own = false; });
+    turn.catch(() => {}); // it is awaited below
+    while (own) {
+      /** @type {NodeJS.Timeout | undefined} */
+      let step;
+      await Promise.race([turn, new Promise((ok) => { step = setTimeout(ok, Number(process.env.KERMACH_LOAD_POLL_MS) || 5000); })]);
+      clearTimeout(step);
+      if (!own || !store.read(dir).some((x) => x.id === j.id && !x.error && waits(x))) continue;
+      const { job } = await look();
+      if (job && job.head.kind !== 'агент') await go(job);
+    }
+    await turn;
+  };
+  for (;;) {
+    const { jobs, no, flag, p, n, job } = await look();
+    if (p) {
+      if (!job) {
+        process.stdout.write(`«Добрать остаток»: ${p.reason}. Запущено заданий: ${ran}\n`);
+        if (refused || (no && p.held && p.held.length)) throw refused || no;
+        return;
+      }
       process.stdout.write(`«Добрать остаток»: ${p.reason}\n`);
-      tried.add(p.job.id);
-      await runOne(dir, p.job, dataDir);
     } else {
-      const going = jobs.find((j) => !j.error && j.head.status === 'идёт' && j.head.pid && j.head.pid !== String(process.pid));
-      // t1675: the pid of a crashed runner could have been given to a foreign program, so we compare by start time (pid_at), not by the pid alone.
-      if (going && store.running(going.head)) die(`${going.id} уже идёт (процесс ${going.head.pid}) — очередь идёт по одному`, 3);
-      if (store.loadFlag(dir)) { process.stdout.write(`Флаг нагрузки ${store.LOAD_FLAG} — очередь встала. Запущено заданий: ${ran}\n`); return; }
+      if (n.going) die(`${n.going.id} уже идёт (процесс ${n.going.head.pid}) — очередь идёт по одному`, 3);
+      if (flag) { process.stdout.write(`Флаг нагрузки ${store.LOAD_FLAG} — очередь встала. Запущено заданий: ${ran}\n`); return; }
       const inQueue = jobs.filter((x) => !x.error && x.head.status === 'в очереди');
-      const j = inQueue.find(mine);
-      if (!j) {
+      if (!job) {
+        if (ran && (refused || n.held.length)) process.stdout.write(`Запущено заданий: ${ran}\n`);
+        if (refused || (no && n.held.length)) throw refused || no;
+        if (n.held.length) die(`${n.why} — очередь идёт по одному`, 3);
         for (const x of inQueue) process.stdout.write(`${x.id} не запускаю: оно пришло с папкой проекта, его поставил агент, или файл изменился. Посмотрите его (kermach credits show ${x.id}) и запустите сами: kermach credits run ${x.id}\n`);
         process.stdout.write(`${ran || inQueue.length ? 'Очередь кончилась' : 'Заданий в очереди нет'}. Запущено заданий: ${ran}\n`);
         return;
       }
-      tried.add(j.id);
-      await runOne(dir, j, dataDir);
     }
-    ran++;
+    await (job.head.kind === 'агент' ? goAgent(job) : go(job));
   }
 }
 
@@ -274,7 +316,7 @@ async function main(argv) {
       const dataDir = require('../../daemon/protocol').DATA_DIR;
       let lost = '';
       // It did not run here, so the spending journal does not know it: that it is done is said here, and this is kept.
-      if (o.failed || origin.has(dir, dataDir, id)) lost = origin.ran(dir, dataDir, id, { ok: !o.failed });
+      if (o.failed || origin.has(dir, dataDir, id)) lost = origin.ran(dir, dataDir, id, { ok: !o.failed, turn: null });
       else {
         const j = store.get(dir, id);
         try { origin.accept(dir, dataDir, j, store.redoLeft(j).spent); } catch (e) { lost = `запись о задании не сохранена: ${e instanceof Error ? e.message : e}`; }
@@ -315,13 +357,20 @@ async function main(argv) {
       // redo (t1560): the id and the remarks as one quoted string; without remarks, the rework that is waiting (the panel wrote it).
       const id = ref(cmd === 'redo' ? pos.slice(0, 1) : pos);
       if (cmd === 'redo' && pos.length > 2) die(`credits redo: замечания — одной строкой в кавычках, например kermach credits redo ${id} "сделай кнопку синей"`, 1);
-      if (cmd === 'redo') await store.ownCopy(dir, store.get(dir, id));
-      if (cmd === 'redo' && pos.length === 2) { const a = store.redoAdd(dir, id, pos[1]); process.stdout.write(`${id}: замечания записаны — доработка ${a.n}\n`); }
+      if (cmd === 'redo') {
+        const j = store.get(dir, id);
+        // The window has written the job as running with this process: run() waits for the answer about the folder and ends the job itself.
+        if (pos.length === 2 || j.head.status !== 'идёт' || j.head.pid !== String(process.pid)) {
+          await store.needTrust(dir, j);
+          await store.ownCopy(dir, j);
+        }
+      }
+      if (cmd === 'redo' && pos.length === 2) { const a = store.redoAdd(dir, id, pos[1], { dataDir: require('../../daemon/protocol').DATA_DIR }); process.stdout.write(`${id}: замечания записаны — доработка ${a.n}\n`); }
       // The Kermach data folder: the API key (apiKeyHelper) and the spending journal credits\journal.jsonl are the same as for a tab on credits.
       const dataDir = require('../../daemon/protocol').DATA_DIR;
       const opt = { dataDir, out: (/** @type {string} */ s) => { process.stdout.write(s); } };
       const r = cmd === 'retry' ? await store.retry(dir, id, opt) : await store.run(dir, id, cmd === 'redo' ? { ...opt, redo: true } : opt);
-      if ('added' in r) process.stdout.write(`\nразрешил: ${/** @type {any} */ (r).added.join(' ; ')}\n`);
+      if ('added' in r && /** @type {any} */ (r).added.length) process.stdout.write(`\nразрешил: ${/** @type {any} */ (r).added.join(' ; ')}\n`);
       process.stdout.write(`\n${r.id}: ${r.result}\nцена по заданию: $${r.cost} · копия: ${r.copy}\n`);
       if (r.status === 'прошло') process.stdout.write(`правки — kermach credits diff ${id}; принять — kermach credits accept ${id}; доработать — kermach credits redo ${id} "замечания"; отклонить — kermach credits reject ${id}\n`);
       else if (r.need.length) process.stdout.write(`разрешить и повторить — kermach credits retry ${id}; отклонить — kermach credits reject ${id}\n`);
@@ -333,16 +382,16 @@ async function main(argv) {
       else if ('files' in r) process.stdout.write(r.files.length ? `${r.files.map((f) => `${f.binary ? 'двоичный' : `+${f.add} -${f.del}`}\t${f.path}`).join('\n')}\nвсего +${r.add} -${r.del}\n` : 'правок нет\n');
     } else if (cmd === 'accept') {
       const { pos } = flags(rest, []);
-      const r = await store.accept(dir, ref(pos));
+      const r = await store.accept(dir, ref(pos), require('../../daemon/protocol').DATA_DIR);
       process.stdout.write(`${r.id}: принято${r.commit ? `, коммит ${r.commit.slice(0, 8)}` : ''}; файлы: ${r.merged.join(', ') || '—'}\n`);
       process.stdout.write(r.removed ? 'копия удалена\n' : `копия не удалена: ${r.removeError}\n`);
     } else if (cmd === 'reject') {
       const { pos } = flags(rest, []);
-      const r = await store.reject(dir, ref(pos));
+      const r = await store.reject(dir, ref(pos), require('../../daemon/protocol').DATA_DIR);
       process.stdout.write(`${r.id}: отклонено, копия удалена (${r.removed})${r.branchDeleted ? '' : `; ветка ${r.branch} оставлена`}\n`);
     }
   } catch (e) {
-    die(e instanceof Error ? e.message : String(e), 3);
+    die(e instanceof Error ? e.message : String(e), isUntrusted(e) ? 5 : 3);
   }
 }
 

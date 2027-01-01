@@ -11,6 +11,7 @@ import { afterAll, describe, expect, it, vi } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
+const { trustFolders } = require('../trusted.cjs');
 const board = require('../../plugins/roadmap/board.js');
 const proofs = require('../../plugins/roadmap/copy-proofs.js');
 const CLI = path.join(import.meta.dirname, '..', '..', 'dist', 'bin', 'kermach.cjs');
@@ -23,6 +24,9 @@ fs.writeFileSync(
 );
 process.env.GIT_CONFIG_GLOBAL = path.join(work, 'gitconfig');
 process.env.GIT_CONFIG_NOSYSTEM = '1';
+// The person's answers about the folders are read here, not on this computer.
+process.env.KERMACH_PIPE = guard.mintPipe('test');
+process.env.KERMACH_DATA = path.join(work, 'data');
 // A UTF-8 locale, as on Linux, macOS and the runners of GitHub: git converts the messages by it even with --encoding=none.
 process.env.LC_ALL = 'en_US.UTF-8';
 const worktree = require('../../dist/main/worktree.js') as typeof import('../../main/worktree.ts');
@@ -61,6 +65,7 @@ function newProject(how: 'under git' | 'ignored' | 'not committed' = 'under git'
   put(dir, '.kermach/roadmap/passport.md', '# Паспорт проекта\n\n## Зачем\n\nПроба.\n');
   put(dir, '.kermach/proofs/t1/before.txt');
   git(dir, 'init', '-q');
+  trustFolders(process.env.KERMACH_DATA, dir);
   const card = () => board.create(dir, 'card', { title: 'Первая', what: 'Сделать.', files: '`src/a.js`' });
   if (how !== 'not committed') card();
   git(dir, 'add', '-A');
@@ -416,6 +421,34 @@ describe('a card closed from a copy', { timeout: 120000 }, () => {
     expect(fs.existsSync(path.join(project, '.kermach/proofs/t1/link'))).toBe(false);
   });
 
+  for (const [lang, say] of [
+    [
+      '',
+      'карта не закрыта: доказательства из копии не попали в проект: в проекте {at} — ссылка или место вне папки проекта',
+    ],
+    [
+      'en',
+      'card not closed: the proofs did not get from the copy to the project: {at} in the project is a link or a place',
+    ],
+    ['uk', 'картку не закрито: докази з копії не потрапили до проєкту: у проєкті {at} — посилання або місце поза'],
+    ['de', 'die Belege sind nicht aus der Kopie ins Projekt gelangt: {at} im Projekt ist ein Link oder ein Ort'],
+  ])
+    it(`the place of the proofs is not in the project: a refusal with the reason, nothing is written (${lang || 'ru'})`, async () => {
+      const project = newProject('ignored');
+      if (lang) put(project, '.kermach/roadmap/passport.md', `---\nlang: ${lang}\n---\n# Project\n`);
+      const copy = await newCopy(project);
+      prove(copy.path);
+      const other = path.join(work, `other${++count}`);
+      put(other, 'kept.txt');
+      fs.rmSync(path.join(project, '.kermach/proofs'), { recursive: true });
+      fs.symlinkSync(other, path.join(project, '.kermach/proofs'), 'junction');
+      const r = close(copy.path, tab(project));
+      expect(r.code).toBe(4);
+      expect(r.err).toContain(say.replace('{at}', '.kermach/proofs'));
+      expect(card(project).status).not.toBe('готово');
+      expect(fs.readdirSync(other)).toEqual(['kept.txt']);
+    });
+
   it('the proof did not get to the project: the card is not closed', async () => {
     const project = newProject();
     const copy = await newCopy(project);
@@ -505,6 +538,7 @@ describe('a card closed from a copy', { timeout: 120000 }, () => {
     const main = newProject();
     const project = path.join(work, `linked${++count}`);
     git(main, 'worktree', 'add', '-q', '-b', `b${count}`, project);
+    trustFolders(process.env.KERMACH_DATA, project);
     const copy = await newCopy(project, { name: 'c1' });
     prove(copy.path);
     expect(close(copy.path, tab(project)).err).toBe('');
@@ -702,6 +736,107 @@ describe('what is brought from a copy', () => {
     expect(fs.existsSync(path.join(home, '.kermach'))).toBe(false);
     expect(proofs.bring({ ...o, maxBytes: 10 })).toHaveProperty('brought');
     expect(read(home, '.kermach/proofs/t1/b.txt')).toBe('12345');
+  });
+
+  /** Everything in a folder, a link by its name only. */
+  const all = (dir: string) =>
+    (fs.readdirSync(dir, { recursive: true }) as string[]).map((f) => f.split(path.sep).join('/')).sort();
+  const LEVELS = ['.kermach', '.kermach/proofs', '.kermach/proofs/t1', '.kermach/proofs/t1/deep'];
+
+  for (const inside of [false, true])
+    for (const level of LEVELS)
+      it(`${level} of the project is a link ${inside ? 'to another folder of it' : 'out of it'}: nothing is written at all`, () => {
+        const { copy, home, o } = folders();
+        // The first one goes to a place that is all right.
+        put(copy, '.kermach/proofs/t1/a.txt', 'of the copy');
+        put(copy, '.kermach/proofs/t1/deep/b.txt', 'of the copy');
+        const other = inside ? path.join(home, 'other') : path.join(work, `other${++count}`);
+        const rest = LEVELS[3]!.slice(level.length + 1);
+        fs.mkdirSync(path.join(other, rest), { recursive: true });
+        fs.mkdirSync(path.dirname(path.join(home, level)), { recursive: true });
+        fs.symlinkSync(other, path.join(home, level), 'junction');
+        const before = [all(other), all(home)];
+        expect(() => proofs.bring(o)).toThrow(`в проекте ${level} — ссылка`);
+        expect([all(other), all(home)]).toEqual(before);
+      });
+
+  it('the file itself is a link in the project: nothing is written, whether the other file is there or not', (ctx) => {
+    const { copy, home, o } = folders();
+    put(copy, '.kermach/proofs/t1/a.txt', 'of the copy');
+    put(copy, '.kermach/proofs/t1/b.txt', 'of the copy');
+    const other = put(path.join(work, `other${++count}`), 'b.txt', 'kept');
+    const to = path.join(home, '.kermach/proofs/t1/b.txt');
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    try {
+      fs.symlinkSync(other, to, 'file');
+    } catch (e) {
+      // Windows lets only some accounts make a link to a file.
+      if ((e as NodeJS.ErrnoException).code === 'EPERM') return ctx.skip();
+      throw e;
+    }
+    for (const there of [true, false]) {
+      if (!there) fs.rmSync(other);
+      expect(() => proofs.bring(o)).toThrow('в проекте .kermach/proofs/t1/b.txt — ссылка');
+      expect(fs.existsSync(path.join(home, '.kermach/proofs/t1/a.txt'))).toBe(false);
+      expect(read(path.dirname(other), 'b.txt')).toBe(there ? 'kept' : null);
+      expect(fs.lstatSync(to).isSymbolicLink()).toBe(true);
+    }
+  });
+
+  it('a link to a folder stands in the place of the file: nothing is written', () => {
+    const { copy, home, o } = folders();
+    put(copy, '.kermach/proofs/t1/a.txt', 'of the copy');
+    put(copy, '.kermach/proofs/t1/b.txt', 'of the copy');
+    const other = path.join(work, `other${++count}`);
+    fs.mkdirSync(other);
+    fs.mkdirSync(path.join(home, '.kermach/proofs/t1'), { recursive: true });
+    fs.symlinkSync(other, path.join(home, '.kermach/proofs/t1/b.txt'), 'junction');
+    expect(() => proofs.bring(o)).toThrow('в проекте .kermach/proofs/t1/b.txt — ссылка');
+    expect(all(path.join(home, '.kermach/proofs/t1'))).toEqual(['b.txt']);
+    expect(all(other)).toEqual([]);
+  });
+
+  it('the place is looked at once more right before each file', () => {
+    const { copy, home, o } = folders();
+    put(copy, '.kermach/proofs/t1/a.txt', 'of the copy');
+    put(copy, '.kermach/proofs/t1/deep/b.txt', 'of the copy');
+    const other = path.join(work, `other${++count}`);
+    fs.mkdirSync(other);
+    const rename = fs.renameSync;
+    // After the first file has come the folder of the second one is another.
+    const spy = vi.spyOn(fs, 'renameSync').mockImplementationOnce((from, to) => {
+      rename(from, to);
+      fs.symlinkSync(other, path.join(home, '.kermach/proofs/t1/deep'), 'junction');
+    });
+    try {
+      expect(() => proofs.bring(o)).toThrow('в проекте .kermach/proofs/t1/deep — ссылка');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(all(other)).toEqual([]);
+  });
+
+  it('the file beside is a new one: what lies there under a like name stays', () => {
+    const { copy, home, o } = folders();
+    put(copy, '.kermach/proofs/t1/a.txt', 'of the copy');
+    const like = put(home, `.kermach/proofs/t1/a.txt.${process.pid}.tmp`, 'of the project');
+    expect(proofs.bring(o)).toHaveProperty('brought');
+    expect(fs.readFileSync(like, 'utf8')).toBe('of the project');
+    expect(all(path.join(home, '.kermach/proofs/t1'))).toEqual(['a.txt', path.basename(like)]);
+  });
+
+  it('a project that is itself opened through a link gets the proofs', () => {
+    const { copy, home, o } = folders();
+    put(copy, '.kermach/proofs/t1/deep/b.txt', 'of the copy');
+    const link = path.join(work, `link${++count}`);
+    fs.symlinkSync(home, link, 'junction');
+    for (const text of ['of the copy', 'of the copy, later']) {
+      const file = put(copy, '.kermach/proofs/t1/deep/b.txt', text);
+      const when = new Date(Date.now() + text.length * 60000);
+      fs.utimesSync(file, when, when);
+      expect(proofs.bring({ ...o, home: link })).toHaveProperty('brought');
+      expect(read(home, '.kermach/proofs/t1/deep/b.txt')).toBe(text);
+    }
   });
 
   it('without a limit given it is one gigabyte', () => {

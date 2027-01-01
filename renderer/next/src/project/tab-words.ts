@@ -91,6 +91,7 @@ const isWhole = (tr: Translator, why: string): boolean => {
   const { t } = tr;
   return [
     stateWord(tr, 'failed'),
+    t('term.untrustedShort', 'The folder is not trusted'),
     t('term.reopenFail', 'Could not restart: {why}', { why: '' }),
     t('term.reviveFail', 'Did not restart: {err}', { err: '' }),
   ].some((start) => why.toLowerCase().startsWith(start.toLowerCase()));

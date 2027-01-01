@@ -12,6 +12,8 @@ import { titleOf, tabName, isTabNameEcho, entryOf, freeTitle, pick, TASK_MARK } 
 import {
   type Ctx,
   reviveLeft,
+  reviving,
+  listWaits,
   notices,
   launching,
   mcpFiles,
@@ -25,6 +27,19 @@ import {
 import { AUTO_DIR, COPY_DIR, LINK_DIR, boardOf, mcpFileOf, isCardExtra, ctxWinOk } from './launch-spec.ts';
 import { checkExtra, bypassOff, launchWith, wakeOf, bypassOffText } from './launch-live.ts';
 import { mcpHold, mcpRelease, mcpDrop } from './mcp-files.ts';
+import {
+  answerable,
+  keep,
+  keptOf,
+  keptProjects,
+  linkSilent,
+  saidThere,
+  surelyNot,
+  tabNotTrusted,
+  unkeep,
+  type NotTrusted,
+  type Start,
+} from './tab-trust.ts';
 import { armFirstList, attachTo } from './dispatch.ts';
 import { movedTo, remember } from './moved.ts';
 import { hasConversation, UUID_RE, conversationsDir, codexSessionsDir } from './conversations.ts';
@@ -70,6 +85,7 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
   for (const t of dead) {
     // Closed while waiting in the queue (t192): term:close removed it from left, so the terminal is not started.
     if (!left.has(t.sid)) continue;
+    unkeep(p.id, t.sid);
     /** The number held by this tab in launching (t787). */
     let held: { title: string; project: string; sid: string } | null = null;
     let heldId = '';
@@ -92,30 +108,22 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
       }
       const noConv = cl && !hasConversation(t.claudeSessionId || '');
       // A launch from a plugin (t253) has the same arguments, folder and environment; the first message is not repeated.
-      let saved = null;
-      if (t.extra) {
-        try {
-          saved = JSON.parse(t.extra);
-        } catch {}
-      }
+      const saved = savedOf(t);
       if (saved && saved.cwd && alive.isNet(p.path)) await alive.state(p.path); // as in openTab (t1300)
 
       // A shared automation's "Continue" tab (t1937): only checkExtra writes the auto mark, and the folder is checked again by autoCwd.
-      const ex = checkExtra(
-        kind,
-        saved
-          ? {
-              args: saved.args,
-              cwd: saved.cwd,
-              env: saved.env,
-              mcp: saved.mcp,
-              ...(saved.auto === true ? { [AUTO_DIR]: saved.cwd } : {}),
-              ...(saved.link === true ? { [LINK_DIR]: saved.cwd } : {}),
-              ...(saved.copy === true ? { [COPY_DIR]: saved.cwd } : {}),
-            }
-          : undefined,
-        p,
-      );
+      const asked = saved
+        ? {
+            args: saved.args,
+            cwd: saved.cwd,
+            env: saved.env,
+            mcp: saved.mcp,
+            ...(saved.auto === true ? { [AUTO_DIR]: saved.cwd } : {}),
+            ...(saved.link === true ? { [LINK_DIR]: saved.cwd } : {}),
+            ...(saved.copy === true ? { [COPY_DIR]: saved.cwd } : {}),
+          }
+        : undefined;
+      const ex = (await linkSilent(asked)) ?? checkExtra(kind, asked, p);
       if ('error' in ex) {
         notices.set(t.sid, i18n.t('term.reopenFail', 'Could not restart: {why}', { why: ex.error }));
         continue;
@@ -124,6 +132,18 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
       // The holder lasts until the end of the launch (t1353): it is below the waits, and a neighbouring terminal with the same file may exit.
       const hold = mcpHold(mcpFile);
       try {
+        const stays = (no: NotTrusted) => {
+          // Closed while a server was being waited for: nothing is left to say about the tab, and nothing to start.
+          if (!left.has(t.sid)) return;
+          notices.set(t.sid, saidThere(no, p));
+          if (answerable(no)) keep(p, t.sid, { dir: ex.x?.cwd || p.path, auto: ex.x?.auto, cols, rows });
+          c.log(`вкладка ${name} в ${p.path} не запущена заново: ${no.error}`);
+        };
+        const no = await untrusted(ex.x, p);
+        if (no) {
+          stays(no);
+          continue;
+        }
         // A Codex continued by a plugin (t768) is the same conversation through codex resume; if the journal was deleted, it is a new conversation, as for Claude.
         const cxId = kind === 'codex' && t.codexSessionId && UUID_RE.test(t.codexSessionId) ? t.codexSessionId : '';
         const cxGone = !!cxId && !hasConversation(cxId, 'codex', ex.x && ex.x.env);
@@ -228,6 +248,11 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
               ),
             })
           ).session;
+          const lost = await lostTrust(c, d, ex.x, p, s.sid);
+          if (lost) {
+            stays(lost);
+            continue;
+          }
           // Closed while create was running: we kill the new terminal and do not write it to the tabs file.
           if (mcpFile) mcpFiles.set(s.sid, mcpFile);
           if (!left.has(t.sid)) {
@@ -284,6 +309,97 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
     }
   }
 }
+/** What revive repeats of a tab (its extra, launch-spec.ts checkExtra); null for a tab without it. */
+function savedOf(t: tabs.TabEntry): any {
+  try {
+    return t.extra ? JSON.parse(t.extra) : null;
+  } catch {
+    return null;
+  }
+}
+/** Why no tab may start in this folder (tab-trust.ts), null if it may. x is what checkExtra has passed. */
+const untrusted = (x: Start, p: { path: string }) => tabNotTrusted(x, p.path);
+/**
+ * The same once the terminal is there: the person may have taken the trust back while it was being started. Then it is ended, and
+ * the answer is the refusal. What is started after this look is in the list of the daemon already, where the one who takes the
+ * trust back finds it (trust-ask.ts stopTabs).
+ */
+async function lostTrust(c: Ctx, d: DaemonClient, x: any, p: { id: string; path: string }, sid: string) {
+  const no = await surelyNot(() => untrusted(x, p));
+  if (!no) return null;
+  abandoned.add(sid);
+  unkeep(p.id, sid);
+  for (const of of [notices, exits, fresh, mcpFiles]) of.delete(sid);
+  const why = no.trust.st === 'broken' ? `ответ о папке не прочитан (${no.trust.why})` : 'папке перестали доверять';
+  c.log(`терминал ${sid} в ${p.path} остановлен: пока он запускался, ${why}`);
+  await d
+    .request('kill', { sid }, undefined, LIST_MS)
+    .catch((err: unknown) => c.log(`терминал ${sid} в ${p.path} не остановлен: ${String(err)}`));
+  return no;
+}
+/** The same of a tab of the file, before its terminal is stopped to be started again ("Restart now"). */
+export const cannotRestart = (t: tabs.TabEntry, p: { path: string }) => untrusted(savedOf(t), p);
+
+/** How long the start waits for the window to read its list, ms. */
+const LIST_MS = 3000;
+/** The window has read the list after this call, or the limit has passed. */
+function listRead(id: string, wc: Electron.WebContents): Promise<void> {
+  return new Promise((resolve) => {
+    const waits = listWaits.get(id) ?? new Set<() => void>();
+    const done = () => {
+      clearTimeout(timer);
+      waits.delete(done);
+      if (!waits.size) listWaits.delete(id);
+      resolve();
+    };
+    const timer = setTimeout(done, LIST_MS);
+    listWaits.set(id, waits.add(done));
+    ipc.emit(wc, 'term:changed');
+  });
+}
+/**
+ * The person has trusted a folder (folder-trust.ts sayTrust): the tabs that revive kept back there start, each in its place and
+ * with its conversation, in the projects whose window is open. The others start when their window opens. Only the tabs that were
+ * kept back: an agent the person has left in the meantime does not come back.
+ */
+export async function startTrusted(): Promise<void> {
+  await Promise.all([...new Set([...keptProjects(), ...reviving.keys()])].map(startKept));
+}
+async function startKept(id: string): Promise<void> {
+  const c = state.ctx as Ctx;
+  for (;;) {
+    // The tabs are being started: one that was looked at before the answer is kept back by now.
+    const busy = reviving.get(id);
+    if (busy) {
+      await busy;
+      continue;
+    }
+    const of = keptOf(id);
+    if (!of) return;
+    const ready: string[] = [];
+    for (const [sid, { dir, auto }] of of.tabs)
+      if (!(await tabNotTrusted({ cwd: dir, auto }, of.p.path))) ready.push(sid);
+    const r = await daemon();
+    if (reviving.has(id)) continue;
+    const w = projectWindow.windowFor(id);
+    const sids = ready.filter((sid) => keptOf(id)?.tabs.has(sid));
+    const first = of.tabs.get(sids[0] ?? '');
+    if (!r.c || !w || w.isDestroyed() || !first) return;
+    const d = r.c;
+    // As at the opening of the window (handlers.ts list). The window has to see them as "connecting" first: it lets a tab go for
+    // the one that comes in its place only then.
+    reviveLeft.set(id, new Set(sids));
+    const job = listRead(id, w.webContents)
+      .then(() => revive(c, d, of.p, first.cols, first.rows))
+      .catch((err) => c.log(`запуск вкладок после ответа о папке в ${of.p.path}: ${err}`))
+      .finally(() => {
+        reviving.delete(id);
+        reviveLeft.delete(id);
+      });
+    reviving.set(id, job);
+    return job;
+  }
+}
 /**
  * A new project tab: a terminal at the daemon, and a record in the tabs file; wc is the window that connects at once (term:create).
  * o are the parameters from a plugin (t253, checkExtra), { agent } from the Claude agent item of the "+" menu (t251), or nothing.
@@ -309,11 +425,16 @@ export async function openTab(
     return { error: `неизвестный вид терминала: ${kind}` };
   // A network project with a cwd and no answer from the folder yet: checkExtra would refuse a live folder with "does not respond" (t1300).
   if (o && o.cwd && alive.isNet(p.path)) await alive.state(p.path);
+  const silent = await linkSilent(o);
+  if (silent) return silent;
   const ex0 = checkExtra(kind, o, p);
   if ('error' in ex0) return ex0;
   // The MCP servers file is held until the end of the launch (t1353): it is below the waits, and a neighbouring terminal with the same file may exit.
   const hold = mcpHold(mcpFileOf(ex0.mcpArgs));
   try {
+    // Before anything is started or written; the file of the MCP servers goes with its holder.
+    const no = await untrusted(ex0.x, p);
+    if (no) return no;
     return await openTabHeld(c, p, kind, o, ex0, cols, rows, wc, human, follow, more);
   } finally {
     mcpRelease(hold);
@@ -465,8 +586,11 @@ async function openTabRun(
     if (ex.byOff) fresh.set(s.sid, bypassOffText(ex.byOff));
     if (wc) await attachTo(d, wc, s.sid, cols, rows);
   } catch (err) {
-    return { error: String((err as any).message || err) };
+    // The one who takes the trust back may have ended it before the window was attached.
+    return (s && (await lostTrust(c, d, ex.x, p, s.sid))) || { error: String((err as any).message || err) };
   } // If create fails, openTab deletes the file without a terminal (the holder's mcpRelease)
+  const lost = await lostTrust(c, d, ex.x, p, s.sid);
+  if (lost) return lost;
   tabs.add(c.dataDir, p.id, entryOf(s), c.log);
   const since = c.t0 ? `; от запуска ${Date.now() - c.t0} мс` : '';
   const agLog = `${ex.ag ? `${ex.ag.name ? `, агент ${ex.ag.name}` : ', с подтверждениями'}${ex.ag.mode && !ex.bypass ? ` (--permission-mode ${ex.ag.mode})` : ''}` : ''}${ex.bypass ? ', без вопросов о разрешениях (--dangerously-skip-permissions)' : ''}${ex.byOff ? `, без вопросов о разрешениях не включено: запрет в ${ex.byOff}` : ''}`;
@@ -716,7 +840,8 @@ export async function writeTab(
 /**
  * A project's live tabs for a plugin's main part (t276, ctx.terminals): the same as the window receives about a terminal (pick).
  * waiting (t582) means the old sids of tabs that revive will still restart: if revive is running, it is its queue; if the window has not yet asked for the list, the tabs from the file without a live terminal;
- * otherwise empty. A failed start leaves the queue (revive, finally), and the tab is closed for the plugin.
+ * otherwise empty. A failed start leaves the queue (revive, finally), and the tab is closed for the plugin; one that is kept back
+ * until the person has answered about its folder (tab-trust.ts) still waits while the window is open.
  * moved means the tabs that came back under a new sid since the start of the program: the earlier sid to the present one.
  * If the daemon did not answer within ANSWER_MS, { error } (t1999): the Roadmap reconciliation does not stall, and the next call will ask again.
  */
@@ -728,7 +853,8 @@ export async function projectTabs(projectId: string) {
     const live = await projectSessions(r.c, projectId, ANSWER_MS);
     const left = reviveLeft.get(projectId);
     const w = projectWindow.windowFor(projectId);
-    let waiting = left ? [...left] : [];
+    const shown = w && !w.isDestroyed();
+    let waiting = [...new Set([...(left ?? []), ...((shown && keptOf(projectId)?.tabs.keys()) || [])])];
     if (!left && w && !w.isDestroyed() && !reviveBegun.has(w.webContents.id)) {
       const c = state.ctx as Ctx;
       const sids = new Set(live.map((s: any) => s.sid));

@@ -15,7 +15,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { fullGit } = require('../../dist/main/find-program');
+const { fullGit, gitNear, isUntrusted } = require('../../dist/main/find-program');
 const board = require('./board.js');
 
 /** So many decisions of one card are kept in a list: one for a branch. */
@@ -133,9 +133,16 @@ function drop(r, closed) {
   return /** @type {R} */ ({ ...rest, ...(ok && other(ok) ? { ok } : {}), ...lists(past.filter(other), back.filter(other)) });
 }
 
-/** What git answers; nothing if there is no git here or no such thing in it, null if it has not answered. @param {string} project @param {string[]} args @param {string[]} lines what it is asked about @param {number} [timeout] @returns {Promise<Buffer | null>} */
-const ask = (project, args, lines, timeout = 30000) => new Promise((resolve) => {
-  const [file, a] = fullGit('git', args);
+/** What git answers; nothing if there is no git here or no such thing in it, null if it has not answered or was not started: the project is not trusted. @param {string} project @param {string[]} args @param {string[]} lines what it is asked about @param {number} [timeout] @returns {Promise<Buffer | null>} */
+async function ask(project, args, lines, timeout = 30000) {
+  await gitNear(project);
+  try { return await askGit(fullGit('git', args, project), project, lines, timeout); } catch (e) {
+    if (!isUntrusted(e)) throw e;
+    return null;
+  }
+}
+/** See ask. @param {[string, string[]]} full @param {string} project @param {string[]} lines @param {number} timeout @returns {Promise<Buffer | null>} */
+const askGit = ([file, a], project, lines, timeout) => new Promise((resolve) => {
   const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1' };
   const c = execFile(file, a, { cwd: project, env, windowsHide: true, timeout, maxBuffer: 64 * 1024 * 1024, encoding: 'buffer' }, (e, so) => {
     if (e) resolve(e.code === 128 || /** @type {any} */ (e).code === 'ENOENT' ? Buffer.alloc(0) : null);

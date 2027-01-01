@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const store = require('./store');
 
 /** The folder of the automations sign-in storage inside the data folder. */
 const STORE_DIR = 'chromium-auto';
@@ -174,7 +175,7 @@ async function readPages(o) {
   const ses = session.fromPartition(part);
   lockDown(ses);
   const dir = path.join(o.out, OUT_DIR);
-  fs.mkdirSync(dir, { recursive: true });
+  store.folder(dir);
   const w = new BrowserWindow({ show: false, width: 1280, height: 900, webPreferences: { partition: part, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   guard(w);
   /** @type {string[]} */
@@ -203,9 +204,9 @@ async function readPages(o) {
       if (!stale) try { text = String(await within(w.webContents.executeJavaScript('document.body ? document.body.innerText : ""', true), STEP_MS, 'текст')).slice(0, TEXT_MAX); title = w.webContents.getTitle(); } catch (e) { o.log(`браузер: текст ${url} не взят: ${e instanceof Error ? e.message : e}`); }
       const n = i + 1;
       const file = path.join(dir, `${n}.txt`);
-      fs.writeFileSync(file, `${url}\n\n${text}\n`);
+      store.writeAtomic(file, `${url}\n\n${text}\n`);
       let shot = '';
-      if (!stale) try { const img = await within(w.webContents.capturePage(), STEP_MS, 'снимок'); if (!img.isEmpty()) { shot = path.join(dir, `${n}.png`); fs.writeFileSync(shot, img.toPNG()); } } catch {}
+      if (!stale) try { const img = await within(w.webContents.capturePage(), STEP_MS, 'снимок'); if (!img.isEmpty()) { shot = path.join(dir, `${n}.png`); store.writeAtomic(shot, img.toPNG()); } } catch {}
       res.push({ url, ok, title, final: w.webContents.getURL(), text, file, shot, errors: errors.slice() });
       o.log(`браузер: ${url} — ${ok ? 'загружена' : 'не загрузилась'}, знаков ${text.length}`);
     }
@@ -213,7 +214,7 @@ async function readPages(o) {
     await flush(ses);
     try { w.destroy(); } catch {}
   }
-  fs.writeFileSync(path.join(dir, 'страницы.json'), JSON.stringify(res.map((p) => ({ ...p, text: undefined })), null, 1));
+  store.writeAtomic(path.join(dir, 'страницы.json'), JSON.stringify(res.map((p) => ({ ...p, text: undefined })), null, 1));
   return { pages: res, dir };
 }
 

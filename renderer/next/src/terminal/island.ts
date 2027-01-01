@@ -22,6 +22,7 @@ import { System, type SystemShape } from '../adapter/system.ts';
 import { TermStream, type TermStreamShape } from '../adapter/term-stream.ts';
 import { isMac } from '../shared/keys.ts';
 import { whenFree } from '../shared/surface.ts';
+import { withTrust } from '../shared/trust-host.ts';
 import { offerScreen, readScreen } from './buffer.ts';
 import { fit, sizeOf, type Size } from './fit.ts';
 import { openImageCard } from './image-card.ts';
@@ -151,7 +152,8 @@ export const openIsland = (pane: HTMLElement, sid: string, given: Given, deps: D
     openLink,
     linkHas,
     linkProject,
-    linkTerminal,
+    // A press in the menu of the link: the question is about that folder.
+    linkTerminal: (target) => withTrust(() => linkTerminal(target)),
     clipWrite,
     mac,
     write: input.write,
