@@ -969,6 +969,7 @@ html[data-mode="light"] .k-parts .btn.wait { color: var(--text) }
 .k-parts :is(.btn,.k-ib,.k-tabs > *,input[type="checkbox"]:not(.k-switch),select):focus-visible,.k-parts .k-box:is(:focus,:focus-within) { outline: var(--focus) }
 @media (forced-colors: active) | .k-sign { forced-color-adjust: none; background: CanvasText }
 @media (forced-colors: active) | .k-parts input[type="checkbox"]:not(.k-switch):checked::before { forced-color-adjust: none; background: CanvasText }
+@media (forced-colors: active) | html:is([data-ui="kermach"],[data-ui="termius"]) :is(input[type="checkbox"].k-switch,.dlg .chk input[type="checkbox"]) { forced-color-adjust: none }
 @keyframes kIn | from { opacity: 0 }
 @keyframes kIn | to { opacity: 1 }
 @keyframes kWin | from { opacity: 0 }
