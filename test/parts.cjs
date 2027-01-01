@@ -67,6 +67,7 @@ const PARTS = [
       'test/unit/perf-gate.test.mts',
       'test/unit/perf-term.test.mts',
       'test/unit/pilot-copies.test.mts',
+      'test/unit/point-names.test.mts',
       'test/unit/roadmap-check-close.test.mts',
       'test/unit/roadmap-find.test.mts',
       'test/unit/roadmap-order.test.mts',
