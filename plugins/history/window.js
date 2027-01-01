@@ -45,7 +45,7 @@ function historySetup(host) {
     /* The look of 1.5.2 (docs/design/1.5.2/README.md): the field, the buttons, the choices and the headings are the shared parts, here is only their place. */
     ${FRAME} { font-size: 0.875rem; line-height: 1.25rem; }
     ${FRAME} .hh, ${FRAME} .od, ${FRAME} .hs > svg { display: none; }
-    ${FRAME} .hq { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px; flex-shrink: 0; }
+    ${FRAME} .hq { display: flex; align-items: center; gap: 8px; margin-right: -6px; padding: 12px 12px 8px; flex-shrink: 0; }
     ${FRAME} .hs { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
     ${FRAME} .hs input { flex: 1; }
     ${FRAME} .hs .ib { width: 1.5rem; height: 1.5rem; margin: -2px -6px -2px 0; border-radius: var(--corner, 6px); }
@@ -57,7 +57,7 @@ function historySetup(host) {
     ${FRAME} .st { padding: 0 16px 8px; font-size: 0.8125rem; color: var(--muted); flex-shrink: 0; overflow-wrap: anywhere; }
     ${FRAME} .st .bar { height: 2px; background: var(--line, rgba(141,145,165,.2)); margin-top: 4px; border-radius: var(--corner, 1px); }
     ${FRAME} .st .bar i { display: block; height: 2px; width: 0; background: var(--ok); border-radius: var(--corner, 1px); }
-    ${FRAME} .hl { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 12px; }
+    ${FRAME} .hl { flex: 1; min-height: 0; overflow: auto; padding: 0 0 12px 8px; scrollbar-gutter: stable; }
     ${FRAME} .grp { padding: 12px 8px 4px; overflow-wrap: anywhere; }
     ${FRAME} .grp.gn { padding: 4px 8px 0; font-size: 0.8125rem; color: var(--muted); }
     ${FRAME} .msg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 8px; color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
@@ -68,7 +68,7 @@ function historySetup(host) {
     ${FRAME} .t1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
     ${FRAME} .t1 .tt { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     ${FRAME} .it.needs .tt { font-weight: 600; }
-    ${FRAME} .t1 .ib { width: 1.5rem; height: 1.5rem; margin: -2px -4px -2px 0; border-radius: var(--corner, 6px); }
+    ${FRAME} .t1 .ib { width: 1.5rem; height: 1.5rem; margin: -2px -6px -2px 0; border-radius: var(--corner, 6px); }
     /* The second line: the state with its sign, the agent, the rest; what does not fit is cut at the end. */
     ${FRAME} .t2 { margin-top: 1px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted); }
     ${FRAME} .t2 > span + span::before { content: '·'; padding: 0 4px; color: var(--muted); }

@@ -86,7 +86,7 @@ const GIT_CSS = `
   ${GIT_FRAME} .gtop .n { flex: none; font-size: 0.8125rem; color: var(--muted); }
   ${GIT_FRAME} .gtabs { flex: none; padding: 8px 12px; }
   ${GIT_FRAME} .gtabs > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  ${GIT_FRAME} .gbody { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 12px; }
+  ${GIT_FRAME} .gbody { flex: 1; min-height: 0; overflow: auto; padding: 0 0 12px 8px; scrollbar-gutter: stable; }
   ${GIT_FRAME}[data-sec="ch"] .gpart[data-p="ch"], ${GIT_FRAME}[data-sec="cm"] .gpart[data-p="cm"], ${GIT_FRAME}[data-sec="pt"] .gpart[data-p="pt"] { display: block; }
   ${GIT_FRAME} :is(.grow, .gcm, .gcf) { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 2rem; padding: 0 8px; border-radius: var(--corner, 8px); white-space: nowrap; cursor: default; }
   ${GIT_FRAME} .grow { padding-left: calc(8px + var(--d) * 1rem); }

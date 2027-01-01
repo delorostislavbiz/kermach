@@ -56,10 +56,10 @@ function filesSetup(host) {
     ${FRAME} { font-size: 0.875rem; line-height: 1.25rem; }
     ${FRAME} .fh, ${FRAME} .frow svg.fi { display: none; }
     ${FRAME} .fs { gap: 10px; padding: 12px 12px 4px; }
-    ${FRAME} .fq { display: flex; align-items: center; gap: 8px; }
+    ${FRAME} .fq { display: flex; align-items: center; gap: 8px; margin-right: -6px; }
     ${FRAME} .fs input[type=text] { flex: 1; min-width: 0; }
     ${FRAME} .fs label { gap: 8px; padding: 0 4px; color: var(--text); font-size: 0.8125rem; }
-    ${FRAME} .ftree, ${FRAME} .fres { padding: 4px 8px 12px; }
+    ${FRAME} .ftree, ${FRAME} .fres { padding: 4px 0 12px 8px; scrollbar-gutter: stable; }
     ${FRAME} .frow { min-height: 2rem; box-sizing: border-box; padding-top: 2px; padding-bottom: 2px; padding-right: 8px; border-radius: var(--corner, 8px); }
     ${FRAME} .frow:hover, ${FRAME} .frow.ctx { background: var(--selected); }
     /* The arrow has the width of the place before a name without one. */
