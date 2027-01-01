@@ -13,6 +13,8 @@ const alive = require('../../dist/main/dir-alive');
 const path = require('path');
 const points = require('./points');
 const sizeScan = require('./size-scan');
+/** The name of a point in the language of the program; without the main process it is English. */
+const tr = (/** @type {string} */ k, /** @type {string} */ text) => { try { return require('../../dist/main/i18n').t(k, text); } catch { return text; } };
 
 /** The .gitignore template from the spec. */
 const IGNORE = [
@@ -95,7 +97,7 @@ async function enable(dir, o = {}) {
       const next = ignoreText(old);
       if (next !== old) fs.writeFileSync(f, next);
     }
-    const p = await points.snapshot(dir, { label: 'История включена', agent: 'Kermach', run });
+    const p = await points.snapshot(dir, { label: tr('git.pointOn', 'History enabled'), agent: 'Kermach', run });
     // An empty folder: the tree is empty, but the point is still needed, since auto-points uses it to see that history is on.
     const n = p.made ? /** @type {number} */ (p.n) : ((await points.list(dir, run))[0] || { n: 0 }).n;
     if (!n) return { error: 'первая точка не записана', code: 'fail' };
