@@ -25,17 +25,17 @@ styles cannot do: new parts, new places, new abilities. So Projects and Settings
 
 | Step | What | Where it is on 01.01.2027 | You merge it | Status |
 |---|---|---|---|---|
-| 1 | Roadmap: the importance of a card (§4.1) | your branch, built | after our word | |
-| 2 | Roadmap: the documents (§4.2) | your branch, built | after our word | |
-| 3 | Roadmap: the goal, shown (§4.3) | your branch, built | after our word | |
-| 4 | The Projects window (§5) | new | after our word | |
-| 5 | Settings in the new form, with the search (§6.1, §6.2) | new | after our word | |
-| 6 | Settings: the font and the shell of the terminal (§6.3, §6.4) | new | after our word | |
-| 7 | Settings: text size, zoom, motion (§6.5) | new | after our word | |
-| 8 | High contrast in every window (D-118) | your branch, done | after our word | |
-| 9 | Prompts, Files and Limits on Effect UI (D-116, D-119, D-121, D-122) | your branches, done | after our word, one request each | |
-| 10 | The limits line for accounts that pay by usage (D-120) | your branch, done | on green CI | |
-| 11 | The actions of the goal in its window (§4.4) | not drawn | after the drawing and our word | |
+| 1 | Roadmap: the importance of a card (§4.1, D-108) | your branch, built | after our word | on a branch, both owners said yes on 01.01.2027; goes in after the tag `v1.5.2` |
+| 2 | Roadmap: the documents (§4.2, D-109) | your branch, built | after our word | on a branch, both owners said yes on 01.01.2027; goes in after the tag `v1.5.2` |
+| 3 | Roadmap: the goal, shown (§4.3, D-112, D-113, D-115) | your branch, built | after our word | on a branch, both owners said yes on 01.01.2027; goes in after the tag `v1.5.2` |
+| 4 | The Projects window (§5, D-127) | new | after our word | on a branch, both owners said yes on 01.01.2027; goes in after the tag `v1.5.2` |
+| 5 | Settings in the new form, with the search (§6.1, §6.2, D-128) | new | after our word | on a branch, built; the last checks are going on |
+| 6 | Settings: the font and the shell of the terminal (§6.3, §6.4, D-128) | new | after our word | on a branch, built; the last checks are going on |
+| 7 | Settings: text size, zoom, motion (§6.5, D-128) | new | after our word | on a branch, built; the last checks are going on |
+| 8 | High contrast in every window (D-118) | your branch, done | after our word | on a branch, ready; its request opens after the tag `v1.5.2` |
+| 9 | Prompts, Files and Limits on Effect UI (D-116, D-119, D-121, D-122) | your branches, done | after our word, one request each | on branches, ready; their requests open after step 8 |
+| 10 | The limits line for accounts that pay by usage (D-120) | your branch, done | on green CI | on a branch, ready; its request opens after step 9 |
+| 11 | The actions of the goal in its window (§4.4, D-123), the goal in the task of an agent (D-124), the check of a condition by a command (D-125) | not drawn | after the drawing and our word | the parts without a window are on branches; the window waits for the drawing |
 | 12 | The left panel can be made wider (§7.1) | not decided | | |
 | 13 | The test builds, the hours of use, the release (§9) | | the owners make it | |
 
@@ -59,7 +59,7 @@ as soon as 1.5.2 is out, in this order: 8, then 9, then 10.
    themes, in Ukrainian and in German, with the text at 125 %; and the list of `board.mjs --compare`, if your trial shows that it helps.
 8. **Stop and ask** when a step needs more than twice the work it looked like, or when the wire with the daemon, a runtime dependency or the
    contract of people's own plugins would change.
-9. **The register:** the next free number is D-123. A row only for a change that the recorded sessions show, or one that takes something away
+9. **The register:** the next free number is D-130. A row only for a change that the recorded sessions show, or one that takes something away
    from a person.
 10. **The table of §2 is the report.** Fill in "Status" in the request that finishes the step, in both files. What people see gets its lines in
     `docs/release-notes/1.6.0.md` and in `FUNCTIONS.md` in the same request.
