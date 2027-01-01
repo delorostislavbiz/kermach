@@ -18,8 +18,8 @@
 
 ## Reading a board, and comparing it with the real window
 
-A trial, for now only with the board "Roadmap". Its layers have the names of the code: `Search field · .rsearch` says what it is and gives
-its selector.
+The boards "Roadmap", "Projects window" and all those of "Settings" have the names of the code in their layers: `Search field · .rsearch` says
+what it is and gives its selector. The other boards get their names when their windows are built.
 
 | Command | What it gives |
 |---|---|
@@ -32,7 +32,11 @@ its selector.
 
 - **The window must show what the board shows:** the project of `--sample` with the name `shop-backend`, the Ukrainian language, the panel
   380 px wide, Termius Dark. Its height does not matter.
-- **What moved together with its part is not said again,** only counted.
+- **For "Projects window"** take the case of the workbench with the drawn projects, 1,200 by 900 px, in Ukrainian. **For "Settings"** open the
+  section in the real window; its parts are looked for inside `.dlg.set`. Other data than ours differ, and that is no fault: the agents that are
+  installed, a folder, a saved key.
+- **What moved together with its part is not said again,** only counted. So is a part that stands lower only because the one over it is higher,
+  and a row at the bottom of a higher window.
 - **It sees** places, sizes, corners, sizes and weights of text, colours of text. **It does not see** the colour of a ground or a line, a line
   drawn by `::before`, the pointer and the focus. So look at the picture too.
 - **The drawing decides the look, the code decides the behaviour** (keys, focus, loading, long texts). If the drawing is wrong, say so: it is

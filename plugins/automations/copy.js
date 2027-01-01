@@ -6,7 +6,7 @@
 // Unmerged copies are counted from git (worktree list), not from our own list: a copy can also be merged with the kermach copy command, and the run history keeps the last 50.
 const { execFile } = require('child_process');
 const worktree = require('../../dist/main/worktree');
-const { gitExe } = require('../../dist/main/find-program');
+const { gitExe, gitNear } = require('../../dist/main/find-program');
 
 /** The number of unmerged copies at which the automation is paused. */
 const MAX_PENDING = 3;
@@ -19,7 +19,7 @@ const prefix = (id) => `auto-${id}-`;
 const nameOf = (id, stamp) => `${prefix(id)}${stamp}`;
 
 /**
- * The unmerged copies of an automation: project copies named auto-<number>-…; null if git did not answer.
+ * The unmerged copies of an automation: project copies named auto-<number>-…; null if git did not answer. Throws if the project is not trusted (isUntrusted).
  * @param {string} project @param {string} id
  */
 async function pending(project, id) {
@@ -58,12 +58,15 @@ async function make(project, id, stamp) {
 }
 
 /**
- * Runs git in the project folder. @param {string[]} args @param {string} cwd @param {Record<string, string>} [env]
+ * Runs git in the project folder. Throws if the project is not trusted, in the words for the person. @param {string[]} args @param {string} cwd @param {Record<string, string>} [env]
  * @returns {Promise<{ code: number, out: string, err: string }>}
  */
-function git(args, cwd, env) {
+async function git(args, cwd, env) {
+  await gitNear(cwd);
+  /** @type {ReturnType<typeof gitExe>} */
+  let g;
+  try { g = gitExe(cwd); } catch (e) { throw worktree.inWords(e); }
   return new Promise((resolve) => {
-    const g = gitExe();
     execFile(g.file, [...g.pre, ...args], { cwd, windowsHide: true, timeout: 60000, encoding: 'utf8', env: env && { ...process.env, ...env } }, (e, out, err) => resolve({
       code: e ? (typeof (/** @type {any} */ (e)).code === 'number' ? /** @type {any} */ (e).code : 1) : 0, out: String(out || ''), err: String(err || (e && e.message) || ''),
     }));
@@ -204,4 +207,17 @@ async function merge(project, c) {
   return { ok: true, merged, ...('commit' in r ? { commit: r.commit } : {}), ...('error' in d ? { warn: `влито, но копия не удалена: ${d.error}` } : {}) };
 }
 
-module.exports = { MAX_PENDING, DIFF_MAX, prefix, nameOf, pending, pendingList, make, settle, drop, find, diff, merge, agentBase };
+/**
+ * What the window and a run call: a refusal of git is an { error } here too.
+ * @param {string} project @param {{ path: string, branch: string, name: string }} c @param {string} message
+ */
+const settled = async (project, c, message) => {
+  const r = await worktree.told(settle)(project, c, message);
+  return 'files' in r ? r : { files: [], removed: false, error: r.error };
+};
+const { told } = worktree;
+
+module.exports = {
+  MAX_PENDING, DIFF_MAX, prefix, nameOf, pending, agentBase, settle: settled,
+  pendingList: told(pendingList), make: told(make), drop: told(drop), find: told(find), diff: told(diff), merge: told(merge),
+};

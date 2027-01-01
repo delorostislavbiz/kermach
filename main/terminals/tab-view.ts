@@ -6,6 +6,7 @@ import { agentOf, lookOf, kindOf, KINDS, shownTitle } from '../tab-look.ts';
 import { resumeIdOf } from './conversations.ts';
 import { ctxWinOk, isCardExtra } from './launch-spec.ts';
 import { notices, exits } from './state.ts';
+import { waits, whyWaits } from './tab-trust.ts';
 
 /** What the window receives about a terminal. state is a code from STATE_WORDS or ''; an old daemon does not know it and gives ''.
  * pics is the recipient of a snapshot and a page element: the agent understands a picture by its path (pics in the agents.js catalogue, t416). */
@@ -114,6 +115,7 @@ export function pickSaved(t: import('../tabs.ts').TabEntry, dir: string) {
     ...pick(s),
     alive: false,
     failed: notices.has(t.sid),
+    ...(notices.has(t.sid) && waits(t.sid) ? { why: whyWaits() } : {}),
     state: exits.get(t.sid) || 'exited',
     notice:
       notices.get(t.sid) ||
@@ -122,8 +124,9 @@ export function pickSaved(t: import('../tabs.ts').TabEntry, dir: string) {
 }
 /** The same while a tab waits its turn in revive: the window draws it at once and replaces it with a live one when term:changed arrives (t192). */
 export function pickConnecting(t: import('../tabs.ts').TabEntry, dir: string) {
+  const { why: _why, ...saved } = pickSaved(t, dir);
   return {
-    ...pickSaved(t, dir),
+    ...saved,
     connecting: true,
     failed: false,
     state: '',

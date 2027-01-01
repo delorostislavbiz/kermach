@@ -155,8 +155,8 @@ async function whoOwns(
   const locations = await (dep.locations || require('./update').installLocations)();
   if (locations.some((l: string) => same(l, execDir))) return { owner: true, why: 'установленная копия' };
   const icon = (await (dep.query || iconOf)(id)).trim();
-  const at = icon.toLowerCase().lastIndexOf('\\resources\\');
-  const dir = at > 0 ? icon.slice(0, at) : '';
+  // Not by the place in the lower case: some names have another length there.
+  const dir = /^(.+)\\resources\\/is.exec(icon)?.[1] ?? '';
   if (dir && same(dir, execDir)) return { owner: true, why: 'та же копия, что в ключе' };
   if (dir && exists(exeIn(dir))) return { owner: false, why: `ключом владеет ${dir}` };
   const inst = locations.find((l: string) => exists(exeIn(l)));

@@ -26,7 +26,13 @@ export const SETTLE_MS = STOP_MS + 5000;
 
 /** The result of a request (exec-worker.js RunResult). */
 export interface RunResult {
-  err: { message: string; code?: string | number; killed?: boolean; signal?: string | null } | null;
+  err: {
+    message: string;
+    code?: string | number;
+    killed?: boolean;
+    signal?: string | null;
+    trust?: import('./folder-trust.ts').Trust;
+  } | null;
   stdout: string;
   stderr: string;
   swept?: number[];

@@ -229,3 +229,55 @@ describe('the copies the program makes for the cards of the roadmap', () => {
     expect(await listed('pilot', ...names)).toEqual(names);
   });
 });
+
+describe('a project the person has not trusted', () => {
+  it('is passed by in every round without a word, and its copies come once the answer is yes', async () => {
+    let trusted = false;
+    let asked = 0;
+    const list: PollProject[] = [{ id: 'main', path: MAIN }];
+    const io = {
+      projects: () => list,
+      stamp: (dir: string) => (dir === MAIN ? 100 : 0),
+      ok: () => true,
+      isNet: () => false,
+      copies: async () => {
+        asked++;
+        if (!trusted) throw Object.assign(new Error('not trusted'), { code: 'UNTRUSTED' });
+        return [{ path: COPY, branch: 'kermach/alpha-1', missing: false }];
+      },
+      root: () => ROOT,
+      add: (_m: PollProject, w: ListedCopy) => void list.push({ id: w.path, path: w.path }),
+      drop: () => {
+        throw new Error('a copy is not dropped');
+      },
+      busy: new Set<string>(),
+    };
+    const seen: Seen = new Map();
+    // A round that throws is a line of the journal (main/projects-window.ts).
+    for (let i = 1; i <= 3; i++) {
+      expect(await pollCopies(io, seen)).toBe(false);
+      expect(asked).toBe(i);
+    }
+    trusted = true;
+    expect(await pollCopies(io, seen)).toBe(true);
+    expect(list.map((p) => p.path)).toEqual([MAIN, COPY]);
+    // From here on by the time of the folder, as before.
+    await pollCopies(io, seen);
+    expect(asked).toBe(4);
+  });
+
+  it('another failure is no refusal: it goes on to the journal', async () => {
+    const io = {
+      projects: () => [{ id: 'main', path: MAIN }],
+      stamp: () => 100,
+      ok: () => true,
+      isNet: () => false,
+      copies: () => Promise.reject(new Error('broken')),
+      root: () => ROOT,
+      add: () => {},
+      drop: () => {},
+      busy: new Set<string>(),
+    };
+    await expect(pollCopies(io, new Map())).rejects.toThrow('broken');
+  });
+});

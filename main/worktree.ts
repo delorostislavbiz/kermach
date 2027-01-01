@@ -4,9 +4,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { realPath } from './adapters/node/real-path.ts';
 // git by its full path (t1280): Windows looks for a short name in the project folder first.
-import { gitExe } from './find-program.ts';
+import * as alive from './dir-alive.ts';
+import { findProgram, gitExe, gitNear, isUntrusted } from './find-program.ts';
 import { inListed, listed, marksOf, wholeMark } from './settings-marks.ts';
+import { shownPath } from './shown-path.ts';
 
 /** Texts: in the program they come from the window's i18n; kermach copy without Electron substitutes its own (useText), otherwise i18n would pull in settings.js and electron. */
 let tr = (k: string, ru: string, v?: any): string => require('./i18n').t(k, ru, v);
@@ -89,19 +92,81 @@ const isBrought = (f: string) => nameIn(SETTINGS, f) || isSecret(f);
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} МБ`;
 
 /**
+ * The refusal of gitExe in the words for the person, in its message; any other error stays as it is.
+ * @param {T} e @returns {T}
+ */
+function inWords<T>(e: T): T {
+  if (!isUntrusted(e)) return e;
+  const dir = shownPath(e.trust.project);
+  e.message =
+    e.trust.why === 'offline'
+      ? i18n.t('worktree.err29', 'the server of the folder {dir} does not answer, so git was not started there', {
+          dir,
+        })
+      : e.trust.why === 'list'
+        ? i18n.t(
+            'worktree.err30',
+            'git was not started in {dir}: Kermach cannot read or write the list of trusted folders in its data folder. Check that the disk is not full and restart Kermach',
+            { dir },
+          )
+        : e.trust.why === 'damaged'
+          ? i18n.t(
+              'run.trustDamaged',
+              'nothing was started: the answer about the folder {dir} cannot be read. Try again, and if that does not help, open the folder in Kermach and answer the question about it',
+              { dir },
+            )
+          : i18n.t(
+              'worktree.err28',
+              'git was not started: the folder {dir} is not trusted. Open it in Kermach and answer the question about it',
+              { dir },
+            );
+  return e;
+}
+
+/** An error the person is told; untrusted: git was not started, the folder is not trusted (find-program.ts). */
+type Refused = { error: string; untrusted?: true; busy?: undefined; leftover?: undefined };
+
+/** An entry that answers { error }: the refusal of gitExe inside it is such an answer too. */
+const told =
+  <A extends unknown[], R>(f: (...a: A) => Promise<R>) =>
+  async (...a: A): Promise<R | Refused> => {
+    try {
+      return await f(...a);
+    } catch (e) {
+      if (!isUntrusted(e)) throw e;
+      return { error: inWords(e).message, untrusted: true };
+    }
+  };
+
+/** Whether git may be started in the folder, before something that cannot be taken back; null: yes. @param {string} dir */
+const refusal = told(async (dir: string): Promise<null> => {
+  await gitNear(dir);
+  gitExe(dir);
+  return null;
+});
+
+/**
+ * In a folder that is not trusted git is not started, and it throws (inWords): no code of git means that.
  * nogit: true means git did not start (ENOENT with a live cwd folder): Git is not installed or not found (t1669, d447).
  * timedOut: ms means git was stopped by the time limit (t2085); err is then only what was printed before the stop, with no reason in it.
- * @param {string[]} args @param {string} cwd @param {object} [env] @param {number} [ms] the limit, GIT_MS by default
+ * @param {string[]} args @param {string} cwd @param {object} [env] @param {number} [ms] the limit, GIT_MS by default @param {string} [of] the folder whose settings git reads, when not cwd
  * @returns {Promise<{ code: number, out: string, err: string, nogit?: boolean, timedOut?: number }>}
  */
-function git(
+async function git(
   args: string[],
   cwd: string,
   env?: object,
   ms: number = GIT_MS,
+  of: string = cwd,
 ): Promise<{ code: number; out: string; err: string; nogit?: boolean; timedOut?: number }> {
+  await gitNear(of);
+  let g: ReturnType<typeof gitExe>;
+  try {
+    g = gitExe(of);
+  } catch (e) {
+    throw inWords(e);
+  }
   return new Promise((resolve) => {
-    const g = gitExe();
     // The Processes adapter (main/processes.ts, Migration 04 S7): hidden window; the limit is execFile's timeout, which kills git itself.
     (require('./processes') as typeof import('./processes.ts')).processes().execFile(
       g.file,
@@ -146,10 +211,8 @@ const noGitText = () =>
     'git not found — Git is not installed or not in PATH. Install Git (git-scm.com) and reopen the terminal',
   );
 
-/** git starts in this folder (t1669, d447): false means Git is not installed or not found. @param {string} dir */
-async function hasGit(dir: string) {
-  return !(await git(['--version'], dir)).nogit;
-}
+/** Git is installed (t1669, d447). It is not started: this is asked in a folder that is not trusted too. */
+const hasGit = () => findProgram('git') !== null;
 
 /** A project under git: the folder has .git (a folder for the main project, a file for a copy). @param {string} dir */
 function isGit(dir: string) {
@@ -212,20 +275,32 @@ async function untrackedOf(dir: string): Promise<string[]> {
 /**
  * Nested git repos without a single commit (t1405): `git add -A` fails on them with "does not have a commit checked out" (probes leave such ones, d540).
  * We do not take them into the snapshot; the caller names the folders in the output. A nested git with a commit is added by git itself (as a link).
+ * Git is not started in them: such a folder has settings of its own, and the person has said nothing about it.
  * @param {string} dir @param {string[]} untracked untrackedOf
- * @returns {Promise<string[]>} paths from the project root, with forward slashes and without a trailing slash
+ * @returns {string[]} paths from the project root, with forward slashes and without a trailing slash
  */
-async function emptyNested(dir: string, untracked: string[]): Promise<string[]> {
-  const res = [];
-  for (const f of untracked.filter((x) => x.endsWith('/'))) {
-    const rel = f.slice(0, -1);
-    if (
-      isGit(path.join(dir, rel)) &&
-      (await git(['rev-parse', '--verify', '--quiet', 'HEAD'], path.join(dir, rel))).code !== 0
-    )
-      res.push(rel);
-  }
-  return res;
+function emptyNested(dir: string, untracked: string[]): string[] {
+  return untracked
+    .filter((f) => f.endsWith('/'))
+    .map((f) => f.slice(0, -1))
+    .filter((rel) => isGit(path.join(dir, rel)) && !hasCommit(path.join(dir, rel)));
+}
+
+/** Whether the branch of the repository has a commit, by the files of git. One kept in another way counts as without. @param {string} dir */
+function hasCommit(dir: string): boolean {
+  const home = gitDirOf(dir);
+  if (!home) return false;
+  const head = gitNote(path.join(home, 'HEAD'));
+  if (/^[0-9a-f]{40,64}$/.test(head)) return true;
+  const ref = /^ref:\s*(refs\/.+)$/.exec(head)?.[1];
+  if (!ref || ref.split('/').includes('..')) return false;
+  const common = path.resolve(home, gitNote(path.join(home, 'commondir')) || '.');
+  return (
+    /^[0-9a-f]{40,64}$/.test(gitNote(path.join(common, ref))) ||
+    gitNote(path.join(common, 'packed-refs'))
+      .split(/\r?\n/)
+      .some((l) => /^[0-9a-f]{40,64} /.test(l) && l.slice(l.indexOf(' ') + 1) === ref)
+  );
 }
 
 /**
@@ -298,7 +373,7 @@ async function workTree(
     if (head.nogit) return { error: noGitText() };
     if (head.code !== 0) return { error: i18n.t('worktree.err1', 'the project has no commits') };
     const fresh = opt.untracked === false ? [] : await untrackedOf(dir);
-    const nested = await emptyNested(dir, fresh);
+    const nested = emptyNested(dir, fresh);
     const leave = opt.leave || (() => false);
     const left = fresh.filter((f) => !f.endsWith('/') && leave(f));
     const skip = [...nested, ...left];
@@ -404,7 +479,7 @@ async function baseOf(
  * @param {{ now?: Date, log?: (m: string) => void, name?: string, fromHead?: boolean }} [opt] name is a custom name for the copy and the branch (kermach copy new name)
  * @returns {Promise<{ path: string, branch: string, copied: string[], exposed: string[], skipped: string[], changed: number, nested: string[], untracked: number } | { error: string, taken?: true }>} taken: there is a copy or a branch of this name
  */
-async function create(
+async function createCopy(
   dir: string,
   opt: { now?: Date; log?: (m: string) => void; name?: string; fromHead?: boolean } = {},
 ): Promise<
@@ -540,7 +615,7 @@ async function rmTree(p: string) {
  *   and so do commits that no branch has
  * @returns {Promise<{ removed: true, branch: string, branchDeleted: boolean } | { error: string, dirty?: string[], busy?: boolean, leftover?: string }>}
  */
-async function remove(
+async function removeCopy(
   copyDir: string,
   opt: { force?: boolean; made?: string[] } = {},
 ): Promise<
@@ -568,6 +643,9 @@ async function remove(
   if (!dirty) return { error: i18n.t('projects.removeCopyGit', 'git status did not answer in the copy') };
   if (dirty.length && !opt.force)
     return { error: i18n.t('projects.removeCopyDirty', 'The copy has unsaved changes'), dirty };
+  // The project is not always asked above. Once the folder has its other name, it is too late for a refusal.
+  await gitNear(main);
+  gitExe(main);
   const br = await git(['rev-parse', '--abbrev-ref', 'HEAD'], copyDir);
   const branch = br.code === 0 ? br.out.trim() : '';
   const trash = copyDir + '.del-' + Date.now();
@@ -577,13 +655,19 @@ async function remove(
     .worktrees()
     .retryBusy(() => fs.renameSync(copyDir, trash));
   if (busy) return { error: i18n.t('worktree.err9', 'folder is in use: ') + busy.why, busy: true };
-  const pr = await git(['worktree', 'prune'], main);
-  if (pr.code !== 0) {
+  const back = () => {
     try {
       fs.renameSync(trash, copyDir);
     } catch {
       /* it stayed under another name */
     }
+  };
+  const pr = await git(['worktree', 'prune'], main).catch((e) => {
+    back();
+    throw e;
+  });
+  if (pr.code !== 0) {
+    back();
     return { error: i18n.t('worktree.err10', 'git worktree prune failed: ') + pr.err.trim() };
   }
   // A failure here (t1084): git has already forgotten the copy and the folder under the old name is gone, so we do not rename back and give the remainder (leftover).
@@ -600,7 +684,11 @@ async function remove(
     };
   }
   let branchDeleted = false;
-  if (branch.startsWith('kermach/')) branchDeleted = (await git(['branch', '-d', branch], main)).code === 0;
+  if (branch.startsWith('kermach/')) {
+    // The copy is gone already: with a refusal here the branch stays.
+    const r = await git(['branch', '-d', branch], main).catch(() => null);
+    branchDeleted = r?.code === 0;
+  }
   return { removed: true, branch, branchDeleted };
 }
 
@@ -738,6 +826,12 @@ async function mainOf(dir: string): Promise<string | null> {
   return path.basename(gitDir) === '.git' ? path.dirname(gitDir) : null;
 }
 
+/** The folder beside whose copies folder this one lies, by the path alone; '' for none. Whether it is a copy, copyAt says. @param {string} dir */
+function besideOf(dir: string): string {
+  const root = path.dirname(path.resolve(dir));
+  return root.endsWith(COPIES) ? root.slice(0, -COPIES.length) : '';
+}
+
 /**
  * The project a copy was made from: the folder beside whose copies folder it lies (target), if git says it is the same repository.
  * It is not always the main folder of the repository: a project can itself be a linked working folder, with its own branch and its own files.
@@ -750,8 +844,7 @@ async function projectOf(copy: string): Promise<string | null> {
   };
   const gitDir = await common(copy);
   const main = path.basename(gitDir) === '.git' ? path.dirname(gitDir) : null;
-  const root = path.dirname(path.resolve(copy));
-  const beside = root.endsWith(COPIES) ? root.slice(0, -COPIES.length) : '';
+  const beside = besideOf(copy);
   if (!gitDir || !beside || !isGit(beside) || (main && sameFolder(main, beside))) return main;
   const other = await common(beside);
   return other && samePath(other, gitDir) ? beside : main;
@@ -776,7 +869,7 @@ const samePath = (a: string, b: string) =>
 function sameFolder(a: string, b: string): boolean {
   if (samePath(a, b)) return true;
   try {
-    return samePath(fs.realpathSync.native(a), fs.realpathSync.native(b));
+    return samePath(realPath(a), realPath(b));
   } catch {
     return false;
   }
@@ -814,17 +907,17 @@ function copyAt(project: string, dir: unknown): string | null {
   try {
     // lstat: a junction of Windows is a link here, not a folder.
     if (!fs.lstatSync(root).isDirectory() || !fs.lstatSync(dir).isDirectory()) return null;
-    const real = fs.realpathSync.native(dir);
+    const real = realPath(dir);
     const file = path.join(real, '.git');
     if (!fs.lstatSync(file).isFile()) return null;
     const home = gitDirOf(project);
     if (!home) return null;
     // A project that is a linked working folder itself: commondir leads to the repository.
     const common = path.resolve(home, gitNote(path.join(home, 'commondir')) || '.');
-    const record = fs.realpathSync.native(gitDirOf(real));
-    if (!samePath(path.dirname(record), path.join(fs.realpathSync.native(common), 'worktrees'))) return null;
+    const record = realPath(gitDirOf(real));
+    if (!samePath(path.dirname(record), path.join(realPath(common), 'worktrees'))) return null;
     const back = gitNote(path.join(record, 'gitdir'));
-    if (!back || !samePath(fs.realpathSync.native(path.resolve(record, back)), file)) return null;
+    if (!back || !samePath(realPath(path.resolve(record, back)), file)) return null;
     return path.join(root, path.basename(real));
   } catch {
     return null; // something of it is not there
@@ -836,6 +929,10 @@ function copyAt(project: string, dir: unknown): string | null {
  * @param {string} dir @returns {Promise<{ main: string, copy: string | null } | null>}
  */
 async function placeOf(dir: string): Promise<{ main: string; copy: string | null } | null> {
+  // Whether there is anything for git, by the disk: a folder without it is not asked about. A server that is silent is told by the refusal below.
+  await gitNear(dir);
+  if (alive.ok(dir))
+    for (let d = path.resolve(dir); !isGit(d); d = path.dirname(d)) if (path.dirname(d) === d) return null;
   const top = await git(['rev-parse', '--show-toplevel'], dir);
   if (top.code !== 0) return null;
   const here = path.resolve(top.out.trim());
@@ -1278,7 +1375,7 @@ async function openIn(dir: string, tree: string, files: string[]): Promise<strin
     const ignored = new Set<string>();
     for (const g of groups) {
       const ask = ['-c', 'core.quotePath=false', 'check-ignore', '--no-index', '--', ...g.map((f) => `./${f}`)];
-      const r = await git(ask, tmp, env);
+      const r = await git(ask, tmp, env, undefined, dir);
       if (r.code !== 0) continue;
       const said = new Set(r.out.split('\n'));
       for (const f of g) if (g.length === 1 || said.has(`./${f}`)) ignored.add(f);
@@ -1302,14 +1399,18 @@ async function changesBut(copy: string, but: string[]): Promise<string[] | null>
 /**
  * The project's copies (t1172): a worktree with a kermach/… branch; commits in the copy beyond the project, files with unsaved edits.
  * @param {string} main the main project folder
- * @returns {Promise<{ name: string, path: string, branch: string, ahead: number, dirty: number, missing: boolean }[] | null>} null if git did not answer
+ * untrusted: the folder of the copy is not trusted, and what is unsaved there is not known: dirty is -1.
+ * @returns {Promise<{ name: string, path: string, branch: string, ahead: number, dirty: number, missing: boolean, untrusted?: true }[] | null>} null if git did not answer
  */
 async function copies(
   main: string,
-): Promise<{ name: string; path: string; branch: string; ahead: number; dirty: number; missing: boolean }[] | null> {
+): Promise<
+  | { name: string; path: string; branch: string; ahead: number; dirty: number; missing: boolean; untrusted?: true }[]
+  | null
+> {
   const r = await git(['worktree', 'list', '--porcelain'], main);
   if (r.code !== 0) return null;
-  const res: { name: string; path: string; branch: string; ahead: number; dirty: number; missing: boolean }[] = [];
+  const res: NonNullable<Awaited<ReturnType<typeof copies>>> = [];
   for (const block of r.out.replace(/\r/g, '').split('\n\n')) {
     const wt = /^worktree (.+)$/m.exec(block);
     const br = /^branch refs\/heads\/(kermach\/.+)$/m.exec(block);
@@ -1317,14 +1418,23 @@ async function copies(
     const p = path.resolve(wt[1]!);
     const missing = !fs.existsSync(p);
     const ahead = await git(['rev-list', '--count', `HEAD..${br[1]}`], main);
-    const st = missing ? null : await statusOf(p, ['status', '--porcelain']);
+    // A working folder the person has made elsewhere is asked about by itself, and the other copies do not wait for that.
+    const dirty = missing
+      ? 0
+      : await statusOf(p, ['status', '--porcelain'])
+          .then(async (st) => (st ? (await withoutBrought(p, st)).length : 0))
+          .catch((e) => {
+            if (!isUntrusted(e)) throw e;
+            return -1;
+          });
     res.push({
       name: path.basename(p),
       path: p,
       branch: br[1]!,
       missing,
       ahead: ahead.code === 0 ? Number(ahead.out.trim()) || 0 : 0,
-      dirty: st ? (await withoutBrought(p, st)).length : 0,
+      dirty,
+      ...(dirty < 0 ? { untrusted: true as const } : {}),
     });
   }
   return res;
@@ -1336,7 +1446,7 @@ async function copies(
  * @param {string} main @param {{ path: string, branch: string }} c @param {{ stat?: boolean, paths?: string[] }} [opt]
  * @returns {Promise<{ files: { path: string, add: number, del: number, binary: boolean }[], add: number, del: number } | { patch: string } | { error: string }>}
  */
-async function diffCopy(
+async function diffOf(
   main: string,
   c: { path: string; branch: string },
   opt: { stat?: boolean; paths?: string[] } = {},
@@ -1390,7 +1500,7 @@ async function diffCopy(
  * @param {{ who?: Record<string, string>, noVerify?: boolean }} [opt] who: the author, as GIT_AUTHOR_… and GIT_COMMITTER_…; noVerify: without the hooks
  * @returns {Promise<{ saved: boolean } | { error: string }>}
  */
-async function saveCopy(
+async function saveIn(
   dir: string,
   message: string,
   opt: { who?: Record<string, string>; noVerify?: boolean } = {},
@@ -1557,6 +1667,7 @@ async function agentSide(
     if (c.code !== 0) return { error: `git commit-tree: ${c.err.trim().split('\n').pop()}` };
     return { commit: c.out.trim(), dropped };
   } catch (e) {
+    if (isUntrusted(e)) throw e;
     return { error: `${(e as any).code || ''} ${(e as any).message || e}`.trim() };
   } finally {
     if (tmp) {
@@ -1583,7 +1694,7 @@ async function agentSide(
  * @returns {Promise<{ merged: number, files: string[], commit: string } | { nothing: true }
  *   | { conflict: { file: string, lines: string }[] } | { error: string, copyDirty?: string[], humanDirty?: string[] }>}
  */
-async function mergeCopy(
+async function mergeInto(
   main: string,
   c: { name: string; path: string; branch: string },
 ): Promise<
@@ -1836,6 +1947,7 @@ async function mergeCopy(
   } catch (e) {
     const why = `${(e as any).code || ''} ${(e as any).message || e}`.replace(/\s+/g, ' ').trim();
     if (moved) return await undo(i18n.t('worktree.err22', 'merge files not written out: {why}', { why }));
+    if (isUntrusted(e)) throw e;
     return { error: i18n.t('worktree.err20', 'merge not started, nothing changed: {why}', { why }) };
   } finally {
     if (tmp) {
@@ -1848,6 +1960,12 @@ async function mergeCopy(
   }
   return { merged: files.length, files, commit: M };
 }
+
+const create = told(createCopy);
+const remove = told(removeCopy);
+const diffCopy = told(diffOf);
+const saveCopy = told(saveIn);
+const mergeCopy = told(mergeInto);
 
 export {
   MAX_COPY_BYTES,
@@ -1868,12 +1986,16 @@ export {
   isSecret,
   writeCarried,
   target,
+  besideOf,
   copyAt,
   slug,
   leftovers,
   placeOf,
   hasGit,
   noGitText,
+  inWords,
+  told,
+  refusal,
   copies,
   diffCopy,
   saveCopy,

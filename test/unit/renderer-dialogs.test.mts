@@ -899,16 +899,33 @@ describe('renderer/next: where the focus goes after a menu or a dialog (divergen
     // Who has come to the button by the keys is on it again.
     expect(after(BODY, { on: button, to: button }, 'key')).toEqual([button]);
   });
-  it('the page of a site: the focus has left it before the press is told, its blur comes after', () => {
+  it('the page of a site: only the window tells that it has the focus, and it has lost it before the press is told', () => {
     const site = spot('WEBVIEW');
-    const doc = Object.assign(new EventTarget(), { activeElement: BODY, body: BODY });
-    rememberPresses(doc as unknown as Document);
-    tell(doc, 'focus', site);
-    tell(doc, 'pointerdown', PANEL);
-    tell(doc, 'blur', site);
-    expect(giveBackTo(doc as unknown as Document)).toEqual([site, BODY]);
-    tell(doc, 'pointerdown', PANEL);
-    expect(giveBackTo(doc as unknown as Document)).toEqual([BODY, BODY]);
+    const field = spot('INPUT');
+    /** What the page hears: the site takes the keys, a press that finds the focus nowhere, a key, a field that takes the focus. */
+    const page = (...steps: readonly ('site' | 'press' | 'key' | 'field')[]) => {
+      const win = new EventTarget();
+      const doc = Object.assign(new EventTarget(), { activeElement: BODY, body: BODY, defaultView: win });
+      rememberPresses(doc as unknown as Document);
+      for (const step of steps) {
+        doc.activeElement = step === 'site' ? site : BODY;
+        // Its own `focus` does not come every time, and its `blur` may come at any moment.
+        if (step === 'site') {
+          win.dispatchEvent(new Event('blur'));
+          tell(doc, 'blur', site);
+        } else if (step === 'press') tell(doc, 'pointerdown', PANEL);
+        else if (step === 'key') tell(doc, 'keydown', BODY);
+        else tell(doc, 'focus', field);
+      }
+      return giveBackTo(doc as unknown as Document);
+    };
+    expect(page('site', 'press')).toEqual([site, BODY]);
+    // The menu has given it back, and the next one does too.
+    expect(page('site', 'press', 'site', 'press')).toEqual([site, BODY]);
+    // Only the first press was made from the site, and only while nobody else has had the focus or a key.
+    expect(page('site', 'press', 'press')).toEqual([BODY, BODY]);
+    expect(page('site', 'field', 'press')).toEqual([BODY, BODY]);
+    expect(page('site', 'key', 'press')).toEqual([BODY, BODY]);
   });
   it('a press into a field is a choice of the person', () => {
     const search = spot('INPUT');

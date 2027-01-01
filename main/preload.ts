@@ -63,6 +63,9 @@ const listen = <N extends EventName>(name: N, f: (e: unknown, ...a: EventArgs<N>
   };
 };
 
+/** The page has taken the calls of the question about a folder: a plugin that asks after it gets none. */
+let trustClaimed = false;
+
 const bridge = {
   // The buttons of the custom title bar.
   win: {
@@ -117,6 +120,17 @@ const bridge = {
     info: () => invoke('project:info'),
     setIcon: (dataUrl: string) => send('win:icon', dataUrl),
     onChanged: (cb: () => void) => listen('project:changed', () => cb()),
+  },
+  // The question "Do you trust this folder?" (main/trust-ask.ts).
+  trust: {
+    claim: () => {
+      if (trustClaimed) return null;
+      trustClaimed = true;
+      return {
+        look: (id?: Args<'trust:look'>[0]) => invoke('trust:look', id),
+        answer: (ask: string, yes: boolean) => invoke('trust:answer', ask, yes),
+      };
+    },
   },
   // The Projects section in the project window's left panel (t2073, main.js rail): all projects with a state dot; open brings the window forward or opens it.
   rail: {

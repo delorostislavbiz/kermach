@@ -6,11 +6,13 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import '../kermach-code.ts';
 
 const require = createRequire(import.meta.url);
 const store = require('../../plugins/automations/store.js');
 const events = require('../../plugins/automations/events.js');
 const alive = require('../../dist/main/dir-alive.js');
+const app = require('../../plugins/automations/app.js');
 
 const SHARE = '\\\\server.invalid\\share';
 const LISTENER = 'a-00000001';
@@ -182,5 +184,49 @@ describe.runIf(process.platform === 'win32')('automations of a project on a serv
     clock += 2000;
     await t.hub.tick();
     expect(t.started).toEqual([]);
+  });
+
+  it('the watching of the folder does not read it while the server is silent, and takes no silence for a change', async () => {
+    const soon = setTimeout;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const t = given();
+    const read: string[] = [];
+    const was = fs.promises.readdir;
+    (fs.promises as any).readdir = async (p: any, ...rest: any[]) => {
+      if (!onShare(p)) return (was as any)(p, ...rest);
+      read.push(p);
+      if (!on) throw Object.assign(new Error(`ENOENT ${p}`), { code: 'ENOENT' });
+      return (was as any)(local(p), ...rest);
+    };
+    let changes = 0;
+    const lap = async (ms: number) => {
+      clock += ms;
+      await vi.advanceTimersByTimeAsync(ms);
+      // The round reads the local disk behind the server: it is over when nothing new is asked for.
+      for (let was = -1; was !== read.length;) {
+        was = read.length;
+        await new Promise((ok) => soon(ok, 100));
+      }
+    };
+    const w = app.pollDir(`${t.project}\\.kermach\\automations`, () => changes++);
+    try {
+      await lap(0);
+      expect(read.length).toBeGreaterThan(0);
+      on = false;
+      read.length = 0;
+      // A round waits for the answer no longer than its limit, 3 seconds.
+      for (let i = 0; i < 5; i++) await lap(3000);
+      expect([read, changes]).toEqual([[], 0]);
+      on = true;
+      // A silent server is asked again after a minute.
+      clock += 61000;
+      for (let i = 0; i < 3; i++) await lap(2000);
+      expect(read.length).toBeGreaterThan(0);
+      expect(changes).toBe(0);
+    } finally {
+      w.close();
+      (fs.promises as any).readdir = was;
+      vi.useRealTimers();
+    }
   });
 });

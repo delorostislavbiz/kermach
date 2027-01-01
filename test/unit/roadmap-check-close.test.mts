@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import * as fast from './roadmap-check-fast.mts';
+import { picture, rowsOf } from './roadmap-window.mts';
 import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
@@ -106,6 +107,7 @@ function start(
   const data = path.join(dir, 'data', 'plugins-data', 'roadmap');
   fs.mkdirSync(root, { recursive: true });
   fs.mkdirSync(data, { recursive: true });
+  fast.trust(project, path.join(dir, 'data'));
   fs.writeFileSync(path.join(project, 'check.cjs'), CHECK);
   fs.writeFileSync(path.join(dir, 'code'), String(o.code ?? 1));
   fs.writeFileSync(path.join(root, 'f1.md'), o.phase ?? PHASE);
@@ -791,6 +793,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     git('add', '-A');
     git('commit', '-qm', 'one');
     git('worktree', 'add', '-q', copy);
+    fast.trust(copy, path.join(path.dirname(p.project), 'data'));
     await p.open();
     expect((await p.close('t1', 't1', copy)).code).toBe(4);
     expect(p.status()).toBe('в работе');
@@ -810,6 +813,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     git('add', '-A');
     git('commit', '-qm', 'one');
     git('worktree', 'add', '-q', copy);
+    fast.trust(copy, path.join(path.dirname(p.project), 'data'));
     const closed = '2026-12-01 10:00';
     const c = { id: 't1', check_run: LINE, closed };
     rule.accept(p.data, copy, c, closed, 'program');
@@ -837,6 +841,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     git('add', '-A');
     git('commit', '-qm', 'one');
     git('worktree', 'add', '-q', copy);
+    fast.trust(copy, path.join(path.dirname(p.project), 'data'));
     for (const cwd of [p.project, copy]) {
       const r = await p.cli(['solo', 'f1'], '', cwd);
       expect(r.code, r.out).toBe(0);
@@ -859,6 +864,7 @@ describe('the window and the others', { timeout: 60000 }, () => {
     git('commit', '-qm', 'one');
     const branch = 'kermach/credits-c1';
     git('worktree', 'add', '-q', '-b', branch, copy);
+    fast.trust(copy, path.join(path.dirname(p.project), 'data'));
     fs.writeFileSync(path.join(copy, 't1.txt'), 'the work\n');
     await p.open();
     const { id } = await p.handle('creditsSend', 't1');
@@ -899,6 +905,7 @@ function copyOf(p: Plugin) {
   git('add', '-A');
   git('commit', '-qm', 'one');
   git('worktree', 'add', '-q', copy);
+  fast.trust(copy, path.join(path.dirname(p.project), 'data'));
   return copy;
 }
 const GREEN_CHECK = CHECK.replace(/process\.exit.*/, 'process.exit(0);');
@@ -1819,6 +1826,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
   const beside = (p: Plugin, git: Git) => {
     const at = path.join(path.dirname(p.project), 'beside');
     git('worktree', 'add', '-q', '-b', 'beside', at, 'old');
+    fast.trust(at, path.join(path.dirname(p.project), 'data'));
     return () => {
       fs.writeFileSync(path.join(at, 'check.cjs'), '// other work\n');
       git('-C', at, 'stash', '-q');
@@ -1859,6 +1867,7 @@ describe('git takes a "done" away and brings it back', { timeout: 60000 }, () =>
     commit(git, 'two');
     const at = path.join(path.dirname(p.project), 'ahead');
     git('worktree', 'add', '-q', '-b', 'ahead', at);
+    fast.trust(at, path.join(path.dirname(p.project), 'data'));
     fs.writeFileSync(path.join(at, 'more.txt'), 'more\n');
     git('-C', at, 'add', 'more.txt');
     git('-C', at, 'commit', '-q', '-m', 'ahead');
@@ -2665,7 +2674,7 @@ describe('a "done" starts something by itself only if it was finished here', { t
     expect(await asksFor(p)).toEqual([]);
   });
 
-  it.each(GONE.filter(([what]) => !what.includes('paused')))(
+  it.each(GONE)(
     'the checker waits for the press, a card without a command: started here, %s, and done elsewhere',
     async (what, act) => {
       const p = start({ ...queued({ line: '' }), t2: {} });
@@ -2722,4 +2731,966 @@ describe('a "done" starts something by itself only if it was finished here', { t
       expect(say({ t1: { ...rec, ...x } }, told([tab]))).toBe(false);
     expect(say({ t1: rec, t2: { ...rec, started: 150 } }, told([tab]))).toBe(false);
   });
+
+  // ── The wave of the person ──
+
+  /** A checker that accepts everything. */
+  const CHECKER_YES = `process.stdin.resume();
+process.stdin.on('end', () => {
+  const answer = { verdict: 'выполнено', items: [{ criterion: 'x', ok: true, proof: 't1.txt:1' }], remarks: '' };
+  process.stdout.write(JSON.stringify({ type: 'result', result: JSON.stringify(answer), session_id: 'x' }));
+});
+`;
+  const checkerSaysYes = (p: Plugin) => {
+    const file = path.join(p.project, '..', 'checker.js');
+    fs.writeFileSync(file, CHECKER_YES);
+    vi.stubEnv('KERMACH_GRADER', file);
+  };
+  const wave = async (p: Plugin, phase = 'f1', ids: string[] = []) => {
+    let w = await p.handle('wave', phase, ids.length ? 'sel' : 'all', ids);
+    if (w.error) w = await p.handle('waveForce', phase);
+    expect(w.error).toBeUndefined();
+    await p.still();
+  };
+  const boardOf = (p: Plugin) => p.handle('board');
+  const standOf = async (p: Plugin, id = 't1') =>
+    (await boardOf(p)).cards.find((c: { id: string }) => c.id === id).stand ?? '';
+  const NEXT: Card = { status: 'в очереди', depends: 't1', line: '' };
+  const PRESS = 'ждёт t1: нажмите в карте «Проверить»';
+  /** What the window says of the waiting: in the line of the wave and in the row of the next card. */
+  const told = async (b: any) => {
+    const html = await picture(b);
+    const row = rowsOf(html)['t2'];
+    // The page of the phase says it too.
+    const { id } = b.phases.find((f: { cards: string[] }) => f.cards.includes('t2'));
+    expect((await picture(b, id)).replace(/<[^>]*>/g, ' ')).toContain(`· ${row}`);
+    return [/<div class="wx warn">([^<]*)</.exec(html)?.[1], row];
+  };
+  /** The phase of the main session, and the next one, whose cards have tabs. */
+  const twoPhases = (t1: Card, o: object = {}) => {
+    const p = start({ t1, t2: { ...NEXT, phase: 'f2' } }, { ...SOLO, ...o });
+    fs.writeFileSync(path.join(path.dirname(p.file('t1')), 'f2.md'), PHASE.replace('id: f1', 'id: f2'));
+    return p;
+  };
+
+  it('a wave waits for the press on the command of a card done elsewhere, and says so', async () => {
+    const p = start({ t1: {}, t2: NEXT }, { code: 0 });
+    await p.open();
+    await wave(p);
+    p.edit('t1');
+    await p.still(250);
+    expect([p.tabs.length, p.runs(), await standOf(p)]).toEqual([0, 0, 'press']);
+    const b = await boardOf(p);
+    expect([b.waves[0].state, b.waves[0].stands]).toEqual(['run', [{ id: 't1', stand: 'press' }]]);
+    expect(await told(b)).toEqual([PRESS, PRESS]);
+    await p.press('t1');
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect([p.runs(), await standOf(p)]).toEqual([1, '']);
+    expect((await boardOf(p)).waves[0].stands).toEqual([]);
+  });
+
+  it('a wave waits for the consent to the command of a card done elsewhere, and says so', async () => {
+    const p = start({ t1: {}, t2: NEXT }, { code: 0, approved: false });
+    await p.open();
+    await wave(p);
+    p.edit('t1');
+    await p.still(250);
+    expect([p.tabs.length, p.runs(), await standOf(p)]).toEqual([0, 0, 'ask']);
+    expect(await told(await boardOf(p))).toEqual([
+      'ждёт t1: дайте согласие в карте',
+      'ждёт t1: дайте согласие в карте',
+    ]);
+    expect((await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE })).error).toBeUndefined();
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+  });
+
+  it('a card done elsewhere that is closed by the person without the check lets the wave go on', async () => {
+    const p = start({ t1: {}, t2: NEXT }, { code: 1 });
+    await p.open();
+    await wave(p);
+    p.edit('t1');
+    await p.still(250);
+    expect(p.tabs).toEqual([]);
+    expect((await p.handle('update', 't1', { status: 'готово' })).error).toBeUndefined();
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect(p.runs()).toBe(0);
+  });
+
+  it.each([
+    ['of a phase the main session makes', false],
+    ['that was started here', true],
+  ])('a wave waits for the press on the checker of a card %s and done elsewhere', async (_what, tab) => {
+    const p = tab ? start({ t1: { status: 'в очереди', line: '' }, t2: NEXT }) : twoPhases({ line: '' });
+    checkerSaysYes(p);
+    await p.open();
+    if (tab) await p.launch();
+    await wave(p, tab ? 'f1' : 'f2', ['t2']);
+    p.tabs.splice(0);
+    p.edit('t1');
+    await p.handle('sync');
+    await p.still(250);
+    expect([p.tabs.length, checked(p), await asksFor(p), await standOf(p)]).toEqual([0, 0, ['t1'], 'press']);
+    const b = await boardOf(p);
+    expect(b.waves[0].stands).toEqual([{ id: 't1', stand: 'press' }]);
+    expect(b.view.phases[tab ? 'f1' : 'f2'].blocked).toMatchObject([{ id: 't2', why: 'after', ids: ['t1'] }]);
+    expect(b.view.phases.f1.wait).toMatchObject([{ id: 't1', why: 'press', act: 'open' }]);
+    // Only the current phase is open: that of the wave is drawn as the only one.
+    const phases = b.phases.filter((f: { cards: string[] }) => f.cards.includes('t2'));
+    expect(await told({ ...b, phases })).toEqual([PRESS, PRESS]);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect(p.head('checked')).toMatch(/^выполнено/);
+  });
+
+  it('after the press on its command the wave waits for the one on its checker', async () => {
+    const p = twoPhases({}, { code: 0 });
+    checkerSaysYes(p);
+    await p.open();
+    await wave(p, 'f2');
+    p.edit('t1');
+    await p.press('t1');
+    await until(() => p.head('check_result').startsWith('прошла'));
+    await p.handle('sync');
+    await p.still(250);
+    expect([p.tabs.length, checked(p), await standOf(p)]).toEqual([0, 0, 'press']);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+  });
+
+  it('a card of the wave itself holds the wave until the press, also an interrupted one', async () => {
+    const p = start({ t1: { status: 'в очереди', line: '' }, t2: NEXT });
+    checkerSaysYes(p);
+    await p.open();
+    await wave(p);
+    expect(p.tabs).toHaveLength(1);
+    p.tabs.splice(0);
+    p.edit('t1');
+    await p.handle('sync');
+    await p.still(250);
+    const [w] = (await boardOf(p)).waves;
+    expect([w.state, w.done, w.stands, p.tabs.length]).toEqual(['run', 0, [{ id: 't1', stand: 'press' }], 0]);
+
+    // The window is opened anew: the first board it gives must not take the wave away either.
+    p.shut();
+    await p.open();
+    const again = await boardOf(p);
+    const [cut] = again.cut;
+    expect([cut?.done, cut?.stands]).toEqual([0, [{ id: 't1', stand: 'press' }]]);
+    expect(await told(again)).toEqual([PRESS, PRESS]);
+    expect((await p.handle('waveResume', cut.id)).error).toBeUndefined();
+    await p.handle('sync');
+    await p.still(250);
+    expect(p.tabs).toEqual([]);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+  });
+
+  it('an interrupted wave with nothing left but a card that waits for the press stays', async () => {
+    const p = start({ t1: { status: 'в очереди', line: '' } });
+    await p.open();
+    await wave(p);
+    p.tabs.splice(0);
+    p.edit('t1');
+    await p.handle('sync');
+    await p.still(250);
+    expect((await boardOf(p)).waves[0].state).toBe('run');
+    p.shut();
+    await p.open();
+    expect((await boardOf(p)).cut).toHaveLength(1);
+  });
+
+  it('an update of the program stops no wave: what was done before it stays done', async () => {
+    const p = twoPhases({ status: 'готово', line: '', head: 'closed: 2026-12-01 10:00\n' });
+    // The project was opened by an older program: it knows the project and has no mark of what was done.
+    p.set({ firstSight: { [process.platform === 'win32' ? p.project.toLowerCase() : p.project]: { cards: {} } } });
+    await p.open();
+    await p.handle('sync');
+    await p.still(250);
+    expect([await asksFor(p), await standOf(p)]).toEqual([['t1'], '']);
+    await wave(p, 'f2');
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    // It is so after the window was opened anew.
+    p.shut();
+    await p.open();
+    expect(await standOf(p)).toBe('');
+  });
+
+  it('a card that waits for the press keeps its file: its checker may still return it to work', async () => {
+    const p = twoPhases({ line: '', files: 'shared.txt' });
+    const t2 = { ...NEXT, phase: 'f2', depends: '', files: 'shared.txt' };
+    fs.writeFileSync(p.file('t2'), cardFile('t2', t2));
+    checkerSaysYes(p);
+    await p.open();
+    p.edit('t1');
+    await p.handle('sync');
+    await wave(p, 'f2');
+    await p.still(250);
+    const b = await boardOf(p);
+    expect([p.tabs.length, b.waves[0].items[0].st, b.waves[0].stands]).toEqual([
+      0,
+      'file',
+      [{ id: 't1', stand: 'press' }],
+    ]);
+    const phases = b.phases.filter((x: { id: string }) => x.id === 'f2');
+    expect(await told({ ...b, phases })).toEqual([PRESS, PRESS]);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+  });
+
+  it.each([
+    ['with tabs', false],
+    ['of the main session', true],
+  ])('a new card that comes done to a phase %s holds the wave from the first look at it', async (_what, solo) => {
+    const p = solo ? twoPhases({}, { code: 0 }) : start({ t1: {}, t2: NEXT }, { code: 0 });
+    checkerSaysYes(p);
+    fs.rmSync(p.file('t1'));
+    await p.open();
+    await wave(p, solo ? 'f2' : 'f1');
+    const card = { status: 'готово', created: '2030-01-01 09:00', head: 'closed: 2030-01-01 10:00\n' };
+    fs.writeFileSync(p.file('t1'), cardFile('t1', card));
+    await p.handle('sync');
+    await p.still(400);
+    expect([p.tabs.length, p.runs(), await standOf(p)]).toEqual([0, 0, 'press']);
+    await p.press('t1');
+    if (solo) {
+      await until(async () => (await asksFor(p)).length === 1);
+      expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    }
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect(p.runs()).toBe(1);
+  });
+
+  it('a wave says that the checker of a card waits for the answer about the folder', async () => {
+    const p = twoPhases({ line: '' });
+    checkerSaysYes(p);
+    await p.open();
+    await wave(p, 'f2');
+    p.edit('t1');
+    await p.handle('sync');
+    await p.still(250);
+    fast.distrust(p.project);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    expect(await until(async () => (await standOf(p)) === 'trust')).toBe(true);
+    expect([p.tabs.length, checked(p)]).toEqual([0, 0]);
+    fast.trust(p.project);
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+  });
+
+  it('a card nothing waits for stays with the done ones, with its button', async () => {
+    const p = start({ t1: { line: '' } }, SOLO);
+    await p.open();
+    p.edit('t1');
+    await p.handle('sync');
+    await p.still(250);
+    const b = await boardOf(p);
+    expect([await asksFor(p), b.view.phases.f1.done, b.view.phases.f1.wait]).toEqual([['t1'], ['t1'], []]);
+  });
+
+  it('whatever a wave waits for has a button', async () => {
+    const p = start({ t1: { status: 'в очереди', line: '' }, t2: NEXT });
+    await p.open();
+    await wave(p, 'f1', ['t2']);
+    p.edit('t1');
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect(await asksFor(p)).toEqual([]);
+  });
+
+  it('a wave that waits for the answer about the folder names the folder', async () => {
+    const p = start({ t1: {}, t2: NEXT }, { code: 0 });
+    await p.open();
+    await wave(p);
+    p.edit('t1');
+    await p.still(250);
+    fast.distrust(p.project);
+    await p.press('t1');
+    expect(await until(async () => (await standOf(p)) === 'trust')).toBe(true);
+    const b = await boardOf(p);
+    expect(b.waves[0].stands).toEqual([{ id: 't1', stand: 'trust' }]);
+    expect(await told(b)).toEqual(['ждёт t1: ответьте на вопрос о папке', 'ждёт t1: ответьте на вопрос о папке']);
+    expect([p.tabs.length, p.runs()]).toEqual([0, 0]);
+    fast.trust(p.project);
+    expect(await until(() => p.runs() === 1)).toBe(true);
+  });
+
+  /** Does this between the look at the tabs and the step of the wave that comes after it, once. */
+  const between = (act: () => void) => {
+    const prime = board.prime.bind(board);
+    const was = { done: false };
+    vi.spyOn(board, 'prime').mockImplementation((...a: unknown[]) => {
+      if (!was.done && /\bpump\b/.test(new Error('who asks').stack ?? '')) {
+        was.done = true;
+        act();
+      }
+      return prime(...a);
+    });
+    return was;
+  };
+
+  it('a wave waits for the press on a "done" that comes between the look at the tabs and its own step', async () => {
+    const p = start({ t1: { status: 'в очереди', line: '' } });
+    checkerSaysYes(p);
+    await p.open();
+    await wave(p);
+    const came = between(() => {
+      p.tabs.splice(0);
+      p.edit();
+    });
+    await p.handle('sync');
+    expect(await until(async () => (await standOf(p)) === 'press')).toBe(true);
+    await p.still(250);
+    expect([came.done, (await boardOf(p)).waves[0].state, checked(p)]).toEqual([true, 'run', 0]);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    expect(await until(async () => (await boardOf(p)).waves[0].state === 'done')).toBe(true);
+    expect(p.head('checked')).toMatch(/^выполнено/);
+  });
+
+  /** A card made elsewhere that comes done, while a wave with the next one goes. */
+  const comes = async (o: { approved?: boolean; created?: string; line?: string; code?: number }) => {
+    const p = start({ t1: {}, t2: NEXT }, { code: o.code ?? 0, approved: o.approved });
+    fs.rmSync(p.file('t1'));
+    await p.open();
+    await wave(p);
+    const { created, line } = o;
+    fs.writeFileSync(
+      p.file('t1'),
+      cardFile('t1', { status: 'готово', created, line, head: 'closed: 2030-01-01 10:00\n' }),
+    );
+    await p.handle('sync');
+    await p.still(400);
+    return p;
+  };
+  const AGES = [
+    ['later than the first look at the board', '2030-01-01 09:00'],
+    ['before the first look at the board', '2020-01-01 09:00'],
+  ];
+  it.each(AGES)(
+    'a new card that comes done, made %s, waits for the consent, and that is the press',
+    async (_w, created) => {
+      const p = await comes({ approved: false, created });
+      const file = p.text();
+      const b = await boardOf(p);
+      // Only the wave waits: for the report of the phase and for the automations the card is as done as before.
+      expect([p.tabs.length, p.runs(), await standOf(p), !!b.cards[0].grading]).toEqual([0, 0, 'ask', false]);
+      expect(b.view.phases.f1.wait).toMatchObject([{ id: 't1', why: 'ask', act: 'open' }]);
+      const says = 'ждёт t1: дайте согласие в карте';
+      expect(await told(b)).toEqual([says, says]);
+      expect((await p.handle('checkState', 't1')).st).toBe('new');
+      expect(p.text()).toBe(file);
+      expect((await p.handle('checkAllow', 't1', { line: LINE, pattern: LINE })).error).toBeUndefined();
+      expect(await until(() => p.tabs.length === 1)).toBe(true);
+      expect([p.runs(), await standOf(p)]).toEqual([1, '']);
+    },
+  );
+
+  it('a new card that comes done, made before the first look at the board, has its press', async () => {
+    const p = await comes({ created: '2020-01-01 09:00' });
+    expect([p.tabs.length, p.runs(), await standOf(p)]).toEqual([0, 0, 'press']);
+    await p.press('t1');
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect(p.runs()).toBe(1);
+  });
+
+  it('a wave waits on when the check of a new card is red after the press', async () => {
+    const p = await comes({ created: '2020-01-01 09:00', code: 1 });
+    await p.press('t1');
+    await until(() => p.status() === 'ждёт ответа');
+    await p.still(250);
+    expect([p.tabs.length, p.runs()]).toEqual([0, 1]);
+  });
+
+  it('the person may take such a card without the check, and the wave goes on', async () => {
+    const p = await comes({ approved: false, created: '2020-01-01 09:00' });
+    expect((await p.handle('update', 't1', { status: 'готово' })).error).toBeUndefined();
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect(p.runs()).toBe(0);
+  });
+
+  it('a wave goes on past a new card whose command is never run', async () => {
+    const p = await comes({ approved: false, line: 'node a.cjs && node b.cjs' });
+    expect((await p.handle('checkState', 't1')).why).toBeTruthy();
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect(await standOf(p)).toBe('');
+  });
+
+  it('a card of the wave that was seen paused and is done elsewhere waits for its press', async () => {
+    const p = start({ t1: { status: 'в очереди', line: '' }, t2: NEXT });
+    checkerSaysYes(p);
+    await p.open();
+    await wave(p);
+    p.tabs.splice(0);
+    await p.handle('sync');
+    await until(() => p.status() === 'пауза');
+    await p.still();
+    p.edit();
+    await p.handle('sync');
+    await p.still(250);
+    const [w] = (await boardOf(p)).waves;
+    expect([w.state, w.done, w.stands, p.tabs.length, await asksFor(p)]).toEqual([
+      'run',
+      0,
+      [{ id: 't1', stand: 'press' }],
+      0,
+      ['t1'],
+    ]);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect(p.head('checked')).toMatch(/^выполнено/);
+  });
+
+  it('a card that was checked here and comes with another "done" waits for the press again', async () => {
+    const p = twoPhases({ line: '' });
+    checkerSaysYes(p);
+    await p.open();
+    p.edit();
+    await p.handle('sync');
+    await p.still(250);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    await until(() => p.head('checked'));
+    await p.handle('sync');
+    await p.still(250);
+    const [first, went] = [p.text(), checked(p)];
+    const other = first.replace(/^checked: .*\n/m, '').replace(/^closed: .*$/m, 'closed: 2030-01-01 10:00');
+    const came = between(() => fs.writeFileSync(p.file('t1'), other));
+    await wave(p, 'f2');
+    await until(() => came.done);
+    await p.still(250);
+    expect([p.tabs.length, await standOf(p), await asksFor(p)]).toEqual([0, 'press', ['t1']]);
+    // The one that was checked is back, as with a branch: it needs no second check.
+    fs.writeFileSync(p.file('t1'), first);
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    await p.still(250);
+    expect([checked(p), await asksFor(p)]).toEqual([went, []]);
+    // Taken back into work it is another "done", even with the same time.
+    fs.writeFileSync(p.file('t1'), other);
+    await until(async () => (await asksFor(p)).length === 1);
+    p.put('в работе');
+    await p.handle('sync');
+    await p.still(250);
+    fs.writeFileSync(p.file('t1'), first);
+    await until(async () => (await asksFor(p)).length === 1);
+    // And the other one, when the person asks for it.
+    fs.writeFileSync(p.file('t1'), other);
+    await until(async () => (await asksFor(p)).length === 1);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    await until(() => p.head('checked'));
+    expect(await asksFor(p)).toEqual([]);
+  });
+
+  /** The waits of the wave that come from a card nobody has pressed for: how it comes to one, what the row says, what the person does. */
+  const WAITS: [string, string, () => Promise<Plugin>, (p: Plugin) => Promise<any>][] = [
+    [
+      'the consent of a new card',
+      'ждёт t1: дайте согласие в карте',
+      () => comes({ approved: false }),
+      (p) => p.handle('checkAllow', 't1', { line: LINE, pattern: LINE }),
+    ],
+    [
+      'the press on a card seen paused',
+      PRESS,
+      async () => {
+        const p = start({ t1: { status: 'в очереди', line: '' }, t2: NEXT });
+        await p.open();
+        await wave(p);
+        p.tabs.splice(0);
+        await p.handle('sync');
+        await until(() => p.status() === 'пауза');
+        await p.still();
+        p.edit();
+        return p;
+      },
+      (p) => p.handle('firstCheck', 't1'),
+    ],
+    [
+      'the press on another "done" of a checked card',
+      PRESS,
+      async () => {
+        const p = twoPhases({ line: '' });
+        checkerSaysYes(p);
+        await p.open();
+        p.edit();
+        await until(async () => (await asksFor(p)).length === 1);
+        await p.handle('firstCheck', 't1');
+        await until(() => p.head('checked'));
+        await p.handle('sync');
+        await p.still(250);
+        const other = p
+          .text()
+          .replace(/^checked: .*\n/m, '')
+          .replace(/^closed: .*$/m, 'closed: 2030-01-01 10:00');
+        fs.writeFileSync(p.file('t1'), other);
+        await p.handle('sync');
+        await wave(p, 'f2');
+        return p;
+      },
+      (p) => p.handle('firstCheck', 't1'),
+    ],
+  ];
+  it.each(WAITS)(
+    'a wave that waits for %s says so, also in a new window, and names the folder when it waits for that',
+    async (_what, says, make, act) => {
+      const p = await make();
+      checkerSaysYes(p);
+      await p.handle('sync');
+      await p.still(250);
+      const look = async () => {
+        const b = await boardOf(p);
+        return told({ ...b, phases: b.phases.filter((f: { cards: string[] }) => f.cards.includes('t2')) });
+      };
+      expect([await look(), p.tabs.length]).toEqual([[says, says], 0]);
+
+      p.shut();
+      await p.open();
+      expect(await look()).toEqual([says, says]);
+      const [cut] = (await boardOf(p)).cut;
+      expect((await p.handle('waveResume', cut.id)).error).toBeUndefined();
+      await p.handle('sync');
+      await p.still(250);
+      expect([await look(), p.tabs.length]).toEqual([[says, says], 0]);
+
+      fast.distrust(p.project);
+      expect((await act(p)).error).toBeUndefined();
+      expect(await until(async () => (await standOf(p)) === 'trust')).toBe(true);
+      const folder = 'ждёт t1: ответьте на вопрос о папке';
+      expect([await look(), p.tabs.length]).toEqual([[folder, folder], 0]);
+      fast.trust(p.project);
+      expect(await until(() => p.tabs.length === 1)).toBe(true);
+    },
+  );
+
+  it('a wave waits for the word of the checker on a card whose tab is gone, and counts it as going until then', async () => {
+    const p = start({ t1: { status: 'в очереди', line: '' }, t2: { status: 'в очереди', line: '' } });
+    checkerSaysYes(p);
+    await p.open();
+    await wave(p);
+    expect(p.tabs).toHaveLength(2);
+    p.tabs.splice(0, 1);
+    await p.handle('sync');
+    await until(() => p.status() === 'пауза');
+    await p.still();
+    p.edit();
+    await p.handle('sync');
+    await p.still(250);
+    fast.distrust(p.project);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    await until(async () => (await standOf(p)) === 'trust');
+    await p.handle('sync');
+    await p.still(250);
+    const item = async () => (await boardOf(p)).waves[0].items.find((x: { id: string }) => x.id === 't1').st;
+    expect([await item(), (await boardOf(p)).waves[0].done]).toEqual(['run', 0]);
+    fast.trust(p.project);
+    expect(await until(async () => (await item()) === 'done')).toBe(true);
+    expect(p.head('checked')).toMatch(/^выполнено/);
+  });
+
+  it('a "done" that takes the place of the one its checker looks at waits for a press of its own', async () => {
+    const p = twoPhases({ line: '' });
+    checkerSaysYes(p);
+    const checker = path.join(p.project, '..', 'checker.js');
+    const hold = path.join(p.project, '..', 'checker-hold');
+    const wait = `while (require('fs').existsSync(${JSON.stringify(hold)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);\n`;
+    fs.writeFileSync(checker, wait + CHECKER_YES);
+    fs.writeFileSync(hold, '');
+    await p.open();
+    p.edit();
+    await until(async () => (await asksFor(p)).length === 1);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    await until(() => checked(p) > 0);
+    fs.writeFileSync(p.file('t1'), p.text().replace(/^closed: .*$/m, 'closed: 2030-01-01 10:00'));
+    await p.handle('sync');
+    fs.rmSync(hold);
+    await until(() => p.head('checked'));
+    expect(await until(async () => (await asksFor(p)).length === 1)).toBe(true);
+    expect(await standOf(p)).toBe('press');
+  });
+
+  it.each([
+    ['was done before the first look at the board', 'before'],
+    ['was closed on this computer', 'here'],
+  ])('a wave goes on past a card with a command nobody has approved that %s', async (_what, how) => {
+    const old = { status: 'готово', head: 'closed: 2026-12-01 10:00\n' };
+    const p = start({ t1: old, t2: NEXT }, { approved: false });
+    if (how === 'here') {
+      fs.rmSync(p.file('t1'));
+      await p.open();
+      fs.writeFileSync(p.file('t1'), cardFile('t1', old));
+      rule.closedHere(p.data, p.project, board.oneCard(p.project, 't1'));
+    } else await p.open();
+    await wave(p);
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect([p.runs(), await standOf(p)]).toEqual([0, '']);
+  });
+
+  // ── What the wave says of its waits, and what it reads for that ──
+
+  const approvals = (p: Plugin) => {
+    const dir = path.join(p.data, 'check-allow');
+    return path.join(
+      dir,
+      fs.readdirSync(dir).find((f) => f.endsWith('.json'))!,
+    );
+  };
+  const isApprovals = (f: unknown) => path.basename(path.dirname(String(f))) === 'check-allow';
+
+  it('approvals another program holds for a moment are read all the same', () => {
+    const p = start();
+    approvals(p);
+    const card = { id: 't1', check_run: LINE };
+    for (const name of ['readFileSync', 'statSync'] as const) {
+      const real = fs[name] as (...a: any[]) => any;
+      let left = 3;
+      const spy = vi.spyOn(fs, name).mockImplementation(((...a: any[]) => {
+        if (isApprovals(a[0]) && left-- > 0) throw Object.assign(new Error('held'), { code: 'EBUSY' });
+        return real(...a);
+      }) as any);
+      expect([allow.verdict(p.data, p.project, card).st, left], name).toEqual(['ok', -1]);
+      spy.mockRestore();
+    }
+  });
+
+  it('approvals another program keeps holding are waited for once, and then tried without a wait until they can be read', () => {
+    const p = start();
+    approvals(p);
+    const card = { id: 't1', check_run: LINE };
+    const real = fs.readFileSync as (...a: any[]) => any;
+    let held = Infinity;
+    let tries = 0;
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((...a: any[]) => {
+      if (isApprovals(a[0]) && ++tries <= held) throw Object.assign(new Error('held'), { code: 'EBUSY' });
+      return real(...a);
+    }) as any);
+    const look = () => {
+      tries = 0;
+      return [allow.verdict(p.data, p.project, card).st, tries];
+    };
+    expect([look(), look(), look()]).toEqual([
+      ['broken', 5],
+      ['broken', 1],
+      ['broken', 1],
+    ]);
+    // The file is whole: the person is not told to delete it.
+    expect(allow.verdict(p.data, p.project, card)).toMatchObject({ st: 'broken', held: true });
+    held = 0;
+    expect(look()).toEqual(['ok', 1]);
+    held = 3;
+    expect(look()).toEqual(['ok', 4]);
+  });
+
+  it.each([
+    ['new', ''],
+    ['seen here at work', 'seen'],
+    ['seen here at work, without its command now', 'erased'],
+  ])('a wave waits while the approvals cannot be read, for a card %s, and says so', async (_what, how) => {
+    const p = start({ t1: {}, t2: NEXT }, { code: 0 });
+    if (!how) fs.rmSync(p.file('t1'));
+    await p.open();
+    await wave(p);
+    const file = approvals(p);
+    const was = fs.readFileSync(file);
+    fs.writeFileSync(file, '{');
+    if (how) {
+      if (how === 'erased') fs.writeFileSync(p.file('t1'), p.text().replace(/^check_run: .*\n/m, ''));
+      p.edit();
+    } else fs.writeFileSync(p.file('t1'), cardFile('t1', { status: 'готово', head: 'closed: 2030-01-01 10:00\n' }));
+    await p.handle('sync');
+    await p.still(400);
+    expect([p.tabs.length, p.runs(), await standOf(p)]).toEqual([0, 0, 'list']);
+    const b = await boardOf(p);
+    const says = 'ждёт t1: список согласий не читается, что делать — в карте';
+    expect(await told(b)).toEqual([says, says]);
+    expect(b.view.phases.f1.wait).toMatchObject([{ id: 't1', why: 'list', act: 'open' }]);
+    // The card says what to do, and with which file.
+    expect(await p.handle('checkState', 't1')).toMatchObject({ st: 'broken', what: file });
+    p.save();
+    if (how) expect((await p.cli(['status'])).out).toContain('список согласий на команды проверки не читается');
+    // As soon as they can be read, the person is asked for what the card waits for.
+    fs.writeFileSync(file, was);
+    const next = how === 'erased' ? 'ask' : 'press';
+    const shown = (m: { type: string; data: any }) =>
+      m.type === 'board' && m.data.cards.some((c: any) => c.id === 't1' && c.stand === next);
+    expect(await until(() => p.sent.some(shown))).toBe(true);
+    expect(p.tabs).toEqual([]);
+  });
+
+  it.each([
+    ['with the same time', 'closed: 2026-12-01 10:00\n'],
+    ['without a time', ''],
+  ])('a card done before, taken into work again and done elsewhere %s, waits for its press', async (_what, head) => {
+    const old = { status: 'готово', line: '', head };
+    const p = start({ t1: old, t2: NEXT });
+    checkerSaysYes(p);
+    await p.open();
+    expect(await standOf(p)).toBe('');
+    p.put('в очереди');
+    await p.handle('sync');
+    await p.still(250);
+    await p.launch();
+    p.tabs.splice(0);
+    // The program has seen that the tab is gone: with an answer of the daemon from before that it is right to check the card by itself.
+    await p.handle('sync');
+    await until(() => p.status() === 'пауза');
+    await p.still();
+    fs.writeFileSync(p.file('t1'), cardFile('t1', old));
+    await p.handle('sync');
+    await wave(p, 'f1', ['t2']);
+    await p.still(250);
+    expect([p.tabs.length, await asksFor(p), await standOf(p)]).toEqual([0, ['t1'], 'press']);
+    expect(await p.handle('firstCheck', 't1')).toEqual({ ok: true });
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+  });
+
+  it('a card with a command done before, back in work with no agent here and done again with the same time, waits for its press', async () => {
+    const old = { status: 'готово', head: 'closed: 2026-12-01 10:00\n' };
+    const p = start({ t1: old, t2: NEXT }, { code: 0 });
+    await p.open();
+    expect(await standOf(p)).toBe('');
+    p.put('в работе');
+    await p.handle('sync');
+    await p.still(250);
+    fs.writeFileSync(p.file('t1'), cardFile('t1', old));
+    await p.handle('sync');
+    await wave(p);
+    await p.still(250);
+    expect([p.tabs.length, p.runs(), await standOf(p)]).toEqual([0, 0, 'press']);
+    await p.press();
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+  });
+
+  const BAD = 'node a.cjs && node b.cjs';
+  it('a wave that waits for a card with a command that is never run says that, and goes on to the press when it is mended', async () => {
+    const p = start({ t1: { line: BAD }, t2: NEXT }, { code: 0 });
+    await p.open();
+    await wave(p);
+    p.edit();
+    await p.still(250);
+    expect([p.tabs.length, await standOf(p)]).toEqual([0, 'bad']);
+    const b = await boardOf(p);
+    const says = 'ждёт t1: такую команду проверки программа не запускает, исправьте её в файле карты';
+    expect(await told(b)).toEqual([says, says]);
+    expect(b.view.phases.f1.wait).toMatchObject([{ id: 't1', why: 'bad', act: 'open' }]);
+    expect(await picture(b)).not.toMatch(/согласи/);
+    const s = await p.handle('checkState', 't1');
+    expect([!!s.why, s.press]).toEqual([true, undefined]);
+    p.save();
+    expect((await p.cli(['status'])).out).toContain('такую команду проверки программа не запускает');
+    fs.writeFileSync(p.file('t1'), p.text().replace(BAD, LINE));
+    await p.press();
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+  });
+
+  const AWAY = 't1: закончено в другом месте, волна не ждёт';
+  /** What the wave says of the cards it goes on without. */
+  const without = async (p: Plugin) => {
+    const b = await boardOf(p);
+    const [w] = [...b.waves, ...b.cut];
+    return [w.away.map((x: { id: string }) => x.id), /<div class="wx away">([^<]*)</.exec(await picture(b))?.[1] ?? ''];
+  };
+  it.each([
+    ['without a command', '', AWAY],
+    ['with a command that is never run', BAD, 't1: такую команду проверки программа не запускает, волна не ждёт'],
+  ])('a wave goes on without a card %s that came done from elsewhere, and says why', async (_what, line, says) => {
+    const p = await comes({ line });
+    expect([p.tabs.length, await standOf(p), await without(p)]).toEqual([1, '', [['t1'], says]]);
+    p.shut();
+    await p.open();
+    expect(await without(p)).toEqual([['t1'], says]);
+  });
+
+  it.each([
+    ['with a command now', LINE, [0, 'press', [], '']],
+    ['without a command', '', [1, '', ['t1'], AWAY]],
+  ])(
+    'a card done before, back in work and done again %s is not one from before where nothing is led',
+    async (_what, line, expected) => {
+      const old = { status: 'готово', line: '', head: 'closed: 2026-12-01 10:00\n' };
+      const p = start({ t1: old, t2: NEXT }, { code: 0 });
+      await p.open();
+      p.put('в работе');
+      await p.handle('sync');
+      await p.still(250);
+      fs.writeFileSync(p.file('t1'), cardFile('t1', { ...old, line }));
+      await p.handle('sync');
+      await wave(p);
+      await p.still(400);
+      expect([p.tabs.length, await standOf(p), ...(await without(p))]).toEqual(expected);
+    },
+  );
+
+  /** The phase of the main session, with the checker switched off; the wave is in the next phase. */
+  const unchecked = async (how: 'elsewhere' | 'closed' | 'at work') => {
+    const p = twoPhases({ line: '' });
+    fs.writeFileSync(path.join(path.dirname(p.file('t1')), 'passport.md'), '---\ncard_check: нет\n---\n# Shop\n');
+    if (how === 'elsewhere') fs.rmSync(p.file('t1'));
+    await p.open();
+    fs.writeFileSync(p.file('t1'), cardFile('t1', { status: 'готово', line: '', head: 'closed: 2030-01-01 10:00\n' }));
+    if (how === 'closed') rule.closedHere(p.data, p.project, board.oneCard(p.project, 't1'));
+    await p.handle('sync');
+    await p.still(250);
+    await wave(p, 'f2');
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect([await standOf(p), await asksFor(p)]).toEqual(['', []]);
+    return p;
+  };
+  it('a wave goes on past a card done elsewhere when the checker is switched off, and says so, also in a new window', async () => {
+    const p = await unchecked('elsewhere');
+    expect(await without(p)).toEqual([['t1'], AWAY]);
+    p.shut();
+    await p.open();
+    expect(await without(p)).toEqual([['t1'], AWAY]);
+    // Worked on and closed here, it is not from elsewhere any more.
+    p.put('в работе');
+    await p.handle('sync');
+    await p.handle('update', 't1', { status: 'готово' });
+    await p.still(250);
+    expect(await without(p)).toEqual([[], '']);
+  });
+
+  it.each(['closed', 'at work'] as const)(
+    'a card seen here %s with the checker switched off is not said to be finished elsewhere',
+    async (how) => {
+      expect(await without(await unchecked(how))).toEqual([[], '']);
+    },
+  );
+
+  it('a card done before the first look is not said to be finished elsewhere', async () => {
+    const p = start({ t1: { status: 'готово', line: '', head: 'closed: 2026-12-01 10:00\n' }, t2: NEXT });
+    await p.open();
+    await wave(p);
+    expect([p.tabs.length, await without(p)]).toEqual([1, [[], '']]);
+  });
+
+  it('a card an agent of this program did is not said to be finished elsewhere', async () => {
+    const p = start({ t1: { status: 'в очереди', line: '' }, t2: NEXT });
+    checkerSaysYes(p);
+    await p.open();
+    await wave(p);
+    p.tabs.splice(0);
+    // The program has seen that the tab is gone: with an answer of the daemon from before that it is right to check the card by itself.
+    await p.handle('sync');
+    await until(() => p.status() === 'пауза');
+    await p.still();
+    p.edit();
+    await until(async () => (await asksFor(p)).length === 1);
+    await p.handle('firstCheck', 't1');
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect(await without(p)).toEqual([[], '']);
+  });
+
+  it('a card whose command has passed here is not said to be finished elsewhere', async () => {
+    const p = await comes({ created: '2020-01-01 09:00' });
+    await p.press();
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
+    expect(await without(p)).toEqual([[], '']);
+  });
+
+  it('a card the person has closed here is not said to be finished elsewhere', async () => {
+    const p = await comes({ line: '' });
+    p.put('в работе');
+    await p.handle('sync');
+    await p.handle('update', 't1', { status: 'готово' });
+    await p.still(250);
+    expect(await without(p)).toEqual([[], '']);
+  });
+
+  it('with the checker switched off another "done" is written down once', async () => {
+    const p = twoPhases({ line: '' });
+    checkerSaysYes(p);
+    await p.open();
+    p.edit();
+    await until(async () => (await asksFor(p)).length === 1);
+    await p.handle('firstCheck', 't1');
+    await until(() => p.head('checked'));
+    await p.handle('sync');
+    await p.still(250);
+    fs.writeFileSync(path.join(path.dirname(p.file('t1')), 'passport.md'), '---\ncard_check: нет\n---\n# Shop\n');
+    fs.writeFileSync(p.file('t1'), p.text().replace(/^closed: .*$/m, 'closed: 2030-01-01 10:00'));
+    for (let i = 0; i < 5; i++) await p.handle('sync');
+    await p.still(250);
+    expect(p.log.filter((l) => l.startsWith('t1: проверяющий не запускается'))).toHaveLength(1);
+  });
+
+  it.each([
+    ['readable', ''],
+    ['broken', ''],
+    ['held by another program', 'readFileSync'],
+    ['held by another program before they are opened', 'statSync'],
+  ] as const)('a look at the board reads the approvals once, however many cards wait: %s', async (how, held) => {
+    const count = async (n: number) => {
+      const cards: Record<string, Card> = { t1: {}, t2: { ...NEXT, depends: '' } };
+      for (let i = 0; i < n; i++) cards[`t${10 + i}`] = {};
+      const p = start(cards, { code: 0 });
+      await p.open();
+      await wave(p, 'f1', ['t2']);
+      for (let i = 0; i < n; i++) {
+        fs.writeFileSync(
+          p.file(`t${10 + i}`),
+          cardFile(`t${10 + i}`, { status: 'готово', head: 'closed: 2030-01-01 10:00\n' }),
+        );
+        fs.writeFileSync(
+          p.file(`t${30 + i}`),
+          cardFile(`t${30 + i}`, { status: 'готово', head: 'closed: 2030-01-01 10:00\n' }),
+        );
+      }
+      if (how === 'broken') fs.writeFileSync(approvals(p), '{');
+      const name = held || 'readFileSync';
+      const real = fs[name] as (...a: any[]) => any;
+      let reads = 0;
+      const spy = vi.spyOn(fs, name).mockImplementation(((...a: any[]) => {
+        if (isApprovals(a[0])) {
+          reads++;
+          if (held) throw Object.assign(new Error('held'), { code: 'EBUSY' });
+        }
+        return real(...a);
+      }) as any);
+      await p.handle('sync');
+      await p.still(400);
+      reads = 0;
+      const b = await boardOf(p);
+      const now = reads;
+      spy.mockRestore();
+      expect(b.cards.filter((c: any) => c.stand === (how === 'readable' ? 'press' : 'list'))).toHaveLength(2 * n);
+      p.shut();
+      return now;
+    };
+    // Each look at the board reads them once, and a few looks go beside the answer: fewer reads than the cards that wait.
+    expect(await count(8)).toBeLessThan(16);
+  });
+
+  it('the words of what to do go on in the next line also in a row nobody could be told of', async () => {
+    const p = start({ t1: {}, t2: NEXT }, { code: 0 });
+    await p.open();
+    await wave(p);
+    p.edit('t1');
+    await p.still(250);
+    const b = await boardOf(p);
+    b.cards.find((c: { id: string }) => c.id === 't2').untold = 'no tab';
+    const row = /data-id="t2".*?<span class="(meta[^"]*)"/s.exec(await picture(b, 'f1'))![1]!;
+    expect(row.split(' ').sort()).toEqual(['meta', 'says', 'warn']);
+  });
+
+  it.each([
+    ['the check of its command', LINE],
+    ['its checker', ''],
+  ])(
+    'a card whose tab is closed and that waits for the press on %s leaves its place to the wave',
+    async (_what, line) => {
+      const p = start({ t1: { status: 'в очереди', line }, t2: { ...NEXT, depends: '' } }, { code: 0 });
+      checkerSaysYes(p);
+      p.set({ maxRuns: 1 });
+      await p.open();
+      await p.launch();
+      const used = async () => (await boardOf(p)).slots.used;
+      expect(await used()).toBe(1);
+      p.tabs[0].alive = false;
+      p.edit();
+      await p.handle('sync');
+      await until(async () => (await standOf(p)) === 'press');
+      expect(await used()).toBe(0);
+      await wave(p, 'f1', ['t2']);
+      expect(await until(() => p.tabs.length === 2)).toBe(true);
+      // Back in work it takes its place at once, before the tabs are asked again.
+      p.daemon.lost = true;
+      p.put('в работе');
+      expect(await used()).toBe(2);
+    },
+  );
 });
