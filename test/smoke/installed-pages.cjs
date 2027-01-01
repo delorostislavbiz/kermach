@@ -36,7 +36,9 @@ const PROJECT = path.resolve(arg('--project'));
 const ROOT = arg('--root') ? path.resolve(arg('--root')) : '';
 const TIMEOUT = Number(arg('--timeout', '120000'));
 guard.assertIsolated({ pipe: PIPE, data: DATA }, 'installed-pages');
-// No tab starts in a folder the person has not answered for (D-106).
+// No tab starts in a folder the person has not answered for (D-106). The folder is made first: the answer is kept under its real
+// path, and the temporary folder of GitHub has a short name (RUNNER~1) until then.
+fs.mkdirSync(PROJECT, { recursive: true });
 require('../trusted.cjs').trustFolders(DATA, PROJECT);
 
 const PAGE = {
@@ -181,7 +183,6 @@ const under = (root) => {
 (async () => {
   const port = await freePort();
   fs.mkdirSync(DATA, { recursive: true });
-  fs.mkdirSync(PROJECT, { recursive: true });
   const env = { ...guard.scrub(process.env), KERMACH_DATA: DATA, KERMACH_PIPE: PIPE };
   for (const k of ['KERMACH_CHANNEL', 'ELECTRON_RUN_AS_NODE', 'KERMACH_SOUND', 'KERMACH_AUTOSTART']) delete env[k];
   Object.assign(env, { KERMACH_CODEX_LIMITS: '0', KERMACH_AGENT_LIMITS: '0' });
