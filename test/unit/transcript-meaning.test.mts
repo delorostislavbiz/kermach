@@ -123,6 +123,23 @@ describe('transcript meaning: the S4 flakes', () => {
     expect(diff(early, [step('a'), step('b'), list({ jobs: ['x'] })])).toBeTruthy();
   });
 
+  it('the list of copies on the timer is compared per launch, also behind the first words of git (D-105)', () => {
+    const PRE = ['-c', 'core.fsmonitor=false'];
+    const git = (...args: string[]) => ({ k: 'edge', what: 'execFile', file: '<path>', args, cwd: '<project1>' });
+    for (const pre of [[], PRE]) {
+      const list = git(...pre, 'worktree', 'list', '--porcelain');
+      const once = [step('a'), list, step('b'), git(...pre, 'worktree', 'prune')];
+      // One more round of the timer, in the same step or in another one.
+      expect(diff(once, [step('a'), list, list, step('b'), git(...pre, 'worktree', 'prune'), list])).toBeFalsy();
+      // A launch that never lists them is a difference, and so is any other git of a step.
+      expect(diff(once, [step('a'), step('b'), git(...pre, 'worktree', 'prune')])).toBeTruthy();
+      expect(diff(once, [step('a'), list, step('b')])).toBeTruthy();
+    }
+    // The words themselves are still compared: a list without them is a difference.
+    const bare = git('worktree', 'list', '--porcelain');
+    expect(diff([step('a'), git(...PRE, 'worktree', 'list', '--porcelain')], [step('a'), bare])).toBeTruthy();
+  });
+
   it('the process table of plain terminals is compared per launch, the other starts of PowerShell in their step (#223)', () => {
     // main/agents.ts psRows: the live PowerShell its 10 s timer asks which agent runs in a plain terminal.
     const spawn = (args: string[], file = '<path>') => ({ k: 'edge', what: 'spawn', file, args, double: false });
