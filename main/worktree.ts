@@ -372,7 +372,7 @@ async function baseOf(
     try {
       await (
         require('../plugins/git/points.js') as { snapshot: (dir: string, o: { label: string }) => Promise<unknown> }
-      ).snapshot(dir, { label: `Перед копией ${name}` });
+      ).snapshot(dir, { label: i18n.t('worktree.pointCopy', 'Before the copy {name}', { name }) });
     } catch {
       /* the point is a reserve, the copy matters more */
     }
@@ -1702,7 +1702,7 @@ async function mergeCopy(
     try {
       await (
         require('../plugins/git/points.js') as { snapshot: (dir: string, o: { label: string }) => Promise<unknown> }
-      ).snapshot(main, { label: `Перед слиянием копии ${c.name}` });
+      ).snapshot(main, { label: i18n.t('worktree.pointMerge', 'Before merging the copy {name}', { name: c.name }) });
     } catch {
       /* the point is a reserve */
     }

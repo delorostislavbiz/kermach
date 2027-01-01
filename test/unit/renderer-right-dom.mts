@@ -81,6 +81,15 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
       return size.room - 2 * frame.border;
     },
   };
+  /** The panels that stand in a tab of the middle, by their id. */
+  const inTab = new Map<string, unknown>();
+  /** The panel of a row goes to a tab of the middle, as "Full window" of Roadmap and History puts it there. */
+  const toTab = (id: string) => {
+    const at = panels.findIndex((p) => p.id === `${id}-panel`);
+    if (at >= 0) panels.splice(at, 1);
+    inTab.set(`${id}-panel`, { id: `${id}-panel`, hidden: false, parentElement: { id: '' } });
+    changed(right);
+  };
   const sideRows = rows.map(([id, text]): SideRow => ({
     id,
     hidden: false,
@@ -90,6 +99,8 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
       pressed.push(id);
       // A row that is not of a panel (Tasks, a plugin with its own window) opens nothing here.
       if (id === 'plugin-mail') return;
+      // Its panel stands in a tab of the middle: the row shows that tab, and nothing opens here.
+      if (inTab.has(`${id}-panel`)) return;
       let panel = panels.find((p) => p.id === `${id}-panel`);
       if (panel) panel.hidden = !panel.hidden;
       else panels.push((panel = { id: `${id}-panel`, hidden: false, parentElement: right }));
@@ -156,7 +167,7 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
     body: { classList: classes() },
     fonts,
     defaultView: win,
-    getElementById: (id: string) => byId[id] ?? panels.find((p) => p.id === id) ?? null,
+    getElementById: (id: string) => byId[id] ?? panels.find((p) => p.id === id) ?? inTab.get(id) ?? null,
     querySelector: (q: string) => (q === '#plugin-history .wn' ? badge : null),
   };
   const grip = Object.assign(new EventTarget(), {
@@ -216,6 +227,7 @@ export const rightDom = (rows: ReadonlyArray<readonly [id: string, text: string]
     badge,
     html: html.classList,
     width: () => right.style['width'],
+    toTab,
     open: () => panels.filter((p) => !p.hidden).map((p) => p.id),
     /** The left button goes down on the edge of the panel, moves, and is let go. */
     edge: {

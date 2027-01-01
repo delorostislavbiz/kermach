@@ -54,8 +54,11 @@ describe('renderer build (Migration 05 S4)', () => {
       'ui-kermach.css',
       'ui.css',
     ]);
-    // No scheme and no font of a theme that is gone (D-090): the font of the terminal is the only one.
-    expect(fs.readdirSync(path.join(app, 'fonts'))).toEqual(['JetBrainsMonoNLNerdFontPropo-ExtraLight.ttf']);
+    // No scheme and no font of a theme that is gone (D-090): the font of the terminal and its signs are the only ones.
+    expect(fs.readdirSync(path.join(app, 'fonts')).sort()).toEqual([
+      'JetBrainsMonoNLNerdFontPropo-ExtraLight.ttf',
+      'KermachSigns-Light.woff2',
+    ]);
     expect(fs.readdirSync(path.join(app, 'plugins')).sort()).toEqual([
       'automations',
       'browser',

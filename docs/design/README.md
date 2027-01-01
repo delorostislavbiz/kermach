@@ -1,4 +1,44 @@
-# Design: the project window of 1.5.0
+# Design
+
+**[`kermach.fig`](kermach.fig) is the one drawing of the whole app.** Open it in OpenPencil (`open-pencil/open-pencil`).
+
+- **A page for each part:** the project window, Roadmap, History with Git and Files, the Dashboard with Tasks and Automations, the Projects
+  window, Settings. The first page, "Parts", has the shared parts and the colours; a change there changes every page.
+- **Each board is drawn once.** Change the first one of a row: Light and Dark follow it.
+- **A change of the look is drawn there first.** Both owners say yes, then it is built. If the finished window comes out different, the drawing is
+  mended in the same release.
+- **A page or a board with "draft" in its name is not accepted yet.** Now that is only "Sizes (draft)" on the first page.
+- **The pages with "(1.6.0)" are accepted** by both owners on 01.01.2027 and are not built yet: Roadmap with importance, documents and the goal;
+  the Projects window; all sections of Settings.
+- **Only one person edits the file at a time,** because git cannot merge it.
+- **What to build from:** the README of the version (now [`1.5.2/README.md`](1.5.2/README.md)) and the variables of the program. A size that is
+  missing there is read from the drawing with [`board.mjs`](board.mjs), see below; OpenPencil need not be open.
+
+`kermach.pen` and `1.5.2/kermach-1.5.2.fig` are records of what was accepted for 1.5.0 and 1.5.2. Nobody changes them any more.
+
+## Reading a board, and comparing it with the real window
+
+A trial, for now only with the board "Roadmap". Its layers have the names of the code: `Search field · .rsearch` says what it is and gives
+its selector.
+
+| Command | What it gives |
+|---|---|
+| `node docs/design/board.mjs` | the boards |
+| `node docs/design/board.mjs "Roadmap"` | every part with its place, size, padding, corner, text and the variables of its colours; pictures in the three themes in `.sandbox/design/` |
+| `node docs/design/board.mjs "Roadmap" --probe` | an expression; run it in the window (`executeJavaScript`) and write the answer into a file |
+| `node docs/design/board.mjs "Roadmap" --compare <file>` | what differs from the drawing by more than 1 px (the free side of a word: 6 px, because fonts differ) |
+| `node docs/design/board.mjs --css` | the colours and the sizes as CSS |
+| `node docs/design/board.mjs --sample <folder>` | the made-up project of the board, in a new folder |
+
+- **The window must show what the board shows:** the project of `--sample` with the name `shop-backend`, the Ukrainian language, the panel
+  380 px wide, Termius Dark. Its height does not matter.
+- **What moved together with its part is not said again,** only counted.
+- **It sees** places, sizes, corners, sizes and weights of text, colours of text. **It does not see** the colour of a ground or a line, a line
+  drawn by `::before`, the pointer and the focus. So look at the picture too.
+- **The drawing decides the look, the code decides the behaviour** (keys, focus, loading, long texts). If the drawing is wrong, say so: it is
+  mended first.
+
+# The project window of 1.5.0
 
 The pattern for steps 10, 11 and 12 of [`docs/plan-1.5.0.md`](../plan-1.5.0.md). If a picture and the plan disagree, the plan wins.
 If the build has to differ from a picture, say so in the request, and we change the drawing. pen.dev is not required,
@@ -63,8 +103,9 @@ Text and what stands beside it is in `rem`; paddings, borders and corners are in
 
 | Part | Size |
 |---|---|
-| Left panel | 288 px wide, 240 px in a window narrower than 1,200 px; padding 12 px, corners 12 px, 14 px between groups, 4 px between the rows of a group |
-| "New tab", the button that hides the panel | 2.5rem high, corners 8 px; text 0.875rem, 600; the plus 1rem |
+| Left panel | 288 px wide, 240 px in a window narrower than 1,200 px; padding 8 px on all sides (12 px in 1.5.0), corners 12 px, 14 px between groups, 4 px between the rows of a group |
+| Side panel (Roadmap, History, Files, Git) | 12 px on both sides for fields, buttons, frames and lines; 16 px for text; 8 px for the background of a row. The scrollbar is 8 px wide, stands inside these margins and its place is always kept, so nothing moves when it appears. The last icon of a row stands under the cross; icon buttons in the top row 28 px, 2 px apart. Buttons that take a row of their own start on the left |
+| "New tab", the button that hides the panel | 2rem high with 8 px above and under, so that they stand on one line with the name over the terminal (2.5rem and 12 px in 1.5.0); corners 8 px; text 0.875rem, 600; the plus 1rem |
 | Heading of a group | 0.8125rem, 600; the arrow 1rem, `--muted` |
 | Row | padding 8 px, corners 8 px, 10 px after the sign; sign 1.25rem, name 0.875rem, state and agent 0.8125rem, marks 0.875rem, own tile 1.125rem, cross 1.25rem |
 | Weight of a name | 600 in "Needs you" and for a finished tab that has not been opened; else 400 |
