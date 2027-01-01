@@ -38,6 +38,10 @@ SOFTWARE.
 
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 
+Шрифт Kermach Signs — fonts/KermachSigns-Light.woff2: лише значки, яких бракує попередньому шрифту, вирізано з JuliaMono Light 0.64.0 (https://github.com/cormullion/juliamono) і перейменовано. Та сама ліцензія:
+
+Copyright 2020 - 2026 The JuliaMono Project Authors (https://github.com/cormullion/juliamono)
+
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 https://openfontlicense.org
