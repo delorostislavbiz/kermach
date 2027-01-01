@@ -3,15 +3,16 @@
 //   node docs/design/board.mjs                          the boards
 //   node docs/design/board.mjs "Roadmap"                the sizes of its parts, and its pictures in the three themes
 //   node docs/design/board.mjs "Roadmap" --probe        an expression to run in the window; it answers with a string
-//   node docs/design/board.mjs "Roadmap" --compare f    what differs; f holds that string (from the same window size and the same data)
+//   node docs/design/board.mjs "Roadmap" --compare f    what differs, and the size the window must have; f holds that string (from the same data)
 //   node docs/design/board.mjs --css                    the colours and the sizes as CSS
-//   node docs/design/board.mjs --sample folder          the made-up project that the boards show, in a new folder
+//   node docs/design/board.mjs --sample folder          the made-up project that the board "Roadmap" shows, in a new folder
+//   node docs/design/board.mjs --sample folder "Documents"   the same project with what that board of 1.6.0 shows: importance, documents, the goal
 //
 // A layer is named "Search field · .rsearch": what it is, and its selector. A line drawn by ::before is shown but not compared.
 // It needs the command line of OpenPencil. It is fetched with npx (one fixed version) or taken from OPENPENCIL (the path of openpencil.js).
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -73,14 +74,19 @@ const probe = (tree) => {
     used.add(e); const r = e.getBoundingClientRect(); base ??= r; const s = getComputedStyle(e); const hint = /** @type {any} */ (e).placeholder && !(/** @type {any} */ (e).value);
     return [r.left - base.left, r.top - base.top, r.width, r.height, parseFloat(s.borderTopLeftRadius) || 0, parseFloat(s.fontSize), Number(s.fontWeight), hint ? getComputedStyle(e, '::placeholder').color : s.color].map((v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v));
   });
-  return JSON.stringify(out);
+  return JSON.stringify({ window: [innerWidth, innerHeight], parts: out });
 };
 
-/** @param {any} board @param {any[]} real */
-const compare = (board, real) => {
+/** @param {any} board @param {any[]} real @param {[number, number] | undefined} size the inside of the window, in its own px */
+const compare = (board, real, size) => {
   const P = board.parts; let same = 0; let follow = 0; const shift = /** @type {[number, number, number][]} */ ([]); const said = /** @type {Map<string, number>} */ (new Map());
   const say = (/** @type {any} */ p, /** @type {string[]} */ d) => { const s = `${p.what} (${p.sel})\n${d.map((x) => `    ${x}`).join('\n')}`; said.set(s, (said.get(s) ?? 0) + 1); };
   const first = P.findIndex((/** @type {any} */ p, /** @type {number} */ i) => real[i]); const ox = P[first]?.x ?? 0; const oy = P[first]?.y ?? 0;
+  // The first part is the panel, the window or the dialog itself: what it lacks, the window lacks too.
+  if (size && first >= 0) {
+    const [w, h] = [P[first].w - real[first][2], P[first].h - real[first][3]].map(Math.round);
+    console.log(`The window was ${size[0]} by ${size[1]} px inside.${w || h ? ` "${P[first].what}" is ${r1(real[first][2])} by ${r1(real[first][3])} px there, drawn ${r1(P[first].w)} by ${r1(P[first].h)}: if it fills the window, take ${size[0] + w} by ${size[1] + h}.` : ''}\n`);
+  }
   const off = (/** @type {number} */ v, by = 1) => Math.abs(v) > by; const dir = (/** @type {number} */ v, a = 'right', b = 'left') => `${r1(Math.abs(v))} px further ${v > 0 ? a : b}`;
   P.forEach((/** @type {any} */ p, /** @type {number} */ i) => {
     const m = real[i]; const up = shift[p.up] ?? [0, 0, 0]; shift[i] = up; if (m === null || m === undefined) return;
@@ -110,34 +116,103 @@ const compare = (board, real) => {
   return bad;
 };
 
-/** The project of the boards: two phases, seven cards, all made up. @param {string} to */
-const sample = (to) => {
-  if (existsSync(to) && readdirSync(to).length) throw new Error(`${to} is not empty`);
+/** The boards of 1.6.0 that `--sample` knows, and what each needs beside the two phases: 1 is importance and documents, 2 is the goal too, 3 is the goal with an error. */
+const MORE = /** @type {Record<string, number>} */ ({
+  'Roadmap': 0, 'Roadmap, a card': 0, 'Roadmap, no goal yet': 1, 'The goal, not written yet': 1, 'Documents': 1,
+  'Roadmap, the milestone': 2, 'The goal of the project': 2, 'A card, importance and difficulty': 2, 'The goal, an error in the file': 3,
+});
+const GOAL = (/** @type {string} */ third) => `---
+id: g1
+status: діє
+created: 2026-12-01 09:00
+---
+# Магазин продає сам
+
+## Результат
+Покупець сам знаходить товар, вводить код знижки й платить карткою.
+
+## Умови
+### m1: Сума в кошику правильна
+Стан: закрита 2026-12-20 — показали замовнику
+Результат: Сума однакова в кошику й у листі
+
+- c1: Сума рахується з кількістю
+  Перевірка: програма — \`npm test\`
+  Стан: виконано 2026-12-18 — тести зелені
+- c2: Доставка входить у суму
+  Перевірка: людина — переглянути
+  Стан: виконано 2026-12-19 — видно на сайті
+
+### m2: Код знижки працює в кошику
+Стан: діє
+Результат: Знижку видно до оплати
+
+- c3: Поле для коду є в кошику
+  Перевірка: людина — переглянути
+  Стан: виконано 2026-12-28 — видно на сайті
+- c4: Знижка діє й на доставку
+  Перевірка: програма — \`npm test\`
+  Стан: відкрито
+- c5: Нова сума є в листі покупцеві
+  Перевірка: людина — переглянути
+  Стан: відкрито
+- c6: Код діє лише один раз
+  Перевірка: людина — переглянути
+  Стан: знято 2026-12-29 — дозволили кілька разів
+
+### m3: Замовлення можна оплатити
+Стан: ${third}
+Результат: Покупець платить карткою
+
+- c7: Гроші списано один раз
+  Перевірка: людина — переглянути
+  Стан: відкрито
+- c8: Повернення коштів працює
+  Перевірка: людина — переглянути
+  Стан: відкрито
+`;
+
+/** The project of the boards: two phases, seven cards, all made up. @param {string} folder @param {string} [board] */
+const sample = (folder, board = 'Roadmap') => {
+  const to = resolve(folder); const more = MORE[board]; const away = `${to}-outside`;
+  if (more === undefined) throw new Error(`--sample knows these boards: ${Object.keys(MORE).join('; ')}`);
+  for (const f of more ? [to, away] : [to]) if (existsSync(f) && readdirSync(f).length) throw new Error(`${f} is not empty`);
   const at = join(to, '.kermach', 'roadmap'); mkdirSync(at, { recursive: true }); const day = '2026-12-30 10:00';
   const put = (/** @type {string} */ n, /** @type {string[]} */ head, /** @type {string} */ title, /** @type {string} */ text) => writeFileSync(join(at, `${n}.md`), `---\n${head.join('\n')}\n---\n# ${title}\n\n${text}\n`);
   put('f1', ['id: f1', 'status: идёт'], 'Кошик і знижки', 'Цель: покупець може ввести код знижки і бачить нову суму.');
   put('f2', ['id: f2', 'status: запланирована'], 'Оплата карткою', 'Цель: замовлення можна оплатити.');
-  for (const [id, phase, status, title, after, more] of [
+  const high = ['priority: высокая', 'priority_why: потрібна для акції'];
+  const own = /** @type {Record<string, string[]>} */ ({ t2: [...high, 'complexity: сложная', 'complexity_why: кошик і доставка'], t3: [...high, 'goal: c4'], t4: ['goal: c5'], t5: ['goal: c4'] });
+  for (const [id, phase, status, title, after, line] of [
     ['t1', 'f1', 'готово', 'Порахувати суму кошика', '', `closed: ${day}`], ['t2', 'f1', 'ждёт ответа', 'Поле для коду знижки', '', 'check_run: npm test'], ['t3', 'f1', 'в очереди', 'Знижка на доставку', '', ''],
     ['t4', 'f1', 'в очереди', 'Лист покупцеві з підсумком', 't3', ''], ['t5', 'f1', 'в очереди', 'Тести для кошика', '', ''], ['t6', 'f2', 'в очереди', 'Сторінка оплати', '', ''], ['t7', 'f2', 'в очереди', 'Повернення коштів', 't6', ''],
-  ]) put(id, [`id: ${id}`, `phase: ${phase}`, `status: ${status}`, 'kind: сделать', 'agent: claude', `created: ${day}`, `depends: [${after}]`, ...(more ? [more] : [])], title, `Задача: ${title.toLowerCase()}.\n`);
+  ]) put(id, [`id: ${id}`, `phase: ${phase}`, `status: ${status}`, 'kind: сделать', 'agent: claude', ...(more && own[id] ? own[id] : []), `created: ${day}`, `depends: [${after}]`, ...(line ? [line] : [])], title, `Задача: ${title.toLowerCase()}.\n`);
   put('passport', ['lang: uk', 'check_all: npm test'], 'Паспорт', 'Стек: Node.js'); writeFileSync(join(at, 'counter.json'), '{"next":20}');
   writeFileSync(join(to, 'package.json'), '{ "name": "shop-backend", "version": "1.0.0", "scripts": { "test": "node --test" } }\n'); console.log(to);
+  if (!more) return;
+  const file = (/** @type {string} */ n, /** @type {string} */ text) => { const f = join(to, n); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text); };
+  file('звіти/Підсумок першого етапу.md', '# Підсумок першого етапу\n'); file('звіти/перевірка-знижок.md', 'Перевірено.\n'); file('docs/research/ціни-на-доставку.md', 'Ціни.\n'); file('старе/план-до-змін.md', 'План.\n');
+  // "Leads out of the project": a folder beside the project, and a link to it inside.
+  mkdirSync(away, { recursive: true }); writeFileSync(join(away, 'ключі.md'), 'Це вигаданий файл.\n'); symlinkSync(away, join(to, 'посилання'), 'junction'); console.log(away);
+  file('.kermach/documents.jsonl', [['звіти/Підсумок першого етапу.md', 'звіт', '2026-12-30', ['t1']], ['звіти/перевірка-знижок.md', 'перевірка', '2026-12-29', ['t3', 't5']], ['docs/research/ціни-на-доставку.md', 'дослідження', '2026-12-20', []],
+    ['docs/макет-листа.md', 'макет', '2026-12-18', ['t4']], ['посилання/ключі.md', '', '2026-12-17', []], ['старе/план-до-змін.md', 'план', '2026-11-02', []]]
+    .map(([path, kind, date, link], i, all) => `${JSON.stringify({ path, kind, date, link, old: i === all.length - 1 })}\n`).join(''));
+  if (more > 1) file('.kermach/goals/g1.md', GOAL(more === 3 ? 'діє' : 'наступна'));
 };
 
 const [name, flag, file] = process.argv.slice(2);
 if (!name) {
   for (const [page, board, w, h] of ask(LIST)) console.log(`${page} | ${board} | ${w} by ${h}`);
 } else if (name === '--sample') {
-  if (!flag) throw new Error('--sample needs the path of a new folder'); sample(flag);
+  if (!flag) throw new Error('--sample needs the path of a new folder'); sample(flag, file);
 } else if (name === '--css') {
   console.log(JSON.parse(pencil(['tool', 'call', 'export_design_tokens', FIG, '--json'])).output);
 } else {
   const board = ask(READ(name)); if (!board) throw new Error(`No board "${name}" in kermach.fig`);
-  if (flag === '--probe') console.log(`(${probe})(${JSON.stringify(board.parts.map((/** @type {any} */ p) => [p.up, p.sel]))})`);
+  if (flag === '--probe') console.log(`/* ${name}, drawn ${board.w} by ${board.h} px */ (${probe})(${JSON.stringify(board.parts.map((/** @type {any} */ p) => [p.up, p.sel]))})`);
   else if (flag === '--compare') {
     let real = JSON.parse(readFileSync(file, 'utf8')); if (typeof real === 'string') real = JSON.parse(real);
-    process.exitCode = compare(board, real) ? 1 : 0;
+    process.exitCode = compare(board, real.parts ?? real, real.window) ? 1 : 0;
   } else {
     console.log(`${name}, ${board.w} by ${board.h} px. Of each part: from left to right, top, height; then padding, gap, corner, text, colours.\n`);
     for (const p of board.parts) {

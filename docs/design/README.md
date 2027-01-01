@@ -26,9 +26,10 @@ its selector.
 | `node docs/design/board.mjs` | the boards |
 | `node docs/design/board.mjs "Roadmap"` | every part with its place, size, padding, corner, text and the variables of its colours; pictures in the three themes in `.sandbox/design/` |
 | `node docs/design/board.mjs "Roadmap" --probe` | an expression; run it in the window (`executeJavaScript`) and write the answer into a file |
-| `node docs/design/board.mjs "Roadmap" --compare <file>` | what differs from the drawing by more than 1 px (the free side of a word: 6 px, because fonts differ) |
+| `node docs/design/board.mjs "Roadmap" --compare <file>` | the size the window had and the size it needs; what differs from the drawing by more than 1 px (the free side of a word: 6 px, because fonts differ) |
 | `node docs/design/board.mjs --css` | the colours and the sizes as CSS |
 | `node docs/design/board.mjs --sample <folder>` | the made-up project of the board, in a new folder |
+| `node docs/design/board.mjs --sample <folder> "Documents"` | the same project with what that board of 1.6.0 shows: the importance of cards, documents, the goal. Beside it stands `<folder>-outside`, for the document that leads out of the project |
 
 - **The window must show what the board shows:** the project of `--sample` with the name `shop-backend`, the Ukrainian language, the panel
   380 px wide, Termius Dark. Its height does not matter.
