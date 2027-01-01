@@ -330,6 +330,8 @@ async function lostTrust(c: Ctx, d: DaemonClient, x: any, p: { id: string; path:
   abandoned.add(sid);
   unkeep(p.id, sid);
   for (const of of [notices, exits, fresh, mcpFiles]) of.delete(sid);
+  // A list read while the answer was looked up has put the new terminal into the file.
+  tabs.remove(c.dataDir, p.id, sid, c.log);
   const why = no.trust.st === 'broken' ? `ответ о папке не прочитан (${no.trust.why})` : 'папке перестали доверять';
   c.log(`терминал ${sid} в ${p.path} остановлен: пока он запускался, ${why}`);
   await d
