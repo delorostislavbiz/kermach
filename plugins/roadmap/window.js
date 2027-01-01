@@ -341,7 +341,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel details.psec > summary { cursor: pointer; list-style: none; }
     #plugin-roadmap-panel details.psec > summary::before { content: ''; width: 1rem; height: 1rem; background: var(--muted); mask: var(--k-right) center / contain no-repeat; align-self: center; }
     #plugin-roadmap-panel details[open].psec > summary::before { mask-image: var(--k-down); }
-    @media (forced-colors: active) { #plugin-roadmap-panel .rfound mark { background: Mark; color: MarkText; } #plugin-roadmap-panel .rphase .crit.on:not(:focus-visible) { outline: none; } }
+    @media (forced-colors: active) { #plugin-roadmap-panel .rphase .crit.on:not(:focus-visible) { outline: none; } }
     @media (forced-colors: active) { #plugin-roadmap-panel details.psec > summary::before, #plugin-roadmap-panel .bgr .bs:is(.ask, .stuck)::before { forced-color-adjust: none; background: CanvasText; } }
     #plugin-roadmap-panel .phd .pn { min-width: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
     #plugin-roadmap-panel .phd .pt { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
@@ -463,6 +463,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .rfound :is(.hm, .hs) { color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
     #plugin-roadmap-panel .rfound .hm .dt { display: inline-block; }
     #plugin-roadmap-panel .rfound mark { background: color-mix(in srgb, var(--rm-warn) 32%, transparent); color: inherit; border-radius: 2px; }
+    @media (forced-colors: active) { #plugin-roadmap-panel .rfound mark { background: Mark; color: MarkText; } }
     #plugin-roadmap-panel .rfound .none { padding: 4px 16px; }
     /* Decisions and dead ends (t517): the filter by a card and a file, the kinds, the entries. */
     #plugin-roadmap-panel .rdecs .dflt { display: flex; flex-wrap: wrap; gap: 8px; }
