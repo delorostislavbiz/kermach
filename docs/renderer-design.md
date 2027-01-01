@@ -782,9 +782,10 @@ The baselines stay the records of 1.1.1. The new page's records are compared wit
   until S10, which deletes the legacy pages and makes the copy the source. Q6.
 - **xterm's CSS** comes from the bundle (`@xterm/xterm/css/xterm.css`), as in the spike: an `@import` of the first `<style>`
   of `project.html`, so it stands before `theme.css`, as on the legacy page.
-- **The terminal's font** (`Kermach Mono`) is served from `fonts/` by the scheme, not copied into the build. The rule stands
-  in `src/project/page.css`, which Vite puts into `renderer/dist/project.html`, so its address is `../../fonts/…`. The build
-  says the address "didn't resolve at build time": expected.
+- **The terminal's fonts** (`Kermach Mono`, and `Kermach Signs` with only the signs that it lacks, D-111) are served from
+  `fonts/` by the scheme, not copied into the build. The rules stand in `src/project/page.css`, which Vite puts into
+  `renderer/dist/project.html`, so their addresses are `../../fonts/…`. The build says the addresses "didn't resolve at build
+  time": expected.
 
 ### 8.3 The workbench
 

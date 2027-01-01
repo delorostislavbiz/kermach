@@ -319,7 +319,7 @@ describe('the look of the workbench: the sheets of the built pages', () => {
       ...fs.readFileSync(path.join(R, 'ui.css'), 'utf8').matchAll(/url\('\.\.\/fonts\/([^']+)'\)/g),
       ...read('src/project/page.css').matchAll(/url\('\.\.\/\.\.\/fonts\/([^']+)'\)/g),
     ].map((m) => m[1] as string);
-    expect(fonts).toHaveLength(1);
+    expect(fonts).toHaveLength(2);
     const want: Record<string, string> = {
       '/theme.css': path.join(R, 'theme.css'),
       '/ui.css': path.join(R, 'ui.css'),
@@ -356,6 +356,7 @@ describe('the look of the workbench: the sheets of the built pages', () => {
     expect([theme.status, theme.type, theme.passed]).toEqual([200, 'text/css; charset=utf-8', false]);
     expect(theme.body).toBe(fs.readFileSync(path.join(R, 'theme.css'), 'utf8'));
     expect((await ask(`/fonts/${fonts[0]}`)).type).toBe('font/ttf');
+    expect((await ask(`/fonts/${fonts[1]}`)).type).toBe('font/woff2');
     // Not a file of the sheets: the dev server goes on as before.
     expect((await ask('/workbench.html')).passed).toBe(true);
     expect((await ask('/src/projects/page.css')).passed).toBe(true);

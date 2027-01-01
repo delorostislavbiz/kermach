@@ -16,11 +16,18 @@ import { recordedCases } from './legacy-record.mts';
 
 // The options of the legacy page.
 const record = recordedCases('terminal-options');
-/** The theme of the look itself is not kept, so a change of a colour in a theme does not move the record. */
+/**
+ * The theme of the look itself is not kept, so a change of a colour in a theme does not move the record. The legacy page had
+ * the font of the letters alone; the one with the signs after it is D-111.
+ */
 const told = (options: any, look: any) => {
-  const { theme, ...rest } = plain(options) as any;
+  const { theme, fontFamily, ...rest } = plain(options) as any;
   const own = look?.terminal && JSON.stringify(theme) === JSON.stringify(plain(look.terminal));
-  return { ...rest, theme: own ? 'the one of the look' : theme };
+  return {
+    fontFamily: fontFamily.replace(/, "Kermach Signs"$/, ''),
+    ...rest,
+    theme: own ? 'the one of the look' : theme,
+  };
 };
 
 describe('the xterm options (X1)', () => {
@@ -34,6 +41,11 @@ describe('the xterm options (X1)', () => {
     // Both kinds are among the looks, so the record says something of each.
     expect(light).toContain('kermach light');
     expect(light).not.toContain('kermach dark');
+  });
+
+  // divergence: D-111
+  it('X1: after the font of the letters stands the one with the signs', () => {
+    expect(termOptions(THEME, 17).fontFamily).toBe('"Kermach Mono", "Kermach Signs"');
   });
 
   it('X1: without a theme the terminal is Termius Dark, on its own background', () => {
