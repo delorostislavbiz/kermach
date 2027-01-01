@@ -291,9 +291,12 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) h3 em { order: 1; }
   html:is([data-ui="kermach"], [data-ui="termius"]) h3 em::before { content: ", "; white-space: pre; }
   html:is([data-ui="kermach"], [data-ui="termius"]) h3 > .fbtn { order: 2; margin-left: 12px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .task { min-height: 36px; margin: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding-top: 2px; padding-bottom: 2px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .task > .c { width: 14px; height: 14px; border-width: 1.5px; margin: 0 2px; }
-  html:is([data-ui="kermach"], [data-ui="termius"]) .task > .tw { width: 14px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .task { min-height: 36px; margin: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding-top: 2px; padding-bottom: 2px; padding-left: calc(var(--lv) * 14px); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .task > .c { width: 14px; height: 14px; border-width: 1.5px; margin: 0 3px 0 0; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .task > .tw { width: 12px; margin-right: -4px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .task > .tw svg { width: 12px; height: 12px; }
+  /* The bar of a colour stands before the arrow, not under it. */
+  html:is([data-ui="kermach"], [data-ui="termius"]) .br.st::before { left: calc(var(--lv) * 14px); width: 2px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .task .t { font-size: 0.875rem; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .meta { gap: 6px; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .meta > span { min-height: 1.5rem; padding: 0 8px; border-radius: var(--corner, 6px); background: var(--raised); color: var(--muted); }
