@@ -17,6 +17,8 @@ const require = createRequire(import.meta.url);
 // The real path: a temporary folder of Windows may come in the short spelling.
 const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-tab-trust-')));
 const DATA = String(process.env.KERMACH_DATA);
+/** As the program names a folder: in full, also when the temporary folder has a short name (RUNNER~1). */
+const named = (dir: string) => fs.realpathSync.native(dir);
 afterAll(() => {
   for (const d of [work, DATA]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -153,7 +155,7 @@ async function refused(
 ) {
   asked = [];
   const r = await open_();
-  expect(r).toMatchObject({ ...REFUSED, error, trust: { st: 'ask', project: p.path, ...about } });
+  expect(r).toMatchObject({ ...REFUSED, error, trust: { st: 'ask', project: named(p.path), ...about } });
   expect(r.session).toBeUndefined();
   expect(starts()).toEqual([]);
   expect(fs.existsSync(tabFile(p))).toBe(false);
@@ -318,7 +320,7 @@ describe('a new tab in a folder that is not trusted', { timeout: 60_000 }, () =>
     const human = { bypass: false };
     for (const kind of ['claude', 'shell'])
       await refused(its, () => service.openTab(its, kind, undefined, 80, 24, null, human));
-    await refused(p, () => terminals.openLinkTerminal(p, run, 'run'), { project: run });
+    await refused(p, () => terminals.openLinkTerminal(p, run, 'run'), { project: named(run) });
     // Nor does the tab of the automation start in the window of that very project before the answer.
     const tab = (at: Project) => terminals.openAutoContinue(at, { dir: run, resume: conversation(), title: 'run' });
     await refused(its, () => tab(its));
@@ -326,7 +328,7 @@ describe('a new tab in a folder that is not trusted', { timeout: 60_000 }, () =>
     // "No" to the folder is for the automation too.
     say(run, 'no');
     asked = [];
-    expect(await tab(p)).toMatchObject({ ...REFUSED, trust: { st: 'no', project: run } });
+    expect(await tab(p)).toMatchObject({ ...REFUSED, trust: { st: 'no', project: named(run) } });
     expect(starts()).toEqual([]);
     say(run);
     expect(await tab(its)).toHaveProperty('session');
@@ -451,7 +453,7 @@ describe('the tabs of the file', { timeout: 60_000 }, () => {
     add(its, 'plain', false);
     add(its, 'auto', true);
     await opened(p);
-    expect(made().map((a) => a.cwd)).toEqual([run]);
+    expect(made().map((a) => named(a.cwd))).toEqual([named(run)]);
     asked = [];
     await opened(its);
     expect(starts()).toEqual([]);

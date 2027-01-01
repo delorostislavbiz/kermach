@@ -18,6 +18,8 @@ import '../kermach-code.ts';
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const DATA = process.env.KERMACH_DATA!;
+/** As the program names a folder: in full, also when the temporary folder has a short name (RUNNER~1). */
+const named = (dir: string) => fs.realpathSync.native(dir);
 const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-auto-untrusted-')));
 const RAN = path.join(work, 'ran.txt');
 const note = (who: string) =>
@@ -107,7 +109,7 @@ const CFG = {
 const WORDS = /не доверяют|not trusted/;
 const say = (dir: string, answer: 'yes' | 'no') => trust.sayTrust(DATA, trust.lookAt(dir), answer);
 const answerFile = (dir: string) =>
-  path.join(DATA, 'folder-trust', `${projectKey.hashOf(projectKey.asWritten(dir))}.json`);
+  path.join(DATA, 'folder-trust', `${projectKey.hashOf(projectKey.asWritten(named(dir)))}.json`);
 const ran = () => (fs.existsSync(RAN) ? fs.readFileSync(RAN, 'utf8').trim().split('\n') : []);
 
 let made = 0;
@@ -446,7 +448,7 @@ describe('a run in a folder that is not trusted', { timeout: 60_000 }, () => {
       say(d, 'no');
       const r = await run(id);
       expect(r).toMatchObject(REFUSED);
-      expect(r.error).toContain(d);
+      expect(r.error).toContain(named(d));
       say(d, 'yes');
     }
     expect(ran()).toHaveLength(4);
@@ -488,7 +490,7 @@ describe('a run in a folder that is not trusted', { timeout: 60_000 }, () => {
     for (const id of [auto(shop(), { script }, 'yes'), shared]) {
       const r = await run(id);
       expect(r).toMatchObject(REFUSED);
-      expect(r.error).toContain(clone);
+      expect(r.error).toContain(named(clone));
     }
     expect(ran()).toEqual([]);
     say(clone, 'yes');

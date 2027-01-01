@@ -90,6 +90,8 @@ const runs = PHASES.map((name, i) => {
   // its phases has a project of its own, of the same name.
   const own = /^(parts|windows|plugin-pages|trust)/.test(name) ? path.join(base, name, 'project') : '';
   if (own) fs.mkdirSync(own, { recursive: true });
+  // The question about trust names a folder in full; the temporary folder of GitHub has a short name (RUNNER~1).
+  const shown = name === 'trust' ? fs.realpathSync.native(own) : own;
   const data = path.join(home, '1');
   fs.mkdirSync(data);
   const pipe = guard.mintPipe('smoke');
@@ -98,7 +100,7 @@ const runs = PHASES.map((name, i) => {
     ...guard.scrub(process.env),
     SMOKE_DATA: data,
     SMOKE_PIPE: pipe,
-    SMOKE_PROJECT: own || project,
+    SMOKE_PROJECT: shown || project,
     SMOKE_NODE: process.execPath,
   };
   // `trust` is about a folder that nobody has answered for.

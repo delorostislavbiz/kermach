@@ -13,6 +13,8 @@ import { misfit } from './projects-window-harness.ts';
 const require = createRequire(import.meta.url);
 const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-trust-ask-')));
 const DATA = String(process.env.KERMACH_DATA);
+/** As the program names a folder: in full, also when the temporary folder has a short name (RUNNER~1). */
+const named = (dir: string) => fs.realpathSync.native(dir);
 afterAll(() => {
   for (const d of [work, DATA]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -212,14 +214,14 @@ describe('the answer of a window', () => {
     expect(killed).toEqual([]);
     const q = await asked(w, run);
     // The question says that an automation may be at work there; one about a folder of no automation, or after "no", does not.
-    expect(q).toMatchObject({ st: 'ask', project: run, auto: true });
+    expect(q).toMatchObject({ st: 'ask', project: named(run), auto: true });
     expect(await asked(w, folder())).not.toHaveProperty('auto');
     // Nor one about a clone below the folder it works in: a "no" to that leaves the automation at work.
     const clone = path.join(run, 'work', 'clone');
     fs.mkdirSync(path.join(clone, '.git'), { recursive: true });
     expect(await asked(w, clone)).not.toHaveProperty('auto');
     const no = await ask.answer(w.wc, q.ask, false);
-    expect(no).toMatchObject({ st: 'no', project: run });
+    expect(no).toMatchObject({ st: 'no', project: named(run) });
     expect(no).not.toHaveProperty('auto');
     expect(killed).toEqual(['r0', 'r1']);
     shared.state.client = null as any;
