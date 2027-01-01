@@ -72,6 +72,8 @@ fs.writeFileSync(
 );
 const PIPE = guard.mintPipe('perf');
 guard.assertIsolated({ pipe: PIPE, data: DATA, appdata: APPDATA }, 'perf-memory');
+// No tab starts in a folder the person has not answered for (D-106).
+require('../test/trusted.cjs').trustFolders(DATA, PROJECT);
 const ROWS = path.join(BASE, 'rows.jsonl');
 const NOTES = path.join(BASE, 'notes.txt');
 fs.writeFileSync(ROWS, '');

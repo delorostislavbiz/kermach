@@ -18,6 +18,8 @@
 //
 // Loaded with `--require` and KERMACH_GUARD_NET=1 it installs the refusal by itself.
 'use strict';
+// No notification of a test comes to the person, and nothing goes to Telegram.
+require('./silent.cjs');
 const os = require('os');
 const path = require('path');
 

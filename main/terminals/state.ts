@@ -62,6 +62,8 @@ export const notices: Map<string, string> = new Map();
 export const fresh: Map<string, string> = new Map();
 /** A restart by project: while it runs, the tab list waits for it, otherwise a new terminal would be appended to the file second. */
 export const reviving: Map<string, Promise<void>> = new Map();
+/** Who waits for the next list a window of the project gets (service.ts startTrusted): the project id to what to call. */
+export const listWaits: Map<string, Set<() => void>> = new Map();
 /** The project's tabs that revive has not yet restarted (t192): the project id to the old sids. The window sees them as "connecting". */
 export const reviveLeft: Map<string, Set<string>> = new Map();
 /**

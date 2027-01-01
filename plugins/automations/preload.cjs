@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld('auto', {
   save: (form) => call('auto:save', [form]),
   /** @param {string} dir @param {boolean} on */
   toggle: (dir, on) => call('auto:toggle', [dir, on]),
+  /** The answer to "Do you trust this folder?" by the number of the question. @param {string} ask @param {boolean} yes */
+  trust: (ask, yes) => call('auto:trust', [ask, yes]),
   /** @param {string} dir */
   remove: (dir) => call('auto:delete', [dir]),
   /** @param {string} dir */

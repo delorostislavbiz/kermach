@@ -2,7 +2,7 @@
 // term:log), main/update.js (update:*).
 import { Schema } from 'effect';
 import { RpcGroup } from 'effect/rpc';
-import { ErrorAnswer, orError } from '../errors.ts';
+import { ErrorAnswer, orError, Untrusted } from '../errors.ts';
 import { invoke0, invokeN, opt, send1 } from '../op.ts';
 
 const Ok = Schema.Struct({ ok: Schema.Boolean });
@@ -48,7 +48,10 @@ export const app = RpcGroup.make(
   invokeN('link:project', [Schema.String], orError(Schema.Struct({ id: Schema.String, added: Schema.Boolean })), {
     access: 'project',
   }),
-  invokeN('link:terminal', [Schema.String], orError(Schema.Struct({})), { access: 'project' }),
+  // `Untrusted`: the question is about the folder of the link, not about the project.
+  invokeN('link:terminal', [Schema.String], Schema.Union([Schema.Struct({}), Untrusted, ErrorAnswer]), {
+    access: 'project',
+  }),
   send1('clip:write', Schema.String),
   // A journal line of the page (main/main.js:437).
   send1('term:log', Schema.String),

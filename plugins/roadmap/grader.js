@@ -9,10 +9,11 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
-const { findProgram, fullGit } = require('../../dist/main/find-program');
+const { findProgram, fullGit, gitNear, isUntrusted } = require('../../dist/main/find-program');
 const agents = require('./agents');
 const prompt = require('./prompt');
 const projectKey = require('./project-key');
+const own = require('./own-files.js');
 /** @param {string} n */
 const ENV = (n) => require('../../daemon/platform').envOf(process.env, n);
 
@@ -102,17 +103,30 @@ function effortOf(o) {
   return STEPS[Math.min(n, STEPS.length - 1)];
 }
 
-/** git in the project folder: the output or null (not a repository, no git, an error). @param {string} cwd @param {string[]} args */
-function git(cwd, args) {
-  const [file, a] = fullGit('git', ['-c', 'core.quotepath=off', ...args]);
+/**
+ * git in the project folder: the output or null (not a repository, no git, an error). Throws if the folder is not trusted (isUntrusted), in the words for the person:
+ * without the changes the checker would judge the words of the agent.
+ * @param {string} cwd @param {string[]} args @returns {Promise<string | null>}
+ */
+async function git(cwd, args) {
+  await gitNear(cwd);
+  /** @type {[string, string[]]} */
+  let full;
+  try { full = fullGit('git', ['-c', 'core.quotepath=off', ...args], cwd); } catch (e) { throw require('../../dist/main/worktree').inWords(e); }
   return new Promise((resolve) => {
-    execFile(file, a, { cwd, windowsHide: true, timeout: 30000, maxBuffer: 16 * 1024 * 1024 }, (e, so) => resolve(e ? null : String(so)));
+    execFile(...full, { cwd, windowsHide: true, timeout: 30000, maxBuffer: 16 * 1024 * 1024 }, (e, so) => resolve(e ? null : String(so)));
   });
 }
 
-/** The card start for diff (t1330): the project HEAD at launch. Not git means ''. @param {string} project */
+/** For the start of a card: '' is "not known" there, and changesInfo refuses by itself. @param {any} e @returns {null} */
+const noStart = (e) => {
+  if (!isUntrusted(e)) throw e;
+  return null;
+};
+
+/** The card start for diff (t1330): the project HEAD at launch. Not git, or a folder that is not trusted, means ''. @param {string} project */
 async function baseOf(project) {
-  const h = await git(project, ['rev-parse', 'HEAD']);
+  const h = await git(project, ['rev-parse', 'HEAD']).catch(noStart);
   return h && /^[0-9a-f]{40}$/.test(h.trim()) ? h.trim() : '';
 }
 
@@ -214,6 +228,7 @@ async function changesOf(project, o) {
  * The changes since the card start: text is for the task, files is how many files are touched, big means the changes are big for the effort scale (t1419):
  * the diff is cut at DIFF_MAX or there are more files than BIG_FILES. id is the card number: the list of its proof files (proofsOf).
  * @param {string} project @param {{ base?: string, since: number, files: string, id?: string }} o
+ * Throws if the folder is not trusted: the changes are not known then.
  * @returns {Promise<{ text: string, files: number, big: boolean }>}
  */
 async function changesInfo(project, o) {
@@ -456,9 +471,10 @@ function* answerSteps(dataDir, project, ref, text, now, from) {
       // t1889 (d521): our temp file is made before the last check: between the check and rename only a card read remains, not a write of the whole file.
       // The rename failed (close holds the file): before a retry we check again: if close managed to write, build again on top of its text.
       // The window is not closed completely (close does not know the lock), only narrowed; a shared card lock in board.save is a separate job.
-      const tmp = `${file}.${process.pid}.tmp`;
+      // Always a new file, under a name nobody knows before: what stands there already is not written over.
       const unchanged = () => { try { return !busy() && fs.readFileSync(file, 'utf8') === old; } catch { return false; } };
-      fs.writeFileSync(tmp, next, 'utf8');
+      own.stays(...own.placeOf(file));
+      const tmp = own.beside(file, next, '');
       for (let w = 0; busy() && w < ANSWER_BUSY_MS / ANSWER_BUSY_STEP_MS; w++) { yield ANSWER_BUSY_STEP_MS; touch(); }
       if (!unchanged() || !(yield* renameRetry(tmp, file, unchanged))) {
         try { fs.unlinkSync(tmp); } catch { /* already gone */ }
@@ -626,15 +642,21 @@ function rawOf(so, se) {
  * An error with limit is a subscription limit (limitOf): it is not a checker failure, and the check is repeated after the reset.
  * t1445: an answer not by the sample (unparsed) gets one retry with the REMIND reminder: into the same conversation (--resume, reminded 'resume'), and with no conversation number
  * the whole task again with the reminder at the end (reminded 'full'). raws are the raw answers of each attempt with a parse error (rawOf), the files are written by the caller:
- * grade has neither a card nor a round. Each attempt has its own time, ms is the total. o.gone means the check was cancelled between attempts: no retry is started.
+ * grade has neither a card nor a round. In a folder that is not trusted claude is not started, neither the first time nor the second: the error has trust (isUntrusted). Each attempt has its own time, ms is the total. o.gone means the check was cancelled between attempts: no retry is started.
  * @param {string} project @param {string} text @param {{ effort?: string, gone?: () => boolean }} [o]
- * @returns {Promise<ReturnType<typeof parse> & { effort: string, ms: number, limit?: string, raws?: string[], reminded?: string }>}
+ * @returns {Promise<ReturnType<typeof parse> & { effort: string, ms: number, limit?: string, raws?: string[], reminded?: string, trust?: import('../../main/find-program').Untrusted }>}
  */
 async function grade(project, text, spawned = (/** @type {import('child_process').ChildProcess} */ p) => {}, o = {}) {
   const effort = o.effort || 'низкое';
   const timeout = timeoutOf(effort);
   const t0 = Date.now();
   const done = (/** @type {any} */ r) => ({ ...r, effort, ms: Date.now() - t0 });
+  const runTrust = require('../../dist/main/run-trust');
+  const shut = (/** @type {import('../../main/find-program').Untrusted} */ no) => done({ error: no.message, trust: no });
+  const closed = await runTrust.refused(project);
+  if (closed) return shut(closed);
+  // Called off while the folder was asked about: there was no process to stop yet.
+  if (o.gone && o.gone()) return done({ error: 'проверка отменена' });
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   let file = '';
@@ -682,6 +704,8 @@ async function grade(project, text, spawned = (/** @type {import('child_process'
   /** @type {string[]} */
   const raws = first.raw ? [first.raw] : [];
   if (!first.r.unparsed || (o.gone && o.gone())) return done({ ...first.r, ...(raws.length ? { raws } : {}) });
+  const back = runTrust.refusedNow(project);
+  if (back) return shut(back);
   const sid = sessionOf(first.so);
   /** @type {any} */
   const remind = remindOf(first.r);
@@ -690,17 +714,8 @@ async function grade(project, text, spawned = (/** @type {import('child_process'
   return done({ ...again.r, reminded: sid ? 'resume' : 'full', ...(raws.length ? { raws } : {}) });
 }
 
-/** The checker reviews folder .kermach/grades with its own .gitignore, like ownDir in main.js: a link or junction outside the project is an error. @param {string} project */
-function gradesDir(project) {
-  const board = require('./board');
-  const dir = path.join(project, GRADES);
-  for (const d of [path.dirname(dir), dir]) {
-    if (!fs.existsSync(d)) fs.mkdirSync(d);
-    try { board.ownRoot(project, d); } catch { throw new Error(`папка ${path.relative(project, d)} ведёт за пределы проекта`); }
-  }
-  try { fs.writeFileSync(path.join(dir, '.gitignore'), '# Kermach: разборы проверяющего карт «Роадмапа» — не для git.\n*\n', { flag: 'wx' }); } catch (e) { if (!e || /** @type {any} */ (e).code !== 'EEXIST') throw e; }
-  return dir;
-}
+/** The checker reviews folder .kermach/grades with its own .gitignore. @param {string} project */
+const gradesDir = (project) => own.unkept(project, GRADES, 'разборы проверяющего карт «Роадмапа»');
 
 /**
  * Raw checker answers as files (t1445): tN-K-raw.txt, the next one in the same round is tN-K-raw2.txt, raw3… A foreign file is not overwritten (wx).
@@ -715,7 +730,7 @@ function saveRaws(project, id, round, raws) {
   for (const raw of raws) {
     for (;; n++) {
       const name = `${id}-${round}-raw${n > 1 ? n : ''}.txt`;
-      try { fs.writeFileSync(path.join(dir, name), raw, { flag: 'wx' }); } catch (e) { if (e && /** @type {any} */ (e).code === 'EEXIST') continue; throw e; }
+      try { own.create(...own.placeOf(path.join(dir, name)), raw); } catch (e) { if (e && /** @type {any} */ (e).code === 'EEXIST') continue; throw e; }
       out.push(`${GRADES}/${name}`);
       n++;
       break;
@@ -828,7 +843,7 @@ if (!(/** @type {any} */ (globalThis).__kermachGradesExit)) {
 
 /** The card start by time (t1340): a launch record without base means the last HEAD commit not newer than since. None means ''. @param {string} project @param {number} since */
 async function baseAt(project, since) {
-  const h = await git(project, ['rev-list', '-1', `--before=${Math.floor(since / 1000)}`, 'HEAD']);
+  const h = await git(project, ['rev-list', '-1', `--before=${Math.floor(since / 1000)}`, 'HEAD']).catch(noStart);
   return h && /^[0-9a-f]{40}$/.test(h.trim()) ? h.trim() : '';
 }
 
@@ -884,7 +899,7 @@ function createdAt(s) {
  * Others worked in the same folder too: their edits get into the diff as well, and the task tells the checker so, as in a normal check.
  * o.dataDir is the plugin data folder (the grader.md template and person answers), o.say is a line about the launch before the claude answer.
  * @param {string} project @param {string} id @param {{ dataDir?: string, say?: (m: string) => void }} [o]
- * @returns {Promise<{ error: string } | { round: number, effort: string, raws: string[], file: string, line: string, r: any }>}
+ * @returns {Promise<{ error: string, untrusted?: true } | { round: number, effort: string, raws: string[], file: string, line: string, r: any }>}
  */
 async function regrade(project, id, o = {}) {
   const board = require('./board');
@@ -895,10 +910,16 @@ async function regrade(project, id, o = {}) {
   // This command performs it. "Waiting for an answer" by an agent question or by a checker result (checked is not "not checked") is a refusal, as before.
   const unchecked = c.status === 'ждёт ответа' && /^не проверена:/.test(String((c.extra || {}).checked || '').trim());
   if (c.status !== 'готово' && !unchecked) return { error: `карта ${id} не закрыта (status: ${c.status}) — заново проверяется только карта «готово» или «ждёт ответа», которой проверяющий не дал итога` };
+  const closed = await require('../../dist/main/run-trust').refused(project);
+  if (closed) return { error: closed.message, untrusted: true };
   const round = nextRound(project, id);
   const since = createdAt(c.created) || Date.now();
   const base = await baseAt(project, since);
-  const chg = await changesInfo(project, { base, since, files: c.fields.files, id });
+  let chg;
+  try { chg = await changesInfo(project, { base, since, files: c.fields.files, id }); } catch (e) {
+    if (!isUntrusted(e)) throw e;
+    return { error: e.message, untrusted: true };
+  }
   const t = size.stepOf(c);
   const effort = effortOf({ model: t ? t.model : c.model, effort: t ? t.effort : c.effort, card: c.effort, round, tries: 1, big: chg.big });
   /** @type {string[]} */
@@ -907,6 +928,8 @@ async function regrade(project, id, o = {}) {
   if (o.say) o.say(`проверяющий ${id}, круг ${round} — claude ${MODEL} ${effort}, до ${Math.round(timeoutOf(effort) / 60000)} мин, начало карты ${c.created || '—'}${base ? ` (коммит ${base.slice(0, 12)})` : ''}, задание ${text.length} знаков${logs.length ? `; ${logs.join('; ')}` : ''}`);
   // Through shared: the command exit (Ctrl+C) kills claude -p by tree: the exit handler above.
   const r = /** @type {any} */ (await shared(`${project}\n${id}\nregrade\n${Date.now()}`, project, text, { effort }));
+  // The answer about the folder was taken back meanwhile: nothing is known of the card.
+  if (r.trust) return { error: r.error, untrusted: true };
   const raws = saveRaws(project, id, round, r.raws || []);
   if ('error' in r) {
     const line = withRaw(`не проверена: проверка заново, круг ${round}, не дала итога — ${String(r.error).slice(0, 150)}`, raws);
@@ -918,7 +941,7 @@ async function regrade(project, id, o = {}) {
   // The window recorded the same round at this minute: the next number, we do not overwrite a foreign review.
   for (let k = round; ; k++) {
     name = `${id}-${k}.md`;
-    try { fs.writeFileSync(path.join(dir, name), report(c, k, r), { flag: 'wx' }); break; } catch (e) { if (!e || /** @type {any} */ (e).code !== 'EEXIST' || k > round + 20) throw e; }
+    try { own.create(...own.placeOf(path.join(dir, name)), report(c, k, r)); break; } catch (e) { if (!e || /** @type {any} */ (e).code !== 'EEXIST' || k > round + 20) throw e; }
   }
   const k = Number(/-(\d+)\.md$/.exec(name)?.[1]) || round;
   const line = checkedLine(k, Math.max(3, k), r);

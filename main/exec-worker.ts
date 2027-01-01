@@ -13,7 +13,8 @@ import { execFile, execFileSync, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 // git by full path (t1280): Windows looks for a short name in the current folder first, so a git.exe planted in the project would run.
-import { fullGit } from './find-program.ts';
+import { fullGit, gitNear, isUntrusted } from './find-program.ts';
+import type { Trust } from './folder-trust.ts';
 
 // IDLE_MS and STOP_MS are the numbers of main/exec-worker-life.ts (the thread's lifetime; SETTLE_MS is there). They are
 // kept here too, since this file is the launch thread's code and must not load Effect (test/main-domain/exec-worker.test.mts).
@@ -106,19 +107,43 @@ async function killOrphans(pid: number, from: number, to: number): Promise<numbe
 }
 
 /**
+ * The folder whose settings git will read: its -C, else cwd. '' when it cannot be told from them, and '' is not trusted.
+ */
+export function gitFolder(args: string[], cwd?: string): string {
+  let dir = '';
+  for (let i = 0; i < args.length && args[i]!.startsWith('-'); i++) {
+    const a = args[i]!;
+    if (/^--(?:git-dir|work-tree)(?:=|$)/.test(a)) return '';
+    if (a === '-C') {
+      if (dir) return '';
+      dir = args[++i] ?? '';
+    } else if (a === '-c') i++;
+  }
+  return dir || cwd || '';
+}
+
+/**
  * An execFile whose timeout and output overflow kill the process tree, not just the one program; the child is recorded in kids before it exits.
  * A timeout error is as in execFile: killed true, signal SIGTERM. An overflow has code ERR_CHILD_PROCESS_STDIO_MAXBUFFER, as in execFile.
  * If the program exited but a descendant holds the output, the descendants are killed from a snapshot and the callback arrives with what the program managed to print (t466 g).
+ * git in a folder that is not trusted is not started: the callback gets the error Untrusted (find-program.ts).
  * @param opts as in execFile
  * @param cb swept - the pids of the killed descendants of the exited program
+ * @returns null when nothing was started
  */
 export function execTree(
   file: string,
   args: string[],
   opts: any,
   cb: (err: any, stdout: string, stderr: string, swept: number[]) => void,
-): ChildProcess {
-  [file, args] = fullGit(file, args);
+): ChildProcess | null {
+  try {
+    [file, args] = fullGit(file, args, file === 'git' ? gitFolder(args, opts?.cwd) : '');
+  } catch (e) {
+    if (!isUntrusted(e)) throw e;
+    process.nextTick(cb, e, '', '', []);
+    return null;
+  }
   const { timeout, maxBuffer = 1024 * 1024, ...rest } = opts || {};
   let timedOut = false;
   let over = false;
@@ -523,25 +548,46 @@ export function watchKids(
   return { take, done };
 }
 
-export type RunError = { message: string; code?: string | number; killed?: boolean; signal?: string | null };
+export type RunError = {
+  message: string;
+  code?: string | number;
+  killed?: boolean;
+  signal?: string | null;
+  trust?: Trust;
+};
 export type RunResult = { err: RunError | null; stdout: string; stderr: string; swept?: number[] };
 
 if (!isMainThread && parentPort && workerData && workerData.execWorker) {
   const port = parentPort;
-  port.on('message', (m: { id: number; file: string; args: string[]; opts: any } | { stop: true }) => {
+  let stopping = false;
+  port.on('message', async (m: { id: number; file: string; args: string[]; opts: any } | { stop: true }) => {
     if ('stop' in m) {
+      stopping = true;
       killKids();
       port.postMessage({ stopped: true });
       return;
     }
     try {
+      if (m.file === 'git') {
+        // This thread may wait for the server of a network folder; the memory of dir-alive.ts is its own.
+        await gitNear(gitFolder(m.args, m.opts?.cwd));
+        if (stopping) return;
+      }
       execTree(m.file, m.args, { ...m.opts, encoding: 'utf8' }, (err, stdout, stderr, swept) =>
         port.postMessage({
           id: m.id,
           stdout: String(stdout || ''),
           stderr: String(stderr || ''),
           swept,
-          err: err ? { message: err.message, code: err.code, killed: !!err.killed, signal: err.signal || null } : null,
+          err: err
+            ? {
+                message: err.message,
+                code: err.code,
+                killed: !!err.killed,
+                signal: err.signal || null,
+                ...(isUntrusted(err) ? { trust: err.trust } : {}),
+              }
+            : null,
         }),
       );
     } catch (e) {

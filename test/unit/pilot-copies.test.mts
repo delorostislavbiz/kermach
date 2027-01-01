@@ -12,6 +12,8 @@ import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
+const guard = require('../guard.cjs');
+const { trustFolders } = require('../trusted.cjs');
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-pilot-copies-'));
 afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
@@ -23,6 +25,9 @@ fs.writeFileSync(
 );
 process.env.GIT_CONFIG_GLOBAL = path.join(work, 'gitconfig');
 process.env.GIT_CONFIG_NOSYSTEM = '1';
+// The person's answers about the folders are read here, not on this computer.
+process.env.KERMACH_PIPE = guard.mintPipe('test');
+process.env.KERMACH_DATA = path.join(work, 'data');
 
 const worktree = require('../../dist/main/worktree.js') as typeof import('../../main/worktree.ts');
 worktree.useText((_key, text) => text);
@@ -74,6 +79,7 @@ function newProject(committed: Files = {}, files: Files = {}) {
   const dir = path.join(work, `p${++count}`);
   put(dir, { 'src/a.js': 'module.exports = 0;\n', ...committed });
   git(dir, 'init', '-q');
+  trustFolders(process.env.KERMACH_DATA, dir);
   commit(dir, 'first');
   put(dir, files);
   return dir;
@@ -756,8 +762,8 @@ describe('the questions to git when a copy is removed', { timeout: 120000 }, () 
           const where = path.basename(options.cwd);
           return `${where === copy.name ? 'copy' : where}: ${args.join(' ')}`;
         });
-        // Every call of git says this first (D-105).
-        const pre = '-c core.fsmonitor=false';
+        // Every call of git says this first (D-105, D-106).
+        const pre = '-c core.fsmonitor=false -c safe.bareRepository=explicit';
         const status = `copy: ${pre} -c core.quotePath=false status --porcelain --ignored`;
         const common = `copy: ${pre} rev-parse --path-format=absolute --git-common-dir`;
         expect(said).toEqual([

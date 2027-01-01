@@ -1,6 +1,6 @@
 // The restore points that the program itself makes have a name in the language of the program: "History enabled", "Before
 // rollback", and the two around a copy of a project. Real git in a folder of its own.
-import { afterEach, describe, expect, it } from 'vite-plus/test';
+import { afterAll, afterEach, describe, expect, it } from 'vite-plus/test';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -9,12 +9,19 @@ import path from 'node:path';
 import { removeFolder } from '../remove-folder.ts';
 
 const require = createRequire(import.meta.url);
+const guard = require('../guard.cjs');
+// The person's answers about the folders are read here, not on this computer. The program looks for this folder once.
+const answers = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-point-answers-'));
+afterAll(() => removeFolder(answers));
+process.env.KERMACH_PIPE = guard.mintPipe('test');
+process.env.KERMACH_DATA = answers;
 const settings = require('../../dist/main/settings.js');
 const i18n = require('../../dist/main/i18n.js');
 const worktree = require('../../dist/main/worktree.js') as typeof import('../../main/worktree.ts');
 const { enable } = require('../../plugins/git/enable.js');
 const rollback = require('../../plugins/git/rollback.js');
 const points = require('../../plugins/git/points.js');
+const { trustFolders } = require('../trusted.cjs');
 
 const NAMES = {
   en: ['History enabled', 'Before rollback', 'Before the copy idea', 'Before merging the copy idea'],
@@ -42,6 +49,7 @@ describe('the names of the restore points that the program makes', () => {
 
     put('1\n');
     git('init', '-q');
+    trustFolders(answers, dir);
     git('config', 'user.name', 'Test');
     git('config', 'user.email', 'test@example.invalid');
     git('add', '-A');

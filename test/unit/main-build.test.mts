@@ -225,6 +225,8 @@ describe("main's build in dist/main/", { timeout: 120000 }, () => {
 
   it('loads leaf modules without Electron, each once', () => {
     const r = spawnSync(process.execPath, [path.join(import.meta.dirname, 'main-build-load.cjs'), OUT], {
+      // Without the file that keeps the tests silent (test/silent.cjs): only the build is looked at.
+      env: { ...process.env, NODE_OPTIONS: '' },
       encoding: 'utf8',
       windowsHide: true,
     });

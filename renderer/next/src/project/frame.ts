@@ -28,6 +28,7 @@ import { TermQuiet, TermStream } from '../adapter/term-stream.ts';
 import { AppAutostart } from '../adapter/app.ts';
 import { PluginCall } from '../adapter/plugins.ts';
 import { ProjectInfo, ProjectsRail } from '../adapter/projects.ts';
+import { questionIn, TrustAgain, TrustLook, TrustView, type TrustState } from '../adapter/trust.ts';
 import {
   Journal,
   Revive,
@@ -60,6 +61,9 @@ import { TermBuffer } from '../terminal/buffer.ts';
 import { TermCli } from './cli.ts';
 import { Ask } from '../shared/dialogs-host.ts';
 import { asks, PluginAnswer } from './plugin-asks.ts';
+import { TrustAsk, trustQuestions, TrustSaid } from '../shared/trust-host.ts';
+import { TrustDialog } from '../shared/trust-lazy.ts';
+import { trustBar } from './trust-bar.ts';
 import { Claimed, type Told, Xterm } from '../terminal/island.ts';
 import { Chosen, LinkMenu, linkHint, linkMenu } from '../terminal/open-link.ts';
 import { fontPx, themeOf } from '../terminal/options.ts';
@@ -266,6 +270,16 @@ const Msg = UiSchema.TaggedEnum({
     /** The line «не открыл …» is written already (the browser's newAgent: the host's openTab writes it). */
     said: Schema.optional(Schema.Boolean),
   },
+  /** Main has not opened the tab, and an answer of the person about the folder changes that. */
+  CreateHeld: { launch: Launch, text: Schema.String, trust: TrustView, first: Schema.Boolean },
+  /** Main told whether the folder of the project is trusted; the button of the line above the terminals. */
+  TrustTold: { trust: TrustView },
+  PressedTrust: {},
+  /** A link to a folder, or the browser, waits for an answer about a folder; null: it does not any more. */
+  TrustAsked: { ask: Schema.NullOr(TrustAsk) },
+  /** The question is closed: about the folder of the project, or the one of the ask `n`. */
+  TrustClosed: { trust: Schema.NullOr(TrustView), yes: Schema.Boolean },
+  TrustAnswered: { n: Schema.Finite, yes: Schema.Boolean },
   /** "Turn on change history" of the menu "+", for this project, and its end. */
   /** `git`: main's answer the menu already has (the head of the panel); without it the dialog asks main. */
   OpenedHistory: { id: Schema.String, name: Schema.String, git: Schema.optionalKey(Schema.Boolean) },
@@ -504,7 +518,13 @@ const create = (
   }).pipe(
     Command.match({
       onSuccess: (tab) => Msg.Created({ tab, first }),
-      onFailure: (error) => Msg.CreateFailed({ kind: launch.kind, text: textOf(error), sid: errorSid(), first }),
+      onFailure: (error) => {
+        const text = textOf(error);
+        const trust = error._tag === 'IpcError' ? questionIn(error.detail) : null;
+        return trust
+          ? Msg.CreateHeld({ launch, text, trust, first })
+          : Msg.CreateFailed({ kind: launch.kind, text, sid: errorSid(), first });
+      },
     }),
   );
 /**
@@ -722,6 +742,18 @@ const writing = (tabs: Tabs, lm: LayoutModel, revived: boolean, force: boolean) 
     return { layout: lm, cmds: [] as ReturnType<typeof write>[] };
   return { layout: { ...lm, written: sig }, cmds: [write(data, sig)] };
 };
+/** The folder is trusted: the question goes, and the tab that waited for it is made. */
+const opens = (
+  { trusting, making }: { readonly trusting: { readonly launch: Launch | null } | null; readonly making: number },
+  page: Parameters<typeof create>[0],
+  trust: TrustState,
+) => {
+  const launch = trusting?.launch ?? null;
+  return {
+    fields: { trust, trusting: null, making: making + (launch ? 1 : 0) },
+    cmds: launch ? [create(page, launch, false)] : [],
+  };
+};
 
 /**
  * What a key of the tabs made (`walkedIn` and the others of layout-view.ts), as the fields the page changes: the layout is
@@ -823,6 +855,13 @@ const ProjectNoDeps = Html.component({
     companion: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
     /** The menu or the dialog a plugin asked for, null none (plugin-asks.ts). */
     ask: Schema.NullOr(Ask),
+    /** Whether the folder of the project is trusted; null until main has told it. */
+    trust: Schema.NullOr(TrustView),
+    /** The question about it on the page, with the tab that waits for the answer; it has come by itself once. */
+    trusting: Schema.NullOr(Schema.Struct({ trust: TrustView, launch: Schema.NullOr(Launch) })),
+    trustShown: Schema.Boolean,
+    /** The question about another folder, which a link waits for. */
+    trustAsk: Schema.NullOr(TrustAsk),
     /** The first list and its KERMACH_AUTOSTART are done: a window without tabs shows the empty window then. */
     ready: Schema.Boolean,
     /** The words of each "Error" tab, written in red in its terminal. */
@@ -894,6 +933,13 @@ const ProjectNoDeps = Html.component({
           : undefined;
       },
     },
+    // The question about the folder does not hold the start: main is asked when the window is ready.
+    trust: {
+      query: TrustLook,
+      args: ($) => ($.model.ready ? {} : undefined),
+      onChange: (result) =>
+        result.waiting || !AsyncResult.isSuccess(result) ? undefined : Msg.TrustTold({ trust: result.value }),
+    },
     // The list of the section "Projects" (P7): asked again on `projects:railChanged` and on the focus of the window.
     rail: {
       query: ProjectsRail,
@@ -939,6 +985,10 @@ const ProjectNoDeps = Html.component({
     mate: NO_MATE,
     companion: null,
     ask: null,
+    trust: null,
+    trusting: null,
+    trustShown: false,
+    trustAsk: null,
     ready: false,
     failures: {},
     history: null,
@@ -1086,6 +1136,49 @@ const ProjectNoDeps = Html.component({
       });
       return said ? next.run(...ask.cmds) : next.run(say(`не открыл ${kind}: ${text}`), ...ask.cmds, ...cmds);
     },
+    // Not an "Error" tab: the person is asked, and the tab opens after "Trust". Meanwhile nothing is being made, so the list adds
+    // the tabs of others.
+    CreateHeld: ($, { launch, text, trust, first }) => {
+      const ask = first ? mateAsk($.model.mate) : { mate: $.model.mate, cmds: [] };
+      const { making, held, cmds } = madeOne($.model.making, $.model.held, '');
+      return $.evolve({
+        trusting: { trust, launch },
+        trustShown: true,
+        making,
+        held,
+        ready: $.model.ready || first,
+        mate: ask.mate,
+      }).run(say(`не открыл ${launch.kind}: ${text}`), ...ask.cmds, ...cmds);
+    },
+    // The question comes by itself once for a window, and not after "Not now", which main has written.
+    TrustTold: ($, { trust }) => {
+      const { trusting, trustShown } = $.model;
+      if (trust.st === 'yes') {
+        const { fields, cmds } = opens($.model, pageOf($), trust);
+        return $.evolve({ ...fields, focus: $.model.focus + (trusting ? 1 : 0) }).run(...cmds);
+      }
+      const comes = !trustShown && !!trust.ask && trust.st !== 'no';
+      // "Not now" in another window: the question of this one goes too, but not the one a new tab waits for.
+      const gone = trust.st === 'no' && trusting?.launch === null;
+      return $.evolve({
+        trust,
+        trustShown: trustShown || comes,
+        trusting: comes ? { trust, launch: null } : gone ? null : trusting,
+      });
+    },
+    PressedTrust: ($) => {
+      const { trust } = $.model;
+      return trust?.ask ? $.evolve({ trusting: { trust, launch: null } }) : $.run(TrustAgain.make());
+    },
+    TrustAsked: ($, { ask }) => $.evolve({ trustAsk: ask }),
+    TrustClosed: ($, { trust, yes }) => {
+      const now = trust ?? $.model.trust;
+      const { fields, cmds } =
+        yes && now ? opens($.model, pageOf($), now) : { fields: { trust: now, trusting: null }, cmds: [] };
+      return $.evolve({ ...fields, focus: $.model.focus + 1 }).run(...cmds);
+    },
+    TrustAnswered: ($, { n, yes }) =>
+      $.evolve({ trustAsk: null, focus: $.model.focus + 1 }).run(TrustSaid.make({ n, yes })),
     OpenedHistory: ($, project) => $.evolve({ history: project }),
     ClosedHistory: ($) => $.evolve({ history: null, focus: $.model.focus + 1 }),
     // The folder of the project tells whether the left panel is hidden for it (the preferences key by the folder).
@@ -1828,6 +1921,7 @@ const ProjectNoDeps = Html.component({
       ),
     ),
     Subscription.make('pluginAsks', asks.pipe(Stream.map((ask) => Msg.PluginAsked({ ask })))),
+    Subscription.make('trustAsks', trustQuestions.pipe(Stream.map((ask) => Msg.TrustAsked({ ask })))),
     Subscription.make('lost', losses.pipe(Stream.map(() => Msg.Lost()))),
     Subscription.make('icons', iconChanges.pipe(Stream.map(() => Msg.IconsChanged()))),
     Subscription.make('tabDrag', tabDrags.pipe(Stream.map((says) => Msg.Dragged({ says })))),
@@ -1967,6 +2061,7 @@ const ProjectNoDeps = Html.component({
                   onRightShow: Msg.PressedRight({ what: 'last' }),
                   onBadge: Msg.PressedRight({ what: 'badge' }),
                 }),
+                model.trust && model.trust.st !== 'yes' && trustBar(h, tr, model.trust, Msg.PressedTrust()),
                 PlusMenu(h, {
                   key: 'adds',
                   ...guard('adds'),
@@ -2224,6 +2319,20 @@ const ProjectNoDeps = Html.component({
             props: { focus: agents },
             onEmit: { Closed: () => Msg.ClosedAgents() },
           }),
+        model.trusting &&
+          TrustDialog(h, {
+            key: 'trust question',
+            ...guard('trust question'),
+            props: { trust: model.trusting.trust },
+            onEmit: { Closed: ({ trust, yes }) => Msg.TrustClosed({ trust, yes }) },
+          }),
+        model.trustAsk &&
+          TrustDialog(h, {
+            key: `trust ask ${model.trustAsk.n}`,
+            ...guard('trust ask'),
+            props: { trust: model.trustAsk.trust },
+            onEmit: { Closed: ({ yes }) => Msg.TrustAnswered({ n: model.trustAsk?.n ?? 0, yes }) },
+          }),
         model.ask?.kind === 'menu' &&
           Menu(h, {
             key: `ask ${model.ask.n}`,
@@ -2318,6 +2427,9 @@ export const ProjectFrame = ProjectNoDeps.pipe(
       SideClass.layer,
       AppAutostart.layer,
       ProjectInfo.layer,
+      TrustLook.layer,
+      TrustAgain.layer,
+      TrustSaid.layer,
       ProjectsRail.layer,
       RailOpen.layer,
       RailAgain.layer,

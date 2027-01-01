@@ -41,8 +41,8 @@ function roadmapView(kit) {
   const groupName = (/** @type {string} */ g) => (g === 'wait' ? T('grp.wait', 'Waiting for you') : g === 'work' ? T('grp.work', 'Working')
     : g === 'ready' ? T('grp.ready', 'Ready to start') : g === 'blocked' ? T('grp.blocked', 'Waiting for others') : T('grp.done', 'Done'));
 
-  /** What tells the card from the others in its group; the time is a node of its own, the clock rewrites it. @param {string} group @param {any} r @param {any} c */
-  const note = (group, r, c) => {
+  /** What tells the card from the others in its group; the time is a node of its own, the clock rewrites it. @param {string} group @param {any} r @param {any} c @param {Map<string, any>} byId */
+  const note = (group, r, c, byId) => {
     const time = r.since ? `<span data-since="${Number(r.since)}">${esc(lasted(Number(r.since)))}</span>` : '';
     const withTime = (/** @type {string} */ text) => [text ? esc(text) : '', time].filter(Boolean).join(' · ');
     const badge = !!crBadge(c);
@@ -61,14 +61,18 @@ function roadmapView(kit) {
       case 'after': {
         const ids = r.ids.join(', ');
         if (r.gone && r.gone.length) return esc(T('grp.gone', 'no card {ids}', { ids: r.gone.join(', ') }));
+        // What the person has to do there comes first, the rest is waited for without them.
+        const { text, rest } = kit.standText(r.ids, byId);
+        if (text) return esc([text, rest.length ? T('grp.after', 'after {ids}', { ids: rest.join(', ') }) : ''].filter(Boolean).join(' · '));
         if (r.check && r.check.length === r.ids.length) return esc(T('grp.afterCheck', 'after the check of {ids}', { ids }));
         return esc(T('grp.after', 'after {ids}', { ids }));
       }
       case 'slot': return esc(T('wave.slot', 'waits for a slot'));
       case 'limit': return esc(T('grp.limit', 'subscription limit'));
       case 'refused': return esc(T('grp.refused', 'state is not saved'));
-      case 'file': return esc(T('wave.file', 'waits for file: {id}', { id: (r.ids || []).join(', ') }));
+      case 'file': return esc(kit.standText(r.ids || [], byId).text || T('wave.file', 'waits for file: {id}', { id: (r.ids || []).join(', ') }));
       case 'load': return esc(T('wave.load', 'waiting: load flag'));
+      case 'trust': return esc(kit.trustText(r.text));
       case 'draft': return esc(T('draft', 'draft'));
       case 'main': return esc(T('grp.main', 'done by the main session'));
       case 'status': return esc(statusWord(r.text || ''));
@@ -93,14 +97,16 @@ function roadmapView(kit) {
       it && it.manual && it.st === 'run' ? T('wave.manual', 'started manually') : '', it && it.st === 'closed' ? T('wave.closed', 'tab closed, card not done') : '',
       c.askScreen || ''].filter(Boolean).join('\n');
   };
-  /** @param {string} group @param {any} r @param {any} c */
-  const row = (group, r, c) => {
+  /** @param {string} group @param {any} r @param {any} c @param {Map<string, any>} byId */
+  const row = (group, r, c, byId) => {
     const bad = r.why === 'stuck' || r.why === 'closed' || r.why === 'fail' || !!(r.gone && r.gone.length);
     // t1215: the line about this card reached no tab.
     const untold = c.untold ? `<span class="unt" title="${esc(kit.untoldHint(c.untold))}">⚠<span class="wd"> ${esc(T('untold', 'no one to tell'))}</span></span>` : '';
     const by = r.why === 'human' ? '' : who(c);
     // The words are often longer than their column: the hint has them whole, without the time, which the clock rewrites in the row alone.
-    const own = note(group, r, c);
+    const own = note(group, r, c, byId);
+    // It names a card and what to do in it: the words are not cut off.
+    const says = (r.why === 'after' || r.why === 'file') && !(r.gone && r.gone.length) && !!kit.standText(r.ids || [], byId).text;
     // The mark of the check command. It takes the place of the words only when they say no more: the card waits because of the check, or there is
     // only a time. Else one that asks for attention stands before them, and a quiet one is in the hint.
     const mk = r.chk && kit.checkMark ? kit.checkMark(r.chk) : null;
@@ -113,7 +119,7 @@ function roadmapView(kit) {
     const hint = `${tip(c, st().wItems.get(c.id))}${mk && !marked ? `\n${mk.text}` : ''}`;
     return `<div class="card grow-row ${group}${st().sel.ids.has(c.id) ? ' sel' : ''}" data-id="${esc(c.id)}" title="${esc(hint)}"><span class="num">${esc(c.id)}</span>`
       + `<span class="tt"><span class="tn">${esc(c.title || c.id)}</span>${c.askScreen && r.why === 'question' ? `<span class="qs">${esc(c.askScreen)}</span>` : ''}</span>`
-      + `${untold}${crBadge(c)}${beside}<span class="by">${esc(by)}</span><span class="why2${marked ? ` ck-${mk.tone}` : bad ? ' bad' : ''}"${whole ? ` title="${whole}"` : ''}>${said}</span><span class="act">${button(group, r)}</span></div>`;
+      + `${untold}${crBadge(c)}${beside}<span class="by">${esc(by)}</span><span class="why2${marked ? ` ck-${mk.tone}` : bad ? ' bad' : says ? ' says' : ''}"${whole ? ` title="${whole}"` : ''}>${said}</span><span class="act">${button(group, r)}</span></div>`;
   };
   /** The groups of a phase. @param {any} f @param {any} g @param {Map<string, any>} byId */
   const groups = (f, g, byId) => {
@@ -121,7 +127,7 @@ function roadmapView(kit) {
     for (const name of GROUPS) {
       const rows = g[name].filter((/** @type {any} */ r) => byId.has(r.id));
       if (!rows.length) continue;
-      html += `<div class="gh ${name}"><i></i>${esc(groupName(name))} · ${rows.length}</div>${rows.map((/** @type {any} */ r) => row(name, r, byId.get(r.id))).join('')}`;
+      html += `<div class="gh ${name}"><i></i>${esc(groupName(name))} · ${rows.length}</div>${rows.map((/** @type {any} */ r) => row(name, r, byId.get(r.id), byId)).join('')}`;
     }
     if (g.done.length && !st().hideDone) {
       const key = `${f.id}:done`;
@@ -524,6 +530,7 @@ roadmapView.css = `
   #plugin-roadmap-panel .bv .grow-row .ckm.ck-bad { color: var(--rm-bad); }
   /* A mark is longer than the word "question": it gives up its end before the button leaves the panel. */
   #plugin-roadmap-panel .bv .grow-row .why2.ck-bad, #plugin-roadmap-panel .bv .grow-row .why2.ck-warn { flex-shrink: 1; min-width: 0; }
+  #plugin-roadmap-panel .bv .grow-row .why2.says { width: auto; max-width: 40%; flex-shrink: 1; padding: 5px 0; white-space: normal; overflow-wrap: anywhere; line-height: 16px; color: var(--rm-warn); }
   #plugin-roadmap-panel .bv .grow-row .act { min-width: 88px; flex-shrink: 0; display: flex; justify-content: flex-end; }
   #plugin-roadmap-panel .bv .ra { height: 26px; padding: 0 10px; border: 1px solid var(--line, rgba(141,145,165,.25)); background: transparent; cursor: pointer; white-space: nowrap; }
   #plugin-roadmap-panel .bv .ra:hover:not(:disabled) { background: var(--raised, var(--hover)); }
@@ -558,6 +565,7 @@ roadmapView.css = `
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .qs { flex: 0 0 auto; padding-bottom: 5px; font-size: 11.5px; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .tn:not(:last-child) { padding-top: 5px; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .by, #plugin-roadmap-panel .bv:not(.wide) .grow-row .why2 { width: auto; max-width: 128px; }
+  #plugin-roadmap-panel .bv:not(.wide) .grow-row .why2.says { width: auto; max-width: 55%; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .by:empty, #plugin-roadmap-panel .bv:not(.wide) .grow-row .why2:empty { display: none; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row [data-crb] { max-width: 96px; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row.blocked .by { display: none; }

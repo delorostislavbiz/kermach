@@ -11,6 +11,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const ownFiles = require('../roadmap/own-files');
 // Whether a folder is alive, without freezing windows on a dead network path (t1300); outside the program it is existsSync.
 const dirAlive = (() => { try { return require('../../dist/main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p), isNet: () => false }; } })();
 /**
@@ -537,13 +538,15 @@ function home(project) {
   if (!fs.existsSync(old)) { moved.add(key); return dir; }
   if (busy(old)) return old;
   try {
-    if (!fs.existsSync(dir)) { fs.mkdirSync(path.dirname(dir), { recursive: true }); fs.renameSync(old, dir); }
+    ownFiles.stays(project, path.join(...HOME));
+    if (!fs.existsSync(dir)) { ownFiles.folder(project, HOME[0]); fs.renameSync(old, dir); }
     else {
       for (const sub of ['automations', RUNS]) {
         const from = path.join(old, sub);
         for (const n of fs.existsSync(from) ? fs.readdirSync(from) : []) {
           const to = path.join(dir, sub, n);
-          if (!fs.existsSync(to)) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.renameSync(path.join(from, n), to); }
+          ownFiles.stays(project, path.join(OLD_HOME, sub, n));
+          if (!fs.existsSync(to)) { ownFiles.folder(project, path.join(...HOME, sub)); fs.renameSync(path.join(from, n), to); }
         }
         try { fs.rmdirSync(from); } catch {}
       }
@@ -582,26 +585,55 @@ function fixDir(r) {
 const projectRoot = (/** @type {string} */ project) => path.join(home(project), 'automations');
 
 /**
- * Where a path in a project actually leads, if outside the project (a link or junction at .kermach or below, t523); '' means inside.
- * It looks at the nearest existing folder of the path: its realpath resolves all links above it, and mkdir will create the new folders inside it.
- * A path that cannot be read also counts as "outside": writing there is not allowed. @param {string} project @param {string} file
+ * Why nothing of the program is written at a path of a project (t523, own-files.js: a link on the way to it, also one that leads into the project);
+ * '' means it lies there. A path that cannot be read is refused too. @param {string} project @param {string} file
  */
 function outside(project, file) {
-  try {
-    const base = fs.realpathSync(path.resolve(project));
-    let d = path.resolve(file);
-    while (!fs.existsSync(d) && path.dirname(d) !== d) d = path.dirname(d);
-    const real = fs.realpathSync(d);
-    const rel = path.relative(base, real);
-    return rel.startsWith('..') || path.isAbsolute(rel) ? real : '';
-  } catch (e) { return `${file} (${e instanceof Error ? e.message : e})`; }
+  try { ownFiles.stays(project, path.relative(project, file)); return ''; } catch (e) { return e instanceof Error ? e.message : String(e); }
+}
+
+/** The project of a path in its folder of the automations, and the path from it; null: a place in the data folder. @param {string} file @returns {[string, string] | null} */
+function inProject(file) {
+  // By the parts of the path: in lower case some names have another length.
+  const parts = path.resolve(file).split(path.sep);
+  for (const own of [HOME, [OLD_HOME]]) {
+    for (let i = parts.length - own.length; i > 0; i--) {
+      if (own.every((name, n) => parts[i + n].toLowerCase() === name)) return [parts.slice(0, i).join(path.sep), parts.slice(i).join(path.sep)];
+    }
+  }
+  return null;
+}
+
+/** A folder of the automations, in a project or in the data folder. @param {string} dir @returns {string} */
+function folder(dir) {
+  const at = inProject(dir);
+  if (at) ownFiles.folder(...at); else fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** To the end of a file of the automations. @param {string} file @param {string | Uint8Array} data */
+function append(file, data) {
+  const at = inProject(file);
+  if (at) ownFiles.append(...at, data); else fs.appendFileSync(file, data);
+}
+
+/** A file of the automations that is not there yet; one that is there stays as it is. @param {string} file @param {string} text */
+function createOnce(file, text) {
+  const at = inProject(file);
+  try { if (at) ownFiles.create(...at, text); else fs.writeFileSync(file, text, { flag: 'wx' }); } catch (e) { if (/** @type {any} */ (e).code !== 'EEXIST') throw e; }
+}
+
+/** None is turned on in a folder the person has not trusted; a shared one has no project. It does not wait: the window has asked the server before. @param {string} project */
+function trusted(project) {
+  const no = project ? require('../../dist/main/run-trust').refusedNow(project) : null;
+  if (no) throw no;
 }
 
 /** Refuses if a path in the project leads outside it. @param {string} project @param {string} file */
 function ownPath(project, file) {
   if (!there(project)) throw new Error(`нет папки проекта ${project}`);
-  const real = outside(project, file);
-  if (real) throw new Error(`папка .kermach ведёт за пределы проекта: ${real}`);
+  const away = outside(project, file);
+  if (away) throw new Error(away);
 }
 
 /**
@@ -618,8 +650,10 @@ const workOf = (/** @type {string} */ dataDir, /** @type {string} */ id) => path
 const regFile = (/** @type {string} */ dataDir) => path.join(dataDir, 'automations.json');
 const same = (/** @type {string} */ a, /** @type {string} */ b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 
-/** Writes a whole file: first next to it, then rename, so a run and the window never read half of it. @param {string} file @param {string} text */
+/** Writes a whole file: first next to it, then rename, so a run and the window never read half of it. In a project through own-files.js. @param {string} file @param {string | Uint8Array} text */
 function writeAtomic(file, text) {
+  const at = inProject(file);
+  if (at) return ownFiles.write(...at, text);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   // t1675: if there is no space or the file is busy, a partly written .tmp does not stay next to the result and the registry.
@@ -708,7 +742,7 @@ function readItem(dir, project, reg, say = RU) {
   let task = '';
   let cfgText = '';
   const away = project ? outside(project, dir) || outside(project, path.join(home(project), RUNS, id)) : '';
-  if (away) error = `папка .kermach ведёт за пределы проекта: ${away}`;
+  if (away) error = away;
   else {
     try { cfgText = readSmall(path.join(dir, 'automation.json')); cfg = JSON.parse(cfgText); error = check(cfg, say); } catch (e) { error = `automation.json не прочитан: ${e instanceof Error ? e.message : e}`; }
     try { task = readSmall(path.join(dir, 'задание.md')); } catch (e) {
@@ -815,13 +849,14 @@ function create(dataDir, o) {
   const bad = checkSave(o.cfg, o.task, sayOf(dataDir)) || batchLimit(o.cfg, dataDir, sayOf(dataDir));
   if (bad) throw new Error(bad);
   if (silent(o.project || '')) throw new Error(`нет папки проекта ${o.project}`);
+  if (!o.agent && o.on !== false) trusted(o.project || '');
   regWritable(dataDir);
   const id = newId();
   { const loop = chainLoop(dataDir, id, o.cfg, sayOf(dataDir)); if (loop) throw new Error(loop); } // a loop in the chain (t1916)
   const dir = path.join(o.project ? projectRoot(o.project) : commonRoot(dataDir), id);
   // If the project folder does not exist yet, mkdir creates it whole, so there can be no links inside it.
   if (o.project && fs.existsSync(o.project)) { ownPath(o.project, dir); ownPath(o.project, path.join(home(o.project), RUNS, id)); }
-  fs.mkdirSync(dir, { recursive: true });
+  folder(dir);
   writeAtomic(path.join(dir, 'automation.json'), JSON.stringify(o.cfg, null, 2));
   writeAtomic(path.join(dir, 'задание.md'), o.task);
   const reg = registry(dataDir);
@@ -875,6 +910,7 @@ function cleanNow(dataDir, item) {
  * @param {string} dataDir @param {Item} item @param {boolean} on @param {{ cfg: string, task: string }} [seen] @returns {string} the number after enabling
  */
 function setOn(dataDir, item, on, seen) {
+  if (on) trusted(item.project);
   if (item.project) ownPath(item.project, item.dir);
   regWritable(dataDir);
   const reg = registry(dataDir);
@@ -942,7 +978,7 @@ const trashBox = (dataDir, project, id) => (project ? trashProj(project, id) : t
 /** Moves a folder if it exists; the answer says whether it was moved. @param {string} from @param {string} to */
 function moveIf(from, to) {
   if (!fs.existsSync(from)) return false;
-  fs.mkdirSync(path.dirname(to), { recursive: true });
+  folder(path.dirname(to));
   fs.renameSync(from, to);
   return true;
 }
@@ -1255,6 +1291,7 @@ function approveReview(dataDir, item, hash) {
   if (rv.hash !== hash) throw new Error(say('auto.rev.changedWhile', 'the automation changed while you were reviewing it — review it again'));
   if (item.error || !item.cfg) throw new Error(item.error || say('auto.why.unread', 'the description could not be read'));
   if (rv.kind === 'foreign') return setOn(dataDir, item, true, rv.now); // t2141
+  trusted(item.project);
   { const loop = chainLoop(dataDir, item.id, item.cfg, say); if (loop) throw new Error(loop); } // a loop in the chain (t1916)
   if (item.project) ownPath(item.project, item.dir);
   regWritable(dataDir);
@@ -1596,9 +1633,19 @@ function failsReset(dataDir, id) {
   try { fs.rmSync(path.join(runsOf(dataDir, id), FAILS_FILE), { force: true }); } catch {}
 }
 
-/** Deletes old runs beyond keep; it does not touch the work folder or running.json. @param {string} dataDir @param {string} id @param {number} [keep] */
+/**
+ * Deletes old runs beyond keep; it does not touch the work folder or running.json. The repeats of a refusal about a folder that is not trusted go first,
+ * all but the newest run: there is nothing in them, and on a schedule they would push out the runs with answers. @param {string} dataDir @param {string} id @param {number} [keep]
+ */
 function prune(dataDir, id, keep = KEEP) {
-  for (const stamp of runDirs(dataDir, id).slice(keep)) fs.rmSync(path.join(runsOf(dataDir, id), stamp), { recursive: true, force: true });
+  const dir = runsOf(dataDir, id);
+  const old = runDirs(dataDir, id).reverse();
+  const over = old.length - keep;
+  if (over <= 0) return;
+  const isRepeat = (/** @type {string} */ stamp) => { const r = readResult(path.join(dir, stamp)); return !!r.muted && !!r.folderState; };
+  const gone = new Set(old.slice(0, -1).filter(isRepeat).slice(0, over));
+  for (const stamp of old) if (gone.size < over) gone.add(stamp);
+  for (const stamp of gone) fs.rmSync(path.join(dir, stamp), { recursive: true, force: true });
 }
 
 /**
@@ -1611,6 +1658,12 @@ function scriptPath(item, file) {
   if (path.isAbsolute(f)) return path.resolve(f);
   return path.resolve(item.project || item.dir, f);
 }
+
+/** The script file of the automation by its description, '' for a command and for none. Nothing is read. @param {Item} item */
+const scriptAt = (item) => {
+  const s = item.cfg && item.cfg.script;
+  return s && typeof s.command !== 'string' ? scriptPath(item, String(s.file || '')) : '';
+};
 
 /** Whether a file lies inside a folder; on Windows, case-insensitively (t1948). @param {string} dir @param {string} file */
 function scriptInside(dir, file) {
@@ -1902,9 +1955,9 @@ function approveExternal(dataDir, item, cmd) {
 
 module.exports = {
   externalOf, externalFor, SKILL_RE, SKILLS_MAX, skillPlaces, readSkill, permsRun, permsState, netFolderOf, netFolderState, approveSkill, approveExternal,
-  sayOf, SCRIPT_EXT, checkScript, checkSites, normSite, siteOk, SITES_MAX, scriptPath, scriptOf, scriptState, scriptRun, approveScript, NET_CMDS, netOf,
+  sayOf, SCRIPT_EXT, checkScript, checkSites, normSite, siteOk, SITES_MAX, scriptPath, scriptAt, scriptOf, scriptState, scriptRun, approveScript, NET_CMDS, netOf,
   EVENTS, BOARD_EVENTS, PER_HOUR, WAIT_HOURS, AFTER_MAX, checkEvents, hasEvents, chainLoop, FOLDER_KEYS, checkFolder, maskParts, maskHit,
-  RUNS, KEEP, MAX_SIZE, ID_RE, MODELS, AGENTS, PAYS, CODEX_MODEL_RE, KINDS, check, checkRepeat, nextRun, readJson, newId, commonRoot, projectRoot, home, OLD_HOME, runsOf, workOf, writeAtomic,
+  RUNS, KEEP, MAX_SIZE, ID_RE, MODELS, AGENTS, PAYS, CODEX_MODEL_RE, KINDS, check, checkRepeat, nextRun, readJson, newId, commonRoot, projectRoot, home, OLD_HOME, runsOf, folder, append, createOnce, workOf, writeAtomic,
   REVIEW, agentEdit, review, approveReview, APPROVED, adopt, descHash,
   registry, saveRegistry, list, listStamp, find, create, update, setOn, remove, trash, restore, trashList, trashPurge, trashMeta, TRASH, TRASH_DAYS, runDirs, runs, readResult, readRun, regWarn, running, lockState, state, markSeen, prune,
   runningAsync, lockStateAsync, mainProcess,

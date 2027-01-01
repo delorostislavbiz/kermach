@@ -14,6 +14,7 @@ import { drawn } from './roadmap-window.mts';
 
 const require = createRequire(import.meta.url);
 const guard = require('../guard.cjs');
+const { trustFolders } = require('../trusted.cjs');
 const board = require('../../plugins/roadmap/board.js');
 const prompt = require('../../plugins/roadmap/prompt.js');
 const { facts } = require('../../plugins/roadmap/accept.js');
@@ -37,6 +38,9 @@ beforeAll(() => {
   fs.mkdirSync(data);
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ lang: 'en' }));
   require('../../dist/main/settings.js').load(data);
+  // The program takes both names once, when it is loaded.
+  vi.stubEnv('KERMACH_PIPE', guard.mintPipe('test'));
+  vi.stubEnv('KERMACH_DATA', data);
 });
 
 let count = 0;
@@ -146,6 +150,8 @@ describe('a draft', () => {
       t3: text('t3', 'C', ['status: ждёт ответа', `draft: ${NO[of]}`]),
     });
     const dataDir = `${project}-data`;
+    // It is turned on only in a folder the person trusts.
+    trustFolders(process.env.KERMACH_DATA!, project);
     automations.create(dataDir, {
       project,
       cfg: {

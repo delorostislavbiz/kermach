@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const when = require('./when');
+const own = require('../roadmap/own-files.js');
 
 const DIR = path.join('.kermach', 'tasks');
 const NAME_RE = /^k(\d{1,6})\.md$/;
@@ -71,16 +72,11 @@ function root(project) {
   return path.join(path.resolve(project), DIR);
 }
 
-/** The folder for writing: we create .kermach and tasks one by one and check that they do not lead outside the project (like board.js ensureRoot). @param {string} project */
+/** The folder for writing: made if it is not there, and no part of the way to it is a link (own-files.js). @param {string} project */
 function ensureRoot(project) {
   const dir = root(project);
   if (!fs.statSync(path.resolve(project)).isDirectory()) throw new Error(`нет папки проекта ${project}`);
-  const base = fs.realpathSync(path.resolve(project));
-  for (const d of [path.dirname(dir), dir]) {
-    if (!fs.existsSync(d)) fs.mkdirSync(d);
-    const rel = path.relative(base, fs.realpathSync(d));
-    if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`папка дел ведёт за пределы проекта: ${d}`);
-  }
+  own.folder(path.resolve(project), DIR);
   return dir;
 }
 
@@ -131,26 +127,16 @@ function read(project) {
 
 /** The next number: counter.json or the largest file, whichever is greater, plus one; the counter is written at once. @param {string} dir @param {Task[]} all */
 function nextNum(dir, all) {
-  const file = path.join(dir, 'counter.json');
-  /** @type {Record<string, number>} */
-  let c = {};
-  try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && typeof j === 'object') c = j; } catch { /* missing or corrupted, so go by files */ }
-  const n = Math.max(Number.isInteger(c.k) ? c.k : 0, ...all.map((t) => t.num), 0) + 1;
-  const obj = { ...{ k: 0, s: 0 }, ...c, k: n };
-  save(file, `{ ${Object.entries(obj).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(', ')} }\n`);
+  let n = 0;
+  own.change(...own.placeOf(path.join(dir, 'counter.json')), (was) => {
+    /** @type {Record<string, number>} */
+    let c = {};
+    try { const j = JSON.parse(was || ''); if (j && typeof j === 'object') c = j; } catch { /* missing or corrupted, so go by files */ }
+    n = Math.max(Number.isInteger(c.k) ? c.k : 0, ...all.map((t) => t.num), 0) + 1;
+    const obj = { ...{ k: 0, s: 0 }, ...c, k: n };
+    return `{ ${Object.entries(obj).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(', ')} }\n`;
+  });
   return n;
-}
-
-/** Writing through a temporary file and a rename: a reader does not see half a file. @param {string} file @param {string} text */
-function save(file, text) {
-  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
-  // If the temporary file was not written (out of space), we leave the old file and throw an error (t1573): a direct write would truncate it.
-  try { fs.writeFileSync(tmp, text, 'utf8'); } catch (e) { try { fs.unlinkSync(tmp); } catch {} throw e; }
-  // If the rename failed (another program holds the file), we write directly: there is space, since the temporary file was fully written.
-  try { fs.renameSync(tmp, file); } catch {
-    try { fs.unlinkSync(tmp); } catch {}
-    fs.writeFileSync(file, text, 'utf8');
-  }
 }
 
 /**
@@ -176,7 +162,7 @@ function add(project, data) {
     if (!data.order) head.order = String(Math.max(0, ...all.filter((t) => (t.head.parent || '') === head.parent && (t.head.section || '') === head.section).map((t) => +t.head.order || 0)) + 1);
     const lines = ['---', `id: ${id}`, ...HEAD.slice(1).map((k) => (head[k] ? `${k}: ${shown(k, head[k])}` : `${k}:`)), '---'];
     if (body) lines.push(body);
-    try { fs.writeFileSync(path.join(dir, `k${n}.md`), lines.join('\n') + '\n', { encoding: 'utf8', flag: 'wx' }); return id; } catch (e) {
+    try { own.create(path.resolve(project), path.join(DIR, `k${n}.md`), lines.join('\n') + '\n'); return id; } catch (e) {
       if (!e || /** @type {any} */ (e).code !== 'EEXIST' || tries >= 19) throw e;
       all = read(project);
     }
@@ -185,6 +171,13 @@ function add(project, data) {
 
 /** Lists go in brackets, as in the sample: labels: [calls] (the sample label is a Russian word). @param {string} k @param {string} v */
 const shown = (k, v) => (['reminders', 'labels', 'icons', 'files'].includes(k) ? `[${list(v).join(', ')}]` : v);
+
+/** The header and the text of a task as they are in its file at this moment. @param {string} text @param {string} id @returns {{ head: Record<string, string>, body: string }} */
+function fresh(text, id) {
+  const p = parse(text);
+  if (!p.head) throw new Error(`${id}: ${p.error}`);
+  return { head: /** @type {Record<string, string>} */ (p.head), body: p.body || '' };
+}
 
 /** A task by number, or an error. @param {Task[]} all @param {string} ref */
 function find(all, ref) {
@@ -197,10 +190,15 @@ function find(all, ref) {
 /**
  * Editing header fields in place: only the field's line changes, and if there is no line, one is added before the closing ---.
  * The other bytes of the file, the comments in the header and the line endings stay, so the diff is a line per field.
- * @param {Task} t @param {Record<string, string>} set
+ * What comes from the header is made from the one that is in the file at that moment: set is a function then.
+ * @param {Task} t @param {Record<string, string> | ((head: Record<string, string>) => Record<string, string>)} set
  */
 function patch(t, set) {
-  const text = fs.readFileSync(t.file, 'utf8');
+  own.edit(t.file, (text) => patched(text, typeof set === 'function' ? set(fresh(text, t.id).head) : set));
+}
+
+/** @param {string} text @param {Record<string, string>} set */
+function patched(text, set) {
   const parts = text.split(/(\r?\n)/);
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const close = parts.findIndex((l, i) => i > 0 && i % 2 === 0 && l.trim() === '---');
@@ -213,7 +211,7 @@ function patch(t, set) {
       parts[at] = line + (note ? note[1] : '');
     } else parts.splice(close, 0, line, eol);
   }
-  save(t.file, parts.join(''));
+  return parts.join('');
 }
 
 /** Editing a task's fields. @param {string} project @param {string} ref @param {Record<string, string>} set */
@@ -265,14 +263,20 @@ function done(project, ref, o = {}) {
   if (t.head.status === 'сделано') throw new Error(`${ref} уже сделано`);
   if (headline(t)) throw new Error(`${ref} — заголовок («* » в начале названия), его не отмечают сделанным`);
   const open = branch(all, ref).filter((x) => x.id !== ref && x.head.status !== 'сделано');
+  journalOwn(project);
   if (t.head.repeat) {
     if (!t.head.due) throw new Error(`${ref} повторяется (${t.head.repeat}), но без срока: сдвигать нечего. Задайте срок: kermach tasks edit ${ref} --due ГГГГ-ММ-ДД`);
-    const next = nextDue(t.head.repeat, t.head.due);
-    if (!next) throw new Error(`${ref}: не понял повтор «${t.head.repeat}»`);
-    patch(t, { due: next });
+    let was = '';
+    let next = '';
+    patch(t, (h) => {
+      was = h.due || '';
+      next = nextDue(h.repeat || '', was);
+      if (!next) throw new Error(`${ref}: не понял повтор «${h.repeat || ''}»`);
+      return { due: next };
+    });
     // t1164: a recurring task's file stays, and the journal gets a line with the previous due date: "Undo" will restore it.
-    journal(project, stamp(), t, `сделано, повтор: ${t.head.due} → ${next}`);
-    return { id: ref, repeat: t.head.repeat, due: next, was: t.head.due, closed: [] };
+    journal(project, stamp(), t, `сделано, повтор: ${was} → ${next}`);
+    return { id: ref, repeat: t.head.repeat, due: next, was, closed: [] };
   }
   if (open.length && !o.all) throw new Error(`у ${ref} открытых подзадач: ${open.length} (${open.map((x) => x.id).join(', ')}). Закрыть ветку целиком — kermach tasks done ${ref} --all`);
   const at = stamp();
@@ -284,6 +288,13 @@ function done(project, ref, o = {}) {
 // ---- t1185, stage 10: files for a task. The copy lies in .kermach\tasks\files\kN\name, and the names are in the files header field. ----
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_FILES = 20;
+
+/** The place of a task's attachment. It lies in the tasks folder: what a link leads to is not written, opened or deleted. @param {string} project @param {string} ref @param {string} name */
+function fileAt(project, ref, name) {
+  const at = path.join('files', ref, name);
+  own.stays(path.resolve(project), path.join(DIR, at));
+  return path.join(root(project), at);
+}
 
 /** A task's files: the names from the header. @param {Task} t */
 const filesOf = (t) => list(t.head.files || '');
@@ -306,10 +317,8 @@ function attach(project, ref, src) {
   const ext = path.extname(name);
   const stem = name.slice(0, name.length - ext.length);
   for (let i = 2; have.some((x) => x.toLowerCase() === name.toLowerCase()); i++) name = `${stem} (${i})${ext}`;
-  const dir = path.join(ensureRoot(project), 'files', ref);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.copyFileSync(abs, path.join(dir, name), fs.constants.COPYFILE_EXCL);
-  patch(t, { files: [...have, name].join(', ') });
+  own.create(path.resolve(project), path.join(DIR, 'files', ref, name), { from: abs });
+  patch(t, (h) => ({ files: [...list(h.files || ''), name].join(', ') }));
   return name;
 }
 
@@ -327,7 +336,7 @@ function filePath(project, ref, name) {
   const t = find(read(project), ref);
   if (!filesOf(t).includes(String(name))) throw new Error(`у ${ref} нет файла «${name}»`);
   plainName(name);
-  return path.join(root(project), 'files', ref, String(name));
+  return fileAt(project, ref, String(name));
 }
 
 /** Remove an attachment: the name from the header and the copy. The person's source file stays where it was taken from. @param {string} project @param {string} ref @param {string} name */
@@ -336,8 +345,9 @@ function detach(project, ref, name) {
   const have = filesOf(t);
   if (!have.includes(String(name))) throw new Error(`у ${ref} нет файла «${name}»`);
   plainName(name);
-  patch(t, { files: have.filter((x) => x !== name).join(', ') });
-  try { fs.unlinkSync(path.join(root(project), 'files', ref, String(name))); } catch { /* the copy is already gone, and the header is fixed */ }
+  const at = fileAt(project, ref, String(name));
+  patch(t, (h) => ({ files: list(h.files || '').filter((x) => x !== name).join(', ') }));
+  try { fs.unlinkSync(at); } catch { /* the copy is already gone, and the header is fixed */ }
   return true;
 }
 
@@ -347,6 +357,8 @@ function detach(project, ref, name) {
 const headline = (t) => /^\*\s/.test(String(t.head.title || ''));
 /** The month's journal: .kermach\tasks\done\YYYY-MM.md. @param {string} project @param {string} month YYYY-MM */
 const journalFile = (project, month) => path.join(root(project), 'done', `${month}.md`);
+/** The journal can be written: asked before a task changes, so that both change or none. @param {string} project */
+const journalOwn = (project) => own.stays(path.resolve(project), path.join(DIR, 'done', `${stamp().slice(0, 7)}.md`));
 const JOURNAL_RE = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (k\d{1,6}) (сделано|снова открыто|удалено|возвращено)(.*?)(?: «(.*)»)?(?: #(s\d{1,6}))?$/;
 
 /**
@@ -355,11 +367,9 @@ const JOURNAL_RE = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (k\d{1,6}) (сделано|
  * @param {string} project @param {string} at YYYY-MM-DD HH:MM @param {Task} t @param {string} what
  */
 function journal(project, at, t, what) {
-  const dir = path.join(ensureRoot(project), 'done');
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir);
   const title = String(t.head.title || '').replace(/[\r\n«»]+/g, ' ').trim();
   const sec = t.head.section ? ` #${t.head.section}` : '';
-  fs.appendFileSync(path.join(dir, `${at.slice(0, 7)}.md`), `${at} ${t.id} ${what} «${title}»${sec}\n`, 'utf8');
+  own.append(path.resolve(project), path.join(DIR, 'done', `${at.slice(0, 7)}.md`), `${at} ${t.id} ${what} «${title}»${sec}\n`);
 }
 
 /** @typedef {{ at: string, id: string, what: string, more: string, title: string, section: string }} Event */
@@ -412,6 +422,10 @@ function archive(project, days = 30, now = new Date()) {
   const out = [];
   for (const t of all) {
     if (!goes(t)) continue;
+    ensureRoot(project);
+    // Opened again or written into since the list was read: it stays.
+    const now = parse(fs.readFileSync(t.file, 'utf8'));
+    if (JSON.stringify([now.head, now.body]) !== JSON.stringify([t.head, t.body])) continue;
     const at = t.head.closed.slice(0, 16);
     if (!journalOf(project, at.slice(0, 7)).some((e) => e.id === t.id && e.what === 'сделано')) journal(project, at.length === 16 ? at : `${at.slice(0, 10)} 00:00`, t, 'сделано');
     fs.unlinkSync(t.file);
@@ -427,13 +441,12 @@ function archive(project, days = 30, now = new Date()) {
 function remove(project, ref) {
   const all = read(project);
   find(all, ref);
-  const trash = path.join(ensureRoot(project), 'trash');
-  if (!fs.existsSync(trash)) fs.mkdirSync(trash);
+  own.folder(path.resolve(project), path.join(DIR, 'trash'));
+  journalOwn(project);
   const at = stamp();
   const out = [];
   for (const t of branch(all, ref)) {
-    fs.copyFileSync(t.file, path.join(trash, path.basename(t.file)));
-    fs.unlinkSync(t.file);
+    own.move(path.resolve(project), path.join(DIR, path.basename(t.file)), path.join(DIR, 'trash', path.basename(t.file)));
     if (!t.error) journal(project, at, t, 'удалено');
     out.push(t.id);
   }
@@ -443,6 +456,8 @@ function remove(project, ref) {
 /** Return deleted tasks from the trash; if a number is taken by a new task, refuse and touch nothing. @param {string} project @param {string[]} ids */
 function restore(project, ids) {
   const dir = root(project);
+  own.stays(path.resolve(project), path.join(DIR, 'trash'));
+  journalOwn(project);
   for (const id of ids) {
     if (!REF_RE.test(id)) throw new Error(`не номер дела: ${id}`);
     if (fs.existsSync(path.join(dir, `${id}.md`))) throw new Error(`${id} уже есть — вернуть поверх нельзя`);
@@ -467,23 +482,20 @@ function backup(project, keep = 21) {
   let names = [];
   try { names = fs.readdirSync(dir).filter((n) => NAME_RE.test(n) || n === 'sections.md' || n === 'counter.json'); } catch { return ''; }
   if (!names.length) return '';
-  const base = path.join(path.dirname(ensureRoot(project)), 'tasks-backup');
-  const to = path.join(base, dayOf(new Date()));
+  const at = path.join('.kermach', 'tasks-backup', dayOf(new Date()));
+  const to = path.join(path.resolve(project), at);
+  const base = path.dirname(to);
+  own.stays(path.resolve(project), at);
   if (fs.existsSync(to)) return '';
-  if (!fs.existsSync(base)) fs.mkdirSync(base);
-  fs.mkdirSync(to);
-  for (const n of names) fs.copyFileSync(path.join(dir, n), path.join(to, n));
+  for (const n of names) own.write(path.resolve(project), path.join(at, n), { from: path.join(dir, n) });
   const old = fs.readdirSync(base).filter((n) => /^\d{4}-\d{2}-\d{2}$/.test(n)).sort().reverse().slice(keep);
   for (const n of old) fs.rmSync(path.join(base, n), { recursive: true, force: true });
   return to;
 }
 
-/** The text of sections.md; if there is no file, ''. Another read error (busy, no rights) is thrown if strict. @param {string} file @param {boolean} [strict] */
-function sectionsText(file, strict) {
-  try { return fs.readFileSync(file, 'utf8'); } catch (e) {
-    if (strict && /** @type {any} */ (e).code !== 'ENOENT') throw e;
-    return '';
-  }
+/** The text of sections.md; '' if it cannot be read. @param {string} file */
+function sectionsText(file) {
+  try { return fs.readFileSync(file, 'utf8'); } catch { return ''; }
 }
 
 /** Lines like "- s1 Title" become sections. @param {string} text */
@@ -503,12 +515,14 @@ function sections(project) {
 function sectionOf(project, name) {
   const n = name.replace(/\s+/g, ' ').trim();
   const file = path.join(ensureRoot(project), 'sections.md');
-  const text = sectionsText(file, true);
-  const have = sectionsOfText(text);
-  const hit = have.find((s) => norm(s.name) === norm(n));
-  if (hit) return hit.id;
-  const id = `s${Math.max(0, ...have.map((s) => +s.id.slice(1))) + 1}`;
-  save(file, `${text && !text.endsWith('\n') ? `${text}\n` : text}- ${id} ${n}\n`);
+  let id = '';
+  own.change(...own.placeOf(file), (was) => {
+    const text = was || '';
+    const have = sectionsOfText(text);
+    const hit = have.find((s) => norm(s.name) === norm(n));
+    id = hit ? hit.id : `s${Math.max(0, ...have.map((s) => +s.id.slice(1))) + 1}`;
+    return hit ? was : `${text && !text.endsWith('\n') ? `${text}\n` : text}- ${id} ${n}\n`;
+  });
   return id;
 }
 
@@ -698,16 +712,20 @@ function bodyOf(body) {
   return { desc: lines.slice(0, at).join('\n').trim(), comments };
 }
 
-/** Replace the text after the header; the header stays byte for byte, and the line endings are as in the file. @param {Task} t @param {string} body */
-function writeBody(t, body) {
-  const text = fs.readFileSync(t.file, 'utf8');
+/** Replace the text after the header by one made from it; the header stays byte for byte, and the line endings are as in the file. @param {Task} t @param {(body: string) => string} next */
+function writeBody(t, next) {
+  own.edit(t.file, (text) => bodied(text, t.id, next(fresh(text, t.id).body)));
+}
+
+/** @param {string} text @param {string} id @param {string} body */
+function bodied(text, id, body) {
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const parts = text.split(/(\r?\n)/);
   const close = parts.findIndex((l, i) => i > 0 && i % 2 === 0 && l.trim() === '---');
-  if (close < 0) throw new Error(`${t.id}: сломанная шапка`);
+  if (close < 0) throw new Error(`${id}: сломанная шапка`);
   const head = parts.slice(0, close + 1).join('');
   const b = body.trim();
-  save(t.file, head + eol + (b ? b.split(/\r?\n/).join(eol) + eol : ''));
+  return head + eol + (b ? b.split(/\r?\n/).join(eol) + eol : '');
 }
 
 /** A task's description; the comments stay. @param {string} project @param {string} ref @param {string} desc */
@@ -717,10 +735,11 @@ function describe(project, ref, desc) {
   const now = String(desc || '').replace(/\r\n/g, '\n').trim();
   if (now === was) return false;
   if (now.split('\n').some((l) => l.trim() === COMMENTS)) throw new Error(`в описании не должно быть строки «${COMMENTS}»: под ней комментарии`);
-  const lines = t.body.split(/\r?\n/);
-  const at = lines.findIndex((l) => l.trim() === COMMENTS);
-  const tail = at < 0 ? '' : lines.slice(at).join('\n');
-  writeBody(t, [now, tail].filter(Boolean).join('\n\n'));
+  writeBody(t, (body) => {
+    const lines = body.split(/\r?\n/);
+    const at = lines.findIndex((l) => l.trim() === COMMENTS);
+    return [now, at < 0 ? '' : lines.slice(at).join('\n')].filter(Boolean).join('\n\n');
+  });
   return true;
 }
 
@@ -730,8 +749,7 @@ function comment(project, ref, text) {
   if (!s) throw new Error('пустой комментарий');
   const t = find(read(project), ref);
   const line = `- ${stamp()} ${s}`;
-  const has = t.body.split(/\r?\n/).some((l) => l.trim() === COMMENTS);
-  writeBody(t, has ? `${t.body.trim()}\n${line}` : [t.body.trim(), `${COMMENTS}\n${line}`].filter(Boolean).join('\n\n'));
+  writeBody(t, (body) => (body.split(/\r?\n/).some((l) => l.trim() === COMMENTS) ? `${body.trim()}\n${line}` : [body.trim(), `${COMMENTS}\n${line}`].filter(Boolean).join('\n\n')));
   return line;
 }
 
