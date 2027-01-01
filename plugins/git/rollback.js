@@ -12,6 +12,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const points = require('./points');
+/** The name of a point in the language of the program; without the main process it is English. */
+const tr = (/** @type {string} */ k, /** @type {string} */ text) => { try { return require('../../dist/main/i18n').t(k, text); } catch { return text; } };
 
 const TIMEOUT_MS = 60000;
 
@@ -93,7 +95,7 @@ async function restore(dir, n, o = {}) {
   const run = o.run || here;
   const p = await pointOf(dir, n, run);
   // The snapshot goes before our own queue: snapshot itself goes through the folder queue, and inside it would wait for itself.
-  const before = await points.snapshot(dir, { label: o.label || 'Перед откатом', agent: 'Kermach', run });
+  const before = await points.snapshot(dir, { label: o.label || tr('git.pointBefore', 'Before rollback'), agent: 'Kermach', run });
   // The last snapshot is taken from the list again: a snapshot on done (t1169) could have slipped in between calls, and it is the current state too.
   const last = (await points.list(dir, run))[0];
   const root = path.resolve(dir);
