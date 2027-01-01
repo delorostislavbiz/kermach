@@ -186,6 +186,7 @@ MARK_CSS | .bnbtn.main { border-color: var(--accent); background: var(--accent);
 MARK_CSS | .bnbtn.main:hover { border-color: var(--accent-hover); background: var(--accent-hover) }
 MARK_CSS | .bnbtn[disabled] { opacity: 0.5 }
 MARK_CSS | .bnsub { background: currentColor }
+MARK_CSS | @media (forced-colors: active) | .bnsub { forced-color-adjust: none; background: CanvasText }
 MARK_CSS | .bnitem:hover { background: var(--hover) }
 MARK_CSS | .bnitem .n { background: #21b568; color: #fff }
 MARK_CSS | .bnitem .el { color: var(--muted) }
@@ -278,6 +279,7 @@ filesSetup | textContent | $(FRAME) .fs input[type=checkbox]:checked::before { b
 filesSetup | textContent | $(FRAME) .fs input[type=checkbox]:focus-visible { outline: var(--accent) }
 filesSetup | textContent | $(FRAME) .frow:hover,$(FRAME) .frow.ctx { background: var(--selected) }
 filesSetup | textContent | $(FRAME) .ftree .frow[data-dir="1"]::before { background: currentColor }
+filesSetup | textContent | @media (forced-colors: active) | $(FRAME) .ftree .frow[data-dir="1"]::before { forced-color-adjust: none; background: CanvasText }
 filesSetup | textContent | $(FRAME) .fempty { color: var(--muted) }
 filesSetup | textContent | $(FRAME) .fact { border: var(--line-strong,var(--line)); background: none; color: var(--text) }
 filesSetup | textContent | $(FRAME) .fact:hover { background: var(--selected) }
@@ -335,6 +337,7 @@ GIT_CSS | $(GIT_FRAME) .gtabs span.on { background: var(--accent); color: var(--
 GIT_CSS | $(GIT_FRAME) :is(.grow,.gcm,.gpt):hover,$(GIT_FRAME) :is(.grow,.gpt).sel { background: var(--selected) }
 GIT_CSS | $(GIT_FRAME) .grow.dir { color: inherit }
 GIT_CSS | $(GIT_FRAME) :is(.grow.dir,.gcm,.gpt)::before { background: currentColor }
+GIT_CSS | @media (forced-colors: active) | $(GIT_FRAME) :is(.grow.dir,.gcm,.gpt)::before { forced-color-adjust: none; background: CanvasText }
 GIT_CSS | $(GIT_FRAME) .gnone { color: var(--muted) }
 GIT_CSS | $(GIT_FRAME) .ghint { color: var(--muted) }
 GIT_CSS | $(GIT_FRAME) .gcm .w { color: var(--muted) }
@@ -788,6 +791,7 @@ roadmapSetup | textContent | #plugin-roadmap-panel .btn { border: 0; background:
 roadmapSetup | textContent | #plugin-roadmap-panel .btn.pri { background: var(--accent); color: var(--on-accent,#fff) }
 roadmapSetup | textContent | #plugin-roadmap-panel .btn[disabled],#plugin-roadmap-panel .btn[aria-disabled="true"] { opacity: 0.5 }
 roadmapSetup | textContent | #plugin-roadmap-panel details.psec > summary::before { background: currentColor; color: var(--muted) }
+roadmapSetup | textContent | @media (forced-colors: active) | #plugin-roadmap-panel details.psec > summary::before { forced-color-adjust: none; background: CanvasText }
 roadmapSetup | textContent | #plugin-roadmap-panel .phd .pn { color: var(--rm-info); background: color-mix(in srgb,var(--rm-info) 18%,transparent) }
 roadmapSetup | textContent | #plugin-roadmap-panel .phd .pt { color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel .phd .pnote { color: var(--muted) }

@@ -290,6 +290,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #empty.first .bbt
 /* Ошибка — плашкой над списком (образец Notice): восьмиугольник ошибки, рамка её цвета, крестик «Закрыть». Текст #error — само сообщение. */
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #error { align-items: center; gap: 10px; margin: 8px 16px 0; padding: 8px 6px 8px 14px; border: 1.5px solid var(--danger); border-radius: var(--corner, 6px); color: var(--text); font-size: 0.8125rem; line-height: 1.25rem; white-space: pre-line; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #error::before { content: ''; flex: none; width: 1rem; height: 1rem; background: var(--danger); mask: var(--k-stopped) center / contain no-repeat; }
+@media (forced-colors: active) { html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #error::before { forced-color-adjust: none; background: CanvasText; } }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #error #errorX { display: flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: auto; padding: 0; border: 0; border-radius: var(--corner, 4px); background: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) body.projwin #error #errorX:hover { background: var(--selected); }
 /* Значок обычного терминала (.agi.term) — не вкладка: правило вкладки окна проекта (ui-kermach-project.css, .term высотой 42) здесь не действует,
