@@ -827,7 +827,7 @@ function historySetup(host) {
     const m = document.createElement('div');
     m.innerHTML = `<div class="shade"></div><div class="modal" role="dialog"><div class="q">${esc(I18n.t('history.snoozeAsk', 'Snooze “{title}” until:', { title: it.title || it.id }))}</div>`
       + `<div class="w">${esc(I18n.t('history.snoozeWarn', 'Until this date the conversation is not shown in “Waiting for you”. A new message in it brings it back earlier.'))}</div>`
-      + `<input type="date" min="${tomorrow()}" value="${tomorrow()}"><div class="why" hidden></div>`
+      + `<input class="k-box" type="date" min="${tomorrow()}" value="${tomorrow()}"><div class="why" hidden></div>`
       + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.cancel', 'Cancel'))}</button><button class="btn pri" data-do="yes">${esc(I18n.t('history.snoozeOk', 'Snooze'))}</button></div></div>`;
     panel.appendChild(m);
     modalEl = m;
