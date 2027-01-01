@@ -134,13 +134,14 @@ const contrast = async () => {
   const css = ['ui.css', 'ui-kermach.css', 'ui-kermach-project.css'].map(
     (f) => `<link rel="stylesheet" href="${require('url').pathToFileURL(path.join(ROOT, 'renderer', f))}">`,
   );
-  const cell = (id, html) => `<div class="cell" id="${id}">${html}</div>`;
+  // A dialog is not inside the parts of a panel: its rules are its own.
+  const cell = (id, html, cls = 'k-parts') => `<div class="cell ${cls}" id="${id}">${html}</div>`;
   fs.writeFileSync(
     file,
     `<!doctype html><html data-ui="termius" data-mode="dark"><meta charset="utf-8">${css.join('')}
-    <style>body { margin: 0 } .cell { position: absolute; left: 0; width: 200px; height: 40px; overflow: hidden }
-    #rtabs { top: 400px !important; left: 0 !important; right: auto !important; width: 200px }</style>
-    <body class="k-parts">${[
+    <style>body { margin: 0 } .cell { all: unset; position: absolute; left: 0; width: 200px; height: 40px; overflow: hidden }
+    #rtabs { top: 560px !important; left: 0 !important; right: auto !important; width: 200px }</style>
+    <body>${[
       cell('sign', '<i class="k-sign" data-k="warn"></i>'),
       cell('button', '<button class="btn" style="border:0"><i class="k-sign" data-k="x"></i></button>'),
       cell('off', '<input type="checkbox">'),
@@ -150,10 +151,14 @@ const contrast = async () => {
       cell('chosen', '<div class="k-tabs"><button class="on">a</button></div>'),
       cell('row', '<div style="height:30px">a</div>'),
       cell('open', '<div class="sel" style="height:30px">a</div>'),
+      cell('swOff', '<input type="checkbox" class="k-switch">'),
+      cell('swOn', '<input type="checkbox" class="k-switch" checked>'),
+      cell('seg', '<div class="seg"><button>a</button></div>', 'dlg'),
+      cell('segOn', '<div class="seg"><button class="on">a</button></div>', 'dlg'),
     ].join('')}<div id="rtabs"><div class="on" id="side">a</div></div>
     <script>document.querySelectorAll('.cell').forEach((c, i) => { c.style.top = i * 40 + 'px'; });</script></body></html>`,
   );
-  const w = new BrowserWindow({ show: false, width: 240, height: 480, webPreferences: { offscreen: true } });
+  const w = new BrowserWindow({ show: false, width: 240, height: 640, webPreferences: { offscreen: true } });
   await w.loadFile(file);
   const cdp = w.webContents.debugger;
   cdp.attach('1.3');
@@ -173,8 +178,8 @@ const contrast = async () => {
     return n;
   };
   const n = {};
-  for (const id of ['sign', 'button', 'off', 'ticked', 'list', 'tab', 'chosen', 'row', 'open', 'side'])
-    n[id] = await drawn(id);
+  const parts = ['sign', 'button', 'off', 'ticked', 'list', 'tab', 'chosen', 'row', 'open'];
+  for (const id of [...parts, 'side', 'swOff', 'swOn', 'seg', 'segOn']) n[id] = await drawn(id);
   const said = JSON.stringify(n);
   check('contrast: a sign is drawn, also in a button', n.sign > 20 && n.button > 20, said);
   // The tick adds 25 pixels, and 10 on a computer that draws without a video card (no soft edges there); without the rule, 0.
@@ -182,6 +187,8 @@ const contrast = async () => {
   check('contrast: a list has its arrow', n.list > 5, said);
   check('contrast: the chosen tab is marked', n.chosen > n.tab + 50, said);
   check('contrast: the open row is marked', n.open > n.row + 50, said);
+  check('contrast: a switch is drawn, on and off not the same', n.swOff > 50 && n.swOn > n.swOff + 50, said);
+  check('contrast: what is chosen in a dialog is marked', n.segOn > n.seg + 50, said);
   check('contrast: the chosen tab of the right panel is marked', n.side > 60, said);
   lines.push(`     drawn: ${said}`);
   w.destroy();
