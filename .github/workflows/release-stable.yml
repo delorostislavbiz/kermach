@@ -21,6 +21,9 @@ on:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'scripts/verify-layout.cjs'
+      # The check of the installed app: a change of it must show on main, not first on the tag.
+      - 'test/smoke/installed-pages.cjs'
+      - 'test/trusted.cjs'
 
 permissions:
   contents: read
