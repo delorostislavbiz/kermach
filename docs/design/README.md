@@ -7,8 +7,9 @@
 - **Each board is drawn once.** Change the first one of a row: Light and Dark follow it.
 - **A change of the look is drawn there first.** Both owners say yes, then it is built. If the finished window comes out different, the drawing is
   mended in the same release.
-- **Pages with "draft" in the name are not accepted yet.** Now they are the parts of 1.6.0: Roadmap with importance, documents and the goal; the
-  Projects window; all sections of Settings.
+- **A page or a board with "draft" in its name is not accepted yet.** Now that is only "Sizes (draft)" on the first page.
+- **The pages with "(1.6.0)" are accepted** by both owners on 01.01.2027 and are not built yet: Roadmap with importance, documents and the goal;
+  the Projects window; all sections of Settings.
 - **Only one person edits the file at a time,** because git cannot merge it.
 - **What to build from:** the README of the version (now [`1.5.2/README.md`](1.5.2/README.md)) and the variables of the program. A size that is
   missing there is read from the drawing with [`board.mjs`](board.mjs), see below; OpenPencil need not be open.
