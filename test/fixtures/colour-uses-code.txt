@@ -757,6 +757,7 @@ roadmapSetup | textContent | #plugin-roadmap-panel .cbar .crumb { color: var(--m
 roadmapSetup | textContent | #plugin-roadmap-panel .cbar .saved { color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel .cbar .plang { color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel details.psec > summary::before { background: var(--muted) }
+roadmapSetup | textContent | @media (forced-colors: active) | #plugin-roadmap-panel .rphase .crit.on:not(:focus-visible) { outline: none }
 roadmapSetup | textContent | @media (forced-colors: active) | #plugin-roadmap-panel details.psec > summary::before,#plugin-roadmap-panel .bgr .bs:is(.ask,.stuck)::before { forced-color-adjust: none; background: CanvasText }
 roadmapSetup | textContent | #plugin-roadmap-panel .phd .pn { color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel .phd .pnote { color: var(--muted) }
