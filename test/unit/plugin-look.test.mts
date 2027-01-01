@@ -66,6 +66,13 @@ describe('the look of 1.5.2 in the windows of the plugins', () => {
     expect(notes.filter((l) => !l.includes("sign('stopped')")).map((l) => l.trim())).toEqual([]);
   });
 
+  it('no words of Roadmap are red, only the signs', () => {
+    const code = ['window.js', 'board-view.js', 'check-form.js'].map((f) => read(`plugins/roadmap/${f}`)).join('\n');
+    // Red words on the side panel are 4.26 in Dark, and a text needs 4.5. The one rule left is the sign of the button "stop".
+    const red = code.split('\n').filter((l) => /[{;\s]color: var\(--(?:rm-bad|rm-say-bad|danger)\b/.test(l));
+    expect(red.map((l) => l.trim())).toEqual(['#plugin-roadmap-panel .wave [data-k="stop"] { color: var(--rm-bad); }']);
+  });
+
   it('the shared signs are the drawings of the new pages', () => {
     const css = read('renderer/ui-kermach.css').split('\n');
     const pathsOf = (svg: string): string[] => [...svg.matchAll(/ d=["']([^"']+)["']/g)].map((m) => String(m[1]));

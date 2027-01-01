@@ -183,7 +183,7 @@ function roadmapView(kit) {
     const out = [esc(T('grp.doneOf', 'Done {done} of {all}', { done: g.done.length, all: f.cards.length }))];
     if (f.criteria && f.criteria.length) out.push(esc(T('grp.signs', 'criteria {done} of {all}', { done: f.criteria.filter((/** @type {any} */ c) => c.done).length, all: f.criteria.length })));
     const hl = got(kit.HEALTH, f.health);
-    if (hl) out.push(`<span class="h ${hl[0]}">${esc(kit.healthWord(hl))}</span>`);
+    if (hl) out.push(`<span class="h ${hl[0]}">${hl[0] === 'r' ? `${sign('stopped')} ` : ''}${esc(kit.healthWord(hl))}</span>`);
     if (phStatus(f) !== 'идёт') out.push(esc(phaseWord(phStatus(f))));
     if (nsel) out.push(`<span class="seln">${esc(T('wave.selCount', '{n} selected', { n: nsel }))}</span>`);
     return out.join(' · ');
@@ -281,7 +281,7 @@ function roadmapView(kit) {
   const messages = (b) => {
     const { ncNote } = st();
     let html = ncNote ? `<div class="ncnote${ncNote.bad ? ' bad' : ''}">${ncNote.bad ? `${sign('stopped')} ` : ''}${esc(ncNote.text)}</div>` : '';
-    if (b.errors.length) html += `<div class="box errs"><div class="cap">${esc(T('errsCap', 'Files with errors — not shown: {n}', { n: b.errors.length }))}</div>${b.errors.map((/** @type {any} */ p) => `<div class="e"><b>${esc(p.file)}</b> — ${esc(p.reason)}</div>`).join('')}</div>`;
+    if (b.errors.length) html += `<div class="box errs"><div class="cap">${sign('stopped')} ${esc(T('errsCap', 'Files with errors — not shown: {n}', { n: b.errors.length }))}</div>${b.errors.map((/** @type {any} */ p) => `<div class="e"><b>${esc(p.file)}</b> — ${esc(p.reason)}</div>`).join('')}</div>`;
     return html + kit.warnings();
   };
 
@@ -515,11 +515,11 @@ roadmapView.css = `
   #plugin-roadmap-panel .bv .grow-row .why2 { width: 10.5rem; }
   #plugin-roadmap-panel .bv .grow-row.wait .why2, #plugin-roadmap-panel .bv .grow-row .why2.bad { color: var(--rm-say-warn); }
   #plugin-roadmap-panel .bv .grow-row.work .why2:not(.bad) { color: var(--rm-say-info); }
-  #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-bad { color: var(--rm-say-bad); }
+  #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-bad { color: var(--text); }
   #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-warn { color: var(--rm-say-warn); }
   #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-quiet { color: var(--muted); }
   #plugin-roadmap-panel .bv .grow-row .ckm { flex-shrink: 0; font-size: 0.8125rem; color: var(--rm-say-warn); }
-  #plugin-roadmap-panel .bv .grow-row .ckm.ck-bad { color: var(--rm-say-bad); }
+  #plugin-roadmap-panel .bv .grow-row .ckm.ck-bad { color: var(--text); }
   /* A mark is longer than the word "question": it gives up its end before the button leaves the panel. */
   #plugin-roadmap-panel .bv .grow-row .why2.ck-bad, #plugin-roadmap-panel .bv .grow-row .why2.ck-warn { flex-shrink: 1; min-width: 0; }
   #plugin-roadmap-panel .bv .grow-row .act { min-width: 7rem; flex-shrink: 0; display: flex; justify-content: flex-end; }

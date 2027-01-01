@@ -235,7 +235,7 @@ function roadmapCheckMark(code) {
   #plugin-roadmap-panel .chk .says { color: var(--rm-say-warn); }
   #plugin-roadmap-panel .chk .says.good { color: var(--text); }
   #plugin-roadmap-panel .chk .res { font-weight: 600; }
-  #plugin-roadmap-panel .chk .res.bad { color: var(--rm-say-bad); }
+  #plugin-roadmap-panel .chk .res.bad { color: var(--text); }
   #plugin-roadmap-panel .chk .res.warn { color: var(--rm-say-warn); }
   #plugin-roadmap-panel .chk .res.quiet { color: var(--muted); }
   #plugin-roadmap-panel .chk .res.good .k-sign { color: var(--rm-ok); }
@@ -248,7 +248,6 @@ function roadmapCheckMark(code) {
   #plugin-roadmap-panel .chk .risk { font-weight: 600; }
   #plugin-roadmap-panel .chk label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.8125rem; }
   #plugin-roadmap-panel .chk .pat { width: 100%; font-family: var(--font-mono, Consolas, ui-monospace, monospace); font-size: 0.8125rem; }
-  #plugin-roadmap-panel .chk .err { color: var(--rm-bad); font-size: 0.8125rem; }
   #plugin-roadmap-panel .chk .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 `;
 

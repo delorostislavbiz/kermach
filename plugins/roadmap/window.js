@@ -178,10 +178,11 @@ function roadmapSetup(host) {
   style.id = 'plugin-roadmap-style';
   style.textContent = `
     #plugin-roadmap-panel { --rm-ok: var(--ok, #3fb37f); --rm-review: var(--review, #a78bfa); --rm-info: var(--info, #5b8def); --rm-warn: var(--warn, #e3b341); --rm-bad: var(--danger, #e5534b);
-      --rm-say-ok: var(--rm-ok); --rm-say-review: var(--rm-review); --rm-say-info: var(--rm-info); --rm-say-warn: var(--rm-warn); --rm-say-bad: var(--rm-bad); --rm-bg: var(--bg);
+      --rm-say-ok: var(--rm-ok); --rm-say-review: var(--rm-review); --rm-say-info: var(--rm-info); --rm-say-warn: var(--rm-warn); --rm-bg: var(--bg);
       flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; font-size: 0.875rem; line-height: 1.25rem; color: var(--text); container: rmp / inline-size; }
-    /* In Light the words of a state take the colour of the text, only the sign beside them keeps its own. */
-    html[data-mode="light"] #plugin-roadmap-panel { --rm-say-ok: var(--text); --rm-say-review: var(--text); --rm-say-info: var(--text); --rm-say-warn: var(--text); --rm-say-bad: var(--text); }
+    /* In Light the words of a state take the colour of the text, only the sign beside them keeps its own. Red words do so in every
+       theme: on the side panel their contrast is 4.26 in Dark, and a text needs 4.5. */
+    html[data-mode="light"] #plugin-roadmap-panel { --rm-say-ok: var(--text); --rm-say-review: var(--text); --rm-say-info: var(--text); --rm-say-warn: var(--text); }
     #right > #plugin-roadmap-panel { --rm-bg: var(--side); }
     #plugin-roadmap-panel[hidden], #plugin-roadmap-panel [hidden] { display: none !important; }
     #plugin-roadmap-panel .rh { min-height: 2.75rem; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
@@ -208,7 +209,7 @@ function roadmapSetup(host) {
     @keyframes rm-spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { #plugin-roadmap-panel .spin { animation: none; } }
     #plugin-roadmap-panel .errs { padding: 8px 12px; border-color: var(--rm-bad); }
-    #plugin-roadmap-panel .errs .cap { color: var(--rm-say-bad); padding: 0 0 4px; }
+    #plugin-roadmap-panel .errs .cap { color: var(--text); padding: 0 0 4px; }
     #plugin-roadmap-panel .errs .e { padding: 2px 0; overflow-wrap: anywhere; }
     #plugin-roadmap-panel .errs .e b { font-weight: 600; }
     #plugin-roadmap-panel .ph { min-height: 2.5rem; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 12px; white-space: nowrap; }
@@ -247,9 +248,10 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .bgr .bs.wait { color: var(--rm-say-warn); }
     #plugin-roadmap-panel .bgr .bs:is(.ask, .doneask) { color: var(--rm-say-warn); font-weight: 600; }
     #plugin-roadmap-panel .bgr .bs.askmain { color: var(--rm-say-info); }
-    #plugin-roadmap-panel .bgr .bs:is(.stuck, .error) { color: var(--rm-say-bad); }
-    #plugin-roadmap-panel .bgr .bs:is(.ask, .stuck)::before { content: ''; display: inline-block; width: 1rem; height: 1rem; margin-right: 4px; vertical-align: -0.1875rem; background: var(--rm-warn); mask: var(--k-needs) center / contain no-repeat; }
+    #plugin-roadmap-panel .bgr .bs:is(.stuck, .error) { color: var(--text); }
+    #plugin-roadmap-panel .bgr .bs:is(.ask, .stuck, .error)::before { content: ''; display: inline-block; width: 1rem; height: 1rem; margin-right: 4px; vertical-align: -0.1875rem; background: var(--rm-warn); mask: var(--k-needs) center / contain no-repeat; }
     #plugin-roadmap-panel .bgr .bs.stuck::before { background: var(--rm-bad); mask-image: var(--k-warn); }
+    #plugin-roadmap-panel .bgr .bs.error::before { background: var(--rm-bad); mask-image: var(--k-stopped); }
     #plugin-roadmap-panel .bgr .bs.stuck::after { content: var(--rm-note, " — вопроса нет"); }
     #plugin-roadmap-panel .bgr .bs.done { color: var(--rm-say-ok); }
     #plugin-roadmap-panel .bgr .bt { color: var(--muted); }
@@ -261,7 +263,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .dot.g { background: var(--rm-ok); border-color: var(--rm-ok); }
     #plugin-roadmap-panel .dot.y { background: var(--rm-warn); border-color: var(--rm-warn); }
     #plugin-roadmap-panel .dot.r { background: var(--rm-bad); border-color: var(--rm-bad); }
-    #plugin-roadmap-panel .h.g { color: var(--rm-say-ok); } #plugin-roadmap-panel .h.y { color: var(--rm-say-warn); } #plugin-roadmap-panel .h.r { color: var(--rm-say-bad); }
+    #plugin-roadmap-panel .h.g { color: var(--rm-say-ok); } #plugin-roadmap-panel .h.y { color: var(--rm-say-warn); } #plugin-roadmap-panel .h.r { color: var(--text); }
     #plugin-roadmap-panel .why { padding: 0 12px 6px 30px; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
     #plugin-roadmap-panel .bar { height: 6px; margin: 0 12px 4px; border-radius: 3px; background: var(--selected); overflow: hidden; }
     #plugin-roadmap-panel .bar i { display: block; height: 100%; background: var(--rm-ok); }
@@ -276,7 +278,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .crb, #plugin-roadmap-panel .crbar { padding: 0 8px; border: 1px solid color-mix(in srgb, var(--rm-info) 50%, transparent); border-radius: var(--corner, 8px); color: var(--rm-say-info); font-size: 0.8125rem; line-height: 1.375rem; white-space: nowrap; cursor: pointer; }
     #plugin-roadmap-panel .crb { flex-shrink: 0; }
     #plugin-roadmap-panel .crb.run { color: var(--rm-say-ok); border-color: color-mix(in srgb, var(--rm-ok) 50%, transparent); }
-    #plugin-roadmap-panel .crb.bad { color: var(--rm-say-bad); border-color: color-mix(in srgb, var(--rm-bad) 50%, transparent); max-width: 13.75rem; overflow: hidden; text-overflow: ellipsis; }
+    #plugin-roadmap-panel .crb.bad { color: var(--text); border-color: color-mix(in srgb, var(--rm-bad) 50%, transparent); max-width: 13.75rem; overflow: hidden; text-overflow: ellipsis; }
     #plugin-roadmap-panel .rh .crbar { flex-shrink: 1; min-width: 0; margin-right: 8px; overflow: hidden; text-overflow: ellipsis; }
     #plugin-roadmap-panel .crform { padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--corner, 12px); display: flex; flex-direction: column; gap: 8px; }
     #plugin-roadmap-panel .crform .row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; height: auto; padding: 0; background: none; }
@@ -284,7 +286,8 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .crform input, #plugin-roadmap-panel .rcrd input[type=text] { width: 5rem; }
     #plugin-roadmap-panel .crform .tx, #plugin-roadmap-panel .rcrd .tx { color: var(--muted); font-size: 0.8125rem; }
     #plugin-roadmap-panel .crform [data-cr="check"] { min-width: 0; overflow-wrap: anywhere; }
-    #plugin-roadmap-panel .crform .err, #plugin-roadmap-panel .rcrd .err { color: var(--rm-bad); font-size: 0.8125rem; }
+    #plugin-roadmap-panel .err { color: var(--text); font-size: 0.8125rem; }
+    #plugin-roadmap-panel .err::before { content: ''; display: inline-block; width: 1rem; height: 1rem; margin-right: 4px; vertical-align: -0.1875rem; background: var(--rm-bad); mask: var(--k-stopped) center / contain no-repeat; }
     #plugin-roadmap-panel :is(.rcard, .rprompt, .rpass, .rphase, .rinbox, .rdecs) { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 16px; display: flex; flex-direction: column; gap: 12px; }
     #plugin-roadmap-panel :is(.rcard, .rprompt, .rpass, .rphase, .rinbox, .rdecs) > * { flex-shrink: 0; }
     #plugin-roadmap-panel .rcrd { flex: 1; min-height: 0; overflow: auto; padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -332,6 +335,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .cbar .grow { flex: 1 0 0; }
     /* The buttons go to a line of their own together; when four of them do not fit there either, the last ones go on, so that "Save" is never cut. It goes with the button beside it while the two fit in one line. */
     #plugin-roadmap-panel .cbar .cbtns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; min-width: 0; margin-left: auto; }
+    #plugin-roadmap-panel .cbar .cbtns .btn { padding-inline: 12px; }
     #plugin-roadmap-panel .cbar .cbtns .two { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
     #plugin-roadmap-panel .btn { white-space: nowrap; }
     #plugin-roadmap-panel :is(.box, .cbtns, .wave) .btn { max-width: 100%; white-space: normal; }
@@ -342,7 +346,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel details.psec > summary::before { content: ''; width: 1rem; height: 1rem; background: var(--muted); mask: var(--k-right) center / contain no-repeat; align-self: center; }
     #plugin-roadmap-panel details[open].psec > summary::before { mask-image: var(--k-down); }
     @media (forced-colors: active) { #plugin-roadmap-panel .rphase .crit.on:not(:focus-visible) { outline: none; } }
-    @media (forced-colors: active) { #plugin-roadmap-panel details.psec > summary::before, #plugin-roadmap-panel .bgr .bs:is(.ask, .stuck)::before { forced-color-adjust: none; background: CanvasText; } }
+    @media (forced-colors: active) { #plugin-roadmap-panel details.psec > summary::before, #plugin-roadmap-panel .bgr .bs:is(.ask, .stuck, .error)::before, #plugin-roadmap-panel .err::before { forced-color-adjust: none; background: CanvasText; } }
     #plugin-roadmap-panel .phd .pn { min-width: 1.25rem; color: var(--muted); font-variant-numeric: tabular-nums; }
     #plugin-roadmap-panel .phd .pt { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
     #plugin-roadmap-panel .phd .pnote { margin-left: auto; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
@@ -474,7 +478,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .rdecs .dh { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
     #plugin-roadmap-panel :is(.rdecs, .rfound) .dt { flex-shrink: 0; padding: 0 8px; border-radius: var(--corner, 6px); font-size: 0.8125rem; line-height: 1.375rem; font-weight: 600;
       color: var(--rm-say-info); background: color-mix(in srgb, var(--rm-info) 16%, transparent); }
-    #plugin-roadmap-panel :is(.rdecs, .rfound) .dt.dead { color: var(--rm-say-bad); background: color-mix(in srgb, var(--rm-bad) 16%, transparent); }
+    #plugin-roadmap-panel :is(.rdecs, .rfound) .dt.dead { color: var(--text); background: color-mix(in srgb, var(--rm-bad) 16%, transparent); }
     #plugin-roadmap-panel :is(.rdecs, .rfound) .dt.pact { color: var(--rm-say-ok); background: color-mix(in srgb, var(--rm-ok) 16%, transparent); }
     /* The head of an entry is one line, as in the form of a card (t859). */
     #plugin-roadmap-panel .rdecs .dh .tt { flex: 1 1 0; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -752,7 +756,7 @@ function roadmapSetup(host) {
           : j.wait ? T('cr.held', 'credits · waits for you')
             : T('cr.passed', 'credits · passed · {cost}', { cost: money(j.cost) });
     const cls = j.status === 'идёт' ? ' run' : j.status === 'не прошло' ? ' bad' : '';
-    return `<span class="crb${cls}" data-crb="${esc(j.id)}" title="${esc(T('cr.badgeTitle', 'Task {id} of the «Credits» plugin — open in the panel', { id: j.id }))}">${esc(txt)}</span>`;
+    return `<span class="crb${cls}" data-crb="${esc(j.id)}" title="${esc(T('cr.badgeTitle', 'Task {id} of the «Credits» plugin — open in the panel', { id: j.id }))}">${cls === ' bad' ? `${sign('stopped')} ` : ''}${esc(txt)}</span>`;
   };
   const cardRow = (c, byId, pick = false) => {
     const m = c.grading ? RM_GRADING : got(RM_STATUS, c.status) || RM_STATUS['в очереди'];
