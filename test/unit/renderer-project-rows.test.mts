@@ -356,6 +356,32 @@ describe('renderer/next: the rows of the project window, played from their cases
     );
   });
 
+  it('P9: a panel that stands in a tab of the middle is not what the button "Panel" opens (divergence: D-117)', async () => {
+    await panel(ProjectRowCases.P9)((p) =>
+      Effect.gen(function* () {
+        const { dom, on, act, rtab, press } = p;
+        // Roadmap in the whole window, the right panel closed: its row would only show that tab.
+        dom.toTab('plugin-roadmap');
+        yield* press(byId('rightShow'));
+        expect(dom.open()).toEqual(['plugin-files-panel']);
+        expect(on()).toEqual(['plugin-files']);
+        // The last panel is opened again, and not the first one.
+        yield* press(rtab('plugin-git'));
+        yield* press(act('close'));
+        expect(dom.open()).toEqual([]);
+        yield* press(byId('rightShow'));
+        expect(dom.open()).toEqual(['plugin-git-panel']);
+        // With each of them in a tab there is nothing to open here: the button shows the tab of the last one.
+        yield* press(act('close'));
+        for (const op of ['plugin-files', 'plugin-history', 'plugin-git']) dom.toTab(op);
+        dom.pressed.length = 0;
+        yield* press(byId('rightShow'));
+        expect(dom.pressed).toEqual(['plugin-git']);
+        expect(dom.open()).toEqual([]);
+      }),
+    );
+  });
+
   it('N7: "..." has the other rows of the plugins, and an item presses its row', async () => {
     await panel(ProjectRowCases.N7)((p) =>
       Effect.gen(function* () {

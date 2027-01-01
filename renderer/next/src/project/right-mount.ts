@@ -65,6 +65,16 @@ export const RightPanel = Mount.makeStream(
           const pn = $(`${op}-panel`);
           if (!pn || pn.hidden || !pn.parentElement || pn.parentElement.id !== 'right') clickRow(op);
         };
+        /**
+         * The panel of the button "Panel": the last one, else the first. Roadmap and History may stand in a tab of the middle:
+         * their row shows that tab then and opens nothing here, so such a panel is taken only when there is no other.
+         */
+        const panelHere = (): string => {
+          const there = PANEL_ROWS.filter((op) => $(op));
+          const here = there.filter((op) => ($(`${op}-panel`)?.parentElement?.id ?? 'right') === 'right');
+          const from: readonly string[] = here.length ? here : there;
+          return from.includes(lastOp) ? lastOp : (from[0] ?? PANEL_ROWS[0]);
+        };
         const closePanels = () => {
           doc.documentElement.classList.remove('rwide');
           for (const pn of openPanels()) clickRow(pn.id.slice(0, -6));
@@ -302,8 +312,7 @@ export const RightPanel = Mount.makeStream(
                 else if (what === 'close') closePanels();
                 else if (what === 'row') clickRow(id);
                 else if (what === 'badge') (doc.querySelector('#plugin-history .wn') as El | null)?.click();
-                else if (what === 'last')
-                  showPanel($(lastOp) ? lastOp : (PANEL_ROWS.find((op) => $(op)) ?? PANEL_ROWS[0]));
+                else if (what === 'last') showPanel(panelHere());
               }
               readSize();
               placeSoon();
