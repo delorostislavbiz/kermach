@@ -748,7 +748,7 @@ roadmapSetup | textContent | #plugin-roadmap-panel .crit.on .tick { border-color
 roadmapSetup | textContent | #plugin-roadmap-panel .empty { color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel .empty .ic { border: var(--line-strong); color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel .empty .cnote { color: var(--text) }
-roadmapSetup | textContent | #plugin-roadmap-panel :is(.empty .cnote,.ncnote).bad { color: var(--rm-bad) }
+roadmapSetup | textContent | #plugin-roadmap-panel :is(.empty .cnote,.ncnote).bad { color: var(--text) }
 roadmapSetup | textContent | #plugin-roadmap-panel .ncnote { color: var(--text) }
 roadmapSetup | textContent | #plugin-roadmap-panel .ctop { background: var(--rm-bg) }
 roadmapSetup | textContent | #plugin-roadmap-panel .cbar .back { color: var(--muted) }
@@ -765,7 +765,7 @@ roadmapSetup | textContent | #plugin-roadmap-panel .psec pre { background: var(-
 roadmapSetup | textContent | #plugin-roadmap-panel .pinfo { color: var(--muted) }
 roadmapSetup | textContent | #plugin-roadmap-panel .note.warn { color: var(--rm-say-warn); border-color: color-mix(in srgb,var(--rm-warn) 55%,transparent); background: color-mix(in srgb,var(--rm-warn) 10%,var(--rm-bg)) }
 roadmapSetup | textContent | #plugin-roadmap-panel .note.info { color: var(--rm-say-info); border-color: color-mix(in srgb,var(--rm-info) 50%,transparent); background: color-mix(in srgb,var(--rm-info) 9%,var(--rm-bg)) }
-roadmapSetup | textContent | #plugin-roadmap-panel .note.bad { color: var(--rm-say-bad); border-color: color-mix(in srgb,var(--rm-bad) 55%,transparent); background: color-mix(in srgb,var(--rm-bad) 9%,var(--rm-bg)) }
+roadmapSetup | textContent | #plugin-roadmap-panel .note.bad { color: var(--text); border-color: color-mix(in srgb,var(--rm-bad) 55%,transparent); background: color-mix(in srgb,var(--rm-bad) 9%,var(--rm-bg)) }
 roadmapSetup | textContent | #plugin-roadmap-panel .cbox { border: 0 }
 roadmapSetup | textContent | #plugin-roadmap-panel .cbox ~ .cbox { border-top: var(--line-strong) }
 roadmapSetup | textContent | #plugin-roadmap-panel .chead .num { color: var(--muted) }
