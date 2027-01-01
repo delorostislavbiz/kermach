@@ -155,7 +155,8 @@ const GIT_CSS = `
   .gitdiff .gap { color: var(--muted); padding: 4px 16px; font: 0.8125rem/1.25rem var(--font-ui); cursor: default; }
   .gitdiff .gap:hover { background: var(--hover); color: var(--text); }
   .gitdiff .note { margin: 12px 16px; padding: 12px; border: 1px solid var(--line); border-radius: var(--corner, 8px); color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font: 0.8125rem/1.25rem var(--font-ui); }
-  .gitmulti { overflow: auto; }
+  /* The page scrolls as a whole: the sheet of the window hides what is longer than a page (.pane.page). */
+  html[data-ui] .pane.page.gitmulti { overflow: auto; }
   .gitmulti .mh { padding: 12px 16px; border-bottom: 1px solid var(--line); }
   .gitmulti .mtop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .gitmulti .mtop b { font-size: 1rem; font-weight: 600; }
