@@ -205,7 +205,11 @@ html[data-mode="light"] .k-parts .btn.wait { color: var(--text); }
   :is(button, .btn, .k-ib) > .k-sign { background: ButtonText; }
   .k-parts input[type="checkbox"]:not(.k-switch):checked::before { forced-color-adjust: none; background: CanvasText; }
   .k-parts select { appearance: auto; }
-  .k-parts :is(.on, .sel):not(:focus-visible), #rtabs > div.on { outline: 2px solid Highlight; outline-offset: -2px; }
+  :is(.k-parts, .dlg, .k-seg, .projwin) :is(.on, .sel):not(:focus-visible), #rtabs > div.on { outline: 2px solid Highlight; outline-offset: -2px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]) { forced-color-adjust: none; background: ButtonFace; box-shadow: inset 0 0 0 1px ButtonText; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"])::before { background: ButtonText; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):checked { background: Highlight; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):checked::before { background: HighlightText; }
 }
 
 /* --- Анимации (t654, ключевые кадры прототипа) ---
