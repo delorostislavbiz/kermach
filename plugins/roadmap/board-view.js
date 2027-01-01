@@ -280,7 +280,7 @@ function roadmapView(kit) {
   /** What the person must read before the board. @param {any} b */
   const messages = (b) => {
     const { ncNote } = st();
-    let html = ncNote ? `<div class="ncnote${ncNote.bad ? ' bad' : ''}">${esc(ncNote.text)}</div>` : '';
+    let html = ncNote ? `<div class="ncnote${ncNote.bad ? ' bad' : ''}">${ncNote.bad ? `${sign('stopped')} ` : ''}${esc(ncNote.text)}</div>` : '';
     if (b.errors.length) html += `<div class="box errs"><div class="cap">${esc(T('errsCap', 'Files with errors — not shown: {n}', { n: b.errors.length }))}</div>${b.errors.map((/** @type {any} */ p) => `<div class="e"><b>${esc(p.file)}</b> — ${esc(p.reason)}</div>`).join('')}</div>`;
     return html + kit.warnings();
   };

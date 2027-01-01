@@ -317,7 +317,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .empty .ebtns { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
     #plugin-roadmap-panel .empty .btn { white-space: normal; }
     #plugin-roadmap-panel .empty .cnote { color: var(--text); }
-    #plugin-roadmap-panel :is(.empty .cnote, .ncnote).bad { color: var(--rm-bad); }
+    #plugin-roadmap-panel :is(.empty .cnote, .ncnote).bad { color: var(--text); }
     #plugin-roadmap-panel .ncnote { padding: 8px 12px; color: var(--text); }
     #plugin-roadmap-panel .ctop { position: sticky; top: 0; z-index: 1; background: var(--rm-bg); padding: 10px 0 4px; display: flex; flex-direction: column; gap: 8px; }
     #plugin-roadmap-panel .ctop .notes { display: flex; flex-direction: column; gap: 8px; }
@@ -351,7 +351,8 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .note { border-radius: var(--corner, 8px); padding: 10px 12px; overflow-wrap: anywhere; border: 1px solid; font-size: 0.8125rem; }
     #plugin-roadmap-panel .note.warn { color: var(--rm-say-warn); border-color: color-mix(in srgb, var(--rm-warn) 55%, transparent); background: color-mix(in srgb, var(--rm-warn) 10%, var(--rm-bg)); }
     #plugin-roadmap-panel .note.info { color: var(--rm-say-info); border-color: color-mix(in srgb, var(--rm-info) 50%, transparent); background: color-mix(in srgb, var(--rm-info) 9%, var(--rm-bg)); }
-    #plugin-roadmap-panel .note.bad { color: var(--rm-say-bad); border-color: color-mix(in srgb, var(--rm-bad) 55%, transparent); background: color-mix(in srgb, var(--rm-bad) 9%, var(--rm-bg)); }
+    /* Red words on the red ground have a contrast under 4.5 in the dark themes, so only the sign of such a note is red. */
+    #plugin-roadmap-panel .note.bad { color: var(--text); border-color: color-mix(in srgb, var(--rm-bad) 55%, transparent); background: color-mix(in srgb, var(--rm-bad) 9%, var(--rm-bg)); }
     #plugin-roadmap-panel .note .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
     /* An open card and a phase have no frames of their own: a line parts their blocks. */
     #plugin-roadmap-panel .cbox { padding: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; gap: 14px; }
@@ -1111,7 +1112,7 @@ function roadmapSetup(host) {
         + `<button type="button" class="btn" data-do="pickPlan"${off}>${esc(T('pickPlan', 'Choose file…'))}</button></div>`
         + `<div>${esc(T('emptyHint1', 'Compose — the agent writes a plan from scratch. Use existing — it finds a ready plan in the project itself. Choose file — it takes the plan from the file you point to.'))}<br>`
         + `${esc(T('emptyHint2', 'A Claude tab will open. The passport, phases and cards will appear here, and you can edit them before the start.'))}</div>`
-        + `${n ? `<div class="cnote${n.bad ? ' bad' : ''}">${esc(n.text)}</div>` : ''}</div>`;
+        + `${n ? `<div class="cnote${n.bad ? ' bad' : ''}">${n.bad ? `${sign('stopped')} ` : ''}${esc(n.text)}</div>` : ''}</div>`;
       return;
     }
     // The board appeared: the line under the button has served: if the empty screen returns (the folder was deleted), there is no old line.
@@ -1405,9 +1406,9 @@ function roadmapSetup(host) {
     const n = cur.notes;
     let html = '';
     const acts = (/** @type {[string, string][]} */ list) => `<div class="acts">${list.map(([a, t]) => `<button type="button" class="btn" data-note="${a}">${esc(t)}</button>`).join('')}</div>`;
-    if (n.gone) html += `<div class="note bad">${esc(n.gone)}</div>`;
-    if (n.err) html += `<div class="note bad" data-n="err">${esc(n.err)}</div>`;
-    if (n.run) html += `<div class="note ${n.run.bad ? 'bad' : 'warn'}" data-n="run">${esc(n.run.text)}</div>`;
+    if (n.gone) html += `<div class="note bad">${sign('stopped')} ${esc(n.gone)}</div>`;
+    if (n.err) html += `<div class="note bad" data-n="err">${sign('stopped')} ${esc(n.err)}</div>`;
+    if (n.run) html += `<div class="note ${n.run.bad ? 'bad' : 'warn'}" data-n="run">${n.run.bad ? `${sign('stopped')} ` : ''}${esc(n.run.text)}</div>`;
     if (n.clash.length) {
       html += `<div class="note warn" data-n="clash">${sign('warn')} ${esc(T('clash', 'The card file changed outside. You edited {fields}, and the file now has something else — shown under the field.', { fields: quote(n.clash) }))}`
         + `${n.upd.length ? ` ${esc(T('updAlso', 'Untouched fields were updated: {fields}.', { fields: quote(n.upd) }))}` : ''}`
@@ -1685,7 +1686,7 @@ function roadmapSetup(host) {
       + `${last && last.passport ? `<button type="button" class="btn" data-pact="passport" title="${esc(T('promptPassTitle', 'Project passport is part 2 of the prompt. Edits there reach the prompt after “Save”'))}">${esc(T('promptPass', 'Open passport'))}</button>` : ''}`
       + `<button type="button" class="btn pri" data-pact="copy"${!r || r.error ? ' disabled' : ''}>${esc(T('copy', 'Copy'))}</button></span></div><div class="notes">`;
     if (!r) html += `<div class="note info">${esc(T('promptLoading', 'Building the prompt…'))}</div>`;
-    else if (r.error) html += `<div class="note bad">${esc(T('promptFail', 'Prompt not built: {why}', { why: r.error }))}</div>`;
+    else if (r.error) html += `<div class="note bad">${sign('stopped')} ${esc(T('promptFail', 'Prompt not built: {why}', { why: r.error }))}</div>`;
     else {
       if (unsaved.length) html += `<div class="note warn">${esc(T('promptUnsaved', 'Not saved: {fields}. The prompt is built from the card file, these edits are not in it.', { fields: quote(unsaved) }))}</div>`;
       for (const w of r.warnings || []) html += `<div class="note warn">${esc(w)}</div>`;
@@ -1888,9 +1889,9 @@ function roadmapSetup(host) {
       html += `<div class="note warn" data-n="lang">${esc(T('pl.ask', 'Change the board language to «{lang}»? The program will rewrite statuses and field labels in all board files. The previous files go to a backup folder next to the board folder.', { lang: langName(L.want) }))}`
         + acts([['langOk', L.busy ? T('pl.busy', 'Rewriting…') : T('pl.ok', 'Change language')], ['langNo', T('pl.no', 'Keep')]]) + '</div>';
     }
-    if (L.note) html += `<div class="note ${L.note.kind}" data-n="langNote">${esc(L.note.text)}${acts([['langGot', T('gotIt', 'Got it')]])}</div>`;
-    if (n.gone) html += `<div class="note bad">${esc(n.gone)}</div>`;
-    if (n.err) html += `<div class="note bad" data-n="err">${esc(n.err)}</div>`;
+    if (L.note) html += `<div class="note ${L.note.kind}" data-n="langNote">${L.note.kind === 'bad' ? `${sign('stopped')} ` : ''}${esc(L.note.text)}${acts([['langGot', T('gotIt', 'Got it')]])}</div>`;
+    if (n.gone) html += `<div class="note bad">${sign('stopped')} ${esc(n.gone)}</div>`;
+    if (n.err) html += `<div class="note bad" data-n="err">${sign('stopped')} ${esc(n.err)}</div>`;
     if (n.clash.length) {
       html += `<div class="note warn" data-n="clash">${sign('warn')} ${esc(T('pe.clash', 'The passport file changed outside. You edited {fields}, and the file now says something else — it is shown under the section.', { fields: pquote(n.clash) }))}`
         + `${n.upd.length ? ` ${esc(T('pe.updAlso', 'Untouched sections updated: {fields}.', { fields: pquote(n.upd) }))}` : ''}`
@@ -2102,7 +2103,7 @@ function roadmapSetup(host) {
   };
   /** What came of the click: the text for the main session or an error. @param {any} f @param {any} a */
   const accText = (f, a) => {
-    if (a.err) return `<div class="note bad">${esc(a.err)}</div>`;
+    if (a.err) return `<div class="note bad">${sign('stopped')} ${esc(a.err)}</div>`;
     return !a.text ? '' : `<div class="tx">${esc(T('fz.accHow', 'Give the main session the command kermach roadmap accept {id} or this text; the status “done” is set after acceptance.', { id: f.id }))}</div><pre class="acctx" style="white-space:pre-wrap;user-select:text;max-height:24em;overflow:auto">${esc(a.text)}</pre>`;
   };
   /** @param {boolean} [without] the person accepts without the check of the whole project */
@@ -2131,8 +2132,8 @@ function roadmapSetup(host) {
         + `<span class="pill fst${st === 'готова' ? ' ok' : ''}">${st === 'идёт' ? sign('working') : st === 'готова' ? sign('ready') : ''}${esc(phaseWord(st))}</span>`;
     }
     html += '</div><div class="notes">';
-    if (n.gone) html += `<div class="note bad">${esc(n.gone)}</div>`;
-    if (n.err) html += `<div class="note bad" data-n="err">${esc(n.err)}</div>`;
+    if (n.gone) html += `<div class="note bad">${sign('stopped')} ${esc(n.gone)}</div>`;
+    if (n.err) html += `<div class="note bad" data-n="err">${sign('stopped')} ${esc(n.err)}</div>`;
     if (n.clash) html += `<div class="note warn" data-n="clash">${sign('warn')} ${esc(T('fz.clash', 'The phase criteria changed outside while you were checking. Shown as in the file; your check was not written — click again.'))}${ok}</div>`;
     else if (n.upd) html += `<div class="note info" data-n="upd">${esc(T('fz.upd', 'The phase file changed outside: shown as in the file.'))}${ok}</div>`;
     html += '</div></div>';
@@ -2269,7 +2270,7 @@ function roadmapSetup(host) {
     const ok = `<div class="acts"><button type="button" class="btn" data-inote="ok">${esc(T('gotIt', 'Got it'))}</button></div>`;
     let html = `<div class="ctop"><div class="cbar"><span class="back" data-iact="back">${backTo(T('back', 'roadmap'))}</span><span class="ttl">${esc(T('inbox', 'Inbox'))}</span>`
       + `<span class="crumb">${esc(I18n.n('roadmap.ib.count', list.length, ['{n} card without a phase', '{n} cards without a phase', '{n} cards without a phase']))}</span></div><div class="notes">`;
-    if (st.err) html += `<div class="note bad" data-n="err">${esc(st.err)}</div>`;
+    if (st.err) html += `<div class="note bad" data-n="err">${sign('stopped')} ${esc(st.err)}</div>`;
     if (st.clash) html += `<div class="note warn" data-n="clash">${sign('warn')} ${esc(st.clash)}${ok}</div>`;
     html += '</div></div>';
     if (!list.length) html += `<div class="none">${esc(T('ib.empty', 'No cards without a phase. A card created without a phase will appear here.'))}</div>`;
@@ -2407,7 +2408,7 @@ function roadmapSetup(host) {
     const open = humanOpen().length;
     let html = `<div class="ctop"><div class="cbar"><span class="back" data-hact="back">${backTo(T('back', 'roadmap'))}</span><span class="ttl">${esc(T('hm.title', 'For a human to check'))}</span>`
       + `<span class="crumb">${esc(T('hm.open', 'open: {n}', { n: open }))}</span></div><div class="notes">`;
-    if (st.err) html += `<div class="note bad" data-n="err">${esc(st.err)}</div>`;
+    if (st.err) html += `<div class="note bad" data-n="err">${sign('stopped')} ${esc(st.err)}</div>`;
     html += '</div></div>';
     if (!open) html += `<div class="none">${esc(T('hm.empty', 'Nothing open. A “Not checked by a human” line from a phase file will appear here.'))}</div>`;
     for (const f of list) {
@@ -2533,7 +2534,7 @@ function roadmapSetup(host) {
     const off = st.busy ? ' disabled' : '';
     let html = `<div class="ctop"><div class="cbar"><span class="back" data-nact="back">${backTo(T('back', 'roadmap'))}</span><span class="ttl">${esc(T('nt.title', 'Notes'))}</span>`
       + `<span class="crumb">${esc(T('nt.count', 'new: {n}, total: {all}', { n: fresh.length, all: all.length }))}</span></div><div class="notes">`;
-    if (st.err) html += `<div class="note bad" data-n="err">${esc(st.err)}</div>`;
+    if (st.err) html += `<div class="note bad" data-n="err">${sign('stopped')} ${esc(st.err)}</div>`;
     html += '</div></div>';
     html += `<div class="nth"><div class="seg k-tabs">${NT_TYPES.map(([v, k, en]) => `<button type="button" data-ntype="${esc(v)}" class="${v === st.type ? 'on' : ''}">${esc(T(k, en))}</button>`).join('')}</div>`
       + (st.sel.size ? `<button type="button" class="btn" data-ntakesel="1"${off} title="${esc(T('nt.takeSelTitle', 'Create one card from the ticked notes'))}">${esc(T('nt.takeSel', 'one card from ticked: {n}', { n: st.sel.size }))}</button>` : '')

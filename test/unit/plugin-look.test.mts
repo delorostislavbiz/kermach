@@ -56,6 +56,16 @@ describe('the look of 1.5.2 in the windows of the plugins', () => {
     expect(found).toEqual(LEFT);
   });
 
+  it('the words of a red note of Roadmap have the colour of the text, and the sign before them is red', () => {
+    const code = ['plugins/roadmap/window.js', 'plugins/roadmap/board-view.js'].map(read).join('\n');
+    // Red on its own ground is 4.35 in Termius Dark and 3.88 in Dark, and a text needs 4.5.
+    const rules = [...code.matchAll(/(?:\.note|\.ncnote\))\.bad \{ color: ([^;]+);/g)].map((m) => m[1]);
+    expect(rules).toEqual(['var(--text)', 'var(--text)']);
+    const notes = code.split('\n').filter((l) => /class="(?:note|cnote|ncnote)\b[^"]*(?:\bbad\b|\.kind\})/.test(l));
+    expect(notes.length).toBeGreaterThan(14);
+    expect(notes.filter((l) => !l.includes("sign('stopped')")).map((l) => l.trim())).toEqual([]);
+  });
+
   it('the shared signs are the drawings of the new pages', () => {
     const css = read('renderer/ui-kermach.css').split('\n');
     const pathsOf = (svg: string): string[] => [...svg.matchAll(/ d=["']([^"']+)["']/g)].map((m) => String(m[1]));
