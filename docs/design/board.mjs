@@ -1,0 +1,153 @@
+// Reads a board of kermach.fig without opening OpenPencil, and compares it with the real window.
+//
+//   node docs/design/board.mjs                          the boards
+//   node docs/design/board.mjs "Roadmap"                the sizes of its parts, and its pictures in the three themes
+//   node docs/design/board.mjs "Roadmap" --probe        an expression to run in the window; it answers with a string
+//   node docs/design/board.mjs "Roadmap" --compare f    what differs; f holds that string (from the same window size and the same data)
+//   node docs/design/board.mjs --css                    the colours and the sizes as CSS
+//   node docs/design/board.mjs --sample folder          the made-up project that the boards show, in a new folder
+//
+// A layer is named "Search field · .rsearch": what it is, and its selector. A line drawn by ::before is shown but not compared.
+// It needs the command line of OpenPencil. It is fetched with npx (one fixed version) or taken from OPENPENCIL (the path of openpencil.js).
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const FIG = join(HERE, 'kermach.fig');
+const OUT = /docs[\\/]design$/.test(HERE) ? join(HERE, '..', '..', '.sandbox', 'design') : join(HERE, 'pictures');
+const CLI = '@open-pencil/cli@0.19.0';
+const TEXT = 6; // a word is a little wider or narrower with another font: its free side may differ by this much
+
+/** npx as a file of Node, so that no shell is needed (on Windows `npx` is a .cmd). */
+const NPX = [['node_modules'], ['..', 'lib', 'node_modules']].map((p) => join(dirname(process.execPath), ...p, 'npm', 'bin', 'npx-cli.js')).find((p) => existsSync(p));
+/** @param {string[]} args @param {string} [input] */
+const pencil = (args, input) => {
+  const own = process.env.OPENPENCIL; const all = own ? [own, ...args] : ['--yes', CLI, ...args];
+  const how = { input, encoding: /** @type {const} */ ('utf8'), maxBuffer: 1 << 26 };
+  const r = own ? spawnSync(process.execPath, all, how) : NPX ? spawnSync(process.execPath, [NPX, ...all], how)
+    : spawnSync(['npx', ...all].map((a) => (/^[\w@./:-]+$/.test(a) ? a : `"${a}"`)).join(' '), { ...how, shell: true });
+  if (r.status !== 0) throw new Error((r.stderr || r.stdout || String(r.error)).trim());
+  return r.stdout;
+};
+/** Runs a script in the drawing. @param {string} code */
+const ask = (code) => {
+  const out = pencil(['eval', FIG, '--stdin'], code).trim();
+  return JSON.parse(JSON.parse(out.slice(out.indexOf('"'))));
+};
+
+const LIST = `const o = [];
+for (const p of figma.root.children) { await figma.setCurrentPageAsync(p); for (const b of p.children) if (b.type === 'COMPONENT') o.push([p.name, b.name, b.width, b.height]); }
+return JSON.stringify(o);`;
+
+/** @param {string} name */
+const READ = (name) => `const names = {}; const named = async (p) => { const id = p?.boundVariables?.color?.id; if (!id) return ''; return (names[id] ??= (await figma.variables.getVariableByIdAsync(id))?.name ?? ''); };
+const hex = (c) => '#' + [c.r, c.g, c.b].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+for (const p of figma.root.children) { await figma.setCurrentPageAsync(p); const b = p.children.find((x) => x.type === 'COMPONENT' && x.name === ${JSON.stringify(name)}); if (!b) continue;
+  const B = b.absoluteBoundingBox; const themes = p.children.filter((x) => x.type === 'INSTANCE' && x.name.startsWith(b.name + ' · ')).map((x) => [x.id, x.name]); const o = [];
+  const walk = async (n, up) => { if (n.visible === false) return; const r = n.absoluteBoundingBox; const at = n.name.lastIndexOf(' · '); let me = up;
+    if (at > 0 && n !== b && n.type !== 'TEXT') { const own = (n.children ?? []).find((c) => c.type === 'TEXT'); const t = own ?? null; me = o.length; const fill = (n.fills ?? []).find((f) => f.visible !== false && f.type === 'SOLID'); const line = (n.strokes ?? [])[0];
+      o.push({ up, what: n.name.slice(0, at), sel: n.name.slice(at + 3), x: r.x - B.x, y: r.y - B.y, w: r.width, h: r.height, last: Math.abs(r.y + r.height - B.y - B.height) < 2,
+        pad: n.layoutMode && n.layoutMode !== 'NONE' ? [n.paddingTop, n.paddingRight, n.paddingBottom, n.paddingLeft] : null, gap: (n.children ?? []).length > 1 && n.layoutMode && n.layoutMode !== 'NONE' ? n.itemSpacing : 0,
+        corner: typeof n.cornerRadius === 'number' ? n.cornerRadius : 0, fill: fill ? (await named(fill)) || hex(fill.color) : '', line: line ? (await named(line)) || hex(line.color) : '',
+        text: t ? { size: t.fontSize, weight: t.fontWeight, color: (await named(t.fills[0])) || hex(t.fills[0].color), value: hex(t.fills[0].color) } : null }); }
+    for (const c of n.children ?? []) await walk(c, me); };
+  await walk(b, -1); return JSON.stringify({ id: b.id, page: p.name, w: B.width, h: B.height, themes, parts: o }); }
+return JSON.stringify(null);`;
+
+const r1 = (/** @type {number} */ v) => Math.round(v * 10) / 10;
+/** @param {any} p */
+const depth = (p, all = /** @type {any[]} */ ([])) => { let d = 0; for (let u = p.up; u >= 0; u = all[u].up) d++; return d; };
+
+/** Runs in the window: finds each part inside the part that holds it and measures it. @param {[number, string][]} tree */
+const probe = (tree) => {
+  const used = new Set(); const found = []; let base = null;
+  const seen = (/** @type {Element} */ e) => { const r = e.getBoundingClientRect(); return r.width > 0.5 && getComputedStyle(e).visibility !== 'hidden'; };
+  const out = tree.map(([up, sel]) => {
+    const plain = !/[.#[]/.test(sel); const home = up >= 0 ? found[up] : null;
+    const take = (/** @type {ParentNode | null} */ root, /** @type {string} */ q) => (root ? [...root.querySelectorAll(q)].find((e) => !used.has(e) && seen(e)) : undefined);
+    // a bare tag is looked for only right inside its part; an id anywhere, because the tabs of the panel stand outside it
+    const e = sel.includes('::') ? undefined : plain ? take(home, `:scope > ${sel}`) : (take(home, sel) ?? (up < 0 || sel.startsWith('#') ? take(document, sel) : undefined));
+    found.push(e ?? null); if (!e) return plain || sel.includes('::') || (up >= 0 && !home) ? null : 0;
+    used.add(e); const r = e.getBoundingClientRect(); base ??= r; const s = getComputedStyle(e); const hint = /** @type {any} */ (e).placeholder && !(/** @type {any} */ (e).value);
+    return [r.left - base.left, r.top - base.top, r.width, r.height, parseFloat(s.borderTopLeftRadius) || 0, parseFloat(s.fontSize), Number(s.fontWeight), hint ? getComputedStyle(e, '::placeholder').color : s.color].map((v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v));
+  });
+  return JSON.stringify(out);
+};
+
+/** @param {any} board @param {any[]} real */
+const compare = (board, real) => {
+  const P = board.parts; let same = 0; let follow = 0; const shift = /** @type {[number, number, number][]} */ ([]); const said = /** @type {Map<string, number>} */ (new Map());
+  const say = (/** @type {any} */ p, /** @type {string[]} */ d) => { const s = `${p.what} (${p.sel})\n${d.map((x) => `    ${x}`).join('\n')}`; said.set(s, (said.get(s) ?? 0) + 1); };
+  const first = P.findIndex((/** @type {any} */ p, /** @type {number} */ i) => real[i]); const ox = P[first]?.x ?? 0; const oy = P[first]?.y ?? 0;
+  const off = (/** @type {number} */ v, by = 1) => Math.abs(v) > by; const dir = (/** @type {number} */ v, a = 'right', b = 'left') => `${r1(Math.abs(v))} px further ${v > 0 ? a : b}`;
+  P.forEach((/** @type {any} */ p, /** @type {number} */ i) => {
+    const m = real[i]; const up = shift[p.up] ?? [0, 0, 0]; shift[i] = up; if (m === null || m === undefined) return;
+    if (m === 0) return say(p, ['is not in the window']);
+    const [x, y, w, h, corner, size, weight, color] = m; const d = []; const t = p.text; const px = p.x - ox; const py = p.y - oy;
+    const left = x - px; const right = x + w - (px + p.w); const down = y - py; shift[i] = [left, right, down]; let moved = false;
+    // what moved together with the part that holds it is not said again
+    const mine = (/** @type {number} */ v) => off(v) && !up.slice(0, 2).some((u) => Math.abs(u - v) <= 1);
+    const loose = t || P.some((/** @type {any} */ c) => c.up === i && c.text) ? TEXT : 1;
+    if (mine(left) || mine(right)) {
+      if (off(left) && off(right)) d.push(Math.abs(left - right) <= 1 ? `stands ${dir(left)}` : `from ${r1(x)} to ${r1(x + w)}, drawn from ${r1(px)} to ${r1(px + p.w)}`);
+      else if (off(left, loose)) d.push(`its left side stands ${dir(left)}`);
+      else if (off(right, loose)) d.push(`its right side stands ${dir(right)}`);
+    } else moved = off(left) || off(right);
+    if (off(down) && Math.abs(down - up[2]) > 1) d.push(`stands ${dir(down, 'down', 'up')}`); else moved ||= off(down);
+    if (!p.last && off(h - p.h)) d.push(`${r1(h)} px high, drawn ${r1(p.h)}`);
+    if (p.corner && Math.abs(Math.min(corner, Math.min(w, h) / 2) - Math.min(p.corner, Math.min(p.w, p.h) / 2)) > 0.6) d.push(`corner ${corner} px, drawn ${p.corner}`);
+    if (t && Math.abs(size - t.size) > 0.3) d.push(`text ${size} px, drawn ${t.size}`);
+    if (t && weight !== t.weight) d.push(`weight ${weight}, drawn ${t.weight}`);
+    const c = (String(color).match(/\d+/g) ?? []).slice(0, 3).map(Number); const want = t ? [1, 3, 5].map((k) => parseInt(t.value.slice(k, k + 2), 16)) : [];
+    if (t && c.length === 3 && c.some((v, k) => Math.abs(v - want[k]) > 3)) d.push(`colour ${color}, drawn --${t.color} ${t.value} (the drawing is in Termius Dark)`);
+    if (d.length) say(p, d); else if (moved) follow++; else same++;
+  });
+  for (const [s, n] of said) console.log(n > 1 ? s.replace('\n', `, ${n} times\n`) : s);
+  const bad = [...said.values()].reduce((a, b) => a + b, 0);
+  console.log(`\n${same} parts are as drawn, ${bad} differ${follow ? `, ${follow} more only moved with them` : ''}.`);
+  return bad;
+};
+
+/** The project of the boards: two phases, seven cards, all made up. @param {string} to */
+const sample = (to) => {
+  if (existsSync(to) && readdirSync(to).length) throw new Error(`${to} is not empty`);
+  const at = join(to, '.kermach', 'roadmap'); mkdirSync(at, { recursive: true }); const day = '2026-12-30 10:00';
+  const put = (/** @type {string} */ n, /** @type {string[]} */ head, /** @type {string} */ title, /** @type {string} */ text) => writeFileSync(join(at, `${n}.md`), `---\n${head.join('\n')}\n---\n# ${title}\n\n${text}\n`);
+  put('f1', ['id: f1', 'status: идёт'], 'Кошик і знижки', 'Цель: покупець може ввести код знижки і бачить нову суму.');
+  put('f2', ['id: f2', 'status: запланирована'], 'Оплата карткою', 'Цель: замовлення можна оплатити.');
+  for (const [id, phase, status, title, after, more] of [
+    ['t1', 'f1', 'готово', 'Порахувати суму кошика', '', `closed: ${day}`], ['t2', 'f1', 'ждёт ответа', 'Поле для коду знижки', '', 'check_run: npm test'], ['t3', 'f1', 'в очереди', 'Знижка на доставку', '', ''],
+    ['t4', 'f1', 'в очереди', 'Лист покупцеві з підсумком', 't3', ''], ['t5', 'f1', 'в очереди', 'Тести для кошика', '', ''], ['t6', 'f2', 'в очереди', 'Сторінка оплати', '', ''], ['t7', 'f2', 'в очереди', 'Повернення коштів', 't6', ''],
+  ]) put(id, [`id: ${id}`, `phase: ${phase}`, `status: ${status}`, 'kind: сделать', 'agent: claude', `created: ${day}`, `depends: [${after}]`, ...(more ? [more] : [])], title, `Задача: ${title.toLowerCase()}.\n`);
+  put('passport', ['lang: uk', 'check_all: npm test'], 'Паспорт', 'Стек: Node.js'); writeFileSync(join(at, 'counter.json'), '{"next":20}');
+  writeFileSync(join(to, 'package.json'), '{ "name": "shop-backend", "version": "1.0.0", "scripts": { "test": "node --test" } }\n'); console.log(to);
+};
+
+const [name, flag, file] = process.argv.slice(2);
+if (!name) {
+  for (const [page, board, w, h] of ask(LIST)) console.log(`${page} | ${board} | ${w} by ${h}`);
+} else if (name === '--sample') {
+  if (!flag) throw new Error('--sample needs the path of a new folder'); sample(flag);
+} else if (name === '--css') {
+  console.log(JSON.parse(pencil(['tool', 'call', 'export_design_tokens', FIG, '--json'])).output);
+} else {
+  const board = ask(READ(name)); if (!board) throw new Error(`No board "${name}" in kermach.fig`);
+  if (flag === '--probe') console.log(`(${probe})(${JSON.stringify(board.parts.map((/** @type {any} */ p) => [p.up, p.sel]))})`);
+  else if (flag === '--compare') {
+    let real = JSON.parse(readFileSync(file, 'utf8')); if (typeof real === 'string') real = JSON.parse(real);
+    process.exitCode = compare(board, real) ? 1 : 0;
+  } else {
+    console.log(`${name}, ${board.w} by ${board.h} px. Of each part: from left to right, top, height; then padding, gap, corner, text, colours.\n`);
+    for (const p of board.parts) {
+      const pad = p.pad?.some(Boolean) ? `padding ${p.pad.map(r1).join(' ')}` : ''; const t = p.text;
+      console.log([`${'  '.repeat(depth(p, board.parts))}${p.what} (${p.sel}): ${r1(p.x)} to ${r1(p.x + p.w)}, top ${r1(p.y)}, height ${r1(p.h)}`, pad, p.gap ? `gap ${r1(p.gap)}` : '', p.corner ? `corner ${p.corner}` : '',
+        t ? `text ${t.size}/${t.weight} --${t.color}` : '', p.fill ? `ground ${p.fill}` : '', p.line ? `line ${p.line}` : ''].filter(Boolean).join('; '));
+    }
+    mkdirSync(OUT, { recursive: true });
+    for (const [id, n] of [[board.id, `${name} · Termius Dark`], ...board.themes]) {
+      const to = join(OUT, `${n.replace(/[^\w]+/g, '-').toLowerCase()}.png`); pencil(['export', FIG, '--node', id, '-s', '2', '-f', 'png', '-o', to]); console.log(`\n${to}`);
+    }
+  }
+}

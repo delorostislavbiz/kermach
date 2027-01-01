@@ -1,4 +1,4 @@
-// divergence: D-066
+// divergence: D-066, D-111
 // The start of neither new page asks the system for a fallback font. A sign that the fonts of the page do not have makes
 // Chromium ask Windows for another one, and that can be Cambria Math: about 255 ms for each opening on the owners' desktop.
 // Chromium itself names the font of every text (CSS.getPlatformFontsForNode); a font that the `font-family` of the
@@ -26,6 +26,9 @@ process.on('unhandledRejection', (e) => {
 electron.dialog.showErrorBox = () => {};
 
 const ROOT = path.join(__dirname, '..', '..');
+/** The fonts of the terminal as the page has them. */
+const OPTIONS = fs.readFileSync(path.join(ROOT, 'renderer', 'next', 'src', 'terminal', 'options.ts'), 'utf8');
+const TERMINAL = (/fontFamily: '([^']+)'/.exec(OPTIONS) || ['', 'none'])[1];
 process.env.KERMACH_DATA = process.env.SMOKE_DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
 const guard = require('../guard.cjs');
@@ -123,6 +126,32 @@ async function board(w, js) {
   }
 }
 
+/**
+ * The signs that Claude Code, npm and others print, in the font of the terminal (#422, D-111). The terminal draws on a canvas,
+ * and Chromium names no font there, so the same signs stand in a line of the page with the fonts of the terminal.
+ */
+const SIGNS = '⎿⏺⏵⏸✻✳✶✽✢☐☒✔✘❯※↳⧉◐◻◼⎯⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏⣾⣽⣻⢿⡿⣟⣯⣷';
+async function terminal(w, js) {
+  const line = (id, text) =>
+    js(`(async () => {
+    const e = document.createElement('div');
+    e.id = '${id}';
+    e.style.cssText = 'position: fixed; left: 0; top: 0; font: 100 17px ' + ${JSON.stringify(TERMINAL)};
+    for (const c of ${JSON.stringify(text)}) e.append(Object.assign(document.createElement('span'), { textContent: c }));
+    document.body.append(e);
+    await document.fonts.ready;
+  })()`);
+  await line('signs', SIGNS);
+  await line('colour', '✅❌⭐');
+  await sleep(100);
+  const { found } = await strangers(w);
+  const of = (text) => found.filter((f) => [...text].includes(f.text));
+  check('the terminal has the signs of the programs in its own fonts', !of(SIGNS).length, told(of(SIGNS)));
+  // They must stay coloured, and that only the emoji font of the system can do.
+  check('the emoji in colour are not among them', of('✅❌⭐').length === 3, told(of('✅❌⭐')));
+  await js(`document.getElementById('signs').remove(), document.getElementById('colour').remove()`);
+}
+
 async function page(w, name) {
   const js = (code) => w.webContents.executeJavaScript(code);
   for (let i = 0; i < 300; i++) {
@@ -140,7 +169,10 @@ async function page(w, name) {
     start.elements > 30 && !start.found.length,
     told(start.found),
   );
-  if (name === 'project') await board(w, js);
+  if (name === 'project') {
+    await board(w, js);
+    await terminal(w, js);
+  }
   // The check sees such a font at all: a sign in a text and in the `content` of a sheet.
   await js(`(() => {
     const s = document.createElement('style');

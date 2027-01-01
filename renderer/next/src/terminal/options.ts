@@ -53,7 +53,8 @@ export const contrastOf = (theme: TermTheme): number => {
 
 /** @param fontSize in px of the page (`fontPx`) */
 export const termOptions = (theme: TermTheme, fontSize: number): ITerminalOptions => ({
-  fontFamily: '"Kermach Mono"',
+  // The second one has only the signs that the first lacks, such as those of Claude Code (#422, D-111).
+  fontFamily: '"Kermach Mono", "Kermach Signs"',
   fontSize,
   fontWeight: 100,
   fontWeightBold: 900,
