@@ -177,7 +177,8 @@ const contrast = async () => {
     n[id] = await drawn(id);
   const said = JSON.stringify(n);
   check('contrast: a sign is drawn, also in a button', n.sign > 20 && n.button > 20, said);
-  check('contrast: a tick is not the same on and off', n.ticked > n.off + 10, said);
+  // The tick adds 25 pixels, and 10 on a computer that draws without a video card (no soft edges there); without the rule, 0.
+  check('contrast: a tick is not the same on and off', n.ticked >= n.off + 8, said);
   check('contrast: a list has its arrow', n.list > 5, said);
   check('contrast: the chosen tab is marked', n.chosen > n.tab + 50, said);
   check('contrast: the open row is marked', n.open > n.row + 50, said);
