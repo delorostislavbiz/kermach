@@ -156,21 +156,21 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #bottom[data-room="4"] > #plug
 /* The hint of a part: over the line, one sentence to a line. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottomTip { position: fixed; z-index: 900; box-sizing: border-box; max-width: min(36rem, calc(100vw - 8px)); padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: var(--menu); color: var(--text); font-size: 0.8125rem; line-height: 1.25rem; white-space: pre-line; pointer-events: none; }
 /* "New tab" and the button that hides the panel: 2.5rem, corners 8 (docs/design/README.md "Sizes"). */
-html:is([data-ui="kermach"], [data-ui="termius"]) #sideTop { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; flex-shrink: 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #newTab { flex: 1; border: 0; font-family: inherit; min-width: 6.5rem; max-width: 100%; min-height: 2.5rem; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 4px 10px; border-radius: var(--corner, 8px); background: var(--accent); color: var(--on-accent, #fff); font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: default; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #sideTop { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; flex-shrink: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #newTab { flex: 1; border: 0; font-family: inherit; min-width: 6.5rem; max-width: 100%; min-height: 2rem; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 4px 10px; border-radius: var(--corner, 8px); background: var(--accent); color: var(--on-accent, #fff); font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: default; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* The arrow of a group and of "Projects": as the arrow of "Layout", it fills its box, so the box of 16 has a padding of its own. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #side .ch svg { box-sizing: border-box; display: block; width: 1rem; height: 1rem; padding: 0.208rem; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTab .ic { width: 1rem; height: 1rem; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTabTx { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #sideHide { width: 2.5rem; min-height: 2.5rem; border: 1px solid var(--muted); border-radius: var(--corner, 8px); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--text); }
-html:is([data-ui="kermach"], [data-ui="termius"]) #sideHide svg { width: 1.125rem; height: 1.125rem; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #sideHide { width: 2rem; min-height: 2rem; border: 1px solid var(--muted); border-radius: var(--corner, 8px); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--text); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #sideHide svg { width: 1rem; height: 1rem; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTab:hover, html:is([data-ui="kermach"], [data-ui="termius"]) #newTab.open { background: var(--accent-hover, var(--accent)); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideFoot { display: none !important; }
 /* The rows of the plugins are not shown here, but the header takes them from there: they keep the look of a row, over the style of their own. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideFoot > * { margin: 0 !important; height: 30px !important; gap: 10px !important; padding: 0 8px !important; border-top: 0 !important; border-radius: var(--corner, 6px);
   font-size: var(--fs-base) !important; color: var(--text) !important; background: transparent !important; }
-html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side #list { flex: 1 1 auto; padding: 0 12px 12px; }
+html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side #list { flex: 1 1 auto; padding: 0 8px 8px; }
 
 /* In a narrow line the state gives way first, then the name. */
 /* The line over the terminal: the sign, the name and the words of the open tab's row; at the right "Browser", "Layout: …", "Panel", "⋯"
