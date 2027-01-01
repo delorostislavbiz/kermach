@@ -10,6 +10,12 @@ import { createRequire } from 'node:module';
 import { I18n, T } from './ru-words.mts';
 
 const require = createRequire(import.meta.url);
+const guard = require('../guard.cjs');
+const { trustFolders } = require('../trusted.cjs');
+// Named before the first module of the program is loaded: the person's answers about the folders are read there.
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-allow-data-'));
+process.env.KERMACH_PIPE = guard.mintPipe('test');
+process.env.KERMACH_DATA = DATA;
 const PLUGINS = path.join(import.meta.dirname, '..', '..', 'plugins');
 const FORM = path.join(PLUGINS, 'roadmap', 'check-form.js');
 /** The files the commands of the tests name: a place takes only a file that is there. */
@@ -50,7 +56,10 @@ beforeAll(() => {
   fs.rmSync(data, { recursive: true, force: true });
 });
 
-afterAll(() => vi.unstubAllEnvs());
+afterAll(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(DATA, { recursive: true, force: true });
+});
 
 type Lines = Record<string, string | undefined>;
 /** The window of a project; two projects of one dir share the data folder of the program, as they do in life. */
@@ -61,6 +70,7 @@ function start(lines: Lines, o: { dir?: string; name?: string; solo?: boolean } 
   const data = path.join(dir, 'data', 'plugins-data', 'roadmap');
   fs.mkdirSync(root, { recursive: true });
   fs.mkdirSync(data, { recursive: true });
+  trustFolders(DATA, project);
   fs.writeFileSync(path.join(root, 'f1.md'), phaseFile(!!o.solo));
   // A closed card gets no checker agent: that would be a real one.
   fs.writeFileSync(path.join(root, 'passport.md'), '---\ncard_check: нет\n---\n# Passport\n');
@@ -819,6 +829,16 @@ describe('the form of the card', () => {
     for (const t of ['npm test &lt;a.js', '/work/shop', 'Команда выполнит код этого проекта'])
       expect(w.text()).toContain(t);
     expect(w.field.value).toBe('npm test {файлы}');
+  });
+
+  it('asks to delete the file of the approvals when it is damaged, but not when another program holds it', async () => {
+    const w = form();
+    const broken = { st: 'broken', line: 'npm test', folder: '/work/shop', pattern: '', what: 'list.json' };
+    await w.show(broken);
+    expect(w.text()).toContain('Удалите его');
+    await w.show({ ...broken, held: true });
+    expect(w.text()).toContain('занят другой программой');
+    expect(w.text()).not.toContain('Удалите');
   });
 
   it('sends the command it has shown and the pattern of the person', async () => {

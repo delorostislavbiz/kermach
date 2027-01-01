@@ -17,6 +17,9 @@ export const TESTID = {
    * request of S7 that does. "+ New tab" at the top of the left panel (#newTab) and the window's "×" (#close).
    */
   projectNewTab: 'project.new-tab',
+  /** The line above the terminals of a folder that is not trusted, and its button (trust-bar.ts). */
+  projectTrust: 'project.trust',
+  projectTrustAsk: 'project.trust-ask',
   projectClose: 'project.close',
   /** A row of the list on the left (#list > [data-sid]), with data-sid; its "×" ([data-close]). */
   projectRow: 'project.row',

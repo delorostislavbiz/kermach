@@ -115,6 +115,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
   const data = path.join(dir, 'data', 'plugins-data', 'roadmap');
   fs.mkdirSync(root, { recursive: true });
   fs.mkdirSync(data, { recursive: true });
+  fast.trust(project, path.join(dir, 'data'));
   fs.writeFileSync(path.join(project, 'check.cjs'), CHECK);
   fs.writeFileSync(path.join(dir, 'code'), String(o.code ?? 1));
   const passport = (line: string) =>
@@ -306,6 +307,7 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
       git('add', '-A');
       git('commit', '-qm', 'one');
       git('worktree', 'add', '-q', at);
+      fast.trust(at, path.join(dir, 'data'));
       const its = (id: string) => path.join(at, '.kermach', 'roadmap', `${id}.md`);
       /** git may have given the copy other ends of lines. */
       const itsPassport = (line: string) =>

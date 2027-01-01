@@ -36,8 +36,8 @@ function writeFileOf(mapFile, root) {
   const base = path.dirname(dir);
   if (path.basename(base) === '.kermach') {
     const top = fs.realpathSync(path.dirname(base));
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir);
     for (const d of [base, dir]) {
+      if (d === dir && !fs.existsSync(dir)) fs.mkdirSync(dir);
       const rel = path.relative(top, fs.realpathSync(d));
       if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`папка журнала ведёт за пределы проекта: ${fs.realpathSync(d)}`);
     }

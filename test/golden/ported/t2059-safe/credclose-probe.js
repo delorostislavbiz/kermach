@@ -28,6 +28,8 @@ if (process.argv[2] === 'child') {
   const PROJ = path.join(root, 'proj');
   const CALLS = path.join(root, 'calls');
   const RM = path.join(PROJ, '.kermach', 'roadmap');
+  process.env.KERMACH_DATA = path.join(root, 'data');
+  process.env.KERMACH_PIPE = `kermach-t2059-${process.pid}`;
   process.env.KERMACH_GRADER = path.join(__dirname, '..', 't1330-grader', 'fake-grader.js');
   process.env.T1330_CALLS = CALLS;
   process.env.T876_MAP_WAIT_MS = '600000';
@@ -63,6 +65,8 @@ if (process.argv[2] === 'child') {
   fs.writeFileSync(path.join(RM, `${CID}.md`), `---\nid: ${CID}\nphase: f1\nstatus: ${status0}\nkind: сделать\nagent: claude\n${extra0}created: 2026-11-17 10:00\n---\n# Карта ${CID}\nЧто сделать: МЕТКА-ДА проба t2059.\nЗачем: проба t2059.\nФайлы: \`src.txt\`.\nКак проверить: \`node check.js\` зелёный.\nЧто сделано: ${mode === 'graded' ? 'Сделано на кредитах, задание c1: итог.' : '—'}\nДоказательство: —\n`);
   git('add', '-A');
   git('commit', '-q', '-m', 'начало');
+  // Git is started only in a folder the person has answered for.
+  require(path.join(__dirname, '..', '..', '..', 'trusted.cjs')).trustFolders(process.env.KERMACH_DATA, PROJ);
 
   const key = fs.realpathSync.native(PROJ).toLowerCase();
   const tabs = new Map([['src', { sid: 'src', kind: 'claude', state: 'done', hidden: false, ownTitle: 'оркестратор' }]]);

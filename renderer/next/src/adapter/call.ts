@@ -9,7 +9,11 @@ import type { Denied } from './errors.ts';
 import { IpcError } from './errors.ts';
 import { liftAnswer, type LiftedSuccess } from './lift.ts';
 
-type Member = { readonly path: readonly string[]; readonly kind: string; readonly fields?: readonly string[] };
+type Member = {
+  readonly path: readonly string[];
+  readonly kind: string;
+  readonly fields?: readonly string[];
+};
 
 /** The first member of BRIDGE that calls each channel by invoke or send, and `plugin.call`. */
 const MEMBERS = new Map<string, Member>();
@@ -20,7 +24,11 @@ const MEMBERS = new Map<string, Member>();
       const e = v as { kind?: unknown; ch?: unknown; fields?: readonly string[] };
       if (typeof e.kind === 'string' && typeof e.ch === 'string') {
         if ((e.kind === 'invoke' || e.kind === 'send' || e.kind === 'plugin.call') && !MEMBERS.has(e.ch))
-          MEMBERS.set(e.ch, { path: [...path, k], kind: e.kind, ...(e.fields ? { fields: e.fields } : {}) });
+          MEMBERS.set(e.ch, {
+            path: [...path, k],
+            kind: e.kind,
+            ...(e.fields ? { fields: e.fields } : {}),
+          });
       } else if (e.kind === undefined) walk(v as Record<string, unknown>, [...path, k]);
     }
   };
@@ -48,6 +56,7 @@ const READ_TAGS = [
   'projects:canHistory',
   'projects:rail',
   'project:info',
+  'trust:look',
   'layout:get',
   'plugins:list',
   'settings:get',
@@ -108,8 +117,37 @@ const argsOf = (tag: string, m: Member, payload: unknown): unknown[] => {
   return [payload];
 };
 
+type Trust = NonNullable<ReturnType<KermachBridge['trust']['claim']>>;
+/**
+ * The members each bridge gives once (contract/bridge.ts `claim`), as the page has taken them; a window has one bridge. They are
+ * kept in plain variables and called by their names: a method of a Map or of a list may have been put there by a plugin, and it
+ * would get the functions.
+ */
+type Claimed = { readonly bridge: KermachBridge; readonly trust: Trust; readonly before: Claimed | null };
+let claimed: Claimed | null = null;
+const claimedOf = (bridge: KermachBridge): Trust | null => {
+  for (let c = claimed; c; c = c.before) if (c.bridge === bridge) return c.trust;
+  return null;
+};
+/** Takes them, before the plugins load: whoever asks the bridge after it gets none. */
+export const claim = (bridge: KermachBridge): void => {
+  const trust = claimedOf(bridge) ? null : bridge.trust.claim();
+  if (trust) claimed = { bridge, trust, before: claimed };
+};
+const callTrust = async (bridge: KermachBridge, tag: string, payload: unknown): Promise<unknown> => {
+  const trust = claimedOf(bridge);
+  if (!trust) throw new Error(`the bridge has no ${tag}`);
+  if (tag === 'trust:look') {
+    const asked = payload as PayloadOf<'trust:look'> | undefined;
+    return asked?.length ? trust.look(asked[0]) : trust.look();
+  }
+  const said = payload as PayloadOf<'trust:answer'>;
+  return trust.answer(said[0], said[1]);
+};
+
 /** The raw call of a channel's member: what the bridge answers, unlifted. Not for a sync read (no sendSync here). */
 export const callRaw = (bridge: KermachBridge, tag: string, payload: unknown): Promise<unknown> => {
+  if (tag === 'trust:look' || tag === 'trust:answer') return callTrust(bridge, tag, payload);
   const m = MEMBERS.get(tag);
   if (!m) return Promise.reject(new Error(`no member of the bridge invokes or sends ${tag}`));
   let fn: unknown = bridge;

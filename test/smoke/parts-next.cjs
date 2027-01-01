@@ -845,11 +845,13 @@ const more = async (p, d) => {
     check('N7: the right panel has "⋯"', false, await js("document.getElementById('right')?.outerHTML.slice(0, 200)"));
   await outside(p, t, one);
   await unsaved(p, t);
-  // A site is a page of its own. When it was the page here that gave it the focus, the focus has left it before the press is told.
+  // A site is a page of its own. When it was the page here that gave it the focus, the focus has left it before the press is told,
+  // and the page is not told every time that the site had it: so the two go round a few times.
   const site = `${t.pane(await openSite(p))} webview`;
-  for (const who of ['a press in it', 'the page']) {
-    if (who === 'the page') await js(`document.activeElement.blur(); document.querySelector('${site}').focus()`);
-    const got = await closed(who === 'the page' ? '' : site, button, 'left', 'a press outside');
+  const [PRESS, PAGE] = ['a press in it', 'the page'];
+  for (const who of [PRESS, PAGE, PRESS, PAGE, PRESS, PAGE, PRESS, PAGE]) {
+    if (who === PAGE) await js(`document.activeElement.blur(); document.querySelector('${site}').focus()`);
+    const got = await closed(who === PAGE ? '' : site, button, 'left', 'a press outside');
     seen(`N7, after work in a site, the focus from ${who}`, got);
     check(
       `N7: the menu "⋯" opened after work in a site, the focus from ${who}, gives the focus back to the site (D-099)`,

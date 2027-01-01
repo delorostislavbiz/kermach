@@ -23,6 +23,7 @@ const { notifyDir, STOP_FILE, LIVE_FILE, jobName, killJob, BATCH_CAP, batchCap, 
 const STOP_WAIT_MS = 15000;
 const notify = require('../../dist/main/notify');
 const dirAlive = require('../../dist/main/dir-alive');
+const { isUntrusted } = require('../../dist/main/find-program');
 const { execWorker } = require('../../dist/main/exec-worker');
 
 const PAGE = path.join(__dirname, 'window.html');
@@ -324,12 +325,17 @@ const POLL_MS = 2000;
  * Watches the project's automations folder by polling, not fs.watch (t535): on Windows fs.watch holds the folder and all folders above it,
  * and the project cannot be renamed while the window is open (EPERM). We look at <dir>/<id>/* and <dir>/automation-runs/<id>/<run time>/*:
  * the signature is "name mtime size"; when it changes, an event fires. Rounds do not overlap: the next one is scheduled after the previous ends.
+ * A server is asked before each round: while it is silent nothing is read, and the silence is no change.
  * @param {string} dir @param {() => void} onChange
  */
 function pollDir(dir, onChange) {
   let closed = false, sig = /** @type {string | null} */ (null), timer = /** @type {NodeJS.Timeout | null} */ (null);
   const names = async (/** @type {string} */ d) => { try { return await fs.promises.readdir(d, { withFileTypes: true }); } catch { return []; } };
   const lap = async () => {
+    if (dirAlive.isNet(dir)) {
+      await dirAlive.refresh([dir]);
+      if (await dirAlive.state(dir) === 'slow') return;
+    }
     /** @type {string[]} */
     const out = [];
     const files = async (/** @type {string} */ d) => {
@@ -654,6 +660,20 @@ function register(c) {
       else if (what === 'close') win.close();
     },
   });
+  const trustAsk = () => require('../../dist/main/trust-ask');
+  /**
+   * Before an automation is turned on or run: its folder has to be trusted (a shared one has none), and then the folder of its script, by
+   * the rule of a run (scriptRefused): where the script goes on without an answer, there is no question. A script that is not there is not asked about.
+   * @param {{ id: string, dir: string, project: string, cfg: any }} i
+   */
+  const trusted = async (i) => {
+    const runTrust = require('../../dist/main/run-trust');
+    if (i.project) await runTrust.need(i.project);
+    const file = store.scriptAt(/** @type {any} */ (i));
+    const no = file ? await runTrust.scriptRefused(i.id, path.dirname(file)) : null;
+    // Of a server that does not answer (why) the file is not looked for: that would hang the main thread.
+    if (no && (no.trust.why || fs.existsSync(file))) throw Object.assign(no, { script: true });
+  };
   /**
    * The window's own calls: commands of the core part whose sender check is fromWindow (core.own below), called by the window's preload as
    * plugin:call('automations', 'auto:list', []) and so on; the bridge hands over the IPC event. The answers, the refusal and the catch are as before.
@@ -661,8 +681,16 @@ function register(c) {
    */
   const handle = (ch, fn) => windowCmds.set(ch, async (/** @type {any} */ e, /** @type {any[]} */ ...a) => {
     if (!fromWindow(e, ch)) return { error: 'вызов не из окна автоматизаций' };
-    try { return await fn(...a); } catch (err) { log(`${ch}: ${err instanceof Error ? err.message : err}`); return { error: err instanceof Error ? err.message : String(err) }; }
+    try { return await fn(...a); } catch (err) {
+      log(`${ch}: ${err instanceof Error ? err.message : err}`);
+      const error = err instanceof Error ? err.message : String(err);
+      // A folder that is not trusted, in the form of a refused tab (main/terminals/tab-trust.ts): the window asks the person and calls again.
+      return isUntrusted(err) ? trustAsk().withQuestion(e.sender, { error, code: err.code, trust: err.trust, ...(/** @type {any} */ (err).script ? { script: true } : {}) }) : { error };
+    }
   });
+  // The answer to "Do you trust this folder?" by the number of the question (main/trust-ask.ts): no folder comes from the window.
+  windowCmds.set('auto:trust', async (/** @type {any} */ e, /** @type {unknown} */ ask, /** @type {unknown} */ yes) =>
+    (fromWindow(e, 'auto:trust') ? trustAsk().answer(e.sender, ask, yes) : { error: 'вызов не из окна автоматизаций' }));
   // The agents and codex models for the form (t1908): the installed agents, the codex models, the model from the codex settings.
   // keySet (t1909): whether the API key is set under "Settings", "API credits"; the form warns about paying by key. The key itself never goes to the window.
   // spend (t1910, item 19): the spending for the month: on the key from the "Credits" journal, the subscription runs, and the monthly limit.
@@ -686,13 +714,15 @@ function register(c) {
   // "Yes, enable" (t1911): the window sends the hash of what the person saw; store.approveScript recomputes it and refuses if the file changed in the meantime.
   // The model does not call this channel: only the automations window has it (fromWindow), and automation.json does not store the "yes".
   // net (t2034) is the network commands shown on the red screen; store finds them in the text itself and gives a network script no "yes" without them.
-  handle('auto:script-ok', (dir, hash, net) => {
+  // The "yes" is to the text and is kept first; then the folders are asked about, as they stand with this "yes": a script that goes on by scriptTrust needs no question.
+  handle('auto:script-ok', async (dir, hash, net) => {
     const i = itemOf(dir);
     if (!i) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     const seen = Array.isArray(net) ? net.map(String) : [];
     store.approveScript(c.dataDir, i, String(hash || ''), seen);
     log(`${i.id}: скрипт разрешён человеком, хэш ${String(hash).slice(0, 12)}${seen.length ? `; красное «да» на сетевые команды: ${seen.join(', ')}` : ''}`);
     changed();
+    await trusted(i);
     return { ok: true };
   });
   // Permissions with the person's "yes" (t1912, item 18): a skill gives the path, the text and the hash for the "Review and allow" screen; a command gives its exact text and which of the five kinds it is.
@@ -775,9 +805,11 @@ function register(c) {
     const cfg = pack ? batchCfgOf(f, was) : cfgOf(f);
     const task = pack && item ? item.task || '' : String(f.task || '');
     if (pack && item && f.on && !item.on) { const no = batchNoLimit(item); if (no) return { error: no }; }
+    // Before anything is written: the form stays open as it is, and nothing is changed.
+    if (f.on && !(item && item.on)) await trusted(item ? { ...item, cfg } : { id: '', dir: c.dataDir, project: String(f.project || ''), cfg });
     // An edit by the person (t1973): the hash of the approved description is updated if the files were not edited outside the window.
     if (item) store.update(item, cfg, task, i18n.t, c.dataDir);
-    else { const id = store.create(c.dataDir, { project: f.project ? String(f.project) : '', cfg, task }); item = store.find(c.dataDir, id); }
+    else { const id = store.create(c.dataDir, { project: f.project ? String(f.project) : '', cfg, task, on: !!f.on }); item = store.find(c.dataDir, id); }
     const saved = itemOf(/** @type {store.Item} */ (item).dir);
     if (!saved) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     item = saved;
@@ -786,7 +818,7 @@ function register(c) {
     if (sf && !/[\\/]/.test(sf)) {
       const sp = store.scriptPath(item, sf);
       const tpl = scriptTemplate(/** @type {Record<string, string>} */ (store.SCRIPT_EXT)[path.extname(sp).toLowerCase()] || '');
-      if (tpl && !fs.existsSync(sp)) try { fs.writeFileSync(sp, tpl); } catch (e) { log(`заготовка скрипта не записана: ${e instanceof Error ? e.message : e}`); }
+      if (tpl) try { store.createOnce(sp, tpl); } catch (e) { log(`заготовка скрипта не записана: ${e instanceof Error ? e.message : e}`); }
     }
     // An agent's edit (t1915) or one made outside the window (t1973): only "Enable" on the "was and now" screen enables it; saving the form leaves it switched off.
     // A batch that was not confirmed here (t2141) is the same: the screen with the price enables it.
@@ -843,6 +875,7 @@ function register(c) {
     const i = itemOf(dir);
     if (!i) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     { const no = batchNoLimit(i); if (no) return { error: no }; }
+    await trusted(i);
     const nid = store.approveReview(c.dataDir, i, String(hash || ''));
     log(`${i.id}: правка агента просмотрена человеком и включена, хэш ${String(hash).slice(0, 12)}`);
     // The number was taken by an own one (a project copy, t2141), so the folder moved to a new number.
@@ -872,7 +905,7 @@ function register(c) {
     const nid = store.create(c.dataDir, { project: proj, cfg, task: one ? one.task : x.task, on: false });
     const item = store.find(c.dataDir, nid);
     if (!item) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
-    if (x.script) { const sp = store.scriptPath(item, x.script.file); if (!fs.existsSync(sp)) fs.writeFileSync(sp, x.script.text); }
+    if (x.script) store.createOnce(store.scriptPath(item, x.script.file), x.script.text);
     watch();
     changed();
     return { ok: true, dir: item.dir };
@@ -881,6 +914,7 @@ function register(c) {
     const i = itemOf(dir);
     if (!i) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     if (on) { const no = batchNoLimit(i); if (no) return { error: no }; }
+    if (on) await trusted(i);
     const id = store.setOn(c.dataDir, i, !!on);
     const now = store.find(c.dataDir, id);
     // The description was removed between the lookup and the write (t1202): without this check the window would get a TypeError about null.
@@ -916,6 +950,7 @@ function register(c) {
     const i = itemOf(dir);
     if (!i || i.foreign) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     if (i.error) return { error: i.error };
+    await trusted(i);
     if (await store.runningAsync(c.dataDir, i.id)) return { error: 'прогон уже идёт' };
     runNow(i.id);
     return { ok: true };
@@ -951,7 +986,7 @@ function register(c) {
       killJob(jobName(i.id, now.stamp), (why) => {
         if (why) log(`прогон ${i.id} ${now.stamp}: задание процессов не погашено (${why})`);
         const res = path.join(out, 'итог.json');
-        try { fs.mkdirSync(out, { recursive: true }); } catch {}
+        try { store.folder(out); } catch {}
         const est = settleHold('error');
         if (!fs.existsSync(res)) try { store.writeAtomic(res, JSON.stringify({ stamp: now.stamp, start: now.start, end: new Date().toISOString(), exit: 1, status: 'error', error, costUnknown: true, ...est }, null, 2)); } catch {}
         try { fs.unlinkSync(path.join(store.runsOf(c.dataDir, i.id), 'running.json')); } catch {}
@@ -959,7 +994,7 @@ function register(c) {
       });
     };
     if (ls.state !== 'yes') { orphan(ls.state); return { ok: true }; }
-    fs.writeFileSync(path.join(out, STOP_FILE), new Date().toISOString());
+    store.writeAtomic(path.join(out, STOP_FILE), new Date().toISOString());
     log(`прогон ${i.id} ${now.stamp}: «Стоп», pid ${now.pid}`);
     setTimeout(async () => {
       const still = await store.runningAsync(c.dataDir, i.id);
@@ -973,7 +1008,7 @@ function register(c) {
         const ans = path.join(out, 'ответ.md');
         if (!fs.existsSync(ans)) try {
           let live = ''; try { live = fs.readFileSync(path.join(out, LIVE_FILE), 'utf8'); } catch {}
-          fs.writeFileSync(ans, `${live}\n\n— ${require('./lang').sayer(c.dataDir)('auto.ans.cancelled', 'stopped by you')}\n`);
+          store.writeAtomic(ans, `${live}\n\n— ${require('./lang').sayer(c.dataDir)('auto.ans.cancelled', 'stopped by you')}\n`);
         } catch (e) { log(`прогон ${i.id} ${now.stamp}: ответ.md не записан: ${e instanceof Error ? e.message : e}`); }
         const est = settleHold('interrupted');
         if (!fs.existsSync(res)) try { store.writeAtomic(res, JSON.stringify({ stamp: now.stamp, start: now.start, end: new Date().toISOString(), exit: 1, status: 'cancelled', costUnknown: true, ...est }, null, 2)); } catch {}
@@ -1089,7 +1124,7 @@ function register(c) {
     const i = itemOf(dir);
     if (!i || i.foreign) return { error: i18n.t('auto.err.noItem', 'automation description not found') };
     const d = stamp && /^[\d_-]+$/.test(String(stamp)) ? path.join(store.runsOf(c.dataDir, i.id), String(stamp)) : store.workOf(c.dataDir, i.id);
-    fs.mkdirSync(d, { recursive: true });
+    store.folder(d);
     shell.openPath(d);
     return { ok: true, path: d };
   });
@@ -1131,4 +1166,4 @@ const core = {
   attach: (host) => { sharedPage = host.sharedPage; },
 };
 
-module.exports = { register, core, open, summary, command, stop };
+module.exports = { register, core, open, summary, command, stop, pollDir };

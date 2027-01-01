@@ -50,6 +50,8 @@ export const Tab = Schema.Struct({
   /** It did not start. */
   failed: Schema.Boolean,
   notice: Schema.String,
+  /** The reason in short, where main gives one beside `notice`. */
+  why: Schema.optional(Schema.String),
   /** Its agent understands images (main's `pics`): the browser sends a snapshot to it (t1474); absent: no. */
   pics: Schema.optional(Schema.Boolean),
   /** For the rule "who needs the person" (main/tab-need.ts); absent: no. */
@@ -107,6 +109,7 @@ export const tabOf = (s: typeof Session.Type): Tab => ({
   connecting: !!s.connecting,
   failed: !!s.failed,
   notice: s.notice ?? '',
+  ...(s.why ? { why: s.why } : {}),
   ...(s.pics ? { pics: true } : {}),
   ...rowFacts(s),
   ...conversations(s),

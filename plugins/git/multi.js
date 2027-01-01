@@ -9,6 +9,7 @@ const path = require('path');
 const worktree = require('../../dist/main/worktree');
 const i18n = require('../../dist/main/i18n');
 const tune = require('../roadmap/agents');
+const own = require('../roadmap/own-files');
 const { parseDiff, SHOW_LINES } = require('./status');
 
 /** How many launches to remember: older copies do not disappear because of this, they stay in the project list. */
@@ -71,11 +72,10 @@ function taskFor(task, me, others) {
  * @param {string} dir @param {string} text
  */
 function writeTask(dir, text) {
-  const d = path.join(dir, '.kermach', 'prompts');
-  fs.mkdirSync(d, { recursive: true });
-  try { fs.writeFileSync(path.join(d, '.gitignore'), '# Kermach: длинные задания агентам — не для git.\n*\n', { flag: 'wx' }); } catch { /* already exists */ }
+  const at = path.join('.kermach', 'prompts');
+  own.unkept(dir, at, 'длинные задания агентам');
   const name = `multi-${Date.now().toString(36)}.md`;
-  fs.writeFileSync(path.join(d, name), `﻿${text}`); // UTF-8 with BOM: otherwise Codex on Windows reads Cyrillic as cp1251 (t1749, t1755)
+  own.create(dir, path.join(at, name), `﻿${text}`); // UTF-8 with BOM: otherwise Codex on Windows reads Cyrillic as cp1251 (t1749, t1755)
   return i18n.t('git.multiFileFirst', 'The whole task is in the file {rel} in the project folder. Read this file completely and carry it out.', { rel: `.kermach/prompts/${name}` });
 }
 

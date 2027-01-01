@@ -834,7 +834,7 @@
       <div class="sec">${t('evTitle', 'Когда запускать по событию')}</div>
       <div class="fld wide" style="gap:8px" id="fEvBox">${EVENT_NAMES.map((k) => cb(`fEv_${k}`, eventText(k), evOn.includes(k))).join('')}
         <span class="hint">${t('evHint', 'Проектная слушает только свой проект, общая — все проекты. События видит открытая программа Kermach: пока она закрыта, по событию ничего не запускается. Коммиты самих автоматизаций событием не считаются')}</span></div>
-      <div class="fld wide" style="gap:8px" id="fEvBoardBox"><label>${t('evBoard', 'События «Роадмапа»')}</label>${BOARD_EVENT_NAMES.map((k) => cb(`fEv_${k}`, eventText(k), evOn.includes(k))).join('')}
+      <div class="fld wide" style="gap:8px" id="fEvBoardBox"><label>${t('evBoard', 'События «Роадмапа»')}</label>${BOARD_EVENT_NAMES.map((k) => cb(`fEv_${k}`, eventText(k), evOn.includes(k)) + (k === 'phase-cards-done' ? `<span class="hint" id="evPull">${pullText()}</span>` : '')).join('')}
         <span class="rowf"><span class="muted">${t('evWait', 'Карта ждёт ответа дольше, ч')}</span><input class="k-box" type="number" id="fEvWait" min="1" max="168" step="1" value="${esc(Number.isInteger(ev.waitHours) ? ev.waitHours : 2)}" style="width:70px"></span>
         <span class="hint">${t('evBoardHint', 'Есть только у проекта с «Роадмапом». Правки доски, которые сделал прогон автоматизации (закрыл карту, завёл заметку), событием не считаются')}</span></div>
       <div class="fld wide" style="gap:8px" id="fFolderBox"><label>${t('evFolder', 'Новые файлы в папке')}</label>${cb('fFolderOn', t('evFolderOn', 'Запускать, когда в папке появились или изменились файлы'), !!evFolder)}
@@ -953,7 +953,7 @@
     f += egrp('when', t('evTitle', 'Когда запускать по событию'), t('evHint', 'Проектная слушает только свой проект, общая — все проекты. События видит открытая программа Kermach: пока она закрыта, по событию ничего не запускается. Коммиты самих автоматизаций событием не считаются'));
     f += `<div data-s="when" id="fEvBox">${EVENT_NAMES.map((k) => erow('when', elab(`fEv_${k}`, eventText(k)), esw(`fEv_${k}`, evOn.includes(k)))).join('')}</div>`;
     f += `<div data-s="when" id="fEvBoardBox">${egrp('when', t('evBoard', 'События «Роадмапа»'), t('evBoardHint', 'Есть только у проекта с «Роадмапом». Правки доски, которые сделал прогон автоматизации (закрыл карту, завёл заметку), событием не считаются'))}
-      ${BOARD_EVENT_NAMES.map((k) => erow('when', elab(`fEv_${k}`, eventText(k)), esw(`fEv_${k}`, evOn.includes(k)))).join('')}
+      ${BOARD_EVENT_NAMES.map((k) => erow('when', elab(`fEv_${k}`, eventText(k)), esw(`fEv_${k}`, evOn.includes(k))) + (k === 'phase-cards-done' ? `<div class="enone muted" data-s="when" id="evPull">${pullText()}</div>` : '')).join('')}
       ${erow('when', elab('fEvWait', t('evWait', 'Карта ждёт ответа дольше, ч')), `<input class="k-box" type="number" id="fEvWait" min="1" max="168" step="1" value="${esc(Number.isInteger(ev.waitHours) ? ev.waitHours : 2)}">`)}</div>`;
     f += `<div data-s="when" id="fFolderBox">${egrp('when', t('evFolder', 'Новые файлы в папке'), t('evFolderHint', 'По умолчанию — пачкой: программа ждёт 30 с после последнего нового файла и запускает один прогон со списком всех файлов. Вложенные папки не смотрятся. Файл, который ещё пишется, ждут. Файлы, которые записал прогон автоматизации, событием не считаются — и файл, положенный в папку во время такого прогона, тоже'))}
       ${erow('when', elab('fFolderOn', t('evFolderOn', 'Запускать, когда в папке появились или изменились файлы')), esw('fFolderOn', !!evFolder))}
@@ -1278,6 +1278,8 @@
     const has = where ? ps.some((/** @type {any} */ p) => p.path === where && p.board) : ps.some((/** @type {any} */ p) => p.board);
     return has || BOARD_EVENT_NAMES.some((k) => { const x = /** @type {HTMLInputElement | null} */ ($(`fEv_${k}`)); return !!(x && x.checked); });
   }
+  /** What the two events of cards that are done count too: the line stands right under them. */
+  const pullText = () => t('evPull', 'Для событий «Карта закрылась» и «Все карты фазы готовы» считается и «готово», которое пришло с git pull');
   /** The events in one line, such as "Commit in git; after Report". @param {any} e */
   function eventsText(e) {
     if (!e || typeof e !== 'object') return '—';
@@ -1523,6 +1525,83 @@
       document.addEventListener('keydown', key, true);
       document.body.appendChild(box);
       $('askNo').focus();
+    });
+  }
+
+  // ---- "Do you trust this folder?" (docs/divergence-register.md D-106): the same question as in the project window ----
+  /**
+   * Turning on and "Run now" in a folder that is not trusted: main refuses with a question, the person answers, and after "Trust"
+   * the same call is made again. After "Not now" the refusal is the answer. @param {() => Promise<any>} run @returns {Promise<any>}
+   */
+  async function withTrust(run) {
+    let r = await run();
+    while (r && r.code === 'UNTRUSTED' && r.trust && r.trust.ask && await askTrust(r.trust, !!r.script)) r = await run();
+    return r;
+  }
+  /**
+   * The question. "Not now" has the focus; Esc and a press outside mean it. "Trust" is off for the first second of each question and
+   * takes only a press that has begun on it after that, and so does the place outside (trust-press.js). When the folder is not what was shown, main writes nothing
+   * and gives the new question, which is shown here. Main gives the folder as it is to be seen (main/shown-path.ts).
+   * @param {any} first @param {boolean} script it is the folder of the script, asked about after the project @returns {Promise<boolean>} trusted by the person
+   */
+  function askTrust(first, script) {
+    return new Promise((res) => {
+      const old = document.getElementById('trustBox');
+      if (old) old.remove();
+      const box = document.createElement('div');
+      box.id = 'trustBox';
+      box.className = 'amodal';
+      let trust = first, busy = false, unhear = () => {};
+      const folder = (/** @type {string} */ dir) => `<div class="tx mono fpath">${esc(dir)}</div>`;
+      /** @param {string} why @param {string} error */
+      const draw = (why, error) => {
+        const title = I18n.t('trust.title', 'Доверяете ли вы этой папке?');
+        box.innerHTML = `<div class="abox" role="alertdialog" aria-modal="true" aria-label="${esc(title)}" aria-describedby="trustText"><div class="bt">${esc(title)}</div>
+        <div id="trustText">${why ? `<div class="tx">${esc(why)}</div>` : ''}${folder(trust.project)}
+        ${script ? `<div class="tx" id="trustScript">${esc(I18n.t('trust.script', 'В этой папке лежит скрипт автоматизации. Он может запускать и другие файлы из неё.'))}</div>` : ''}
+        ${trust.top ? `<div class="tx">${esc(I18n.t('trust.top', 'Git берёт настройки из папки выше:'))}</div>${folder(trust.top)}` : ''}
+        <div class="tx">${esc(I18n.t('trust.text', 'Kermach может запускать в ней git, команды проверки и агентов. Настройки в самой папке могут запустить другие программы.'))}</div>
+        ${trust.auto ? `<div class="tx" id="trustAuto">${esc(I18n.t('trust.auto', 'В этой папке может работать автоматизация. После «Не сейчас» она здесь тоже не запустится.'))}</div>` : ''}
+        <div class="tx">${esc(I18n.t('trust.stranger', 'Если папка пришла от незнакомого человека, сначала посмотрите файлы.'))}</div>
+        <div class="tx muted">${esc(I18n.t('trust.own', 'Это вопрос самого Kermach. Агент может задать свой.'))}</div>
+        ${error ? `<div class="tx bad" role="alert">${esc(error)}</div>` : ''}</div>
+        <div class="bb"><span class="sp"></span><button class="bbtn btn plain" id="trustNo">${esc(I18n.t('trust.no', 'Не сейчас'))}</button><button class="bbtn btn fill" id="trustYes">${esc(I18n.t('trust.yes', 'Доверять'))}</button></div></div>`;
+        unhear();
+        const offs = [trustPress(/** @type {HTMLButtonElement} */ ($('trustYes')), () => say(true)), besidePress(box, () => say(false))];
+        unhear = () => offs.forEach((off) => off());
+        $('trustNo').focus();
+      };
+      /** @param {boolean} yes */
+      const end = (yes) => { unhear(); document.removeEventListener('keydown', key, true); box.remove(); res(yes); };
+      /** @param {boolean} yes */
+      const say = async (yes) => {
+        if (busy) return;
+        busy = true;
+        const r = await A.trust(trust.ask, yes).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
+        busy = false;
+        if (r.st === 'yes') return end(yes);
+        if (!yes && (r.error || r.st === 'no' || !r.ask)) return end(false);
+        if (r.error) return draw('', r.error);
+        if (!r.ask) return draw('', r.why === 'offline'
+          ? I18n.t('trust.barOffline', 'Сервер этой папки не отвечает: агенты и git в ней не запускаются')
+          : I18n.t('trust.barList', 'Kermach не может прочитать или записать список доверенных папок: агенты и git не запускаются. Проверьте, не заполнен ли диск, и перезапустите Kermach'));
+        trust = r;
+        draw(I18n.t('trust.changed', 'Папка уже не та, что была показана, поэтому ответ не записан. Посмотрите ещё раз.'), '');
+      };
+      /** @param {KeyboardEvent} e */
+      const key = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); say(false); }
+        // Tab goes between the two buttons: the window under the question is not reached.
+        if (e.key === 'Tab') { e.preventDefault(); $(document.activeElement === $('trustNo') ? 'trustYes' : 'trustNo').focus(); }
+      };
+      box.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const b = /** @type {HTMLElement} */ (e.target).closest('button');
+        if (b && b.id === 'trustNo') say(false);
+      });
+      document.addEventListener('keydown', key, true);
+      document.body.appendChild(box);
+      draw(trust.why === 'damaged' ? I18n.t('trust.damaged', 'Прежний ответ об этой папке не читается, поэтому Kermach спрашивает снова.') : '', '');
     });
   }
 
@@ -1923,8 +2002,8 @@
     if (!el) return;
     const d = /** @type {HTMLElement} */ (el).dataset;
     if (el.id === 'min' || el.id === 'max' || el.id === 'close') return A.win(el.id);
-    if (d.toggle) { e.stopPropagation(); const a = itemOf(d.toggle); if (a && a.agent && !a.on) { reviewCache = await A.review(a.dir); return go({ name: 'review', dir: a.dir }); } if (a) { const r = await A.toggle(a.dir, !a.on); said(r); if (r && r.dir) view.dir = view.dir === a.dir ? r.dir : view.dir; render(); } return; }
-    if (d.on) { e.stopPropagation(); const a = itemOf(d.on); if (a && isBatch(a)) { reviewCache = await A.review(a.dir); return go({ name: 'review', dir: a.dir }); } const r = await A.toggle(d.on, true); said(r); if (r && r.dir && view.dir === d.on) view.dir = r.dir; render(); return; }
+    if (d.toggle) { e.stopPropagation(); const a = itemOf(d.toggle); if (a && a.agent && !a.on) { reviewCache = await A.review(a.dir); return go({ name: 'review', dir: a.dir }); } if (a) { const r = await withTrust(() => A.toggle(a.dir, !a.on)); if (r && r.dir) view.dir = view.dir === a.dir ? r.dir : view.dir; await render(); said(r); } return; }
+    if (d.on) { e.stopPropagation(); const a = itemOf(d.on); if (a && isBatch(a)) { reviewCache = await A.review(a.dir); return go({ name: 'review', dir: a.dir }); } const r = await withTrust(() => A.toggle(d.on, true)); if (r && r.dir && view.dir === d.on) view.dir = r.dir; await render(); said(r); return; }
     if (d.batchopen) { e.stopPropagation(); const r = await A.batchOpen(view.dir, d.batchopen); return said(r); }
     if (el.id === 'revLimitSave') {
       const typed = /** @type {HTMLInputElement} */ ($('revLimitIn')).value;
@@ -2054,11 +2133,11 @@
       const sc = seen.kind !== 'outside' ? seen.script : null;
       // A script allowed earlier is also checked by hash: if it was swapped after being shown, it is a refusal, not an enabling with foreign text.
       if (sc) {
-        const s1 = await A.scriptOk(view.dir, sc.hash, Array.isArray(sc.net) ? sc.net : []);
+        const s1 = await withTrust(() => A.scriptOk(view.dir, sc.hash, Array.isArray(sc.net) ? sc.net : []));
         // The script changed after being shown, so it is a refusal: show it again, and enabling needs a new click.
         if (s1 && s1.error) { reviewCache = await A.review(view.dir); await render(); return alertLine(s1.error); }
       }
-      const r = await A.reviewOk(view.dir, seen.hash);
+      const r = await withTrust(() => A.reviewOk(view.dir, seen.hash));
       // The agent edited it again while the person was reading, so it is a refusal: show the new difference, and enabling needs a new click.
       if (r && r.error) { reviewCache = await A.review(view.dir); await render(); return alertLine(r.error); }
       view = { ...view, name: 'auto', dir: r.dir || view.dir };
@@ -2070,14 +2149,15 @@
     if (el.id === 'scriptYes') {
       /** @type {HTMLButtonElement} */ (el).disabled = true;
       // The network commands the person saw on the red screen (t2034): the main process will compare them with the text itself.
-      const r = await A.scriptOk(view.dir, scriptCache && scriptCache.hash, scriptCache && Array.isArray(scriptCache.net) ? scriptCache.net : []);
+      const r = await withTrust(() => A.scriptOk(view.dir, scriptCache && scriptCache.hash, scriptCache && Array.isArray(scriptCache.net) ? scriptCache.net : []));
       // The file changed while the person was reading, so it is a refusal: show the new text, and the "yes" for it is separate.
       if (r && r.error) { scriptCache = await A.script(view.dir); await render(); return alertLine(r.error); }
       return go({ name: 'auto' });
     }
     if (el.id === 'fOn') { el.classList.toggle('on'); $('onText').textContent = el.classList.contains('on') ? t('on', 'включена') : t('off', 'выключена'); setTimeout(dirtyCheck, 0); return; }
     if (el.id === 'fSave') {
-      const r = await A.save($('form').dataset.batch ? batchForm() : formOf());
+      const form = $('form').dataset.batch ? batchForm() : formOf();
+      const r = await withTrust(() => A.save(form));
       if (r && r.error) return alertLine(r.error);
       view = { ...view, name: 'auto', dir: r.dir };
       await render();
@@ -2091,7 +2171,7 @@
       if (r && r.error) return alertLine(r.error);
       return go({ name: 'list', dir: '' });
     }
-    if (el.id === 'runNow') { const r = await A.runNow(view.dir); said(r); return render(); }
+    if (el.id === 'runNow') { const dir = view.dir; const r = await withTrust(() => A.runNow(dir)); await render(); return said(r); }
     // "Sign in to sites" (t1922): a sign-in window for the automations storage, using the project's section from "Where it works" or the shared one; the address is the first page.
     if (el.id === 'loginSites') {
       const url = String(/** @type {HTMLTextAreaElement} */ ($('fBrowser')).value || '').split(/\r?\n/).map((s) => s.trim()).find(Boolean) || '';

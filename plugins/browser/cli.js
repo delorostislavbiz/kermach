@@ -901,6 +901,16 @@ const inFolder = (a, b) => {
 /** The command's folder is in the terminal's project or in its copies (the folder "<project>-copies" in the project's language). @param {unknown} cwd @param {string} root */
 const inProject = (cwd, root) => typeof cwd === 'string' && !!cwd && (inFolder(cwd, root) || inFolder(cwd, `${root}-копии`));
 
+/**
+ * A command that opens a tab with an agent, in a project that is not trusted: code 5, null if it may go on. The core asks at the start itself, but the Roadmap has
+ * written the files of the launch by then.
+ * @param {any} p the project
+ */
+async function untrusted(p) {
+  const no = await require('../../dist/main/run-trust').refused(p.path);
+  return no ? fail(5, clean(no.message).slice(0, 1000)) : null;
+}
+
 /** Refusal of a command from a folder outside the terminal's project: the task would go to the wrong project (t1611, t1621). @param {unknown} cwd @param {any} p the project */
 const outsideProject = (cwd, p) => ({ ...fail(2, `нет доступа: папка ${clean(cwd).slice(0, 300)} не в проекте этого терминала «${clean(p.name).slice(0, 200)}» (${clean(p.path).slice(0, 300)})`), signed: true });
 
@@ -924,6 +934,8 @@ async function roadmapRun(q, id) {
     /** @type {Ctx} */ (ctx).log(`roadmap run ${ref}: отказ — доска не в проекте терминала (${clean(p.path).slice(0, 300)})`);
     return { ...fail(2, `нет доступа: доска ${clean(q.board).slice(0, 300)} не в проекте этого терминала «${clean(p.name).slice(0, 200)}» (${clean(p.path).slice(0, 300)})`), signed: true };
   }
+  const no = await untrusted(p);
+  if (no) return no;
   // t1060: --bg means a hidden tab; without the flag run takes the panel's "in background" setting.
   // from (t1126) is the source tab: only a live tab of this project, otherwise we do not pass it and the card messages go as a notification.
   let from = '';
@@ -987,6 +999,8 @@ async function roadmapOrch(q, id) {
     /** @type {Ctx} */ (ctx).log(`${what}: отказ — доска не в проекте терминала (${clean(p.path).slice(0, 300)})`);
     return { ...fail(2, `нет доступа: доска ${clean(q.board).slice(0, 300)} не в проекте этого терминала «${clean(p.name).slice(0, 200)}» (${clean(p.path).slice(0, 300)})`), signed: true };
   }
+  const no = await untrusted(p);
+  if (no) return no;
   const bridge = require('../../dist/main/plugin-bridge');
   const str = (/** @type {unknown} */ v) => clean(v).slice(0, 300);
   const skip = (/** @type {any} */ s) => Array.isArray(s) ? s.map((x) => `${x.id} — ${/** @type {any} */ (WAVE_WHY)[x.why] || x.why}${x.st ? ` «${x.st}»` : ''}`).join(', ') : '';
@@ -1027,6 +1041,8 @@ async function roadmapCli(q, id) {
     /** @type {Ctx} */ (ctx).log(`kermach ${sub}: отказ — доска не в проекте терминала (${clean(p.path).slice(0, 300)})`);
     return { ...fail(2, `нет доступа: доска ${clean(q.board).slice(0, 300)} не в проекте этого терминала «${clean(p.name).slice(0, 200)}» (${clean(p.path).slice(0, 300)})`), signed: true };
   }
+  const no = sub === 'companion' ? await untrusted(p) : null;
+  if (no) return no;
   let from = '';
   if (typeof q.from === 'string' && /^[\w.:-]{1,80}$/.test(q.from)) {
     const tl = await Promise.resolve(require('../../dist/main/terminals').projectTabs(id)).catch(() => null);
@@ -1106,6 +1122,8 @@ async function agentCmd(q, id) {
   const bridge = require('../../dist/main/plugin-bridge');
   const p = bridge.projectNow(own);
   if (!inProject(q.cwd, p.path)) return outsideProject(q.cwd, p);
+  const no = await untrusted(p);
+  if (no) return no;
   const r = await require('../../dist/main/terminals').openAgentTask(p, a.id, text, { cli: true, fresh: q.fresh === true, from });
   if (!r || 'error' in r) return fail(r && 'code' in r && r.code === 5 ? 5 : 4, r ? clean(r.error).slice(0, 1000) : 'нет ответа');
   // kermach tab list asks the window page, which learns about the tab later than the core answers: the id is printed when the list already sees it.

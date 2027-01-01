@@ -18,6 +18,8 @@ import * as projectsWindow from './projects-window.ts';
 import * as dashboardWindow from './dashboard-window.ts';
 import * as projectWindow from './project-window.ts';
 import * as projectHistory from './project-history.ts';
+import * as trustAsk from './trust-ask.ts';
+import { register as registerTrust } from './ipc/trust.ts';
 import * as terminals from './terminals.ts';
 import * as plugins from './plugins.ts';
 import * as pasteFiles from './paste-files.ts';
@@ -136,6 +138,9 @@ function start(asked: string) {
       `PATH ${r.from === 'shell' ? 'из оболочки входа' : 'не прочитан из оболочки — как был плюс Homebrew и ~/.local/bin'}; от запуска ${Date.now() - t0} мс`,
     );
   }
+  // The projects of the version before the question of trust: before the list is read, because reading it may bring in the
+  // projects of Orca, and a folder from --project comes into it later (openAsked). Those have not been answered for.
+  (require('./folder-trust') as typeof import('./folder-trust.ts')).carryProjects(DATA_DIR, log, true);
   // The project list is one per process: both the Projects window and a launch with --project change it.
   let data: import('./projects').ProjectsData | null = null;
   try {
@@ -211,6 +216,9 @@ function start(asked: string) {
   if (require('../daemon/protocol').CHANNEL !== 'next')
     link.onClient((c) => require('../plugins/automations/events').attach(c, { dataDir: DATA_DIR, log }));
   terminals.register({ dataDir: DATA_DIR, log, daemon: daemonReady, link, t0 });
+  trustAsk.init(log);
+  // The question about a folder: by the project of the window, in the Projects window by the id of its list.
+  registerTrust((wc, id) => projectWindow.projectOf(wc)?.path ?? projectsWindow.folderOf(wc, id));
   plugins.register({ dataDir: DATA_DIR, log });
   // The scheme handler comes before the windows open: this then stands before the opening one below.
   void app.whenReady().then(() => appScheme.register({ dataDir: DATA_DIR, log, firstLook: projectWindow.firstLook }));
@@ -593,13 +601,9 @@ function start(asked: string) {
       });
       if (asText) {
         if (!st.isFile()) return { error: i18n.t('link.program', 'not launching a program: {t}', { t }) };
-        // Notepad is launched by its full path, with the path as one argument without a shell: a file name cannot become a command.
-        const cp = require('child_process');
-        const child = MAC
-          ? cp.spawn('open', ['-t', t], { stdio: 'ignore' })
-          : cp.spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'notepad.exe'), [t], {
-              stdio: 'ignore',
-            });
+        // The path is one argument without a shell: a file name cannot become a command.
+        const [viewer, ...pre] = (require('./processes') as typeof import('./processes.ts')).TEXT_VIEW;
+        const child = require('child_process').spawn(viewer, [...pre, t], { stdio: 'ignore' });
         child.on('error', (err: Error) => log(`текстовый редактор не запустился: ${String(err)}`));
         child.unref();
         log(`скрипт на чтение ${by}: ${t}`);
@@ -662,7 +666,7 @@ function start(asked: string) {
       r.path as string,
       (path.basename(r.path as string) || (r.path as string)).slice(0, 64),
     );
-    if ('error' in o) return { error: o.error };
+    if ('error' in o) return trustAsk.withQuestion(e.sender, o);
     log(`папка из терминала открыта во вкладке «Терминал»: ${r.path as string}`);
     return {};
   });

@@ -216,6 +216,10 @@
   html:is([data-ui="kermach"], [data-ui="termius"]) .amodal { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: var(--overlay, rgba(0,0,0,.5)); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .abox { width: min(460px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border-radius: var(--corner, 12px); background: var(--menu, var(--raised)); border: 1px solid var(--line-strong, var(--line)); box-shadow: var(--shadow-pop); }
   html:is([data-ui="kermach"], [data-ui="termius"]) .abox .bt { font-size: 1rem; font-weight: 600; } html:is([data-ui="kermach"], [data-ui="termius"]) .abox #spendIn { width: 140px; }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .abox .tx { margin-top: 8px; line-height: 1.25rem; overflow-wrap: anywhere; user-select: text; } html:is([data-ui="kermach"], [data-ui="termius"]) .abox .tx.muted { font-size: 0.8125rem; color: var(--muted); }
+  html:is([data-ui="kermach"], [data-ui="termius"]) .abox .tx.bad::before { content: ''; display: inline-block; width: 1rem; height: 1rem; margin-right: 4px; vertical-align: -0.1875rem; background: var(--danger); mask: var(--k-stopped) center / contain no-repeat; }
+  /* A folder in the question about trust, all of it: every space is there, a long one goes on in the next line, and the buttons stay. */
+  #trustText { overflow-y: auto; max-height: calc(100vh - 170px); } #trustText .fpath { white-space: break-spaces; direction: ltr; unicode-bidi: isolate; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .abox .bb { display: flex; gap: 8px; margin-top: 6px; } html:is([data-ui="kermach"], [data-ui="termius"]) .abox .bb .sp { flex: 1; }
   /* Экран 5, карта 3 (t2165): карточка и прогон справа от той же колонки отбора — только Kermach и Termius Dark (Н34).
      Прежние экраны (page.js autoScreen, runScreen) ни одна тема больше не рисует. Шрифт и скругления — как экран 1. */
@@ -454,7 +458,7 @@
 <style>
   /* High contrast of Windows: a drawing made by a mask and our switch stay visible (docs/design/1.5.2/README.md). */
   @media (forced-colors: active) {
-    .hint.warn:not(:empty)::before, .msg:not(:empty)::before, .extLine:not(:empty)::before { forced-color-adjust: none; background: CanvasText; }
+    .hint.warn:not(:empty)::before, .msg:not(:empty)::before, .extLine:not(:empty)::before, .abox .tx.bad::before { forced-color-adjust: none; background: CanvasText; }
     html:is([data-ui="kermach"], [data-ui="termius"]) .areview #revMore summary::before, html:is([data-ui="kermach"], [data-ui="termius"]) .atpl .tpl .tt span.red::before { forced-color-adjust: none; background: CanvasText; }
     html:is([data-ui="kermach"], [data-ui="termius"]) .alist .row .dot.new { forced-color-adjust: none; background: Highlight; }
     .sw { border: 1px solid ButtonText; } .sw::after { top: 1px; left: 1px; forced-color-adjust: none; background: ButtonText; } .sw.on::after { left: 15px; }
@@ -472,6 +476,7 @@
   </div>
 </div>
 <div id="screen"></div>
+<script src="trust-press.js"></script>
 <script src="page.js"></script>
 </body>
 </html>

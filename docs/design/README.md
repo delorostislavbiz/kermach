@@ -8,8 +8,8 @@
 - **A change of the look is drawn there first.** Both owners say yes, then it is built. If the finished window comes out different, the drawing is
   mended in the same release.
 - **A page or a board with "draft" in its name is not accepted yet.** Now that is only "Sizes (draft)" on the first page.
-- **The pages with "(1.6.0)" are accepted** by both owners on 01.01.2027 and are not built yet: Roadmap with importance, documents and the goal;
-  the Projects window; all sections of Settings.
+- **The pages with "(1.6.0)" are accepted** by both owners on 01.01.2027 and are not in the program yet: Roadmap with importance, documents, the
+  goal and what a person does with it; the Projects window; all sections of Settings.
 - **Only one person edits the file at a time,** because git cannot merge it.
 - **What to build from:** the README of the version (now [`1.5.2/README.md`](1.5.2/README.md)) and the variables of the program. A size that is
   missing there is read from the drawing with [`board.mjs`](board.mjs), see below; OpenPencil need not be open.
@@ -18,8 +18,8 @@
 
 ## Reading a board, and comparing it with the real window
 
-A trial, for now only with the board "Roadmap". Its layers have the names of the code: `Search field · .rsearch` says what it is and gives
-its selector.
+The boards "Roadmap", "Projects window" and all those of "Settings" have the names of the code in their layers: `Search field · .rsearch` says
+what it is and gives its selector. The other boards get their names when their windows are built.
 
 | Command | What it gives |
 |---|---|
@@ -32,7 +32,11 @@ its selector.
 
 - **The window must show what the board shows:** the project of `--sample` with the name `shop-backend`, the Ukrainian language, the panel
   380 px wide, Termius Dark. Its height does not matter.
-- **What moved together with its part is not said again,** only counted.
+- **For "Projects window"** take the case of the workbench with the drawn projects, 1,200 by 900 px, in Ukrainian. **For "Settings"** open the
+  section in the real window; its parts are looked for inside `.dlg.set`. Other data than ours differ, and that is no fault: the agents that are
+  installed, a folder, a saved key.
+- **What moved together with its part is not said again,** only counted. So is a part that stands lower only because the one over it is higher,
+  and a row at the bottom of a higher window.
 - **It sees** places, sizes, corners, sizes and weights of text, colours of text. **It does not see** the colour of a ground or a line, a line
   drawn by `::before`, the pointer and the focus. So look at the picture too.
 - **The drawing decides the look, the code decides the behaviour** (keys, focus, loading, long texts). If the drawing is wrong, say so: it is
@@ -104,7 +108,7 @@ Text and what stands beside it is in `rem`; paddings, borders and corners are in
 | Part | Size |
 |---|---|
 | Left panel | 288 px wide, 240 px in a window narrower than 1,200 px; padding 8 px on all sides (12 px in 1.5.0), corners 12 px, 14 px between groups, 4 px between the rows of a group |
-| Side panel (Roadmap, History, Files, Git) | 12 px on both sides for fields, buttons, frames and lines; 16 px for text; 8 px for the background of a row. The scrollbar is 8 px wide, stands inside these margins and its place is always kept, so nothing moves when it appears. The last icon of a row stands under the cross; icon buttons in the top row 28 px, 2 px apart. Buttons that take a row of their own start on the left |
+| Side panel (Roadmap, History, Files, Git) | 12 px on both sides for fields, buttons, frames and lines; 16 px for text; 8 px for the background of a row. The scrollbar is 8 px wide, stands inside these margins and its place is always kept, so nothing moves when it appears. The last icon of a row stands under the cross; icon buttons in the top row 28 px, 2 px apart. Buttons that take a row of their own start on the left. On the inner pages (the goal, the documents, from 1.6.0) the signs stand in one column with the tick of the top row, at 16 px, and their words in the next one, at 40 px |
 | "New tab", the button that hides the panel | 2rem high with 8 px above and under, so that they stand on one line with the name over the terminal (2.5rem and 12 px in 1.5.0); corners 8 px; text 0.875rem, 600; the plus 1rem |
 | Heading of a group | 0.8125rem, 600; the arrow 1rem, `--muted` |
 | Row | padding 8 px, corners 8 px, 10 px after the sign; sign 1.25rem, name 0.875rem, state and agent 0.8125rem, marks 0.875rem, own tile 1.125rem, cross 1.25rem |
