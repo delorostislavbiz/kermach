@@ -339,8 +339,8 @@ function make(ctx, opts = {}) {
    */
   const looks = (t) => ({ conv: String((t && (t.claudeSessionId || t.codexSessionId || t.resumeId)) || ''), ownTitle: String((t && t.ownTitle) || '') });
   /**
-   * t1880, round 2: records whose tab is gone move to a live tab without its own record, with the same conversation number,
-   * and without a number, to the only tab of the same kind with the same opening title. It returns how many moved. @param {any} r
+   * t1880, round 2: records whose tab is gone move to a live tab without its own record: the one that the core names (moved), or one with
+   * the same conversation number, and without a number, the only tab of the same kind with the same opening title. It returns how many moved. @param {any} r
    */
   const moveRevived = (r) => {
     const was = bag();
@@ -350,12 +350,17 @@ function make(ctx, opts = {}) {
     const have = new Set(r.tabs.map((/** @type {any} */ t) => String(t.sid)));
     const waiting = new Set(Array.isArray(r.waiting) ? r.waiting.map(String) : []);
     const saved = savedSids();
+    /** The sid a tab has now, when the core has started it again. @param {string} sid */
+    const nowOf = (sid) => (r.moved && typeof r.moved === 'object' && Object.hasOwn(r.moved, sid) ? String(r.moved[sid]) : '');
     const moved = [];
     const closed = [];
     for (const [sid, v] of Object.entries(mine)) {
-      if (have.has(sid) || !v || !v.kind) continue;
+      const now = nowOf(sid);
+      if (have.has(sid) || !v || (!v.kind && !now)) continue;
+      // A tab without a conversation number (a fresh Codex) has nothing else to be known by, and would be taken for a closed one below.
+      let to = now ? live.filter((/** @type {any} */ t) => String(t.sid) === now) : [];
       // t1886: the same conversation number is the same conversation raised again (revive takes the previous number), so the move is always safe.
-      let to = v.conv ? live.filter((/** @type {any} */ t) => looks(t).conv === v.conv) : [];
+      if (!to.length && v.conv) to = live.filter((/** @type {any} */ t) => looks(t).conv === v.conv);
       // This instance saw the tab alive, and now it is neither among the live ones, nor in waiting, nor in the tabs file, so it was closed by hand
       // (term:close removes the record from the file at once, src/main/tabs.js remove). The record is deleted now and does not move anywhere:
       // a new tab of the same kind gets the same title (freeTitle) and would otherwise take someone else's "continue" and timer.

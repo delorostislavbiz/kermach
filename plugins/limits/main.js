@@ -29,6 +29,8 @@ function readCodex(dataDir) {
   let d;
   try { d = JSON.parse(fs.readFileSync(path.join(dataDir, codexLimits.FILE_NAME), 'utf8')); }
   catch (e) { return /** @type {any} */ (e).code === 'ENOENT' ? none('no_file', 'Codex ещё не опрошен: файла лимитов нет') : none('bad_file', 'файл лимитов Codex не читается'); }
+  // JSON of another kind, null for one, is a file that says nothing; an error here would leave the whole line without limits.
+  if (!d || typeof d !== 'object') return none('bad_file', 'файл лимитов Codex не читается');
   const five = windowOf(d && d.rate_limits && d.rate_limits.five_hour);
   const week = windowOf(d && d.rate_limits && d.rate_limits.seven_day);
   const month = windowOf(d && d.rate_limits && d.rate_limits.month);
