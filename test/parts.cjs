@@ -94,6 +94,7 @@ const PARTS = [
       'test/unit/foreign-folder.test.mts',
       'test/unit/git-trust.test.mts',
       'test/unit/git-untrusted.test.mts',
+      'test/unit/record-lines.test.mts',
       'test/unit/kept-text.test.mts',
       'test/unit/own-files.test.mts',
       'test/unit/own-temp.test.mts',

@@ -24,7 +24,7 @@ const slashes = (/** @type {string} */ s) => s.replace(/[\\/]+/g, '/');
 
 /**
  * What the run calls its folders and secrets.
- * @param {any} run the result of session.cjs runSession; `secrets` are the keys a session types itself
+ * @param {any} run the result of session.cjs runSession; `secrets` are the keys a session types itself, `driver` is the tree of this file
  */
 function namesOf(run) {
   /** @type {[string, string][]} */
@@ -38,6 +38,8 @@ function namesOf(run) {
   add(run.dirs.home, '<home>');
   add(run.dirs.tmp, '<tmp>');
   add(run.appRoot, '<app>');
+  // Where record.cjs stands: the program starts itself with it, and with --app-root that is another tree.
+  add(run.driver, '<app>');
   // The daemon may be built from another tree than the program: <tree>/dist/daemon-next.cjs.
   add(String(run.daemonFile || '').replace(/[\\/]+[^\\/]+[\\/]+[^\\/]+$/, ''), '<app>');
   add(run.exe, '<exe>');

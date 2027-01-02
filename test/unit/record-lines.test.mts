@@ -479,6 +479,17 @@ describe('the small record: the command', () => {
     const failed = await command({ write: true, runs: [[openPath('a')], [{ k: 'error', message: 'x' }]] });
     expect([failed.ok, failed.asked.length, failed.file]).toEqual([false, 2, '']);
   });
+  it('the tree of the sessions is named like the program, and a path of this machine is not written', async () => {
+    const three = (x: string) => [[openPath(x)], [openPath(x)], [openPath(x)]];
+    const own = await command({
+      write: true,
+      runs: three(fileURLToPath(new URL('../transcripts/record.cjs', import.meta.url))),
+    });
+    expect([own.ok, own.file]).toEqual([true, format([['shell.openPath ["<app>/test/transcripts/record.cjs"]']])]);
+    const other = await command({ write: true, runs: three('Q:\\somewhere\\else.txt') });
+    expect([other.ok, other.file]).toEqual([false, '']);
+    expect(other.said).toContain('settings: RED, a path of this machine: not written');
+  });
   it('refuses to write in CI before anything starts, and no workflow asks for it', () => {
     for (const env of [{ CI: '1' }, { GITHUB_ACTIONS: 'true' }]) {
       expect(() => options(['--write'], env)).toThrow('refused in CI');

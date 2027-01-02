@@ -70,7 +70,7 @@ async function once(name, o, start, log, tail = '') {
     log: (/** @type {string} */ s) => log(`  ${name}: ${s}`),
   });
   // The key that the session itself types.
-  const lines = linesOf({ ...run, secrets: [require(path.join(TWINS, `${name}.cjs`)).KEY] });
+  const lines = linesOf({ ...run, driver: WORKTREE, secrets: [require(path.join(TWINS, `${name}.cjs`)).KEY] });
   if (o.out) {
     fs.mkdirSync(o.out, { recursive: true });
     fs.writeFileSync(path.join(o.out, `${name}${tail}.txt`), format(lines.map((l) => l.lines)));
@@ -120,6 +120,13 @@ async function write(name, o, start, log) {
   if (unstable.length) {
     for (const u of unstable) log(`${name}, launch ${u.launch}: in ${u.times} of ${RUNS} runs: ${u.line}`);
     log(`${name}: RED, the runs differ: not written`);
+    return false;
+  }
+  // A folder that has no name here is this machine's: every other machine would be red, and the record is public.
+  const own = launches.flat().filter((l) => /(?<![A-Za-z])[A-Za-z]:[\\/]/.test(l));
+  if (own.length) {
+    for (const l of own) log(`${name}: ${l}`);
+    log(`${name}: RED, a path of this machine: not written`);
     return false;
   }
   const file = path.join(o.expected, `${name}.txt`);

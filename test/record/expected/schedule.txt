@@ -1,0 +1,102 @@
+== launch 0 ==
+  daemon hello key=<secret>
+  daemon hello name="main <n>"
+  daemon hello role="window"
+  daemon hello v=1
+  daemon list
+  daemon sleep min=60
+  file <data>/automations.json
+  file <data>/daemon.key
+  file <data>/fake-schtasks/calls.jsonl
+  file <data>/folder-trust/list-carried.json
+  file <data>/folder-trust/list-carried.json .at
+  file <data>/folder-trust/list-carried.json .projects
+  file <data>/hooks-settings.json
+  file <data>/hooks-settings.json .crossSessionInbound
+  file <data>/hooks-settings.json .hooks
+  file <data>/hooks-settings.json .hooks.Notification
+  file <data>/hooks-settings.json .hooks.Notification[].hooks
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Notification[].matcher
+  file <data>/hooks-settings.json .hooks.PermissionRequest
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].type
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].url
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].matcher
+  file <data>/hooks-settings.json .hooks.Stop
+  file <data>/hooks-settings.json .hooks.StopFailure
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].type
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Stop[].hooks
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].url
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].type
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].url
+  file <data>/hooks-settings.json .statusLine
+  file <data>/hooks-settings.json .statusLine.command
+  file <data>/hooks-settings.json .statusLine.type
+  file <data>/legacy-storage.done
+  file <data>/plugins-data/history/index.sqlite
+  file <data>/projects.json
+  file <data>/projects.json .groups
+  file <data>/projects.json .importedFromOrca
+  file <data>/projects.json .importedFromOrca.at
+  file <data>/projects.json .importedFromOrca.count
+  file <data>/projects.json .importedFromOrca.note
+  file <data>/projects.json .last
+  file <data>/projects.json .projects
+  file <data>/projects.json .v
+  file <data>/windows.json
+  file <data>/windows.json .v
+  file <data>/windows.json .windows
+  file <data>/windows.json .windows.projects
+  file <data>/windows.json .windows.projects.height
+  file <data>/windows.json .windows.projects.maximized
+  file <data>/windows.json .windows.projects.width
+  file <data>/windows.json .windows.projects.x
+  file <data>/windows.json .windows.projects.y
+  gone <data>/automation-approved/<id>/automation.json
+  gone <data>/automation-approved/<id>/задание.md
+  gone <data>/automations/<id>/automation.json
+  gone <data>/automations/<id>/задание.md
+  program <exe> <tmp>/fake-schtasks.js /Create /TN Kermach\<id> /XML <tmp>/kermach-<id>-<n>.xml /F
+  program <exe> <tmp>/fake-schtasks.js /Delete /TN Kermach\<id> /F
+  program <exe> <tmp>/fake-schtasks.js /Query /TN \Kermach\ /FO CSV /V /NH
+  program <exe> <tmp>/fake-schtasks.js /Query /TN \TERMINALUS\ /FO CSV /V /NH
+  task /Create /TN Kermach\<id> /XML <tmp>/kermach-<id>-<n>.xml /F <?xml version="1.0" encoding="UTF-16"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><RegistrationInfo><Description>Kermach: автоматизация <id></Description></RegistrationInfo><Triggers><CalendarTrigger><StartBoundary>2026-11-27T07:15:00</StartBoundary><Enabled>true</Enabled><ScheduleByWeek><DaysOfWeek><Monday /></DaysOfWeek><WeeksInterval>1</WeeksInterval></ScheduleByWeek></CalendarTrigger></Triggers><Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>false</StartWhenAvailable><RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT40M</ExecutionTimeLimit><Priority>7</Priority></Settings><Actions Context="Author"><Exec><Command><exe></Command><Arguments><app>/test/transcripts/record.cjs --automation <id></Arguments></Exec></Actions></Task>
+  task /Create /TN Kermach\<id> /XML <tmp>/kermach-<id>-<n>.xml /F <?xml version="1.0" encoding="UTF-16"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><RegistrationInfo><Description>Kermach: автоматизация <id></Description></RegistrationInfo><Triggers><CalendarTrigger><StartBoundary>2026-11-27T09:00:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers><Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>false</StartWhenAvailable><RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT40M</ExecutionTimeLimit><Priority>7</Priority></Settings><Actions Context="Author"><Exec><Command><exe></Command><Arguments><app>/test/transcripts/record.cjs --automation <id></Arguments></Exec></Actions></Task>
+  task /Create /TN Kermach\<id> /XML <tmp>/kermach-<id>-<n>.xml /F <?xml version="1.0" encoding="UTF-16"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><RegistrationInfo><Description>Kermach: автоматизация <id></Description></RegistrationInfo><Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers><Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>false</StartWhenAvailable><RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>false</Enabled><Hidden>false</Hidden><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT40M</ExecutionTimeLimit><Priority>7</Priority></Settings><Actions Context="Author"><Exec><Command><exe></Command><Arguments><app>/test/transcripts/record.cjs --automation <id></Arguments></Exec></Actions></Task>
+  task /Create /TN Kermach\<id> /XML <tmp>/kermach-<id>-<n>.xml /F <?xml version="1.0" encoding="UTF-16"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><RegistrationInfo><Description>Kermach: автоматизация <id></Description></RegistrationInfo><Triggers><CalendarTrigger><StartBoundary>2026-11-27T18:30:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger></Triggers><Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>false</StartWhenAvailable><RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT40M</ExecutionTimeLimit><Priority>7</Priority></Settings><Actions Context="Author"><Exec><Command><exe></Command><Arguments><app>/test/transcripts/record.cjs --automation <id></Arguments></Exec></Actions></Task>
+  task /Create /TN Kermach\<id> /XML <tmp>/kermach-<id>-<n>.xml /F <?xml version="1.0" encoding="UTF-16"?><Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"><RegistrationInfo><Description>Kermach: автоматизация <id></Description></RegistrationInfo><Triggers><TimeTrigger><Repetition><Interval>PT3H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2026-11-28T08:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers><Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>false</StartWhenAvailable><RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT40M</ExecutionTimeLimit><Priority>7</Priority></Settings><Actions Context="Author"><Exec><Command><exe></Command><Arguments><app>/test/transcripts/record.cjs --automation <id></Arguments></Exec></Actions></Task>
+  task /Delete /TN Kermach\<id> /F
+  task /Query /TN \Kermach\ /FO CSV /V /NH
+  task /Query /TN \TERMINALUS\ /FO CSV /V /NH
