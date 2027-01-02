@@ -22,27 +22,28 @@ const ROOT = path.join(__dirname, '..');
  * @typedef {{ name: string, folders: string[], files: string[] }} Part
  */
 
-// Balanced by the times of CI on 28.12.2026, the sum over the files of a part: a runner does about 2.7 s of them in a second,
-// and the setup and the build of a job take 70 s more. No part is shorter than its longest file.
+// Balanced by the means of six green runs of CI up to 02.01.2027; the times of the files are seconds of theirs. A runner does up to
+// three files at once, the largest first, so the parts should take about 280 s each (a calculation), and the setup and the build of a
+// job 60 s more. No part is shorter than its longest file.
 /** @type {Part[]} */
 const PARTS = [
   // The job `static`: about 250 s over the files.
   { name: 'quick', folders: ['test/unit/', 'test/domain/', 'test/main-domain/'], files: [] },
-  // The job `tests`, a runner for each. About 670 s: the scenarios take 305, roadmap-copy 162 (copies of a project by real git).
+  // The job `tests`, a runner for each. The scenarios keep real time, so what fills the machine, like copy-settings, is not beside
+  // them. roadmap-check-close takes 221 s, run-untrusted-goes-on 163, roadmap-first-sight 99.
   {
     name: '1',
     folders: ['test/golden/scenarios/'],
     files: [
       'test/main-domain/copy-tab.test.mts',
       'test/main-domain/tab-trust.test.mts',
+      'test/unit/roadmap-check-close.test.mts',
       'test/unit/roadmap-check-fields.test.mts',
-      'test/unit/roadmap-check-run.test.mts',
-      'test/unit/roadmap-check-show.test.mts',
-      'test/unit/roadmap-copy.test.mts',
       'test/unit/roadmap-first-sight.test.mts',
+      'test/unit/run-untrusted-goes-on.test.mts',
     ],
   },
-  // About 610 s: credits-origin takes 217 of them, pilot-copies 163, roadmap-check-close 146.
+  // credits-origin takes 233 s, run-untrusted 163, roadmap-copy 137 and pilot-copies 119 (copies of a project by real git).
   {
     name: '2',
     folders: [],
@@ -69,17 +70,20 @@ const PARTS = [
       'test/unit/perf-term.test.mts',
       'test/unit/pilot-copies.test.mts',
       'test/unit/point-names.test.mts',
-      'test/unit/roadmap-check-close.test.mts',
+      'test/unit/roadmap-copy.test.mts',
       'test/unit/roadmap-find.test.mts',
       'test/unit/roadmap-order.test.mts',
       'test/unit/roadmap-project-key.test.mts',
+      'test/unit/roadmap-stall.test.mts',
+      'test/unit/run-untrusted.test.mts',
       'test/unit/smoke-legs.test.mts',
       'test/unit/smoke-tab-ends.test.mts',
       'test/unit/test-parts.test.mts',
       'test/unit/update-stop.test.mts',
     ],
   },
-  // About 430 s: copy-settings alone takes 205 of them, the tests of the board with real git about 110.
+  // copy-settings takes 255 s, the longest file of all; roadmap-check-phase 105, roadmap-goal 61, roadmap-check-run and
+  // roadmap-check-show 55 each.
   // The tests of `kermach code` start the command, git and the map process, some of them
   // through test/kermach-code.ts or the host of the map: about 95 s over the four files on a laptop. roadmap-tab-moved takes about 10 s,
   // own-temp and programs-by-full-path a few.
@@ -100,10 +104,11 @@ const PARTS = [
       'test/unit/own-temp.test.mts',
       'test/unit/programs-by-full-path.test.mts',
       'test/unit/roadmap-check-phase.test.mts',
+      'test/unit/roadmap-check-run.test.mts',
+      'test/unit/roadmap-check-show.test.mts',
       'test/unit/roadmap-docs.test.mts',
       'test/unit/roadmap-first-open.test.mts',
       'test/unit/roadmap-goal.test.mts',
-      'test/unit/roadmap-stall.test.mts',
       'test/unit/roadmap-words.test.mts',
       'test/unit/silent.test.mts',
       'test/unit/roadmap-code-cli.test.mts',
@@ -113,8 +118,6 @@ const PARTS = [
       'test/unit/roadmap-codemap-web.test.mts',
       'test/unit/roadmap-tab-moved.test.mts',
       'test/unit/credits-price.test.mts',
-      'test/unit/run-untrusted-goes-on.test.mts',
-      'test/unit/run-untrusted.test.mts',
       'test/unit/written-inside.test.mts',
     ],
   },

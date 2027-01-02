@@ -17,9 +17,9 @@ const PAGES = 'node test/smoke/run-pages.cjs';
 // The same app in channel "next": its own data dir and pipe names, the updater and the Task Scheduler off.
 const CHANNEL_NEXT = 'node test/smoke/run.cjs --channel=next';
 
-// Balanced by the times of the legs of 1.3.0 in CI, without the starts on the legacy pages (S10): a run.cjs takes about 150 s,
-// the updater 29, a phase of the pages from 5 to 60. The setup and the build of a leg take 45 to 90 s more. These four legs
-// are not timed in CI yet.
+// Balanced by the means of six green runs of CI up to 02.01.2027: a run.cjs takes about 150 s (138 of them are listeners.cjs), the
+// updater 27, a phase of the pages from 5 to 98 (plugin-pages). So each of the five legs should take 242 to 258 s (a sum, not timed
+// in CI yet), and the setup and the build of a leg 60 s more.
 /** @type {string[][]} */
 const LEGS = [
   [
@@ -27,12 +27,13 @@ const LEGS = [
     'node test/smoke/run-theme.cjs',
     'node test/smoke/run-first-picture.cjs',
     'node test/smoke/run-fallback-font.cjs',
-    `SMOKE_ONLY=next,look,dialogs,menu,project,browser,step,empty,rename,error,order,parts,seed,upgrade ${PAGES}`,
+    `SMOKE_ONLY=next,dialogs,project,browser,step,empty,error,order,parts,seed,upgrade ${PAGES}`,
     'node test/smoke/run-updater.mts',
   ],
-  [CHANNEL_NEXT, `SMOKE_ONLY=list,restart,eight,hide,ends,more,plugin-pages,trust ${PAGES}`],
-  [`SMOKE_ONLY=settings,side,term,agent,windows ${PAGES}`],
-  ['node test/smoke/run.cjs', 'node test/smoke/run-plugins-pre04.cjs', `SMOKE_ONLY=live,own,views,marks ${PAGES}`],
+  [`SMOKE_ONLY=look,list,restart,hide,ends,more,plugin-pages,trust ${PAGES}`],
+  [`SMOKE_ONLY=settings,side,term,agent,windows,live ${PAGES}`],
+  ['node test/smoke/run.cjs', 'node test/smoke/run-plugins-pre04.cjs', `SMOKE_ONLY=own,views,marks ${PAGES}`],
+  [CHANNEL_NEXT, `SMOKE_ONLY=menu,rename,eight ${PAGES}`],
 ];
 
 /** A command without its variables, and the variables. @param {string} command */
