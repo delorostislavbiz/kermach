@@ -162,15 +162,21 @@ describe('transcript meaning: the S4 flakes', () => {
       `[<pid>] плагин git: поток запуска вышел, его программы не догашены (9232) — погашены по снимку: ${rest}`;
     const log = (...lines: string[]) => ({ k: 'log', file: 'main.log', lines });
     const none = said('живых уже не было');
+    // The same, when the thread was stopped before it said that its program had ended.
+    const left =
+      '; не гасил 9232: номера нет в снимке, а когда вышла программа, неизвестно — её потомков не отличить от чужих';
     const calm = [step('git-off'), log(off), step('git-on'), log()];
     // The thread killed it, or it had just ended; the line may come a step later than the look.
     expect(diff(calm, [step('git-off'), kill, log(off), step('git-on'), log()])).toBeFalsy();
     expect(diff(calm, [step('git-off'), kill, look, log(off, none), step('git-on'), log()])).toBeFalsy();
     expect(diff(calm, [step('git-off'), kill, look, log(off), step('git-on'), log(none)])).toBeFalsy();
+    const late = said(`живых уже не было${left}`);
+    expect(diff(calm, [step('git-off'), kill, look, log(off, late), step('git-on'), log()])).toBeFalsy();
     // A look without the line, a second look, a program that was alive and a taskkill that failed stay differences.
     expect(diff(calm, [step('git-off'), look, log(off), step('git-on'), log()])).toBeTruthy();
     expect(diff(calm, [step('git-off'), look, look, log(off, none), step('git-on'), log()])).toBeTruthy();
-    for (const rest of ['9232', 'живых уже не было; taskkill не сработал: 9232'])
+    const failed = '; taskkill не сработал: 9232';
+    for (const rest of ['9232', `9232${left}`, `живых уже не было${failed}`, `живых уже не было${left}${failed}`])
       expect(diff(calm, [step('git-off'), kill, look, log(off, said(rest)), step('git-on'), log()])).toBeTruthy();
   });
 
