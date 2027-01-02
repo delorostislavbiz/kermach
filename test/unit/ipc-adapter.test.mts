@@ -4,7 +4,7 @@
 //   handler with the arguments as they came, and its value as it is;
 // - the report line names the channel and the path, never a value, and comes at most once a second per line;
 // - emit() sends a void event with no argument.
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { Context } from 'effect';
 import { Access, groups, operations, Refusal } from '../../contract/index.ts';
 import { CHANNELS } from '../../main/ipc/channels.ts';
@@ -162,6 +162,18 @@ describe('main/ipc/adapter.ts', () => {
     (s.ons.get('storage:legacy') as Listener)(e);
     expect(e.returnValue).toBe(null);
     expect(s.checked).toEqual([]);
+  });
+
+  it('the channels of OWN_CHECK are these six: with one more, a page that is not ours would reach its handler', () => {
+    expect(Object.keys(adapter.OWN_CHECK).sort()).toEqual([
+      'browser:picked',
+      'plugin:call',
+      'pluginWin:dict',
+      'pluginWin:look',
+      'pluginWin:win',
+      'storage:legacy',
+    ]);
+    // What they answer to such a page is in test/main-domain/sender-check.test.mts.
     expect(Object.keys(adapter.OWN_CHECK).every((c) => c in CHANNELS)).toBe(true);
   });
 
@@ -190,7 +202,7 @@ describe('main/ipc/adapter.ts', () => {
     (s.handles.get('apikey:save') as Listener)(event(true), 'sk-ant-SECRET');
     // The checker loads after the call's answer.
     expect(s.lines).toEqual([]);
-    await settle();
+    await vi.waitFor(() => expect(s.lines).toHaveLength(2), { timeout: 10_000, interval: 5 });
     expect(got).toEqual([{ kind: 'shell', cols: 'SECRET-COLS', rows: 2 }, 'sk-ant-SECRET']);
     expect(s.lines).toEqual([
       'вызов term:create: данные не по договору (cols: Expected number) — обработан как пришёл',

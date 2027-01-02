@@ -4,6 +4,7 @@
 // Usage: electron test/smoke/browser-next.cjs     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT, SMOKE_NODE, SMOKE_PHASE)
 'use strict';
 const {
+  app,
   check,
   info,
   sleep,
@@ -568,6 +569,71 @@ const steps = async (p, d) => {
     !!chosen && clickedAt === url('clicked'),
     JSON.stringify({ chosen, clickedAt }),
   );
+  // What a link from a terminal may open (main/app.ts, link:open). Any program prints text in a terminal, so a link starts
+  // no program and opens no file that came from the internet; a script opens as text. Each call goes the way of the page.
+  const put = (...name) => {
+    const file = path.join(PROJECT, 'links', ...name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'x');
+    return file;
+  };
+  const windows = process.platform === 'win32';
+  const plain = put('notes.txt');
+  const script = put('run.py');
+  const kinds = windows ? ['jar', 'exe', 'msi', 'lnk', 'url', 'hta'] : ['jar', 'pkg', 'dmg', 'webloc'];
+  const noStart = kinds.map((kind) => put(`program.${kind}`));
+  const fromSite = [put('downloads', 'report.txt')];
+  if (windows) {
+    const marked = put('marked.txt');
+    fs.writeFileSync(`${marked}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n');
+    fromSite.push(marked);
+  }
+  fs.writeFileSync(path.join(PROJECT, '..', 'beside.txt'), 'x');
+  const noPath = ['../beside.txt', 'links/notes.txt.', '/links/notes.txt', '~/notes.txt', 'javascript:alert(1)'];
+  noPath.push(`file:///${plain.replaceAll(path.sep, '/')}`, 'links/none.txt');
+
+  const children = require('child_process');
+  const spawn = children.spawn;
+  const downloads = app.getPath('downloads');
+  /** The files handed to the text editor of the system; it is not started. */
+  const read = [];
+  const viewer = path.basename(require(path.join('..', '..', 'dist', 'main', 'processes.js')).TEXT_VIEW[0]);
+  children.spawn = (file, args, ...more) => {
+    if (path.basename(String(file)) !== viewer) return spawn(file, args, ...more);
+    read.push(args.at(-1));
+    return { on: () => {}, unref: () => {} };
+  };
+  app.setPath('downloads', path.join(PROJECT, 'links', 'downloads'));
+  /** The files that got past a refusal. */
+  const passed = [];
+  const openLink = async (target) =>
+    (await js(`window.kermach.openLink(${JSON.stringify(target)}, 'terminal')`)).error || '';
+  const refusedLinks = async (targets, word) => {
+    for (const target of targets) {
+      const error = await openLink(target);
+      if (!word.test(error)) passed.push(`${target}: ${error}`);
+    }
+  };
+  await refusedLinks(noStart, /^программу не запускаю/);
+  await refusedLinks(fromSite, /^файл скачан из интернета/);
+  await refusedLinks(noPath, /^(не открываю|вне папки проекта|нет такого файла)/);
+  const started = programs.splice(0);
+  const edited = read.splice(0);
+  const wentWell = [await openLink(plain), await openLink('links/notes.txt:12:3'), await openLink(script)];
+  children.spawn = spawn;
+  app.setPath('downloads', downloads);
+  check(
+    'a link in a terminal starts no program, opens no file from the internet and no path outside the project',
+    !passed.length && !started.length && !edited.length && !opened.length,
+    JSON.stringify({ passed, started, edited, opened }),
+  );
+  const openedFiles = programs.splice(0);
+  check(
+    'a link in a terminal opens a document with its own program, also by a short path with a line, and a script as text',
+    wentWell.join('') === '' && openedFiles.join() === [plain, plain].join() && read.join() === script,
+    JSON.stringify({ wentWell, openedFiles, read }),
+  );
+
   server.close();
 
   // The row of window.KermachMarkdownHas, Open, Off in docs/renderer-inventory.md: the three functions that the plugin
