@@ -123,10 +123,10 @@ describe('transcript meaning: the S4 flakes', () => {
     expect(diff(early, [step('a'), step('b'), list({ jobs: ['x'] })])).toBeTruthy();
   });
 
-  it('the list of copies on the timer is compared per launch, also behind the first words of git (D-105)', () => {
-    const PRE = ['-c', 'core.fsmonitor=false'];
+  it('the list of copies on the timer is compared per launch, also behind the first words of git (D-105, D-106)', () => {
+    const PRE = ['-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit'];
     const git = (...args: string[]) => ({ k: 'edge', what: 'execFile', file: '<path>', args, cwd: '<project1>' });
-    for (const pre of [[], PRE]) {
+    for (const pre of [[], PRE.slice(0, 2), PRE]) {
       const list = git(...pre, 'worktree', 'list', '--porcelain');
       const once = [step('a'), list, step('b'), git(...pre, 'worktree', 'prune')];
       // One more round of the timer, in the same step or in another one.

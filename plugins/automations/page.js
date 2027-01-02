@@ -1565,7 +1565,7 @@
         <div class="tx">${esc(I18n.t('trust.stranger', 'Если папка пришла от незнакомого человека, сначала посмотрите файлы.'))}</div>
         <div class="tx muted">${esc(I18n.t('trust.own', 'Это вопрос самого Kermach. Агент может задать свой.'))}</div>
         ${error ? `<div class="tx bad" role="alert">${esc(error)}</div>` : ''}</div>
-        <div class="bb"><span class="sp"></span><button class="bbtn btn plain" id="trustNo">${esc(I18n.t('trust.no', 'Не сейчас'))}</button><button class="bbtn btn fill" id="trustYes">${esc(I18n.t('trust.yes', 'Доверять'))}</button></div></div>`;
+        <div class="bb"><span class="sp"></span><button class="bbtn btn plain" id="trustNo">${esc(I18n.t('trust.no', 'Не сейчас'))}</button><button class="bbtn btn pri" id="trustYes">${esc(I18n.t('trust.yes', 'Доверять'))}</button></div></div>`;
         unhear();
         const offs = [trustPress(/** @type {HTMLButtonElement} */ ($('trustYes')), () => say(true)), besidePress(box, () => say(false))];
         unhear = () => offs.forEach((off) => off());
