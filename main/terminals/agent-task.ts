@@ -69,7 +69,7 @@ const SEARCH_ROW = /^\s*(search prompts|no matching prompt):/;
  * (.kermach\proofs\t2047\real-before\screen-3-search-start.txt, screen-4-search-closed-start.txt). We look for the line only under the field: in the conversation above it means nothing.
  * @param plain the screen text
  */
-function searchOpen(plain: string) {
+export function searchOpen(plain: string) {
   const rows = plain
     .split(/\r?\n/)
     .slice(-40)
@@ -89,7 +89,7 @@ const MARK_ROW = /^\s*[│|]?\s*[>❯›](\s|$)/;
  * Only for Claude tabs: Grok's field is in a frame with an indent "  │ >".
  * @param plain the screen text
  */
-function pickOpen(plain: string) {
+export function pickOpen(plain: string) {
   const rows = plain.split(/\r?\n/).slice(-60);
   for (let i = rows.length - 1; i >= 0; i--) if (MARK_ROW.test(rows[i]!)) return /^\s+[>❯›]/.test(rows[i]!);
   return false;

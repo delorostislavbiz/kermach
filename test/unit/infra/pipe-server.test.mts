@@ -3,10 +3,13 @@
 // `listen` answers EADDRINUSE though nobody listens (legacy `retryStaleSocket`, t222). `net` here is a fake: a socket
 // file cannot be made on Windows.
 import { describe, expect, it } from 'vite-plus/test';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
+import { createRequire } from 'node:module';
+import net from 'node:net';
 import { Effect } from 'effect';
 import { livePipeServer } from '../../../daemon/next/infra/PipeServer.ts';
 
+const { mintPipe } = createRequire(import.meta.url)('../../guard.cjs') as { mintPipe: (kind: string) => string };
 const PIPE = '/tmp/kermach-test.sock';
 const err = (code: string): NodeJS.ErrnoException => Object.assign(new Error(`listen ${code}`), { code });
 
@@ -112,5 +115,43 @@ describe('PipeServer.listen', () => {
     w.srv.emit('error', err('EACCES'));
     expect(w.logs).toEqual(['ошибка канала: Error: listen EACCES']);
     expect(w.exits).toEqual([1]);
+  });
+});
+
+// A daemon from before the program was renamed holds the tabs of the person: a second one beside it would not see them.
+describe('PipeServer.legacyAlive', () => {
+  const ask = (legacyPipe: string, connect: unknown = net.connect): Promise<boolean> =>
+    Effect.runPromise(
+      livePipeServer({
+        pipe: PIPE,
+        legacyPipe,
+        log: () => {},
+        lineReader: () => () => {},
+        frame: () => '',
+        net: { createServer: net.createServer, connect } as any,
+      }).legacyAlive,
+    );
+
+  it('a daemon listens on the old pipe: it is alive; it has gone: it is not', async () => {
+    const pipe = mintPipe('test');
+    const old = net.createServer((s) => void s.on('error', () => {}).resume()).listen(pipe);
+    await once(old, 'listening');
+    try {
+      expect(await ask(pipe)).toBe(true);
+    } finally {
+      old.close();
+    }
+    await once(old, 'close');
+    expect(await ask(pipe)).toBe(false);
+  });
+
+  it.each([
+    ['EBUSY', true],
+    ['ENOENT', false],
+  ])('the old pipe answers %s: a live daemon is %s', async (code, alive) => {
+    const probe = Object.assign(new EventEmitter(), { destroy: () => {} });
+    const answer = ask(PIPE, () => probe);
+    probe.emit('error', err(code));
+    expect(await answer).toBe(alive);
   });
 });

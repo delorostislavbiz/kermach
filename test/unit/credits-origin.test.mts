@@ -141,7 +141,7 @@ const head = (p: Project, id = 'c1') => credits.get(p.dir, id).head;
 const statusOf = (p: Project, id = 't1') => board.read(p.dir).cards.find((c: any) => c.id === id).status;
 
 /** The roadmap of a project window. */
-const openWindow = (p: Project, dir = p.dir) => {
+const openWindow = (p: Project, dir = p.dir, set = (v: any) => (p.bag = v)) => {
   const log: string[] = [];
   const boards: any[] = [];
   const w = roadmap({
@@ -153,7 +153,7 @@ const openWindow = (p: Project, dir = p.dir) => {
       return true;
     },
     notify: () => {},
-    settings: { get: () => p.bag, set: (v: any) => (p.bag = v) },
+    settings: { get: () => p.bag, set },
     terminals: async () => ({ tabs: [] }),
     onState: () => () => {},
     openTab: async () => ({ error: 'no' }),
@@ -366,6 +366,32 @@ describe('a job that was sent from this computer', { timeout: 90_000 }, () => {
     openWindow(p);
     await until(() => reworks.length === 2);
     expect({ checked: lines(CHECKED), reworks }).toEqual({ checked: [copy, copy], reworks: [3, 2.5] });
+  });
+
+  it('has a launch record the window could not keep: the next window keeps it, and the checker is called once', async () => {
+    const p = await sentAndDone();
+    const waiting = () => {
+      const dir = path.join(p.data, 'plugins-data', 'roadmap', 'cred-run-later');
+      return fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+    };
+    const launches = () => Object.values(p.bag.runs ?? {}).flatMap((r: any) => (r.t1 ? [r.t1.credits] : []));
+    // The settings take no launch record: they are too big, say.
+    openWindow(p, p.dir, (v) => (v.runs ? { ...p.bag, refused: 'too big' } : (p.bag = v)));
+    await until(() => waiting().length === 1);
+    expect({ status: statusOf(p), launches: launches(), checked: lines(CHECKED) }).toEqual({
+      status: 'готово',
+      launches: [],
+      checked: [],
+    });
+    opened.pop().stop('test');
+
+    openWindow(p);
+    await until(() => reworks.length === 1);
+    expect({ waiting: waiting(), launches: launches(), checked: lines(CHECKED) }).toEqual({
+      waiting: [],
+      launches: ['c1'],
+      checked: [head(p).copy],
+    });
   });
 
   it('gets its remarks after the answer about the folder, when the person has taken it back meanwhile', async () => {
