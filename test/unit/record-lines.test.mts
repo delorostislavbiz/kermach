@@ -410,6 +410,12 @@ describe('the small record: the command', () => {
     const green = await command({ record: RECORD, runs: [[openPath('a')]] });
     expect([green.ok, green.said]).toEqual([true, ['settings: green', 'RECORD: green']]);
     expect(green.asked).toEqual([expect.objectContaining({ twin: true, record: true, appRoot: 'x' })]);
+    const slow = await command({
+      record: RECORD,
+      runs: [[openPath('a')]],
+      more: { launches: [{ ...launch([openPath('a')]), diag: 'step open\nno answer of projects in 5 s\n' }] },
+    });
+    expect([slow.ok, slow.said[0]]).toEqual([true, 'settings: no answer of projects in 5 s']);
     const red = await command({ record: RECORD, runs: [[openPath('b')]] });
     expect([red.ok, red.said]).toEqual([
       false,
@@ -446,7 +452,7 @@ describe('the small record: the command', () => {
       for (const s of ['settings', 'start']) writeFileSync(join(expected, `${s}.txt`), RECORD);
       const said: string[] = [];
       const start = async (name: string) => ({
-        ...raw(launch([openPath(name === 'settings' ? 'b' : 'a')])),
+        ...raw({ ...launch([openPath(name === 'settings' ? 'b' : 'a')]), diag: '' } as any),
         leftovers: [],
       });
       const o = { write: false, sessions: ['settings', 'start'], appRoot: 'x', out: '', expected };

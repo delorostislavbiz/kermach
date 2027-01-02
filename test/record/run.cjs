@@ -17,6 +17,8 @@ const { linesOf, format, parse, merge, report } = require('./lines.cjs');
 const WORKTREE = path.join(__dirname, '..', '..');
 const TWINS = path.join(__dirname, '..', 'transcripts', 'next');
 const SESSIONS = ['start', 'project-three-tabs', 'agents', 'settings', 'projects-window', 'plugins', 'schedule'];
+/** What the journal of a launch says of a slow machine: told in every run, as in replay.cjs. */
+const TOLD = /^(no answer of|slow write:) .*$/gm;
 /** How many runs a record is made of: a timer that is late in one of them is there in another. */
 const RUNS = 3;
 
@@ -74,9 +76,11 @@ async function once(name, o, start, log, tail = '') {
     fs.writeFileSync(path.join(o.out, `${name}${tail}.txt`), format(lines.map((l) => l.lines)));
   }
   const alive = run.leftovers.length ? [`${name}: processes left alive (killed): ${run.leftovers.join(', ')}`] : [];
-  /** The end of the journal of each launch that failed: what the program did last. */
+  // Of a launch that failed, the end of its journal: what the program did last.
   const journal = lines.flatMap((l, i) =>
-    l.ok ? [] : [`${name}: the journal of launch ${i}:`, ...String(run.launches[i].diag).trim().split('\n').slice(-12)],
+    l.ok
+      ? (run.launches[i].diag.match(TOLD) || []).map((/** @type {string} */ s) => `${name}: ${s}`)
+      : [`${name}: the journal of launch ${i}:`, ...String(run.launches[i].diag).trim().split('\n').slice(-12)],
   );
   return { lines, alive, journal, bad: !lines.length || lines.some((l) => !l.ok) || alive.length > 0 };
 }
