@@ -531,11 +531,23 @@ require('net')
   const u = runClient('stay');
   check('unreachable daemon: a tab answers', !u.error && u.answers === true, u.error || '');
   const uPid = (mine().find(isNextDaemon) || '').split('\t')[0];
+  // Windows keeps the parent number of a process whose parent is gone, and gives that number to another process later: the
+  // daemon once got the number of an early process of Windows, and csrss.exe and winlogon.exe looked like its children
+  // (run 53229440951). Who is older than the daemon is not its child; a start that is not known still counts.
+  const msOf = '$(if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() })';
+  const uStart = uPid
+    ? Number(ps(`Get-CimInstance Win32_Process -Filter "ProcessId=${uPid}" | ForEach-Object { "${msOf}" }`))
+    : 0;
   const children = () =>
     uPid
       ? ps(
-          `Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq ${uPid} } | ForEach-Object { "$($_.ProcessId) $($_.Name)" }`,
+          `Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq ${uPid} } | ForEach-Object { "$($_.ProcessId) $($_.Name)|${msOf}" }`,
         )
+          .split(/\r?\n/)
+          .map((line) => line.split('|'))
+          .filter(([who, start]) => who && !(Number(start) > 0 && Number(start) < uStart))
+          .map(([who]) => who)
+          .join('\n')
       : '';
   const uChildren = children();
   check(
