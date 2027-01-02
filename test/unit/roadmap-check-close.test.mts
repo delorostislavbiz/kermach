@@ -2801,6 +2801,12 @@ process.stdin.on('end', () => {
     expect(w.error).toBeUndefined();
     await p.still();
   };
+  /** A wave whose tabs have come. It answers before it opens them, so a quiet moment does not say that they are there. */
+  const waveOpens = async (p: Plugin, tabs = 1) => {
+    await wave(p);
+    expect(await until(() => p.tabs.length === tabs)).toBe(true);
+    await p.still();
+  };
   const boardOf = (p: Plugin) => p.handle('board');
   const standOf = async (p: Plugin, id = 't1') =>
     (await boardOf(p)).cards.find((c: { id: string }) => c.id === id).stand ?? '';
@@ -3169,7 +3175,7 @@ process.stdin.on('end', () => {
     const p = start({ t1: { status: 'в очереди', line: '' }, t2: NEXT });
     checkerSaysYes(p);
     await p.open();
-    await wave(p);
+    await waveOpens(p);
     p.tabs.splice(0);
     await p.handle('sync');
     await until(() => p.status() === 'пауза');
@@ -3243,7 +3249,7 @@ process.stdin.on('end', () => {
       async () => {
         const p = start({ t1: { status: 'в очереди', line: '' }, t2: NEXT });
         await p.open();
-        await wave(p);
+        await waveOpens(p);
         p.tabs.splice(0);
         await p.handle('sync');
         await until(() => p.status() === 'пауза');
@@ -3314,8 +3320,7 @@ process.stdin.on('end', () => {
     const p = start({ t1: { status: 'в очереди', line: '' }, t2: { status: 'в очереди', line: '' } });
     checkerSaysYes(p);
     await p.open();
-    await wave(p);
-    expect(p.tabs).toHaveLength(2);
+    await waveOpens(p, 2);
     p.tabs.splice(0, 1);
     await p.handle('sync');
     await until(() => p.status() === 'пауза');
@@ -3607,7 +3612,7 @@ process.stdin.on('end', () => {
   it('a card done before the first look is not said to be finished elsewhere', async () => {
     const p = start({ t1: { status: 'готово', line: '', head: 'closed: 2026-12-01 10:00\n' }, t2: NEXT });
     await p.open();
-    await wave(p);
+    await waveOpens(p);
     expect([p.tabs.length, await without(p)]).toEqual([1, [[], '']]);
   });
 
@@ -3615,7 +3620,7 @@ process.stdin.on('end', () => {
     const p = start({ t1: { status: 'в очереди', line: '' }, t2: NEXT });
     checkerSaysYes(p);
     await p.open();
-    await wave(p);
+    await waveOpens(p);
     p.tabs.splice(0);
     // The program has seen that the tab is gone: with an answer of the daemon from before that it is right to check the card by itself.
     await p.handle('sync');

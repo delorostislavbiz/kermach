@@ -271,7 +271,7 @@ contract/
   Projects window, a project window, one plugin window, the snapshot editor. Then the set of names by kind must equal
   `channels()` exactly.
 
-**Unsubscribe test (smoke, both channels):** a hidden project window with three shell tabs and the built-in plugins on.
+**Unsubscribe test (smoke; step 2 in channel stable, since 02.01.2027):** a hidden project window with three shell tabs and the built-in plugins on.
 1. In the page, for each of the 17 events: subscribe twice through `window.kermach`, check the returned value is a
    function, then call the test's emitter in main (the test entry holds the `webContents`). The callback count must be
    2. After one unsubscribe: 1 more. After both: none.
@@ -284,7 +284,9 @@ contract/
 A closed window's renderer dies with its listeners, so the renderer side of "no listener left" is step 1, not step 2.
 
 **Step 2 as made (14.12.2026, `docs/answers-04-s10.md` §3 part A 3):** `test/smoke/listeners.cjs`, run by
-`test/smoke/run.cjs` after its two starts, so in both channels of CI. It cycles every kind of window main opens from a
+`test/smoke/run.cjs` after its starts, in channel stable. Until 02.01.2027 it ran in channel next too. That run was taken away:
+both counted the same, and neither had named a leak since 01.12. What it no longer sees is a leak that only channel next has; by hand
+it is `node test/smoke/run-listeners.cjs --channel=next`. It cycles every kind of window main opens from a
 page: the Projects window, the Dashboard, the Tasks window, the Automations window and the project window (three shell
 tabs), five times each, with another window open so the app stays up. With the window open and after it closed it reads:
 the listeners per channel of `ipcMain` and its invoke handlers; the listeners per event of `app`, `nativeTheme`,
