@@ -1,11 +1,17 @@
-// The rules of the small record (test/record/lines.cjs) on records made by hand: what is red, and what is not.
+// The rules of the small record (test/record/lines.cjs) on records made by hand: what is red, and what is not. Then its
+// command (test/record/run.cjs) with sessions made by hand.
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vite-plus/test';
 
 const req = createRequire(import.meta.url);
 const { BROKEN, PS_COMMAND, linesOf, isTimer, format, parse, merge, report, installWrites } =
   req('../record/lines.cjs');
+const { SESSIONS, options, all } = req('../record/run.cjs');
 
 type Rec = { [k: string]: unknown };
 type Launch = { lines: string[]; ok: boolean; step: string; why: string };
@@ -34,20 +40,20 @@ const launch = (records: Rec[], code = 0) => ({
   code,
   records: [{ k: 'step', name: 'open' }, ...records, files(`${SHORT}\\home-of-nothing`, {})],
 });
-const run = (...launches: { code: number; records: Rec[] }[]): Launch[] =>
-  linesOf({
-    launches,
-    projects: [`${SHORT}\\alpha`],
-    dirs: { tmp: SHORT, data: `${SHORT}\\data`, home: `${SHORT}\\home` },
-    long: Object.fromEntries(['', '\\alpha', '\\data', '\\home'].map((d) => [SHORT + d, LONG + d])),
-    appRoot: 'D:\\a\\kermach',
-    exe: 'D:\\a\\kermach\\node_modules\\electron\\dist\\electron.exe',
-    daemonFile: 'D:\\a\\built\\dist\\daemon-next.cjs',
-    daemonKey: 'the-key-of-the-daemon',
-    secrets: [KEY],
-    p1: '\\\\.\\pipe\\kermach-test-7-abc',
-    p2: '\\\\.\\pipe\\kermach-test-7-abc-1',
-  });
+const raw = (...launches: { code: number; records: Rec[] }[]) => ({
+  launches,
+  projects: [`${SHORT}\\alpha`],
+  dirs: { tmp: SHORT, data: `${SHORT}\\data`, home: `${SHORT}\\home` },
+  long: Object.fromEntries(['', '\\alpha', '\\data', '\\home'].map((d) => [SHORT + d, LONG + d])),
+  appRoot: 'D:\\a\\kermach',
+  exe: 'D:\\a\\kermach\\node_modules\\electron\\dist\\electron.exe',
+  daemonFile: 'D:\\a\\built\\dist\\daemon-next.cjs',
+  daemonKey: 'the-key-of-the-daemon',
+  secrets: [KEY],
+  p1: '\\\\.\\pipe\\kermach-test-7-abc',
+  p2: '\\\\.\\pipe\\kermach-test-7-abc-1',
+});
+const run = (...launches: { code: number; records: Rec[] }[]): Launch[] => linesOf(raw(...launches));
 const lines = (...records: Rec[]) => run(launch(records))[0]!.lines;
 /** What is told when the record is made of `was` and the run has `now`. */
 const told = (was: Rec[], now: Rec[]) => report('s', parse(format([lines(...was)])), run(launch(now)));
@@ -367,5 +373,127 @@ describe('the small record: the wrap of fs', () => {
     expect(fs.createWriteStream('/r/11')).toBe('stream');
     expect(paths).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']);
     expect(calls).toHaveLength(16);
+  });
+});
+
+describe('the small record: the command', () => {
+  const COMMAND = fileURLToPath(new URL('../record/run.cjs', import.meta.url));
+  const openPath = (x: string) => edge('shell.openPath', { args: [x] });
+  /** Runs the command on a record of its own; each start of a session gives the next of `runs`. */
+  const command = async (o: { record?: string; write?: boolean; runs: (Rec[] | Error)[]; more?: Rec }) => {
+    const expected = mkdtempSync(join(tmpdir(), 'kermach-record-'));
+    try {
+      const file = join(expected, 'settings.txt');
+      if (o.record !== undefined) writeFileSync(file, o.record);
+      const said: string[] = [];
+      const asked: Rec[] = [];
+      const start = async (_name: string, how: Rec) => {
+        asked.push(how);
+        const now = o.runs[asked.length - 1]!;
+        if (now instanceof Error) throw now;
+        const code = now.some((r) => r.k === 'error') ? 1 : 0;
+        return { ...raw({ ...launch(now, code), diag: 'the last words' } as any), leftovers: [], ...o.more };
+      };
+      const ok = await all(
+        { write: !!o.write, sessions: ['settings'], appRoot: 'x', out: '', expected },
+        start,
+        (s: string) => said.push(s),
+      );
+      return { ok, said, asked, file: existsSync(file) ? readFileSync(file, 'utf8') : '' };
+    } finally {
+      rmSync(expected, { recursive: true, force: true });
+    }
+  };
+  const RECORD = format([lines(openPath('a'))]);
+
+  it('compares: green as the record says, red with the lines that differ, and red without a record', async () => {
+    const green = await command({ record: RECORD, runs: [[openPath('a')]] });
+    expect([green.ok, green.said]).toEqual([true, ['settings: green', 'RECORD: green']]);
+    expect(green.asked).toEqual([expect.objectContaining({ twin: true, record: true, appRoot: 'x' })]);
+    const red = await command({ record: RECORD, runs: [[openPath('b')]] });
+    expect([red.ok, red.said]).toEqual([
+      false,
+      [
+        ...both('shell.openPath ["a"]', 'shell.openPath ["b"]').with(0, 'settings, launch 0'),
+        'settings: RED',
+        'RECORD: RED',
+      ],
+    ]);
+    expect(red.file).toBe(RECORD);
+    const none = await command({ runs: [] });
+    expect([none.ok, none.asked.length]).toEqual([false, 0]);
+  });
+  it('a run that failed, one that did not start and one that left a process are red', async () => {
+    const failed = await command({ record: RECORD, runs: [[{ k: 'error', message: 'x' }]] });
+    expect([failed.ok, failed.said]).toEqual([
+      false,
+      [
+        'settings: ended at step open, launch 0 (x; exit code 1)',
+        'settings: the journal of launch 0:',
+        'the last words',
+        'settings: RED',
+        'RECORD: RED',
+      ],
+    ]);
+    expect((await command({ record: RECORD, runs: [new Error('no build')] })).ok).toBe(false);
+    const more = { leftovers: ['7 node.exe'] };
+    expect((await command({ record: RECORD, runs: [[openPath('a')]], more })).ok).toBe(false);
+    expect((await command({ write: true, runs: Array(3).fill([openPath('a')]), more })).file).toBe('');
+  });
+  it('goes on after a red session, and stays red', async () => {
+    const expected = mkdtempSync(join(tmpdir(), 'kermach-record-'));
+    try {
+      for (const s of ['settings', 'start']) writeFileSync(join(expected, `${s}.txt`), RECORD);
+      const said: string[] = [];
+      const start = async (name: string) => ({
+        ...raw(launch([openPath(name === 'settings' ? 'b' : 'a')])),
+        leftovers: [],
+      });
+      const o = { write: false, sessions: ['settings', 'start'], appRoot: 'x', out: '', expected };
+      expect(await all(o, start, (s: string) => said.push(s))).toBe(false);
+      expect(said.slice(-3)).toEqual(['settings: RED', 'start: green', 'RECORD: RED']);
+    } finally {
+      rmSync(expected, { recursive: true, force: true });
+    }
+  });
+  it('writes after three runs that agree, tells what changed, and writes nothing otherwise', async () => {
+    const same = [[openPath('a')], [openPath('a')], [openPath('a')]];
+    const first = await command({ write: true, runs: same });
+    expect([first.ok, first.asked.length, first.file]).toEqual([true, 3, RECORD]);
+    const changed = await command({ write: true, record: format([lines(openPath('b'))]), runs: same });
+    expect(changed.said).toEqual(expect.arrayContaining(['  - shell.openPath ["b"]', '  + shell.openPath ["a"]']));
+    expect(changed.file).toBe(RECORD);
+    const differ = await command({ write: true, runs: [[openPath('a')], [], [openPath('a')]] });
+    expect([differ.ok, differ.file]).toEqual([false, '']);
+    expect(differ.said[0]).toBe('settings, launch 0: in 2 of 3 runs: shell.openPath ["a"]');
+    const failed = await command({ write: true, runs: [[openPath('a')], [{ k: 'error', message: 'x' }]] });
+    expect([failed.ok, failed.asked.length, failed.file]).toEqual([false, 2, '']);
+  });
+  it('refuses to write in CI before anything starts, and no workflow asks for it', () => {
+    for (const env of [{ CI: '1' }, { GITHUB_ACTIONS: 'true' }]) {
+      expect(() => options(['--write'], env)).toThrow('refused in CI');
+      expect(options([], env).sessions).toEqual(SESSIONS);
+    }
+    expect(options(['--write'], {}).write).toBe(true);
+    // A tree that is not there: without the refusal the command would stop at it, with other words.
+    const r = spawnSync(process.execPath, [COMMAND, '--write', '--app-root', join(tmpdir(), 'kermach-no-tree')], {
+      encoding: 'utf8',
+      env: { ...process.env, CI: '1' },
+    });
+    expect([r.status, r.stdout.trim()]).toEqual([
+      1,
+      'RECORD: RED, --write is refused in CI: a person writes the record',
+    ]);
+    const dir = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
+    const files = readdirSync(dir);
+    expect(files).toContain('ci.yml');
+    for (const f of files) {
+      const text = readFileSync(join(dir, f), 'utf8');
+      expect(/record\/run\.cjs|test:record/.test(text) && text.includes('--write'), f).toBe(false);
+    }
+  });
+  it('an argument it does not know is refused', () => {
+    for (const a of [['--writ'], ['--session', 'crooked-ipc'], ['--session', ','], ['--session'], ['--out', '--write']])
+      expect(() => options(a, {}), a.join(' ')).toThrow();
   });
 });
