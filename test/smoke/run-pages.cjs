@@ -74,6 +74,7 @@ const PHASES = [
   'windows',
   'plugin-pages',
   'trust',
+  'eight',
 ];
 const runs = PHASES.map((name, i) => {
   // Short names, `r<number>/1`: on macOS the socket of the browser commands in the data folder has to fit (test/own-temp.cjs).
@@ -83,7 +84,9 @@ const runs = PHASES.map((name, i) => {
   // temporary folder, and the program removes old pictures there: each of their phases has one of its own, with the data
   // folder in it (test/guard.cjs asks for that).
   const temp =
-    /^(views|agent|restart|step|empty|hide|rename|ends|more|error|order|parts|windows|plugin-pages|trust)/.test(name)
+    /^(views|agent|restart|eight|step|empty|hide|rename|ends|more|error|order|parts|windows|plugin-pages|trust)/.test(
+      name,
+    )
       ? home
       : '';
   // plugin-parts.cjs asks for all that the panel of Git shows, and other phases leave files in the common folder: each of
@@ -216,6 +219,7 @@ const started = new Set();
 const SCRIPT = {
   look: 'pages-look.cjs',
   restart: 'parts-next.cjs',
+  eight: 'parts-next.cjs',
   'step-kermach': 'parts-next.cjs',
   'step-none': 'parts-next.cjs',
   empty: 'parts-next.cjs',
@@ -271,7 +275,7 @@ const start = (run, phase, title, n = 1) => {
   const busy = held(run);
   // The steps of `side` are made one after another, and each waits for the answer of the page; those of `agent` start a
   // process for each command, and `marks` starts agents.
-  const limit = /^(side|agent|marks|parts|windows|plugin-pages|trust)/.test(phase) ? 300000 : 120000;
+  const limit = /^(side|agent|eight|marks|parts|windows|plugin-pages|trust)/.test(phase) ? 300000 : 120000;
   // The error output of the program is kept for the phases of browser-views.cjs only, to be searched after them (#363).
   const errors = phase.startsWith('views') ? path.join(base, `stderr-${phase}-${n}.txt`) : '';
   const fd = errors ? fs.openSync(errors, 'w') : 0;
@@ -380,6 +384,7 @@ start(runs[25], 'upgrade', 'the first start of this version on it');
 start(runs[26], 'windows', 'the windows and screens that no other check opens, and a menu at an edge of the page');
 start(runs[27], 'plugin-pages', 'the pages and windows of the plugins and what they ask main for');
 start(runs[28], 'trust', 'the question about a folder that is not trusted');
+start(runs[29], 'eight', 'eight saved tabs after the daemon began again, three times');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {
