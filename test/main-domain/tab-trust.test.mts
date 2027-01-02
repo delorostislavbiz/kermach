@@ -527,6 +527,42 @@ describe('the tabs of the file', { timeout: 60_000 }, () => {
     expect(sessions.map((s) => s.title)).toEqual(['Work', 'Codex']);
   });
 
+  it('the window reads its list while a tab is being started again: the tab is in the file once, at its place', async () => {
+    const { p, sids } = before();
+    const w = await opened(p);
+    say(p.path);
+    meanwhile = () => on.list(w.webContents as any, p, {});
+    await service.startTrusted();
+    expect(tabsOf(p).map((t) => t.title)).toEqual(['Work', 'Other', 'Codex']);
+    const seen: any = await on.list(w.webContents as any, p, {});
+    expect(seen.sessions.map((s: any) => s.sid)).toEqual([sessions[0].sid, sids[1], sessions[1].sid]);
+  });
+
+  it('the same, and the trust is taken back meanwhile: the ended terminal is not left in the file', async () => {
+    const { p, sids } = before();
+    const w = await opened(p);
+    say(p.path);
+    meanwhile = async () => {
+      await on.list(w.webContents as any, p, {});
+      say(p.path, 'no');
+    };
+    await service.startTrusted();
+    expect(sessions).toEqual([]);
+    expect(tabsOf(p).map((t) => t.sid)).toEqual(sids);
+    // A new tab leaves nothing either.
+    say(p.path);
+    expect(await service.openTab(p, 'shell', undefined, 80, 24, null)).toMatchObject(REFUSED);
+    expect(tabsOf(p).map((t) => t.sid)).toEqual(sids);
+  });
+
+  it('a file where a tab is written twice is read with the tab once', () => {
+    const p = newProject();
+    const tab = (sid: string, title: string) => ({ sid, kind: 'shell', title });
+    fs.mkdirSync(path.dirname(tabFile(p)), { recursive: true });
+    fs.writeFileSync(tabFile(p), JSON.stringify({ v: 1, tabs: [tab('x', 'A'), tab('y', 'B'), tab('x', 'A')] }));
+    expect(tabsOf(p).map((t) => t.sid)).toEqual(['x', 'y']);
+  });
+
   it('"Restart now" does not stop an agent that could not start again', async () => {
     const p = newProject();
     say(p.path);
