@@ -4,15 +4,86 @@
 // No window opens: this is node, the app is never ready (whenReady waits), so the parts that wait for it do nothing.
 // The data folder is a new temporary one; `answer` decodes a handler's answer with the contract's success schema,
 // unknown keys an error, as the baselines are checked (test/transcripts/schemas.mts).
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Exit } from 'effect';
 import { byTag, decode } from '../transcripts/schemas.mts';
 
 const require = createRequire(import.meta.url);
 const noop = () => {};
+/** What main asked of Electron that a person would see: a dialog, a program or an address opened, the clipboard. */
+export const acts: string[] = [];
+const noted = (name: string) =>
+  new Proxy(
+    {},
+    {
+      get: (_t, what) => async () => {
+        acts.push(`${name}.${String(what)}`);
+        return { canceled: true, filePaths: [], response: 1 };
+      },
+    },
+  );
+/** The pages of sites, by their number (webContents.fromId). */
+export const guests = new Map<number, unknown>();
+/** The windows main opened, the newest last. Nothing is on the screen. */
+export const windows: StandWindow[] = [];
+/** A window of the stand: its page is the file it was told to load. */
+export class StandWindow extends EventEmitter {
+  static getAllWindows = () => [];
+  static fromWebContents = () => null;
+  gone = false;
+  webContents = Object.assign(new EventEmitter(), {
+    id: 100 + windows.length,
+    mainFrame: { url: '' },
+    getType: () => 'window',
+    isDestroyed: () => this.gone,
+    setWindowOpenHandler: noop,
+    setZoomFactor: noop,
+    getURL: () => this.webContents.mainFrame.url,
+    // What the hidden window of main/legacy-storage.ts reads from the page of the old origin.
+    executeJavaScript: async () => '{"kermach.moved":"1"}',
+    send: noop,
+  });
+  isDestroyed = () => this.gone;
+  isMaximized = () => false;
+  getBounds = () => ({ x: 0, y: 0, width: 800, height: 600 });
+  getNormalBounds = this.getBounds;
+  setIcon = noop;
+  setAppDetails = noop;
+  setMenu = noop;
+  show = noop;
+  minimized = 0;
+  constructor() {
+    super();
+    windows.push(this);
+  }
+  minimize() {
+    this.minimized++;
+  }
+  async loadFile(file: string) {
+    this.webContents.mainFrame.url = pathToFileURL(file).href;
+    this.webContents.emit('did-finish-load');
+  }
+  async loadURL(url: string) {
+    this.webContents.mainFrame.url = url;
+  }
+  close() {
+    this.gone = true;
+    this.emit('closed');
+  }
+  destroy() {
+    this.close();
+  }
+}
+const display = {
+  scaleFactor: 1,
+  workArea: { x: 0, y: 0, width: 1920, height: 1040 },
+  workAreaSize: { width: 1920, height: 1040 },
+};
 /** What register() of the Projects window reads of Electron at once. */
 const electron = {
   app: {
@@ -20,26 +91,27 @@ const electron = {
     isReady: () => false,
     on: noop,
     once: noop,
+    removeListener: noop,
     getLocale: () => 'ru',
     getPreferredSystemLanguages: () => ['ru'],
     getPath: () => os.tmpdir(),
   },
   ipcMain: { handle: noop, on: noop },
-  webContents: { getAllWebContents: () => [] },
-  BrowserWindow: { getAllWindows: () => [], fromWebContents: () => null },
+  webContents: { getAllWebContents: () => [], fromId: (id: number) => guests.get(id) },
+  BrowserWindow: StandWindow,
   nativeTheme: { shouldUseDarkColors: false, themeSource: 'system', on: noop },
   systemPreferences: { getAccentColor: () => '', on: noop },
-  dialog: {},
+  dialog: noted('dialog'),
   nativeImage: {},
   net: {},
   session: {},
   protocol: {},
   Menu: {},
   Tray: {},
-  clipboard: {},
+  clipboard: noted('clipboard'),
   powerMonitor: { on: noop },
-  shell: {},
-  screen: { getAllDisplays: () => [], on: noop },
+  shell: noted('shell'),
+  screen: { getAllDisplays: () => [], getPrimaryDisplay: () => display, getDisplayMatching: () => display, on: noop },
 };
 require.cache[require.resolve('electron')] = { exports: electron } as unknown as NodeJS.Module;
 // The build, as the app loads it: main's sources require TypeScript siblings that only the build resolves (S8).
@@ -53,7 +125,8 @@ export type Handler = (e: unknown, ...args: unknown[]) => unknown;
 
 /** An event from the Projects window: its main frame, a page of the program (main/sender.ts allowed). */
 export const fromProjectsWindow = () => from('kermach-app://app/renderer/dist/projects.html');
-const from = (url: string) => {
+/** An event from the main frame of a window at `url`. */
+export const from = (url: string) => {
   const frame = { url };
   return {
     senderFrame: frame,
@@ -68,6 +141,9 @@ const from = (url: string) => {
 export async function serveProjectsWindow(o: {
   dataDir: string;
   projects: ReadonlyArray<Record<string, unknown>>;
+  groups?: ReadonlyArray<Record<string, unknown>>;
+  /** The sender check of the program (main/sender.ts) in the adapter; without it the adapter lets every page through. */
+  senderCheck?: boolean;
   /** The client of the daemon; without it there is none, as before it answers. */
   daemon?: ProjectsDaemon;
 }) {
@@ -78,17 +154,17 @@ export async function serveProjectsWindow(o: {
       handle: (ch, fn) => void handlers.set(ch, fn),
       on: (ch, fn) => void handlers.set(ch, fn),
     },
-    allowed: () => true,
-    log: (m) => logs.push(m),
+    ...(o.senderCheck ? {} : { allowed: () => true }),
+    log: (m) => void logs.push(m),
     loadAfterMs: 0,
   });
   fs.mkdirSync(o.dataDir, { recursive: true });
-  const list = { version: 2, groups: [], projects: o.projects };
+  const list = { version: 2, groups: o.groups ?? [], projects: o.projects };
   // openFolder registers the window's handlers once per process (register), without a window; the folder is not one.
   await projectsWindow.openFolder(
     {
       dataDir: o.dataDir,
-      log: (m) => logs.push(m),
+      log: (m) => void logs.push(m),
       daemon: o.daemon ? Promise.resolve(o.daemon) : new Promise(() => {}),
       data: list as unknown as ProjectsData,
     },
@@ -104,7 +180,18 @@ export async function serveProjectsWindow(o: {
     const r = await fn(e, ...args);
     return adapter.registered().get(ch) === 'sync' ? e.returnValue : r;
   };
-  return { handlers, logs, call };
+  return { handlers, logs, call, data: list as unknown as ProjectsData };
+}
+
+/** Every file under the folders with what is in it: two of them are equal when nothing was written between. */
+export function written(...dirs: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const dir of dirs)
+    for (const name of fs.readdirSync(dir, { recursive: true }).map(String)) {
+      const file = path.join(dir, name);
+      out[file] = fs.statSync(file).isDirectory() ? '(folder)' : fs.readFileSync(file, 'base64');
+    }
+  return out;
 }
 
 /** The contract's decode of a channel's answer: '' when it fits, else the issue. */

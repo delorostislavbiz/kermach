@@ -6,7 +6,9 @@ import '../unit/test-names.ts';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { guests, StandWindow, windows } from './projects-window-harness.ts';
+import { fromWindow, wholeStand } from './whole-stand.ts';
 
 const req = createRequire(import.meta.url);
 const sender = req('../../dist/main/sender.js') as typeof import('../../main/sender.ts');
@@ -129,5 +131,141 @@ describe('main/sender.ts allowed(): the two pages', () => {
       '',
     ])
       expect(sender.nextPage(url), url).toBe(false);
+  });
+});
+
+describe("a page that is not the program's, over the real handlers (whole-stand.ts)", () => {
+  const adapter = req('../../dist/main/ipc/adapter.js') as typeof import('../../main/ipc/adapter.ts');
+  const { CHANNELS } = req('../../dist/main/ipc/channels.js') as typeof import('../../main/ipc/channels.ts');
+  const bridge = req('../../dist/main/plugin-bridge.js') as typeof import('../../main/plugin-bridge.ts');
+  const FOREIGN = 'data:text/html,<title>foreign</title>';
+  const ERROR = { error: expect.stringMatching(/^вызов не из/) };
+  /** The one command that answers nothing, to its own window too, is browser:edit-cancel. */
+  const no = (cmd: string) => (cmd === 'browser:edit-cancel' ? undefined : ERROR);
+  let stand: Awaited<ReturnType<typeof wholeStand>>;
+  beforeAll(async () => {
+    stand = await wholeStand();
+    // With these the look and the words of a plugin's window are not null, which is also the refusal.
+    await stand.call('settings:set', stand.fromProjects(), { ui: 'kermach', appearance: 'light', lang: 'en' });
+  });
+  afterAll(() => stand?.end());
+  /** The window's calls with a foreign page in it, then from a frame inside its own page: the window itself is the program's. */
+  const notItsPage = async (w: StandWindow, calls: (e: Record<string, unknown>, who: string) => Promise<void>) => {
+    const frame = w.webContents.mainFrame;
+    const { url } = frame;
+    frame.url = FOREIGN;
+    try {
+      await calls(fromWindow(w), 'a foreign page');
+    } finally {
+      frame.url = url;
+    }
+    await calls({ sender: w.webContents, senderFrame: { url } }, 'a frame inside');
+  };
+  const payload = { sid: 's1', data: 'x\r', kind: 'claude', cols: 80, rows: 24, text: 'x' };
+
+  it('every channel refuses it, and nothing is written, started or sent to a tab', async () => {
+    const before = stand.trace();
+    const served = [...adapter.registered().keys()].filter((ch) => ch !== 'plugin:call');
+    expect(served.length).toBeGreaterThan(60);
+    const refusals = CHANNELS as Record<string, { refusal?: unknown }>;
+    await notItsPage(stand.window, async (e, who) => {
+      for (const ch of served)
+        expect(await stand.call(ch, { ...e }, payload), `${who} ${ch}`).toEqual(refusals[ch]!.refusal);
+    });
+    expect(stand.trace()).toEqual(before);
+  });
+
+  it('every command of the plugins behind plugin:call refuses it too', async () => {
+    const before = stand.trace();
+    const commands = [...bridge.coreCommands(), ['files', 'state']];
+    expect(commands.length).toBeGreaterThan(80);
+    await notItsPage(stand.window, async (e, who) => {
+      for (const [id, cmd] of commands)
+        expect(await stand.call('plugin:call', e, id, cmd, [stand.project.id, 'x']), `${who} ${cmd}`).toEqual(no(cmd!));
+    });
+    expect(stand.trace()).toEqual(before);
+  });
+
+  const guest = (id: number, host: unknown) => ({
+    id,
+    hostWebContents: host,
+    getType: () => 'webview',
+    isDestroyed: () => false,
+    send: () => {},
+    on: () => {},
+    removeListener: () => {},
+    capturePage: async () => ({
+      isEmpty: () => false,
+      getSize: () => ({ width: 10, height: 10 }),
+      toDataURL: () => 'data:,',
+    }),
+  });
+  /** The plugins with a window of their own: what opens it, and the commands only that window may call. */
+  const own = (id: string): string[] => req(`../../plugins/${id}`).core.own;
+  const WINDOWS: [plugin: string, open: [string, unknown[]], ask: string, commands: () => string[]][] = [
+    [
+      'dashboard',
+      ['dashboard:open', []],
+      'dashboard:list',
+      () => ['dashboard:list', 'dashboard:project', 'dashboard:tab'],
+    ],
+    ['tasks', ['tasks:open', []], 'tasks:list', () => own('tasks/app.js')],
+    ['automations', ['auto:open', []], 'auto:list', () => own('automations/app.js')],
+    ['browser', ['browser:shot', [900]], 'browser:edit-open', () => own('browser/main.js')],
+  ];
+  for (const [plugin, [open, args], ask, commands] of WINDOWS)
+    it(`the own window of ${plugin} is answered; its page replaced, a frame in it or another window is not`, async () => {
+      guests.set(900, guest(900, stand.window.webContents));
+      const count = windows.length;
+      // The picture's answer comes when its window closes, so it is not waited for.
+      void stand.call('plugin:call', fromWindow(stand.window), plugin, open, args);
+      await new Promise((done) => setTimeout(done, 50));
+      const w = windows[count]!;
+      expect(await stand.call('plugin:call', fromWindow(w), plugin, ask, [])).not.toHaveProperty('error');
+      const chrome = plugin === 'browser' ? ['pluginWin:dict'] : ['pluginWin:look', 'pluginWin:dict'];
+      for (const ch of chrome) expect(await stand.call(ch, fromWindow(w)), ch).not.toBeNull();
+
+      const other = new StandWindow();
+      other.webContents.mainFrame.url = w.webContents.mainFrame.url;
+      const before = stand.trace();
+      const refused = async (e: Record<string, unknown>, who: string) => {
+        for (const cmd of commands())
+          expect(await stand.call('plugin:call', e, plugin, cmd, [stand.project.id, 's1']), `${who} ${cmd}`).toEqual(
+            no(cmd),
+          );
+        for (const ch of ['pluginWin:look', 'pluginWin:dict'])
+          expect(await stand.call(ch, { ...e }), `${who} ${ch}`).toBeNull();
+        for (const act of ['min', 'close']) await stand.call('pluginWin:win', e, act);
+      };
+      await notItsPage(w, refused);
+      await refused(fromWindow(other), 'another window');
+      expect(stand.trace()).toEqual(before);
+      other.close();
+      w.close();
+    });
+
+  it('the element picked on a site is taken only from the page that was asked', async () => {
+    guests.set(901, guest(901, stand.window.webContents));
+    const picked = stand.call('plugin:call', fromWindow(stand.window), 'browser', 'browser:pick', [901, true]);
+    let answer: unknown = 'waiting';
+    void picked.then((a) => (answer = a));
+    // Another site, and a page that says it is the guest but is not one.
+    await stand.call('browser:picked', { sender: guest(902, stand.window.webContents) }, null);
+    await stand.call(
+      'browser:picked',
+      { sender: { ...guest(901, stand.window.webContents), getType: () => 'window' } },
+      null,
+    );
+    await new Promise((done) => setTimeout(done, 20));
+    expect(answer).toBe('waiting');
+    await stand.call('browser:picked', { sender: guests.get(901) }, null);
+    expect(await picked).toEqual({ cancelled: true });
+  });
+
+  it('the storage of the old version goes to the page of the program only', async () => {
+    expect(await stand.call('storage:legacy', fromWindow(stand.window))).toEqual({ 'kermach.moved': '1' });
+    await notItsPage(stand.window, async (e, who) =>
+      expect(await stand.call('storage:legacy', { ...e }), who).toBeNull(),
+    );
   });
 });
