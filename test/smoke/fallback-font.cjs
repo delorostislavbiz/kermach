@@ -112,17 +112,9 @@ async function board(w, js) {
     check(`Roadmap: the phase has its menu "${menu}", and it opens`, open);
     if (!open) return;
     const { found, elements } = await strangers(w);
-    // The signs of a state (done, start) are characters of the texts of the board. Windows has them in Segoe UI Symbol, which is
-    // much cheaper to open than Cambria Math (D-066).
-    const costly = found.filter((f) => f.font !== 'Segoe UI Symbol');
-    lines.push(
-      `Roadmap, "${menu}": ${elements} elements, of Segoe UI Symbol: ${told(found.filter((f) => !costly.includes(f)))}`,
-    );
-    check(
-      `Roadmap with a phase, its menu "${menu}" open: no font of the system but Segoe UI Symbol`,
-      !costly.length,
-      told(costly),
-    );
+    // Every sign of the board is drawn: none is a character that the font of the window lacks (D-110).
+    lines.push(`Roadmap, "${menu}": ${elements} elements`);
+    check(`Roadmap with a phase, its menu "${menu}" open: no font of the system`, !found.length, told(found));
   }
 }
 

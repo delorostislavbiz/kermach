@@ -39,24 +39,24 @@ function roadmapCheckForm(kit) {
     return T('chk.why.unsaved', 'Not saved: {what}', { what });
   };
 
-  /** A line of its own for how the check went: the sign tells the states apart without the colour. @param {string} tone @param {string} sign @param {string} text */
-  const res = (tone, sign, text) => `<div class="res ${tone}">${esc(`${sign} ${text}`)}</div>`;
+  /** A line of its own for how the check went: the sign (`k-sign`) tells the states apart without the colour. @param {string} tone @param {string} sign @param {string} text */
+  const res = (tone, sign, text) => `<div class="res ${tone}">${sign ? `<i class="k-sign" data-k="${sign}"></i> ` : ''}${esc(text)}</div>`;
   /** How the check goes or went. @param {any} s */
   const outcome = (s) => {
-    if (s.going === 'turn') return res('quiet', '◉', T('chk.res.turn', 'The check waits: another one goes on this computer.'));
-    if (s.going === 'trust') return res('warn', '◉', T('chk.res.trust', 'The check waits: this folder is not trusted. It will start by itself when you answer the question about the folder.'));
-    if (s.going === 'load') return res('warn', '◉', T('chk.res.load', 'The check is heavy and waits: the load flag is there.'));
-    if (s.going) return res('quiet', '◉', T('chk.res.run', 'The check is running.'));
-    if (s.press) return res('warn', '●', T('chk.res.press', 'The card came as done: it was finished elsewhere. The program will run its command only when you say so.'));
+    if (s.going === 'turn') return res('quiet', 'queue', T('chk.res.turn', 'The check waits: another one goes on this computer.'));
+    if (s.going === 'trust') return res('warn', 'queue', T('chk.res.trust', 'The check waits: this folder is not trusted. It will start by itself when you answer the question about the folder.'));
+    if (s.going === 'load') return res('warn', 'queue', T('chk.res.load', 'The check is heavy and waits: the load flag is there.'));
+    if (s.going) return res('quiet', 'working', T('chk.res.run', 'The check is running.'));
+    if (s.press) return res('warn', 'needs', T('chk.res.press', 'The card came as done: it was finished elsewhere. The program will run its command only when you say so.'));
     const r = s.result;
     if (!r) return '';
-    if (r.st === 'passed') return res('good', '✓', T('chk.res.passed', 'The check has passed.'));
-    if (r.st === 'timeout') return res('bad', '✕', T('chk.res.timeout', 'The check took longer than {n} min, the program stopped it.', { n: r.min }));
+    if (r.st === 'passed') return res('good', 'ready', T('chk.res.passed', 'The check has passed.'));
+    if (r.st === 'timeout') return res('bad', 'stopped', T('chk.res.timeout', 'The check took longer than {n} min, the program stopped it.', { n: r.min }));
     if (r.st === 'failed') {
-      return res('bad', '✕', r.why === 'noFile' ? T('chk.res.noFile', 'The check failed: a file the command names is missing.')
+      return res('bad', 'stopped', r.why === 'noFile' ? T('chk.res.noFile', 'The check failed: a file the command names is missing.')
         : T('chk.res.failed', 'The check failed, code {code}.', { code: r.code }));
     }
-    return res('warn', '(!)', r.why === 'program' ? T('chk.res.program', 'The check did not start: a program the command names is not on this computer. This is not a fault of the work.')
+    return res('warn', 'warn', r.why === 'program' ? T('chk.res.program', 'The check did not start: a program the command names is not on this computer. This is not a fault of the work.')
       : r.why === 'helper' ? T('chk.res.helper', 'The check was not started: PowerShell did not answer, and without it the program could not end all that the command starts. This is not a fault of the work.')
       : T('chk.res.lost', 'The check did not start or was cut off. This is not a fault of the work.'));
   };
@@ -66,7 +66,7 @@ function roadmapCheckForm(kit) {
   /** @param {any} s @param {string} msg */
   const html = (s, msg) => {
     const changed = s.st === 'changed';
-    const person = s.person ? res('quiet', '○', T('chk.res.person', 'A person closed the card without the check — {at}.', { at: s.person })) : '';
+    const person = s.person ? res('quiet', '', T('chk.res.person', 'A person closed the card without the check — {at}.', { at: s.person })) : '';
     const row = (/** @type {string} */ name, /** @type {string} */ text, /** @type {string} */ cls = '') => `<div class="k">${esc(name)}</div><pre${cls ? ` class="${cls}"` : ''}>${text ? esc(text) : '—'}</pre>`;
     const cap = `<div class="cap">${esc(whole ? T('chk.all.cap', 'The command that checks the whole project') : T('chk.cap', 'Check command'))}</div>`;
     // A card without a command: nothing to approve and nothing to run.
@@ -74,7 +74,7 @@ function roadmapCheckForm(kit) {
       const who = byWord(s.by);
       // Words, not a command or a path: they are set in the font of the window.
       const rows = `${who ? row(T('chk.by', 'Checked by'), who, 'txt') : ''}${s.byWhy ? row(T('chk.reason', 'Reason'), s.byWhy, 'txt') : ''}`;
-      return `${cap}${person}${s.noCheck ? res('quiet', '○', T('chk.res.none', 'The program does not check this card: it has no check command.')) : ''}${rows ? `<div class="rows">${rows}</div>` : ''}`;
+      return `${cap}${person}${s.noCheck ? res('quiet', '', T('chk.res.none', 'The program does not check this card: it has no check command.')) : ''}${rows ? `<div class="rows">${rows}</div>` : ''}`;
     }
     // An approved pattern only waits for a file here. The word may be no file at all, but a part of a name for a test runner, so the command may be approved as it is.
     const later = !!s.later && !changed;
@@ -99,7 +99,7 @@ function roadmapCheckForm(kit) {
     if (ask && s.line) {
       const p = places();
       out += `<div class="risk">${esc(T('chk.warn', 'The command will run code of this project.'))}</div>`
-        + `<label>${esc(T('chk.pattern', 'Pattern'))}<input type="text" class="pat" spellcheck="false" value="${esc(shown(s.pattern))}"></label>`
+        + `<label>${esc(T('chk.pattern', 'Pattern'))}<input type="text" class="k-box pat" spellcheck="false" value="${esc(shown(s.pattern))}"></label>`
         + `<div class="tx">${esc(T('chk.hint', 'You approve the pattern for all cards of the project. Only these places of the command may change: {f} — files of the project, {n} — names of checks, {c} — the number of the card.', { f: p.файлы, n: p.имена, c: p.карточка }))}</div>`;
     }
     if (msg) out += `<div class="err">${esc(msg)}</div>`;
@@ -214,45 +214,46 @@ function roadmapPhaseCheck(kit) {
 
 /**
  * The mark of a card in a row of a list (check-show.js of the main part gives the code). tone: bad is a failed work, warn
- * waits for the person, quiet only says how it is. null for no mark.
- * @param {string} code @returns {{ text: string, tone: 'bad' | 'warn' | 'quiet' } | null}
+ * waits for the person, quiet only says how it is. sign is a drawing (`k-sign`), empty where the words are enough. null for no mark.
+ * @param {string} code @returns {{ text: string, words: string, sign: string, tone: 'bad' | 'warn' | 'quiet' } | null}
  */
 function roadmapCheckMark(code) {
   const I18n = /** @type {any} */ (window).I18n;
   const T = (/** @type {string} */ k, /** @type {string} */ ru) => I18n.t(`roadmap.${k}`, ru);
-  const mark = (/** @type {'bad' | 'warn' | 'quiet'} */ tone, /** @type {string} */ sign, /** @type {string} */ text) => ({ tone, sign, words: text, text: `${sign} ${text}` });
-  if (code === 'press') return mark('warn', '●', T('chk.mark.press', 'press “Check”'));
-  if (code === 'ask') return mark('warn', '●', T('chk.mark.ask', 'consent needed'));
-  if (code === 'list') return mark('warn', '●', T('chk.mark.list', 'consents: error'));
-  if (code === 'bad') return mark('warn', '●', T('chk.mark.bad', 'mend the command'));
-  if (code === 'failed') return mark('bad', '✕', T('chk.mark.failed', 'failed'));
-  if (code === 'timeout') return mark('bad', '✕', T('chk.mark.timeout', 'timed out'));
-  if (code === 'start') return mark('warn', '(!)', T('chk.mark.start', 'did not start'));
-  if (code === 'passed') return mark('quiet', '✓', T('chk.mark.passed', 'checked'));
-  if (code === 'person') return mark('quiet', '○', T('chk.mark.person', 'no check'));
-  if (code === 'none') return mark('quiet', '○', T('chk.mark.none', 'no command'));
+  const mark = (/** @type {'bad' | 'warn' | 'quiet'} */ tone, /** @type {string} */ sign, /** @type {string} */ text) => ({ tone, sign, words: text, text });
+  if (code === 'press') return mark('warn', 'needs', T('chk.mark.press', 'press “Check”'));
+  if (code === 'ask') return mark('warn', 'needs', T('chk.mark.ask', 'consent needed'));
+  if (code === 'list') return mark('warn', 'needs', T('chk.mark.list', 'consents: error'));
+  if (code === 'bad') return mark('warn', 'needs', T('chk.mark.bad', 'mend the command'));
+  if (code === 'failed') return mark('bad', 'stopped', T('chk.mark.failed', 'failed'));
+  if (code === 'timeout') return mark('bad', 'stopped', T('chk.mark.timeout', 'timed out'));
+  if (code === 'start') return mark('warn', 'warn', T('chk.mark.start', 'did not start'));
+  if (code === 'passed') return mark('quiet', 'ready', T('chk.mark.passed', 'checked'));
+  if (code === 'person') return mark('quiet', '', T('chk.mark.person', 'no check'));
+  if (code === 'none') return mark('quiet', '', T('chk.mark.none', 'no command'));
   return null;
 }
 
 /** @type {any} */ (roadmapCheckForm).mark = roadmapCheckMark;
 /** @type {any} */ (roadmapCheckForm).phase = roadmapPhaseCheck;
 /** @type {any} */ (roadmapCheckForm).css = `
-  #plugin-roadmap-panel .chk .says { color: var(--rm-warn); line-height: 17px; }
+  #plugin-roadmap-panel .chk .says { color: var(--rm-say-warn); }
   #plugin-roadmap-panel .chk .says.good { color: var(--text); }
-  #plugin-roadmap-panel .chk .res { font-weight: 600; line-height: 17px; }
-  #plugin-roadmap-panel .chk .res.bad { color: var(--rm-bad); }
-  #plugin-roadmap-panel .chk .res.warn { color: var(--rm-warn); }
+  #plugin-roadmap-panel .chk .res { font-weight: 600; }
+  #plugin-roadmap-panel .chk .res.bad { color: var(--text); }
+  #plugin-roadmap-panel .chk .res.warn { color: var(--rm-say-warn); }
   #plugin-roadmap-panel .chk .res.quiet { color: var(--muted); }
-  #plugin-roadmap-panel .chk .rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; align-items: baseline; }
-  #plugin-roadmap-panel .chk .k, #plugin-roadmap-panel .chk .tx { color: var(--muted); font-size: 11.5px; line-height: 16px; }
-  #plugin-roadmap-panel .chk pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-family: var(--font-mono, Consolas, ui-monospace, monospace); font-size: 12px; }
-  #plugin-roadmap-panel .chk pre.out { max-height: 14em; overflow: auto; padding: 4px 6px; border: 1px solid var(--line, rgba(141,145,165,.2)); }
+  #plugin-roadmap-panel .chk .res.good .k-sign { color: var(--rm-ok); }
+  #plugin-roadmap-panel .chk .rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; align-items: baseline; }
+  @container rmp (max-width: 239px) { #plugin-roadmap-panel .chk .rows { grid-template-columns: minmax(0, 1fr); } }
+  #plugin-roadmap-panel .chk .k, #plugin-roadmap-panel .chk .tx { color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
+  #plugin-roadmap-panel .chk pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-family: var(--font-mono, Consolas, ui-monospace, monospace); font-size: 0.8125rem; }
+  #plugin-roadmap-panel .chk pre.out { max-height: 14em; overflow: auto; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: var(--bg); }
   #plugin-roadmap-panel .chk pre.txt { font-family: inherit; }
   #plugin-roadmap-panel .chk .risk { font-weight: 600; }
-  #plugin-roadmap-panel .chk label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 11.5px; }
-  #plugin-roadmap-panel .chk .pat { width: 100%; box-sizing: border-box; height: 26px; padding: 0 6px; background: var(--bg); color: var(--text); border: 1px solid var(--line, rgba(141,145,165,.2)); border-radius: 0; font-family: var(--font-mono, Consolas, ui-monospace, monospace); font-size: 12px; }
-  #plugin-roadmap-panel .chk .err { color: var(--rm-bad); font-size: 11.5px; }
-  #plugin-roadmap-panel .chk .acts { display: flex; gap: 8px; }
+  #plugin-roadmap-panel .chk label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.8125rem; }
+  #plugin-roadmap-panel .chk .pat { width: 100%; font-family: var(--font-mono, Consolas, ui-monospace, monospace); font-size: 0.8125rem; }
+  #plugin-roadmap-panel .chk .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 `;
 
 /** @type {any} */ (window).kermachCheckForm = roadmapCheckForm;
