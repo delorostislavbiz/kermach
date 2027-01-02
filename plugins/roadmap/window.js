@@ -363,6 +363,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel details.psec > summary { cursor: pointer; list-style: none; }
     #plugin-roadmap-panel details.psec > summary::before { content: ''; width: 8px; height: 8px; background: currentColor; mask: var(--sign-r) center / contain no-repeat; color: var(--muted); align-self: center; }
     #plugin-roadmap-panel details[open].psec > summary::before { mask-image: var(--sign-d); }
+    @media (forced-colors: active) { #plugin-roadmap-panel details.psec > summary::before { forced-color-adjust: none; background: CanvasText; } }
     #plugin-roadmap-panel .phd .pn { min-width: 16px; height: 16px; border-radius: 3px; text-align: center; line-height: 16px; font-size: 11px; font-weight: 700; color: var(--rm-info); background: color-mix(in srgb, var(--rm-info) 18%, transparent); font-variant-numeric: tabular-nums; }
     #plugin-roadmap-panel .phd .pt { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
     #plugin-roadmap-panel .phd .pnote { margin-left: auto; color: var(--muted); font-size: 11.5px; text-align: right; overflow-wrap: anywhere; }

@@ -6,7 +6,7 @@ import type { Html } from 'effect/ui/html';
 import { SVC } from './icons-data.ts';
 import { drawing } from './svg.ts';
 
-type Sign = 'more' | 'chevD' | 'chevR' | keyof typeof OWN;
+type Sign = 'more' | 'chevD' | 'chevR' | 'x' | keyof typeof OWN;
 /** The drawings that are only signs: the arrows out of the middle and back to it. */
 const OWN = {
   wide: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>',
