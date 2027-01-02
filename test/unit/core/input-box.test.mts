@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { boxWhy, inputBox } from '../../../daemon/next/core/input-box.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const FIX = path.join(ROOT, 'test', 'golden', 'ported', 't2152-field-mark');
+const FIX = path.join(ROOT, 'test', 'fixtures', 'claude-screens');
 
 type Want = { box: boolean; why?: string };
 const cases: Array<[string, string[], Want]> = [];

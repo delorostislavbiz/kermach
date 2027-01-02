@@ -2,6 +2,7 @@
 // (screens has "❯", with TERM; screens-gt has ">", without TERM; captured by capture.js) and over constructed cases. Run: node unit.js → unit-result.txt
 const fs = require('fs'), path = require('path');
 const R = path.join(__dirname, '..', '..', '..', '..');
+const FIX = path.join(R, 'test', 'fixtures', 'claude-screens');
 const SRC = process.env.T2152_SRC || R;
 const read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
 const must = (m, what) => { if (!m) throw new Error(`не нашёл в src: ${what}`); return m; };
@@ -48,13 +49,13 @@ const W = {
 };
 for (const [dir, g] of [['screens', '❯'], ['screens-gt', '>']]) {
   for (const [n, w] of Object.entries(W)) {
-    const txt = fs.readFileSync(path.join(__dirname, dir, `${n}.txt`), 'utf8');
+    const txt = fs.readFileSync(path.join(FIX, dir, `${n}.txt`), 'utf8');
     if (n === '1-empty') eq(`${dir}: знак поля`, (/^[❯>]/m.exec(txt) || [''])[0], g);
-    all(`${dir}/${n}`, txt, fs.readFileSync(path.join(__dirname, dir, `${n}.ansi.txt`), 'utf8'), w);
+    all(`${dir}/${n}`, txt, fs.readFileSync(path.join(FIX, dir, `${n}.ansi.txt`), 'utf8'), w);
   }
 }
 // The previous version, the "❯" mark: copies of the records of t2048 (real), t2030 (typed text) and t2039 (/add-dir).
-const scr = (f) => { const x = fs.readFileSync(path.join(__dirname, 'screens-old', f), 'utf8'); const k = x.indexOf('--- буфер терминала'); return k < 0 ? x : x.slice(x.indexOf('\n', k) + 1); };
+const scr = (f) => { const x = fs.readFileSync(path.join(FIX, 'screens-old', f), 'utf8'); const k = x.indexOf('--- буфер терминала'); return k < 0 ? x : x.slice(x.indexOf('\n', k) + 1); };
 const O = {
   '1-empty-after': { box: true, field: '' },
   '2-history-start': { box: false, why: 'history', field: null },
@@ -67,13 +68,13 @@ const O = {
   '4d-adddir-start': { box: false, why: 'menu', field: null },
 };
 for (const [n, w] of Object.entries(O)) {
-  const txt = scr(`${n}.txt`), c = path.join(__dirname, 'screens-old', `${n}.ansi.txt`);
+  const txt = scr(`${n}.txt`), c = path.join(FIX, 'screens-old', `${n}.ansi.txt`);
   out.push(`     прежняя версия/${n}: ${(/v2\.1\.\d+/.exec(txt) || ['версии на экране нет'])[0]}`);
   eq(`прежняя версия/${n}: «❯» на экране есть, «>» в начале ряда нет`, [/^\s*❯/m.test(txt), /^>(\s|$)/m.test(txt)], [true, false]);
   all(`прежняя версия/${n}`, txt, fs.existsSync(c) ? scr(`${n}.ansi.txt`) : null, w);
 }
 // A real screen of probe t1491-poll, 2.1.332, the ">" mark: the box, and above it in the conversation its own messages "> …".
-const poll = fs.readFileSync(path.join(__dirname, 'rules-t2150.txt'), 'utf8').split('\n').filter((x) => x.startsWith('| ')).map((x) => x.slice(2).trimEnd());
+const poll = fs.readFileSync(path.join(FIX, 'rules-t2150.txt'), 'utf8').split('\n').filter((x) => x.startsWith('| ')).map((x) => x.slice(2).trimEnd());
 eq('запись t2150 inputBox', boxF.call(self(poll)), true);
 // Constructed cases (synthetic).
 const L = '─'.repeat(40), H = `─── History 1/1 ${'─'.repeat(30)}`;

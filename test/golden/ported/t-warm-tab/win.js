@@ -73,7 +73,7 @@ process.env.KERMACH_WARM_MAX_H = '1';
 const WAIT_NEG = REAL ? 36000 : 20000;
 const NODE = execFileSync('where.exe', ['node'], { encoding: 'utf8' }).split(/\r?\n/)[0].trim();
 const CLAUDE = path.join(HOME, '.local', 'bin', 'claude.exe');
-const FAKE = path.join(__dirname, 'fake-claude.js');
+const FAKE = path.join(__dirname, '..', '..', '..', 'fixtures', 'warm-tab', 'fake-claude.js');
 const REAL_PRE = ['--strict-mcp-config', '--model', 'haiku', '--permission-mode', 'default'];
 if (REAL) {
   let ver = '';

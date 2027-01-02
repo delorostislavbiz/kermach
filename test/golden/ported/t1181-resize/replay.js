@@ -9,7 +9,7 @@ const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'fixtures', '
 const pick = (name) => src.slice(src.indexOf(`function ${name}(`), src.indexOf('\n}\n', src.indexOf(`function ${name}(`)) + 2);
 const fns = new Function(['rowCells', 'keepCursor', 'keepCursorNow', 'keepBottom'].map(pick).join('\n') + '\nreturn { keepCursor };')();
 const old = process.argv[2] === 'old';
-const dir = path.join(__dirname, '..', 't1154-lostlines');
+const dir = path.join(__dirname, '..', '..', '..', 'fixtures', 'lost-lines');
 const steps = ['rows30', 'rows34', 'rows24', 'rows40'].map((s) => [+s.slice(4), fs.readFileSync(path.join(dir, `step-${s}-w1.txt`))]);
 const raw = fs.readFileSync(path.join(dir, 'raw-w1.txt'));
 const prefix = raw.subarray(0, raw.length - steps.reduce((n, [, b]) => n + b.length, 0));

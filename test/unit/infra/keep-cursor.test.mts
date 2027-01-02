@@ -4,7 +4,7 @@
 //   page   — renderer/next/src/terminal/keep-cursor.ts, the copy of the project page (X2 of the inventory).
 //            Its `to` is an object only, and it has a platform parameter instead of `process.platform`.
 // A second describe at the end holds `page` to the screens the window's own copy left (test/fixtures/legacy-pages/keep-cursor.json).
-// Fixtures: the recorded ConPTY output of t1154-lostlines.
+// Fixtures: the recorded ConPTY output of t1154 (test/fixtures/lost-lines).
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,7 +32,7 @@ const LOG_START: Record<string, string> = {
 };
 
 // t1181-resize/replay.js: 50 numbered lines survive four height changes replayed from a ConPTY recording.
-const FIX = path.join(ROOT, 'test', 'golden', 'ported', 't1154-lostlines');
+const FIX = path.join(ROOT, 'test', 'fixtures', 'lost-lines');
 async function replay(resizeWith: ((term: any, rows: number) => void) | null): Promise<number[][]> {
   const steps = ['rows30', 'rows34', 'rows24', 'rows40'].map(
     (s) => [Number(s.slice(4)), fs.readFileSync(path.join(FIX, `step-${s}-w1.txt`))] as const,
