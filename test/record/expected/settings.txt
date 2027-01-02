@@ -88,7 +88,7 @@
   file <data>/projects.json .importedFromOrca.count
   file <data>/projects.json .importedFromOrca.note
   file <data>/projects.json .last
-  file <data>/projects.json .projects
+  file <data>/projects.json .projects (0)
   file <data>/projects.json .v
   file <data>/settings.json
   file <data>/settings.json .agents
