@@ -25,7 +25,7 @@ import { removeFolder } from '../../remove-folder.ts';
 
 const ID_HAND = '44444444-5555-4666-8777-888888888888';
 const ID_TAB = '55555555-6666-4777-8888-999999999999';
-const FAKE = path.join(ROOT, 'test', 'golden', 'ported', 't-warm-tab', 'fake-claude.js');
+const FAKE = path.join(ROOT, 'test', 'fixtures', 'warm-tab', 'fake-claude.js');
 const LOGS = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-warm2-'));
 const HAND_LOGS = path.join(LOGS, 'hand');
 const TAB_LOGS = path.join(LOGS, 'tab');

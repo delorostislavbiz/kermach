@@ -20,7 +20,7 @@ import {
 import { removeFolder } from '../../remove-folder.ts';
 
 const ID = '33333333-4444-4555-8666-777777777777';
-const FAKE = path.join(ROOT, 'test', 'golden', 'ported', 't-warm-tab', 'fake-claude.js');
+const FAKE = path.join(ROOT, 'test', 'fixtures', 'warm-tab', 'fake-claude.js');
 const LOGS = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-warm-'));
 const FAKE_LOG = path.join(LOGS, 'claude.txt');
 

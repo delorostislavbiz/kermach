@@ -21,7 +21,7 @@ import {
 import { removeFolder } from '../../remove-folder.ts';
 
 const ID_HAND = '44444444-5555-4666-8777-888888888888';
-const FAKE = path.join(ROOT, 'test', 'golden', 'ported', 't-warm-tab', 'fake-claude.js');
+const FAKE = path.join(ROOT, 'test', 'fixtures', 'warm-tab', 'fake-claude.js');
 // Made when the case runs: a skipped case must leave no folder behind (the leftover guard of CI counts them).
 let LOGS = '';
 const OUT = process.env.WARM_RACE_OUT || '';
