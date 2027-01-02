@@ -102,7 +102,48 @@ const twoParts = async (p, t, one, two) => {
   await sleep(800);
 };
 
-/** The daemon ends, a new one comes, the window opens again: each part has its tab, by the names. */
+/**
+ * As after a reboot: the daemon ends, the window opens and finds its tabs in the file only. Its first list starts them again, one
+ * by one, and they stand in it as "connecting" under their old ids until each comes back under a new one.
+ * @returns {Promise<{ c: any, listed: any }>} the client of the new daemon when all the tabs are there; null: they are not
+ */
+const reborn = async (p, old, sids) => {
+  await old.request('shutdown', {}).catch(() => {});
+  old.close();
+  await sleep(2000);
+  p.wc.reload();
+  await sleep(500);
+  const q = await openWindow();
+  check('the window opens again', !!q);
+  if (!q) return { c: null, listed: null };
+  const client = require(path.join(__dirname, '..', '..', 'daemon', 'client.js'));
+  const guard = require('../guard.cjs');
+  // The new daemon is the one the program starts itself.
+  let listed = null;
+  const c = await until(async () => {
+    const x = await client.connect({}).catch((e) => void (listed = String(e)));
+    if (!x) return null;
+    guard.guardClient(x, process.env.KERMACH_PIPE);
+    const n = (await x.request('list', {})).sessions;
+    listed = n.map((s) => ({ sid: s.sid, title: s.title, alive: s.alive, connecting: s.connecting, pid: s.pid }));
+    if (n.length === sids.length && n.every((s) => !sids.includes(s.sid) && !s.connecting)) return x;
+    x.close();
+    return null;
+  }, 200);
+  return { c: c || null, listed };
+};
+/** The programs of a daemon that the program started itself are those of this run: the pipe is its own. */
+const endDaemon = async (c) => {
+  const client = require(path.join(__dirname, '..', '..', 'daemon', 'client.js'));
+  const last = c || (await client.connect({}).catch(() => null));
+  if (!last) return;
+  if (!c) require('../guard.cjs').guardClient(last, process.env.KERMACH_PIPE);
+  for (const s of (await last.request('list', {})).sessions) await last.request('kill', { sid: s.sid }).catch(() => {});
+  await last.request('shutdown', {}).catch(() => {});
+  last.close();
+};
+
+/** Each part has its tab, by the names, after the daemon began again. */
 const begunAgain = async (p, d, one, two, when) => {
   const { js } = p;
   const layout = () => js('window.kermach.layout.get()');
@@ -116,30 +157,7 @@ const begunAgain = async (p, d, one, two, when) => {
   const before = await state();
   seen('P35, before', before);
 
-  await d.c.request('shutdown', {}).catch(() => {});
-  d.c.close();
-  await sleep(2000);
-  // As after a reboot: the window opens and finds its tabs in the file only. Its first list starts them again, one by one,
-  // and they stand in it as "connecting" under their old ids until each comes back under a new one.
-  p.wc.reload();
-  await sleep(500);
-  const q = await openWindow();
-  check('the window opens again', !!q);
-  if (!q) return;
-  const client = require(path.join(__dirname, '..', '..', 'daemon', 'client.js'));
-  const guard = require('../guard.cjs');
-  // The new daemon is the one the program starts itself.
-  let listed = null;
-  const c = await until(async () => {
-    const x = await client.connect({}).catch((e) => void (listed = String(e)));
-    if (!x) return null;
-    guard.guardClient(x, process.env.KERMACH_PIPE);
-    const n = (await x.request('list', {})).sessions;
-    listed = n.map((s) => ({ sid: s.sid, title: s.title, alive: s.alive, connecting: s.connecting, pid: s.pid }));
-    if (n.length === 2 && n.every((s) => s.sid !== one && s.sid !== two && !s.connecting)) return x;
-    x.close();
-    return null;
-  }, 200);
+  const { c, listed } = await reborn(p, d.c, [one, two]);
   try {
     info(`after the restart: ${JSON.stringify({ listed, page: await state() })}`);
     info(`main.log: ${mainLog().slice(-14).join(' | ').slice(0, 1500)}`);
@@ -157,15 +175,57 @@ const begunAgain = async (p, d, one, two, when) => {
       JSON.stringify({ before: before.layout, after: after.layout, on: after.on, slots: after.slots, named }),
     );
   } finally {
-    // The programs of the new daemon are those of this run: the pipe is its own.
-    const last = c || (await client.connect({}).catch(() => null));
-    if (last) {
-      if (!c) guard.guardClient(last, process.env.KERMACH_PIPE);
-      for (const s of (await last.request('list', {})).sessions)
-        await last.request('kill', { sid: s.sid }).catch(() => {});
-      await last.request('shutdown', {}).catch(() => {});
-      last.close();
+    await endDaemon(c);
+  }
+};
+
+/** The tabs as they are in the file of the project, without the one of the layout. */
+const tabsFile = () => {
+  const dir = path.join(DATA, 'tabs');
+  const name = fs.readdirSync(dir).find((n) => n.endsWith('.json') && !n.endsWith('.layout.json'));
+  return name ? JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')).tabs : [];
+};
+/**
+ * A project with eight saved tabs is opened after a reboot, three times: each tab stands once in the list and in the file. In 1.5.1 the
+ * window read its list while a tab was started again, and the tab was written at its place and at the end of the file.
+ */
+const eight = async (p, d) => {
+  const names = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+  let sids = [];
+  for (const name of names) sids.push(await d.tab(name, 'shell'));
+  let c = d.c;
+  try {
+    for (const time of ['first', 'second', 'third']) {
+      const again = await reborn(p, c, sids);
+      c = again.c;
+      check(`the ${time} time all the eight tabs are started again`, !!c, JSON.stringify(again.listed));
+      if (!c) {
+        const rows =
+          "[...document.querySelectorAll('#list .term[data-sid]')].map((x) => `${x.dataset.sid} ${x.textContent.trim()}`)";
+        info(`the list: ${JSON.stringify(await p.js(rows))}`);
+        info(`the file: ${JSON.stringify(tabsFile().map((x) => `${x.sid} ${x.title}`))}`);
+        info(`main.log: ${mainLog().slice(-20).join(' | ').slice(0, 2500)}`);
+        return;
+      }
+      await sleep(2000);
+      const live = (await c.request('list', {})).sessions;
+      sids = live.map((s) => s.sid);
+      const title = (sid) => live.find((s) => s.sid === sid)?.title || sid;
+      const rows = await p.js("[...document.querySelectorAll('#list .term[data-sid]')].map((x) => x.dataset.sid)");
+      check(
+        `the ${time} time each tab stands once in the list`,
+        rows.map(title).join() === names.join(),
+        rows.map(title),
+      );
+      const kept = tabsFile().map((x) => x.sid);
+      check(
+        `the ${time} time each tab stands once in the file`,
+        kept.map(title).join() === names.join(),
+        kept.map(title),
+      );
     }
+  } finally {
+    await endDaemon(c);
   }
 };
 
@@ -916,5 +976,5 @@ if (PHASE.startsWith('more')) {
   fs.writeFileSync(path.join(dir, `${id}.jsonl`), `${JSON.stringify(line)}\n`);
   process.env.KERMACH_HISTORY_ROOTS = `claude=${claude};codex=${path.join(DATA, 'codex')}`;
 }
-const STEPS = { restart, order, empty, step, hide, rename, ends, more, error };
+const STEPS = { restart, eight, order, empty, step, hide, rename, ends, more, error };
 run(STEPS[PHASE.split('-')[0]]);
