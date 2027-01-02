@@ -24,6 +24,7 @@ const CHANNEL_NEXT = 'node test/smoke/run.cjs --channel=next';
 const LEGS = [
   [
     'node test/smoke/run-update.cjs',
+    'node test/smoke/run-start-during-exit.cjs',
     'node test/smoke/run-theme.cjs',
     'node test/smoke/run-first-picture.cjs',
     'node test/smoke/run-fallback-font.cjs',
