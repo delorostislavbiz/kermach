@@ -113,6 +113,7 @@ const PARTS = [
       'test/unit/roadmap-codemap-web.test.mts',
       'test/unit/roadmap-tab-moved.test.mts',
       'test/unit/credits-price.test.mts',
+      'test/unit/run-untrusted-goes-on.test.mts',
       'test/unit/run-untrusted.test.mts',
       'test/unit/written-inside.test.mts',
     ],
