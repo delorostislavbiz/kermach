@@ -767,28 +767,27 @@ describe.concurrent('a file of the person under another name', { timeout: 120000
     expect(list).not.toContain(PASSWORD);
   });
 
-  it('the same password beside a comment, in quotes, in an address with another end, or in a file of another kind', async () => {
-    const url = (end: string) => `DATABASE_URL=postgres://app:${PASSWORD}@localhost:5432/${end}\n`;
-    for (const [person, agent, from = '.env'] of [
-      [`KEY=${PASSWORD} # prod\n`, ENV],
-      [ENV, `KEY="${PASSWORD}" # tests\n`],
-      [`KEY='${PASSWORD}'\n`, `KEY=${PASSWORD}\t# tests\n`],
-      [url('dev'), url('test')],
-      [url('dev'), ENV],
-      [`machine api.example.test login app password ${PASSWORD}\n`, ENV, '.netrc'],
-      [`{"db":{"user":"app","password":"${PASSWORD}"}}`, ENV, 'secrets.json'],
-      [`module.exports = { user: 'app', password: '${PASSWORD}' };\n`, ENV, 'config.local.js'],
-      ['KEY={aB3:x9,Zq1}\n', 'KEY={aB3:x9,Zq1}\nA=1\n'],
-      ['KEY=[x7,Kp:2q9z]\n', 'KEY=[x7,Kp:2q9z]\nA=1\n'],
-      [`//registry.example.test/:_authToken=${PASSWORD}\n`, ENV, 'pkg/.npmrc'],
-      [`"//registry.example.test/:_authToken" "${PASSWORD}"\n`, ENV, '.yarnrc'],
-    ]) {
-      const project = newProject({ '.gitignore': `${from}\n` }, { [from]: person! });
-      const copy = await newCopy(project);
-      put(copy.path, { '.env.test': agent! });
-      expect(await take(project, copy), person).toContain('.env.test');
-      expect(leaked(project, '--all')).toBe(false);
-    }
+  const url = (end: string) => `DATABASE_URL=postgres://app:${PASSWORD}@localhost:5432/${end}\n`;
+  // One test for each case: all twelve in one took 74 to 96 s on GitHub, and once more than its limit of 120 s.
+  it.each([
+    ['a comment in the file of the person', `KEY=${PASSWORD} # prod\n`, ENV, '.env'],
+    ['quotes in the file of the agent', ENV, `KEY="${PASSWORD}" # tests\n`, '.env'],
+    ['single quotes, and a comment after a tab', `KEY='${PASSWORD}'\n`, `KEY=${PASSWORD}\t# tests\n`, '.env'],
+    ['an address with another end', url('dev'), url('test'), '.env'],
+    ['an address, and the password alone', url('dev'), ENV, '.env'],
+    ['.netrc', `machine api.example.test login app password ${PASSWORD}\n`, ENV, '.netrc'],
+    ['JSON', `{"db":{"user":"app","password":"${PASSWORD}"}}`, ENV, 'secrets.json'],
+    ['a module', `module.exports = { user: 'app', password: '${PASSWORD}' };\n`, ENV, 'config.local.js'],
+    ['a value like an object', 'KEY={aB3:x9,Zq1}\n', 'KEY={aB3:x9,Zq1}\nA=1\n', '.env'],
+    ['a value like a list', 'KEY=[x7,Kp:2q9z]\n', 'KEY=[x7,Kp:2q9z]\nA=1\n', '.env'],
+    ['.npmrc in a folder', `//registry.example.test/:_authToken=${PASSWORD}\n`, ENV, 'pkg/.npmrc'],
+    ['.yarnrc', `"//registry.example.test/:_authToken" "${PASSWORD}"\n`, ENV, '.yarnrc'],
+  ])('the same password is found: %s', async (_name, person, agent, from) => {
+    const project = newProject({ '.gitignore': `${from}\n` }, { [from]: person });
+    const copy = await newCopy(project);
+    put(copy.path, { '.env.test': agent });
+    expect(await take(project, copy), person).toContain('.env.test');
+    expect(leaked(project, '--all')).toBe(false);
   });
 
   it('an address of plain words says nothing, one with a password or a key does', () => {
