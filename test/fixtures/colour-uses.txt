@@ -165,8 +165,8 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl { background: var(--
 html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl .tt span.red::before { background: var(--danger) }
 @media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.navOpen .arail #navTgl { background: var(--selected); color: var(--text) }
 @media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.navOpen .anav:not(.enav) { background: var(--side); box-shadow: var(--shadow-pop) }
-@media (forced-colors: active) | .hint.warn:not(:empty)::before,.msg:not(:empty)::before,.extLine:not(:empty)::before,.abox .tx.bad::before { forced-color-adjust: none; background: CanvasText }
-@media (forced-colors: active) | html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revMore summary::before,html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl .tt span.red::before { forced-color-adjust: none; background: CanvasText }
+@media (forced-colors: active) | .hint.warn:not(:empty)::before,.msg:not(:empty)::before,.extLine:not(:empty)::before { forced-color-adjust: none; background: CanvasText }
+@media (forced-colors: active) | html:is([data-ui="kermach"],[data-ui="termius"]) .abox .tx.bad::before,html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revMore summary::before,html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl .tt span.red::before { forced-color-adjust: none; background: CanvasText }
 @media (forced-colors: active) | html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row .dot.new { forced-color-adjust: none }
 @media (forced-colors: active) | .sw::after { forced-color-adjust: none }
 
