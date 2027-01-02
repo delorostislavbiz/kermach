@@ -36,6 +36,7 @@ const PHASES = [
   { name: 'windows' },
   { name: 'plugin-pages' },
   { name: 'trust' },
+  { name: 'eight' },
 ];
 
 /**

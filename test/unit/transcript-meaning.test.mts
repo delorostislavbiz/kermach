@@ -123,10 +123,10 @@ describe('transcript meaning: the S4 flakes', () => {
     expect(diff(early, [step('a'), step('b'), list({ jobs: ['x'] })])).toBeTruthy();
   });
 
-  it('the list of copies on the timer is compared per launch, also behind the first words of git (D-105)', () => {
-    const PRE = ['-c', 'core.fsmonitor=false'];
+  it('the list of copies on the timer is compared per launch, also behind the first words of git (D-105, D-106)', () => {
+    const PRE = ['-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit'];
     const git = (...args: string[]) => ({ k: 'edge', what: 'execFile', file: '<path>', args, cwd: '<project1>' });
-    for (const pre of [[], PRE]) {
+    for (const pre of [[], PRE.slice(0, 2), PRE]) {
       const list = git(...pre, 'worktree', 'list', '--porcelain');
       const once = [step('a'), list, step('b'), git(...pre, 'worktree', 'prune')];
       // One more round of the timer, in the same step or in another one.
@@ -138,6 +138,40 @@ describe('transcript meaning: the S4 flakes', () => {
     // The words themselves are still compared: a list without them is a difference.
     const bare = git('worktree', 'list', '--porcelain');
     expect(diff([step('a'), git(...PRE, 'worktree', 'list', '--porcelain')], [step('a'), bare])).toBeTruthy();
+  });
+
+  it('the git of a tick that ends while its plugin is switched off is not a difference, a killed program is', () => {
+    const PS = '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | ForEach-Object { }';
+    const look = {
+      k: 'edge',
+      what: 'execFile',
+      file: '<path>',
+      args: ['-NoProfile', '-NonInteractive', '-Command', PS],
+      double: false,
+    };
+    const kill = {
+      k: 'edge',
+      what: 'execFileSync',
+      file: '<path>',
+      args: ['/T', '/F', '/PID', '9232'],
+      double: false,
+      thread: true,
+    };
+    const off = '[<pid>] плагин git: главная часть остановлена';
+    const said = (rest: string) =>
+      `[<pid>] плагин git: поток запуска вышел, его программы не догашены (9232) — погашены по снимку: ${rest}`;
+    const log = (...lines: string[]) => ({ k: 'log', file: 'main.log', lines });
+    const none = said('живых уже не было');
+    const calm = [step('git-off'), log(off), step('git-on'), log()];
+    // The thread killed it, or it had just ended; the line may come a step later than the look.
+    expect(diff(calm, [step('git-off'), kill, log(off), step('git-on'), log()])).toBeFalsy();
+    expect(diff(calm, [step('git-off'), kill, look, log(off, none), step('git-on'), log()])).toBeFalsy();
+    expect(diff(calm, [step('git-off'), kill, look, log(off), step('git-on'), log(none)])).toBeFalsy();
+    // A look without the line, a second look, a program that was alive and a taskkill that failed stay differences.
+    expect(diff(calm, [step('git-off'), look, log(off), step('git-on'), log()])).toBeTruthy();
+    expect(diff(calm, [step('git-off'), look, look, log(off, none), step('git-on'), log()])).toBeTruthy();
+    for (const rest of ['9232', 'живых уже не было; taskkill не сработал: 9232'])
+      expect(diff(calm, [step('git-off'), kill, look, log(off, said(rest)), step('git-on'), log()])).toBeTruthy();
   });
 
   it('the process table of plain terminals is compared per launch, the other starts of PowerShell in their step (#223)', () => {
