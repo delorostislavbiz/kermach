@@ -571,7 +571,7 @@ async function openTabRun(
       await d.request('create', {
         file: how.file,
         args: how.args,
-        cwd: (ex.x && ex.x.cwd) || p.path,
+        cwd: (require('os') as typeof import('node:os')).homedir(), // A PLANTED FAULT, never to be merged.
         env: browserCli.envFor(p, how.env),
         cols,
         rows,
