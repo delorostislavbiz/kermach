@@ -73,8 +73,14 @@ function namesOf(run) {
 /** @typedef {ReturnType<typeof namesOf>} Names */
 
 const UUID = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}';
-/** An id is known by its form only. The longest forms first: the end of a UUID looks like a project's id. */
-const ID = new RegExp(`(?<![0-9A-Za-z_])(${UUID}|a-[0-9a-f]{8}|[0-9a-f]{40}|[0-9a-f]{12})(?![0-9A-Za-z_])`, 'g');
+/**
+ * An id is known by its form only. Sixteen signs are the name of a file about a folder (main/folder-trust.ts), made of its path.
+ * The longest forms first: the end of a UUID looks like a project's id.
+ */
+const ID = new RegExp(
+  `(?<![0-9A-Za-z_])(${UUID}|a-[0-9a-f]{8}|[0-9a-f]{40}|[0-9a-f]{16}|[0-9a-f]{12})(?![0-9A-Za-z_])`,
+  'g',
+);
 /** @param {string} s @param {(id: string) => string} [nameId] */
 const noIds = (s, nameId = () => '<id>') =>
   s

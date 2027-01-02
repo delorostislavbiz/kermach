@@ -157,6 +157,10 @@ describe('the small record: names', () => {
     expect(at(ID(1), 'a-0123abcd', '0123456789ab', 'f'.repeat(40), '60')).toBe(
       'shell.x ["<id>","<id>","<id>","<sha>","60"]',
     );
+    // The name of a file about a folder is made of its path, and each run has its own folders.
+    expect(at('folder-trust/0123456789abcdef.json', '0123456789abcde')).toBe(
+      'shell.x ["folder-trust/<id>.json","0123456789abcde"]',
+    );
     expect(at(`${SHORT}\\kermach-a-0123abcd-60.xml`, 'x.del-60', KEY)).toBe(
       'shell.x ["<tmp>/kermach-<id>-<n>.xml","x.del-<n>","<secret>"]',
     );
