@@ -89,9 +89,9 @@ const killTree = (pid) =>
 
 /**
  * @param {string} name the session (test/transcripts/sessions/<name>.cjs)
- * @param {{ appRoot: string, keep?: boolean, log?: (m: string) => void, twin?: boolean, start?: number }} o `twin`: the
+ * @param {{ appRoot: string, keep?: boolean, log?: (m: string) => void, twin?: boolean, start?: number, record?: boolean }} o `twin`: the
  *   steps of test/transcripts/next/, on the new pages; without it the session's own, on the legacy pages of an old tree;
- *   `start`: which start of the session it is (starts.cjs)
+ *   `start`: which start of the session it is (starts.cjs); `record`: for the small record (test/record/), see record.cjs
  */
 async function runSession(name, o) {
   const log = o.log || (() => {});
@@ -139,6 +139,9 @@ async function runSession(name, o) {
   // The person has answered for them before: a session shows what the app does in a trusted folder, git included.
   trustFolders(dirs.data, ...fix.projects);
   fakeAgents(dirs.bin);
+  // The carry-over of the old localStorage is over: on a slow machine main gives it up after 3 s and does not write this
+  // file (main/legacy-storage.ts), so the record would have it or not.
+  if (o.record) fs.writeFileSync(path.join(dirs.data, 'legacy-storage.done'), '2026-11-27T12:00:00.000Z');
   /** The long spelling of each folder (normalize.cjs addPath): os.tmpdir() may be an 8.3 short name. */
   const long = {};
   for (const p of [...Object.values(dirs), ...fix.projects]) {
@@ -263,10 +266,13 @@ async function runSession(name, o) {
         args: [...session.launches[i].args({ projects: fix.projects }), ...(o.twin ? [] : ['--pages=legacy'])],
         // Part 4 of S3: every powershell with an encoded or stdin script doubled too (record.cjs installProcesses).
         strict: !!session.strictProcesses,
+        record: !!o.record,
       };
       fs.writeFileSync(ctxFile, JSON.stringify(ctx, null, 2));
       fs.writeFileSync(out, '');
       const aenv = { ...env, KERMACH_PIPE: p2, TRANSCRIPT_CTX: ctxFile };
+      // After its limit the git plugin asks git again with other arguments: another command line on a slow machine.
+      if (o.record) aenv.KERMACH_GIT_STATUS_MS = '60000';
       guard.assertIsolated({ pipe: aenv.KERMACH_PIPE, data: aenv.KERMACH_DATA }, 'transcript app');
       const a = spawn(exe, [path.join(HERE, 'record.cjs')], {
         env: aenv,

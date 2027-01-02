@@ -6,7 +6,8 @@ const { execTree } = require('../../dist/main/exec-worker');
 const { isUntrusted } = require('../../dist/main/find-program');
 const points = require('./points');
 
-const TIMEOUT_MS = 5000;
+/** KERMACH_GIT_STATUS_MS is for probes and slow disks, like KERMACH_GIT_ADD_MS in main/worktree.ts. */
+const TIMEOUT_MS = Number(process.env.KERMACH_GIT_STATUS_MS) > 0 ? Number(process.env.KERMACH_GIT_STATUS_MS) : 5000;
 /** How many files go to the window; the rest are reported as a number. */
 const MAX_FILES = 200;
 const MAX_OUT = 8 * 1024 * 1024;

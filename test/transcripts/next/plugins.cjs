@@ -55,6 +55,8 @@ for (const id of calls.PLUGINS)
       const box = el(h.next.sel('settings.plugin-switch', at));
       const was = await h.js(w, `${box} ? ${box}.ariaChecked === 'true' : null`);
       if (was === null) throw new Error(`no switch for the plugin ${id}`);
+      // A thread that is stopped while its git runs makes main look at all processes; the older session waits too.
+      if (!on) await h.threadsIdle();
       if (was !== on) await h.next.click(w, 'settings.plugin-switch', at);
       await h.until(w, `${box}.ariaChecked === '${on}'`, 5000);
     };
