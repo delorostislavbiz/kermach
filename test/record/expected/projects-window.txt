@@ -86,7 +86,7 @@
   file <data>/projects.json .importedFromOrca.count
   file <data>/projects.json .importedFromOrca.note
   file <data>/projects.json .last
-  file <data>/projects.json .projects
+  file <data>/projects.json .projects (3)
   file <data>/projects.json .projects[].color
   file <data>/projects.json .projects[].group
   file <data>/projects.json .projects[].icon

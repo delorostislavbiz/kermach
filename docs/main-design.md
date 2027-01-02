@@ -297,7 +297,7 @@ fibers; the tables of `main/terminals/state.ts` and the plugin main parts alive;
 Electron. Nothing may grow against the second cycle. For the project window also: one daemon `updated` gives the same
 number of `term:changed` to the new window in each cycle, and each close writes «главная часть остановлена — окно проекта
 закрыто» once per main part it ends. It wraps main's exports from outside (`Module._load`), so main's code has no test
-seam. Red first with leaks planted in main for one run (`D:\AI-PROJECTS\Kermach\listeners-proof\`). Not cycled: the
+seam. Red first with leaks planted in main for one run. Not cycled: the
 snapshot editor of the Browser plugin (it opens only over a captured site page); the 1 × 1 owner window of `main/stop-all.ts`
 (it holds the system question «Остановить всё?» when no window is visible, and a yes ends the app); the one-time
 `legacy-storage` helper; the page-reading and sign-in windows of `plugins/automations/browser.js` (they open in the

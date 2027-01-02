@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { recordOf, linesOf, eitherOrder } = require('./window-record.cjs');
+const { watch } = require('./stuck.cjs');
 const OUT = process.env.SMOKE_OUT;
 const lines = [];
 let ok = true;
@@ -119,6 +120,8 @@ const option = (value) => `[role="option"][data-id="${value}"]`;
 const WIDTH = 980;
 const HEIGHT = 700;
 
+/** What the window does when a wait is in vain (#216). */
+const stuck = watch(app);
 /** The page in the window: what a step may do with it. */
 const sideOf = (w) => {
   const wc = w.webContents;
@@ -177,6 +180,8 @@ const sideOf = (w) => {
       await sleep(50);
       if (await js(code)) return;
     }
+    // A hidden window of a runner may draw nothing at all: when that is measured, the runner starts the phase again.
+    lines.push(await stuck(w, 'a wait was in vain'));
     throw new Error(`not in five seconds: ${what}`);
   };
   const key = (keyCode) => {

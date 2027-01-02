@@ -152,6 +152,24 @@ describe('the preload bridge (contract/bridge.ts, dist/main/preload.cjs)', () =>
     expect(wrong).toEqual([]);
   });
 
+  // Each panel of a window subscribes. With a listener for each of them Electron warned of a leak after ten.
+  it('many subscriptions to the events of plugins are one listener of the window, and each gets its own events', () => {
+    const { exposed, calls } = load();
+    calls.length = 0;
+    const seen: string[] = [];
+    const offs = Array.from({ length: 11 }, (_, i) =>
+      exposed.kermach.plugin.on(`p${i % 2}`, 'changed', (p: string) => seen.push(`${i} ${p}`)),
+    );
+    expect(calls.map((c) => `${c.how} ${c.ch}`)).toEqual(['on plugin:event']);
+    const tell = calls[0]!.args[0] as (e: unknown, m: unknown) => void;
+    tell({}, { id: 'p1', event: 'changed', payload: 'news' });
+    expect(seen).toEqual(['1 news', '3 news', '5 news', '7 news', '9 news']);
+    offs[3]!();
+    seen.length = 0;
+    tell({}, { id: 'p1', event: 'changed', payload: 'more' });
+    expect(seen).toEqual(['1 more', '5 more', '7 more', '9 more']);
+  });
+
   // divergence: D-106
   it('the calls of the question about a folder are given once: the page takes them, a plugin after it gets none', async () => {
     const { exposed, calls } = load();

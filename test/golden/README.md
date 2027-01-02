@@ -62,7 +62,7 @@ The plan asks for < 30 s per test and < 60 s for Electron checks. Not met by `t-
   (`.gitattributes`), screen snapshots contain CR.
 - `ported/.gitignore` ignores everything not committed: checks write reports, logs and data dirs next to themselves,
   with local paths inside. A new file needs `git add -f`.
-- Fixtures other checks refer to: `_lib`, `t909-daemon`, `t1330-grader`, `t1154-lostlines`, `t1463-input`, `t58-links`
+- Fixtures other checks refer to: `_lib`, `t909-daemon`, `t1330-grader`, `t1463-input`, `t58-links`
   (needs `python`), `t127-codex`, `before-t1316`, `dev-data` (a synthetic project list).
 
 ## Transcripts (plan §6.4)

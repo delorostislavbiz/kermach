@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const SCENE = process.argv[2];
-const titles = JSON.parse(fs.readFileSync(path.join(__dirname, 'scenes.json'), 'utf8'))[SCENE] || [];
+const titles = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'fixtures', 'agent-scenes', 'scenes.json'), 'utf8'))[SCENE] || [];
 // The pause is like the real grok: a frame every 0.2-0.4 s (spikes\t331-states\live-grok.txt).
 const GAP = 200;
 const title = (t) => process.stdout.write(`\x1b]0;${t}\x07`);

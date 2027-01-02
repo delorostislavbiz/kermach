@@ -92,6 +92,7 @@ const PARTS = [
     folders: [],
     files: [
       'test/unit/automations-untrusted.test.mts',
+      'test/unit/claude-statusline.test.mts',
       'test/unit/command-untrusted.test.mts',
       'test/unit/copy-settings.test.mts',
       'test/unit/folder-trust.test.mts',
@@ -101,6 +102,7 @@ const PARTS = [
       'test/unit/record-lines.test.mts',
       'test/unit/kept-text.test.mts',
       'test/unit/own-files.test.mts',
+      'test/unit/own-root.test.mts',
       'test/unit/own-temp.test.mts',
       'test/unit/programs-by-full-path.test.mts',
       'test/unit/roadmap-check-phase.test.mts',
@@ -109,6 +111,7 @@ const PARTS = [
       'test/unit/roadmap-docs.test.mts',
       'test/unit/roadmap-first-open.test.mts',
       'test/unit/roadmap-goal.test.mts',
+      'test/unit/roadmap-grader-letters.test.mts',
       'test/unit/roadmap-words.test.mts',
       'test/unit/silent.test.mts',
       'test/unit/roadmap-code-cli.test.mts',

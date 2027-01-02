@@ -7605,6 +7605,8 @@ module.exports.forgetOld = forgetOld;
 module.exports.enterStateOf = enterStateOf;
 // t1727: "continue after a limit reset" (limits/continue.js) checks that the input field is recognized and empty.
 module.exports.fieldOfAnsi = fieldOfAnsi;
+// For the unit tests, on the recorded screens of Claude.
+module.exports.claudeFieldOf = claudeFieldOf;
 // t1500, t2174: kermach roadmap solo fN prints the task-phase section of the mode by the same template parse as the main session tab.
 module.exports.orchestrate = orchestrate;
 module.exports.modeAsk = modeAsk;

@@ -218,6 +218,11 @@ function keysOf(cx, v, at = '') {
     return [here, ...keysOf(cx, x, here)];
   });
 }
+/** The lists of the person whose length is told: a tab or a project that stands twice, or is gone, has the same keys. */
+const COUNTED = /^<data>\/(?:projects\.json \.projects|tabs\/[^/]+\.json \.tabs)$/;
+/** @param {string} file @param {string} key as keysOf names it @param {any} v the whole file */
+const countOf = (file, key, v) =>
+  COUNTED.test(`${file} ${key}`) && Array.isArray(v[key.slice(1)]) ? ` (${v[key.slice(1)].length})` : '';
 /**
  * The files at the exit of a launch, and those an earlier look of it saw that are gone.
  * @param {Names} cx @param {any[]} records
@@ -254,7 +259,7 @@ function fileLines(cx, records) {
         out.push(`file ${s}${Array.isArray(v) && v.length === 1 && v[0] === '' ? ' (empty)' : ''}`);
       else if (v === undefined) out.push(`file ${s} (unreadable)`);
       else if (v === BROKEN) out.push(`file ${s} (broken JSON)`);
-      else out.push(`file ${s}`, ...keysOf(cx, v).map((k) => `file ${s} ${k}`));
+      else out.push(`file ${s}`, ...keysOf(cx, v).map((k) => `file ${s} ${k}${countOf(s, k, v)}`));
     }
     for (const name of new Set(all.flatMap((f) => Object.keys(f)))) {
       const s = named(name);

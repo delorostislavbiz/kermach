@@ -6,7 +6,7 @@ const M = path.join(__dirname, '..', '..', '..', '..', 'node_modules');
 const pty = require(path.join(M, 'node-pty'));
 const { Terminal } = require(path.join(M, '@xterm', 'headless'));
 const { SerializeAddon } = require(path.join(M, '@xterm', 'addon-serialize'));
-const OUT = path.join(__dirname, process.env.T2152_OUT || 'screens');
+const OUT = path.join(__dirname, '..', '..', '..', 'fixtures', 'claude-screens', process.env.T2152_OUT || 'screens');
 fs.mkdirSync(OUT, { recursive: true });
 const SET = path.join(os.homedir(), '.claude', 'settings.json');
 const hash = () => crypto.createHash('sha256').update(fs.readFileSync(SET)).digest('hex').slice(0, 16);

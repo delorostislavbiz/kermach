@@ -20,3 +20,8 @@
 *.icns binary
 # Ported checks keep bytes as they are: screen snapshots contain CR.
 test/golden/ported/** -text
+# The recordings that came from them to test/fixtures.
+test/fixtures/agent-scenes/** -text
+test/fixtures/claude-screens/** -text
+test/fixtures/lost-lines/** -text
+test/fixtures/warm-tab/** -text

@@ -68,6 +68,28 @@ describe('sessions.json', () => {
     expect(text).toBe(JSON.stringify(doc, null, 2));
   });
 
+  it('the last topic an agent gave its tab is in the file when the daemon stops at once, and a tab made with it shows it', async () => {
+    await start();
+    await c.ask(tab({ file: 'claude.exe', args: [], meta: { kind: 'claude' } }));
+    for (const topic of ['the first topic', 'the last topic']) {
+      w.ptys[0]!.emit(`\x1b]0;✳ ${topic}\x07`);
+      await w.settle();
+      await w.screensSettled();
+    }
+    // The clock has not moved: the held save has not gone yet.
+    c.send({ id: 'stop', cmd: 'shutdown' });
+    await w.until('the tree of the tab is killed', () => w.kills.length === 1);
+    await w.tick(500);
+    await w.until('the daemon ends', () => w.ended() !== null);
+    const [kept] = JSON.parse(w.disk.files.get('mem:/sessions.json')!).sessions;
+    expect(kept.autoTitle).toBe('the last topic');
+    await w.dispose();
+
+    await start();
+    await c.ask(tab({ file: 'claude.exe', args: [], meta: kept.meta, autoTitle: kept.autoTitle }));
+    expect((await c.ask({ cmd: 'list' })).sessions.map((s: any) => s.autoTitle)).toEqual(['the last topic']);
+  });
+
   it.each([
     ['a number for the program', { file: 7 }],
     ['a number for an argument', { args: [1, 'a'] }],
