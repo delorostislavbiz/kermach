@@ -99,7 +99,7 @@ export const Bg = Schema.Struct({
   agentName: Schema.optional(Schema.String),
   runs: Schema.optional(Schema.String),
   stateAt: Schema.optional(Schema.String),
-  /** How many shown terminals are before it in the list: its place among them in "Needs you". */
+  /** How many shown terminals are before it in the list: its place among them in "Waiting for you". */
   after: Schema.optional(Schema.Finite),
 });
 export type Bg = typeof Bg.Type;

@@ -88,11 +88,13 @@ export async function picture(answer: unknown, phase = ''): Promise<string> {
   }
 }
 
-const ROW = /<div class="card [^"]*" data-id="(t\d+)".*?<span class="why2[^>]*>([^<]*)</s;
+const ROW = /<div class="card [^"]*" data-id="(t\d+)".*?<span class="why2[^>]*>(.*?)<\/span><span class="act">/s;
 
 /** The rows of the cards of such a picture: card → what its row says of its state. */
 export const rowsOf = (html: string): Record<string, string> =>
-  Object.fromEntries([...html.matchAll(new RegExp(ROW, 'gs'))].map((m) => [m[1]!, m[2]!]));
+  Object.fromEntries(
+    [...html.matchAll(new RegExp(ROW, 'gs'))].map((m) => [m[1]!, m[2]!.replace(/<[^>]*>/g, '').trim()]),
+  );
 
 /** The rows of the cards as the plugin draws them from this answer of the main part. */
 export const drawn = async (answer: unknown): Promise<Record<string, string>> => rowsOf(await picture(answer));

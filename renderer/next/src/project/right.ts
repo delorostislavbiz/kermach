@@ -1,8 +1,8 @@
 // The right panel of the project window (docs/renderer-inventory.md P9, P10), from renderer/project-page.js:2021-2160 (the
 // tab strip) and renderer/right-resize.js (the width).
-// - The squeeze of the tab strip is a pure function (`fit`): the strip does not fit, so the padding of the tabs goes from 8
-//   to 4 px, and when that is not enough the captions get an ellipsis. The icons "... ⤢ x" are never squeezed: without "x"
-//   the panel cannot be closed. The numbers are those of `placeR`.
+// - The squeeze of the tab strip is a pure function (`fit`): the strip does not fit, so the padding of the tabs goes from
+//   10 to 4 px, and when that is not enough the captions get an ellipsis. "More", "Expand" and "Close" are never squeezed:
+//   without "Close" the panel cannot be closed. The numbers were those of `placeR`; the 10 is of the look of 1.5.2.
 // - The view only puts the classes `rt-pad` (with the padding in `--rt-pad`) and `rt-ell` by the step. The widths are
 //   measured with those classes taken off (`unsqueezed`), else the squeeze would feed itself. They are measured once for a
 //   place and a markup (`placed`, t2130): the same key is the same model, so there is no flicker.
@@ -14,7 +14,7 @@ import { Schema } from 'effect';
 export const PANEL_MIN = 150;
 export const TAB_MIN = 400;
 /** The padding of a tab not squeezed, and the least it goes to. */
-export const PAD_FULL = 8;
+export const PAD_FULL = 10;
 export const PAD_LEAST = 4;
 
 /** What the squeeze does to the tabs: their padding (px) and whether the captions get an ellipsis. */

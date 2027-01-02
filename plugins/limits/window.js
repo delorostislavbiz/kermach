@@ -219,15 +219,16 @@ function limitsSetup(host) {
     if (dlg) return;
     const ov = document.createElement('div');
     ov.id = 'plugin-limits-dlg';
-    ov.style.cssText = 'position:fixed;inset:0;z-index:1000;background:var(--overlay);display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--text)';
+    ov.className = 'k-parts';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:1000;background:var(--overlay);display:flex;align-items:center;justify-content:center;font-size:0.8125rem;line-height:1.25rem;color:var(--text)';
     const box = document.createElement('div');
     box.setAttribute('role', 'dialog');
-    box.style.cssText = 'width:520px;max-width:calc(100vw - 32px);box-sizing:border-box;background:var(--menu);border:1px solid var(--line);border-radius:var(--corner, 10px);box-shadow:0 18px 50px rgba(0,0,0,.35);padding:18px 20px';
+    box.style.cssText = 'width:520px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;background:var(--menu);border:1px solid var(--line);border-radius:var(--corner, 12px);box-shadow:0 18px 50px rgba(0,0,0,.35);padding:18px 20px';
     ov.appendChild(box);
     const h = document.createElement('h2');
-    h.style.cssText = 'margin:0 0 6px;font-size:16px';
+    h.style.cssText = 'margin:0 0 6px;font-size:1rem';
     const p = document.createElement('p');
-    p.style.cssText = 'margin:4px 0 12px;color:var(--muted);line-height:1.5';
+    p.style.cssText = 'margin:4px 0 12px;color:var(--muted);line-height:1.25rem';
     const lab = document.createElement('label');
     lab.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:12px;font-weight:600';
     const on = document.createElement('input');
@@ -241,7 +242,8 @@ function limitsSetup(host) {
     inp.type = 'text';
     inp.id = 'limitsContinueText';
     inp.maxLength = 1000;
-    inp.style.cssText = 'width:100%;box-sizing:border-box;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:var(--corner, 6px);font:inherit;padding:5px 8px';
+    inp.className = 'k-box';
+    inp.style.width = '100%';
     const list = document.createElement('div');
     list.id = 'limitsContinueCases';
     list.style.cssText = 'margin-top:12px;line-height:1.8;max-height:40vh;overflow:auto';
@@ -249,17 +251,17 @@ function limitsSetup(host) {
     acts.style.cssText = 'display:flex;justify-content:flex-end;margin-top:14px';
     const close = document.createElement('button');
     close.id = 'limitsContinueClose';
-    close.style.cssText = 'border:1px solid var(--line);border-radius:var(--corner, 6px);padding:5px 12px;color:var(--text);background:var(--raised);font:inherit;cursor:pointer';
+    close.className = 'btn';
     acts.appendChild(close);
     // t1730: Claude has its own auto-continue on, so the app does not write into Claude tabs.
     const self = document.createElement('p');
     self.id = 'limitsContinueClaudeSelf';
-    self.style.cssText = 'margin:0 0 12px;line-height:1.5';
+    self.style.cssText = 'margin:0 0 12px;line-height:1.25rem';
     // t1880: each Claude and Codex tab has its own setting. "As shared" means the switch at the top, and an empty text means the shared text.
     const th = document.createElement('div');
     th.style.cssText = 'margin-top:14px;font-weight:600';
     const tp = document.createElement('p');
-    tp.style.cssText = 'margin:2px 0 6px;color:var(--muted);line-height:1.5';
+    tp.style.cssText = 'margin:2px 0 6px;color:var(--muted);line-height:1.25rem';
     const tabsBox = document.createElement('div');
     tabsBox.id = 'limitsContinueTabs';
     tabsBox.style.cssText = 'display:grid;grid-template-columns:minmax(80px,auto) auto 1fr;gap:6px 8px;align-items:center;max-height:30vh;overflow:auto';
@@ -267,7 +269,19 @@ function limitsSetup(host) {
     // t1881: the tab timer warning is one line above the tab list.
     const tw = document.createElement('p');
     tw.id = 'limitsTimerWarn';
-    tw.style.cssText = 'margin:0 0 6px;line-height:1.5;color:var(--warn, var(--text))';
+    tw.style.cssText = 'margin:0 0 6px;line-height:1.25rem';
+    const warnSign = document.createElement('i');
+    warnSign.className = 'k-sign';
+    warnSign.dataset.k = 'warn';
+    const twText = document.createTextNode('');
+    tw.append(warnSign, twText);
+    // The words of a warning have its colour, and in Light that of the text: there only the sign is coloured.
+    const css = document.createElement('style');
+    css.textContent = `
+    #limitsTimerWarn { color: var(--warn); }
+    html[data-mode="light"] #limitsTimerWarn { color: var(--text); }
+    #limitsTimerWarn > .k-sign { margin-right: 6px; }`;
+    ov.append(css);
     box.append(h, p, self, lab, tl, inp, th, tp, tw, tabsBox, list, acts);
     /** @param {any} t a tab from view().tabs @param {string} common the shared text or the default text */
     const tabRow = (t, common) => {
@@ -278,7 +292,6 @@ function limitsSetup(host) {
       const sel = document.createElement('select');
       sel.dataset.sid = t.sid;
       sel.className = 'lctab-on';
-      sel.style.cssText = 'background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:var(--corner, 6px);font:inherit;padding:3px 4px';
       for (const [v, k, en] of [['', 'limits.continueTabCommon', 'Same as common'], ['on', 'limits.continueTabOn', 'On'], ['off', 'limits.continueTabOff', 'Off']]) {
         const o = document.createElement('option');
         o.value = v;
@@ -290,11 +303,11 @@ function limitsSetup(host) {
       const ti = document.createElement('input');
       ti.type = 'text';
       ti.dataset.sid = t.sid;
-      ti.className = 'lctab-text';
+      ti.className = 'lctab-text k-box';
       ti.maxLength = 1000;
       ti.value = t.text || '';
       ti.placeholder = common;
-      ti.style.cssText = inp.style.cssText;
+      ti.style.width = '100%';
       const saveTab = () => host.call('continueTabSet', { sid: t.sid, text: ti.value }).then(setCont).catch(() => {});
       ti.onchange = saveTab;
       ti.dataset.saved = ti.value;
@@ -315,11 +328,11 @@ function limitsSetup(host) {
       const num = (/** @type {string} */ cls, /** @type {number} */ max) => {
         const n = document.createElement('input');
         n.type = 'number';
-        n.className = cls;
+        n.className = `${cls} k-box`;
         n.dataset.sid = t.sid;
         n.min = '0';
         n.max = String(max);
-        n.style.cssText = 'width:52px;box-sizing:border-box;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:var(--corner, 6px);font:inherit;padding:3px 4px';
+        n.style.cssText = 'width:4rem;padding-right:4px';
         return n;
       };
       const tH = num('lctimer-h', 99);
@@ -328,10 +341,10 @@ function limitsSetup(host) {
       const tMT = document.createElement('span');
       const tT = document.createElement('input');
       tT.type = 'text';
-      tT.className = 'lctimer-text';
+      tT.className = 'lctimer-text k-box';
       tT.dataset.sid = t.sid;
       tT.maxLength = 1000;
-      tT.style.cssText = `${inp.style.cssText};flex:1;min-width:80px`;
+      tT.style.cssText = 'flex:1;width:0;min-width:80px';
       const tNext = document.createElement('span');
       tNext.className = 'lctimer-next';
       tNext.style.cssText = 'white-space:nowrap';
@@ -397,11 +410,11 @@ function limitsSetup(host) {
       }
       for (const t of tabs) { const r = rows.get(t.sid); if (r) r.fillTimer(t, c.timerDefault || ''); }
       tw.hidden = !tabs.length;
-      tw.textContent = I18n.t('limits.timerWarn', 'The timer sends the agent its text after the set period, at most once every 5 minutes. Every message uses your subscription limit. Works while the project window is open; skips a turn if the agent is working, waiting for an answer, the input field has text, the tab is asleep or the load flag is set.');
+      twText.data = I18n.t('limits.timerWarn', 'The timer sends the agent its text after the set period, at most once every 5 minutes. Every message uses your subscription limit. Works while the project window is open; skips a turn if the agent is working, waiting for an answer, the input field has text, the tab is asleep or the load flag is set.');
       for (const x of c.cases || []) {
         const row = document.createElement('div');
         row.append(caseText(x));
-        if (x.at) row.appendChild(cancelBtn(x));
+        if (x.at) { const b = cancelBtn(x); b.classList.add('btn'); b.style.marginLeft = '8px'; row.appendChild(b); }
         list.appendChild(row);
       }
     };

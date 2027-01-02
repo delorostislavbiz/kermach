@@ -211,20 +211,19 @@ function start(cards: Record<string, Card> = { t1: {} }, o: Opt = {}) {
       on ? fs.writeFileSync(path.join(project, FLAG), '') : fs.rmSync(path.join(project, FLAG), { force: true }),
     /** A card is closed on this computer, as kermach roadmap close does it, or gets another status. */
     put: (status: string, id = 't1') => {
-      if (status === 'готово') rule.closedHere(data, project, { ...board.oneCard(project, id), closed: board.stamp() });
-      p.comes(status, id);
+      // One time for both: the minute may be over between two looks at the clock.
+      const closed = board.stamp();
+      if (status === 'готово') rule.closedHere(data, project, { ...board.oneCard(project, id), closed });
+      p.comes(status, id, closed);
     },
     /** Only the file is another one, as after a pull. */
-    comes: (status: string, id = 't1') =>
+    comes: (status: string, id = 't1', closed = board.stamp()) =>
       fs.writeFileSync(
         file(id),
         p
           .text(id)
           .replace(/^closed: .*\n/m, '')
-          .replace(
-            /^status: .*$/m,
-            () => `status: ${status}${status === 'готово' ? `\nclosed: ${board.stamp()}` : ''}`,
-          ),
+          .replace(/^status: .*$/m, () => `status: ${status}${status === 'готово' ? `\nclosed: ${closed}` : ''}`),
       ),
     add: (id: string, c: Card) => fs.writeFileSync(file(id), cardFile(id, c)),
     handle: (...a: any[]): Promise<any> => api.handle(...a),
@@ -1000,6 +999,13 @@ describe('only a check that has passed opens the acceptance', { timeout: 60000 }
     expect(p.head('check_result')).toMatch(/^не проверено/);
     expect(await p.said()).toMatchObject({ st: 'start' });
     await shut(p);
+  });
+
+  it('the mark of this computer and the card have one time in these tests, also when the minute is over between them', () => {
+    const p = start();
+    vi.spyOn(board, 'stamp').mockReturnValueOnce('2027-01-01 10:00').mockReturnValue('2027-01-01 10:01');
+    p.put('готово');
+    expect(rule.isHere(p.data, p.project, board.oneCard(p.project, 't1'))).toBe(true);
   });
 
   it('a "done" whose own command has not passed: the project is not checked yet', async () => {

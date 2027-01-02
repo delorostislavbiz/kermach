@@ -15,20 +15,17 @@ function streamSetup(host) {
 
   const style = document.createElement('style');
   style.textContent = `
-    #plugin-stream-panel { flex: 0 0 auto; max-height: 60%; overflow: auto; font-size: 12.5px; color: var(--text); }
+    #plugin-stream-panel { flex: 0 0 auto; max-height: 60%; overflow: auto; font-size: 0.8125rem; line-height: 1.25rem; color: var(--text); }
     #right > :not([hidden]) ~ #plugin-stream-panel:not([hidden]) { border-top: 1px solid var(--line, rgba(141,145,165,.14)); }
-    #plugin-stream-panel .sh { height: 36px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); }
-    #plugin-stream-panel .sh b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-    #plugin-stream-panel .sx { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: var(--corner, 4px); color: var(--muted); cursor: default; }
-    #plugin-stream-panel .sx:hover { background: var(--hover); color: var(--text); }
+    #plugin-stream-panel .sh { min-height: 2.5rem; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); }
+    #plugin-stream-panel .sh b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; font-weight: 600; }
     #plugin-stream-panel .sb { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 12px; }
-    #plugin-stream-panel .sl { color: var(--muted); font-size: 11.5px; margin-bottom: 4px; overflow-wrap: anywhere; }
-    #plugin-stream-panel .sr { display: flex; align-items: center; gap: 8px; }
-    #plugin-stream-panel .su { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; font-family: var(--mono, Consolas, monospace); font-size: 12px; }
-    #plugin-stream-panel button { flex-shrink: 0; height: 26px; padding: 0 10px; border-radius: var(--corner, 5px); border: 1px solid var(--line, rgba(141,145,165,.3)); background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-    #plugin-stream-panel button:hover { background: var(--hover); }
+    #plugin-stream-panel .sl { color: var(--muted); margin-bottom: 4px; overflow-wrap: anywhere; }
+    #plugin-stream-panel .sr { display: flex; align-items: center; gap: 8px; } #plugin-stream-panel .sr .btn { flex-shrink: 0; }
+    #plugin-stream-panel .su { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; font-family: var(--mono, Consolas, monospace); }
     #plugin-stream-panel .sn { color: var(--muted); overflow-wrap: anywhere; }
-    #plugin-stream-panel .sn.bad { color: var(--danger, #e5534b); }
+    #plugin-stream-panel .sn.bad { color: var(--danger); } #plugin-stream-panel .sn > .k-sign { margin-right: 6px; }
+    html[data-mode="light"] #plugin-stream-panel .sn.bad { color: var(--text); }
   `;
   document.head.appendChild(style);
 
@@ -43,8 +40,9 @@ function streamSetup(host) {
 
   const panel = document.createElement('div');
   panel.id = 'plugin-stream-panel';
+  panel.className = 'k-parts';
   panel.hidden = true;
-  panel.innerHTML = '<div class="sh"><b></b><div class="sx" data-act="close"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div></div><div class="sb"></div>';
+  panel.innerHTML = '<div class="sh"><b></b><div class="sx k-ib" data-act="close"><i class="k-sign" data-k="x"></i></div></div><div class="sb"></div>';
   host.right.appendChild(panel);
   const head = /** @type {HTMLElement} */ (panel.querySelector('.sh b'));
   const closeBtn = /** @type {HTMLElement} */ (panel.querySelector('.sx'));
@@ -75,6 +73,7 @@ function streamSetup(host) {
     u.textContent = url;
     const b = document.createElement('button');
     b.type = 'button';
+    b.className = 'btn';
     b.textContent = copied === url ? T('copied', 'Copied') : T('copy', 'Copy');
     b.onclick = () => {
       host.caps.clipboard.write(url);
@@ -92,6 +91,12 @@ function streamSetup(host) {
     const n = document.createElement('div');
     n.className = bad ? 'sn bad' : 'sn';
     n.textContent = text;
+    if (bad) {
+      const s = document.createElement('i');
+      s.className = 'k-sign';
+      s.dataset.k = 'stopped';
+      n.prepend(s);
+    }
     return n;
   };
   const draw = () => {
@@ -104,6 +109,7 @@ function streamSetup(host) {
       body.append(noteEl(T('failed', 'The scene server did not start: {why}', { why: state.error }), true));
       const b = document.createElement('button');
       b.type = 'button';
+      b.className = 'btn';
       b.dataset.act = 'retry';
       b.style.alignSelf = 'flex-start';
       b.textContent = T('retry', 'Retry');

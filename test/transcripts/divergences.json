@@ -31383,6 +31383,47 @@
     }
   },
   {
+    "id": "D-110",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "change": {
+      "field": "dict",
+      "keys": {
+        "projects.secWait": {
+          "from": "Чекають відповіді",
+          "to": "Чекають на вас"
+        },
+        "history.scopeWaiting": {
+          "from": "Чекають на мене",
+          "to": "Чекають на вас"
+        },
+        "history.snoozeWarn": {
+          "from": "До цієї дати розмови не буде в «Чекають на мене». Нове повідомлення в ній поверне її раніше.",
+          "to": "До цієї дати розмови не буде в «Чекають на вас». Нове повідомлення в ній поверне її раніше."
+        },
+        "history.groupCount": {
+          "from": "{name} · {n}",
+          "to": "{name}, {n}"
+        },
+        "dashboard.lane.wait": {
+          "from": "Чекає на вас",
+          "to": "Чекають на вас"
+        },
+        "dashboard.sum.wait": {
+          "from": "Чекає на вас: {n}",
+          "to": "Чекають на вас: {n}"
+        },
+        "roadmap.grp.wait": {
+          "from": "Чекає на вас",
+          "to": "Чекають на вас"
+        }
+      }
+    }
+  },
+  {
     "id": "D-114",
     "session": "settings",
     "launch": 0,

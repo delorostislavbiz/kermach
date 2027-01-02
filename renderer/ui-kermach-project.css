@@ -63,12 +63,12 @@ html:is([data-ui="kermach"], [data-ui="termius"]) .pane > .xterm .xterm-viewport
 /* The part with the keys: the line is inside the part at its top (in the older looks over the margin of 16). */
 html:is([data-ui="kermach"], [data-ui="termius"]) #panes.split .pane.focus::after { left: 0; right: 0; top: 0; z-index: 11; }
 
-/* --- Правая панель (макет w23–w25, t2143). Сверху 34 — место полосы вкладок #rtabs.
+/* --- Правая панель (макет w23–w25, t2143). Сверху --rtabs-h — место полосы вкладок #rtabs.
    Рамка панели и полоса — внутри ширины #right (border-box), её считает project/right.ts. Файлы плагинов не тронуты. --- */
-html:is([data-ui="kermach"], [data-ui="termius"]) #right { width: 380px; padding: 34px 0 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #right > * { background: var(--bg); border: 0; border-radius: 0; overflow: hidden; }
-/* Рядом с панелью 380 вкладке 1366×768 при 125 % остаётся около 430 px: путь в «Промптах» переносится, таблицы «Кредитов» не сжимаются до нуля — страница листается. */
-html:is([data-ui="kermach"], [data-ui="termius"]) .prpane .prctx summary { overflow-wrap: anywhere; }
+:root { --rtabs-h: calc(1.25rem + 14px); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #right { width: 380px; padding: var(--rtabs-h) 0 0; background: var(--side); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #right > * { background: var(--side); border: 0; border-radius: 0; overflow: hidden; }
+/* Рядом с панелью 380 вкладке 1366×768 при 125 % остаётся около 430 px: таблицы «Кредитов» не сжимаются до нуля — страница листается. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-credits-panel .cr-tbl { flex-shrink: 0; }
 
 /* ===== The frame of the project window =====
@@ -130,6 +130,7 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #needYou:not([hidden
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #plugin-git:not([hidden]) { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #plugin-git > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom #plugin-limits > span > a { margin-left: 8px; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .who { color: var(--text); font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .pic { display: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottom .lpart .pic svg { display: block; width: 1rem; height: 1rem; color: var(--text); }
@@ -154,21 +155,21 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #bottom[data-room="4"] > #plug
 /* The hint of a part: over the line, one sentence to a line. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #bottomTip { position: fixed; z-index: 900; box-sizing: border-box; max-width: min(36rem, calc(100vw - 8px)); padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: var(--menu); color: var(--text); font-size: 0.8125rem; line-height: 1.25rem; white-space: pre-line; pointer-events: none; }
 /* "New tab" and the button that hides the panel: 2.5rem, corners 8 (docs/design/README.md "Sizes"). */
-html:is([data-ui="kermach"], [data-ui="termius"]) #sideTop { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; flex-shrink: 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #newTab { flex: 1; border: 0; font-family: inherit; min-width: 6.5rem; max-width: 100%; min-height: 2.5rem; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 4px 10px; border-radius: var(--corner, 8px); background: var(--accent); color: var(--on-accent, #fff); font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: default; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #sideTop { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; flex-shrink: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #newTab { flex: 1; border: 0; font-family: inherit; min-width: 6.5rem; max-width: 100%; min-height: 2rem; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 4px 10px; border-radius: var(--corner, 8px); background: var(--accent); color: var(--on-accent, #fff); font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: default; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* The arrow of a group and of "Projects": as the arrow of "Layout", it fills its box, so the box of 16 has a padding of its own. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #side .ch svg { box-sizing: border-box; display: block; width: 1rem; height: 1rem; padding: 0.208rem; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTab .ic { width: 1rem; height: 1rem; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTabTx { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #sideHide { width: 2.5rem; min-height: 2.5rem; border: 1px solid var(--muted); border-radius: var(--corner, 8px); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--text); }
-html:is([data-ui="kermach"], [data-ui="termius"]) #sideHide svg { width: 1.125rem; height: 1.125rem; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #sideHide { width: 2rem; min-height: 2rem; border: 1px solid var(--muted); border-radius: var(--corner, 8px); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--text); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #sideHide svg { width: 1rem; height: 1rem; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #newTab:hover, html:is([data-ui="kermach"], [data-ui="termius"]) #newTab.open { background: var(--accent-hover, var(--accent)); }
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideFoot { display: none !important; }
 /* The rows of the plugins are not shown here, but the header takes them from there: they keep the look of a row, over the style of their own. */
 html:is([data-ui="kermach"], [data-ui="termius"]) #sideFoot > * { margin: 0 !important; height: 30px !important; gap: 10px !important; padding: 0 8px !important; border-top: 0 !important; border-radius: var(--corner, 6px);
   font-size: var(--fs-base) !important; color: var(--text) !important; background: transparent !important; }
-html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side #list { flex: 1 1 auto; padding: 0 12px 12px; }
+html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side #list { flex: 1 1 auto; padding: 0 8px 8px; }
 
 /* In a narrow line the state gives way first, then the name. */
 /* The line over the terminal: the sign, the name and the words of the open tab's row; at the right "Browser", "Layout: …", "Panel", "⋯"
@@ -196,14 +197,15 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #panes:not(.split) .pane > .ph
 html:is([data-ui="kermach"], [data-ui="termius"]) #panes:not(.split) .pane > .xterm { padding-top: 12px; }
 
 /* Правая панель: сверху вкладки «Роадмап / Файлы / История / Git», «⋯», «развернуть», «закрыть». #rtabs лежит поверх места над панелями.
-   Числа макета (PanelTabs, t2143): полоса 34, поля 6, снизу линия; вкладка 26, поля 8, шрифт 12 (--fs-btn минус .5); выбранная залита акцентом. */
-html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs:not([hidden]) { display: flex; position: fixed; z-index: 15; align-items: center; gap: 2px; box-sizing: border-box; height: 34px; padding: 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); border-radius: var(--corner, 11px) var(--corner, 11px) 0 0; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div { height: 26px; display: flex; align-items: center; padding: 0 8px; border-radius: var(--corner, 6px); font-size: calc(var(--fs-btn, 12.5px) - .5px); color: var(--text); white-space: nowrap; cursor: default; }
+   The numbers of docs/design/1.5.2/README.md: a tab is 0.8125rem with a padding of 6 and 10 px and corners of 8 px; the open one looks
+   like the open row of the list of tabs, the accent is only for a button that does something. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs:not([hidden]) { display: flex; position: fixed; z-index: 15; align-items: center; gap: 2px; box-sizing: border-box; height: var(--rtabs-h); padding: 0 8px; background: var(--side); border-bottom: 1px solid var(--line); border-radius: var(--corner, 11px) var(--corner, 11px) 0 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div { display: flex; align-items: center; padding: 6px 10px; border-radius: var(--corner, 8px); font-size: 0.8125rem; line-height: 1.25rem; color: var(--text); white-space: nowrap; cursor: default; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div:hover { background: var(--selected); color: var(--text); }
-html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div.on, html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div.on:hover { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .sp { flex: 1; padding: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .sp:hover { background: none; }
-/* Значки «⋯ ⤢ ×» — 28×26 px, значок по центру: при padding 8 px шрифт с другим «⤢» или «×» не влезал (t321, t2113). */
-html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .ic { width: 28px; padding: 0; justify-content: center; flex-shrink: 0; }
+/* "More", "Expand" and "Close": drawings in a square of 28 px. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .ic { width: 28px; height: 28px; padding: 0; justify-content: center; flex-shrink: 0; }
 html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .ic:not([data-act="more"]):not(:hover) { color: var(--muted); }
 html.rwide:is([data-ui="kermach"], [data-ui="termius"]) #right:not([hidden]) { width: 58% !important; }

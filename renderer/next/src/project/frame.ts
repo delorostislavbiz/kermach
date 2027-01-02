@@ -91,6 +91,7 @@ import {
   asked,
   filesOf,
   NO_PANEL,
+  PAD_FULL,
   Panel,
   RightTold,
   shownWidth,
@@ -2180,7 +2181,7 @@ const ProjectNoDeps = Html.component({
         h.div
           .id('rtabs')
           .attr('hidden', model.panel.rows.shown && model.panel.rows.tabs.length ? undefined : '')
-          .class(model.panel.right.step.pad < 8 && 'rt-pad', model.panel.right.step.ellipsis && 'rt-ell')
+          .class(model.panel.right.step.pad < PAD_FULL && 'rt-pad', model.panel.right.step.ellipsis && 'rt-ell')
           .style({ '--rt-pad': `${model.panel.right.step.pad}px` })
           .onMount(plugins)
           .children(
