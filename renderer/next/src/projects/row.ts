@@ -105,13 +105,17 @@ const cells = <M>(h: Html.H<M>, d: Draw, p: Project) => {
             cell('cd', ['done', 'exited']),
             hidden(true),
           )
-      : // Tabs without a state yet count as working, in that state's colour.
+      : // Tabs without a state yet count as working, with that state's sign.
         h.div.class('status').children(
           n > 0 &&
             h.span
               .class('c', 'cr', 'cs')
               .style({ color: stateColor(d.look, 'working') })
-              .children(h.i, h.span.class('k').children(`${n}`), h.span.class('w').children(` ${running(d, n)}`)),
+              .children(
+                stateIcon(h, d, 'working'),
+                h.span.class('k').children(`${n}`),
+                h.span.class('w').children(` ${running(d, n)}`),
+              ),
           hidden(n > 0),
         ),
     who && h.span.class('c', 'ca').children(who),

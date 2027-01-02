@@ -13,8 +13,8 @@
   cursor: default;
 }
 .dlg.np .tl.on {
-  border-color: var(--focus);
-  box-shadow: 0 0 0 1px var(--focus);
+  border-color: var(--muted);
+  background: var(--selected);
 }
 .dlg.np .tl .ti {
   width: 30px;
@@ -61,7 +61,7 @@
   display: grid;
   place-items: center;
   border: 1px solid rgba(var(--muted-rgb), 0.18);
-  border-radius: var(--corner, 4px);
+  border-radius: var(--corner, 8px);
   background: var(--hover);
   cursor: default;
 }
@@ -71,8 +71,14 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg.np .pick {
 }
 .dlg.np .err {
   color: var(--danger);
-  font-size: 12px;
+  font-size: 0.8125rem;
   min-height: 0;
+}
+.dlg.np .err > .k-sign {
+  margin-right: 6px;
+}
+html[data-mode='light'] .dlg.np .err {
+  color: var(--text);
 }
 .dlg.np .err:empty {
   display: none;

@@ -148,7 +148,7 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
           chevron: 'chevD',
           folded: false,
           rows: [
-            'p2 | Blog | 1 needs you',
+            'p2 | Blog | 1 waiting for you',
             'p5 | Site | 2 working',
             'p3 | Docs <a & "b"> | ',
             'p1 | Shop | 1 working',
@@ -219,7 +219,7 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
         yield* page.click(page.byId('sideProjCap'));
         expect(seen(page.root)).toMatchObject({
           heading: 'Projects, 5',
-          waits: '1 needs you',
+          waits: '1 waiting for you',
           chevron: 'chevR',
           folded: true,
         });
@@ -272,7 +272,7 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
         expect(page.args('projects:rail').length).toBe(asked + 1);
         expect(seen(page.root)).toMatchObject({
           heading: 'Projects, 2',
-          rows: ['p2 | Blog | 1 needs you', 'p1 | Shop | 1 working'],
+          rows: ['p2 | Blog | 1 waiting for you', 'p1 | Shop | 1 working'],
         });
         answer = FIVE;
         page.fake.fire('win:focus');
@@ -288,7 +288,7 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
     await open({ 'prefs:get': () => ({ imported: true, sideOff: {}, grpOff: {}, rail }) }, (page) =>
       Effect.sync(() => {
         expect(rail.height).toBe('cap');
-        expect(seen(page.root)).toMatchObject({ folded: true, waits: '1 needs you' });
+        expect(seen(page.root)).toMatchObject({ folded: true, waits: '1 waiting for you' });
       }),
     );
   });
@@ -334,9 +334,13 @@ describe('renderer/next: the section "Projects" of the left panel (S7, request 1
     ];
     await open({ 'projects:rail': () => ({ current: 'p1', projects }) }, (page) =>
       Effect.gen(function* () {
-        expect(seen(page.root)?.rows.map((r) => r.split(' | ')[2])).toEqual(['2 need you', '5 need you', '1 working']);
+        expect(seen(page.root)?.rows.map((r) => r.split(' | ')[2])).toEqual([
+          '2 waiting for you',
+          '5 waiting for you',
+          '1 working',
+        ]);
         yield* page.click(page.byId('sideProjCap'));
-        expect(seen(page.root)?.waits).toBe('7 need you');
+        expect(seen(page.root)?.waits).toBe('7 waiting for you');
       }),
     );
   });

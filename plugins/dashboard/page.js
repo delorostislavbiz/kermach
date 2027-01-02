@@ -19,8 +19,8 @@
 
   const LANES = ['wait', 'work', 'done', 'quiet'];
   /** The lane and summary names are the keys dashboard.lane.* and dashboard.sum.* (t1480: Russian text only inside t). */
-  const LANE_NAME = /** @type {Record<string, () => string>} */ ({ wait: () => t('lane.wait', 'Ждёт тебя'), work: () => t('lane.work', 'Работает'), done: () => t('lane.done', 'Закончил, ты ещё не смотрел'), quiet: () => t('lane.quiet', 'Тихо') });
-  const SUM = /** @type {Record<string, (n: number) => string>} */ ({ wait: (n) => t('sum.wait', 'Ждёт тебя: {n}', { n }), work: (n) => t('sum.work', 'Работает: {n}', { n }), done: (n) => t('sum.done', 'Закончил: {n}', { n }), quiet: (n) => t('sum.quiet', 'Тихо: {n}', { n }) });
+  const LANE_NAME = /** @type {Record<string, () => string>} */ ({ wait: () => t('lane.wait', 'Ждут вас'), work: () => t('lane.work', 'Работает'), done: () => t('lane.done', 'Закончил, вы ещё не смотрели'), quiet: () => t('lane.quiet', 'Тихо') });
+  const SUM = /** @type {Record<string, (n: number) => string>} */ ({ wait: (n) => t('sum.wait', 'Ждут вас: {n}', { n }), work: (n) => t('sum.work', 'Работает: {n}', { n }), done: (n) => t('sum.done', 'Закончил: {n}', { n }), quiet: (n) => t('sum.quiet', 'Тихо: {n}', { n }) });
   /** A tab state maps to a dot color (a class). */
   const DOT = /** @type {Record<string, string>} */ ({ waiting: 'wait', error: 'err', working: 'work', done: 'done' });
   /** The sign of a state (ui-kermach.css, .k-sign): its class is that of the lane, its colour comes from the class around it. */

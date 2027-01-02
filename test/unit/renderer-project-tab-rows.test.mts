@@ -71,7 +71,7 @@ describe('the rows of the list of tabs', () => {
 
   it('the tabs of the picture give the groups, the names, the marks and the words of the picture', async () => {
     expect(await listOf(PictureCases.listOfTabs, (list) => lines(list()))).toEqual([
-      '# Needs you, 5',
+      '# Waiting for you, 5',
       'Invoice export |  | Asks to run a command | Codex (open, bold)',
       'Phone layout |  | Ended with a question | Claude (bold)',
       'Release notes | diamond | Asks a question, in background | Claude (bold)',
@@ -161,7 +161,7 @@ describe('the order of the rows', () => {
     );
   };
 
-  it('inside a group the rows have the order of the tabs, a hidden one in "Needs you" too; an empty group is not there', () => {
+  it('inside a group the rows have the order of the tabs, a hidden one in "Waiting for you" too; an empty group is not there', () => {
     const wait = 'waiting';
     expect(
       order(one('a', wait, true), one('b', wait), one('c', 'working'), one('d', wait, true), one('e', wait)),

@@ -375,10 +375,10 @@ describe('the panel', () => {
         { timeout: 20_000, interval: 10 },
       );
     for (const [what, text] of [
-      ['agent', '(!) ждёт вашего ответа о папке'],
-      ['check', '(!) агент закончил, проверка его работы ждёт вашего ответа о папке'],
-      ['other', '(!) ждёт: сейчас не узнать, доверяют ли папке'],
-      [null, '◐ идёт'],
+      ['agent', '<i class="k-sign" data-k="needs"></i>ждёт вашего ответа о папке'],
+      ['check', '<i class="k-sign" data-k="needs"></i>агент закончил, проверка его работы ждёт вашего ответа о папке'],
+      ['other', '<i class="k-sign" data-k="needs"></i>ждёт: сейчас не узнать, доверяют ли папке'],
+      [null, '<i class="k-sign" data-k="working"></i>идёт'],
     ] as const) {
       origin.waiting(dir, data, j.id, what);
       await says(text);

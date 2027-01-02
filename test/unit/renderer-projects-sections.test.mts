@@ -136,7 +136,7 @@ describe('renderer/next: the sections and the groups of the projects window', ()
         expect(
           items(page).map((r) => [r.attrs['data-sec'], ...r.children.map(Locator.textOf)].join(' ').trim()),
         ).toEqual([
-          'wait  Waiting for reply 2',
+          'wait  Waiting for you 2',
           'run  Working 1',
           'all  All projects 6',
           'pin  Pinned 1',
@@ -146,7 +146,7 @@ describe('renderer/next: the sections and the groups of the projects window', ()
           'g:_none  No group 2',
         ]);
         expect(item(page, 'g:g1').attrs['title']).toBe('Clients · 1 agent');
-        expect(item(page, 'wait').attrs['title']).toBe('Waiting for reply');
+        expect(item(page, 'wait').attrs['title']).toBe('Waiting for you');
         expect(chosen(page)).toEqual(['all']);
         yield* page.wait();
       }),

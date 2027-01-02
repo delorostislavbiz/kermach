@@ -16,6 +16,7 @@ import { Html } from 'effect/ui/html';
 import { ApiKeyCheck, ApiKeyGet, ApiKeySave, CreditGrants } from '../../adapter/settings.ts';
 import { Lang, translator } from '../i18n.ts';
 import { Select } from '../select.ts';
+import { errorSign } from '../sign.ts';
 import { TESTID } from '../testids.ts';
 import { SectionProps, onLeave, pane, saidOf, whyOf } from './section.ts';
 
@@ -267,7 +268,7 @@ const CreditsView = Html.component({
         h.div
           .class('dire', 'aer')
           .attrs({ 'data-testid': TESTID.settingsApiError, hidden: model.error ? undefined : '' })
-          .children(model.error),
+          .children(model.error && errorSign(h), model.error),
         h.div.class('dirs-gap'),
         h.div.class('cap', 'acc').children(t('dialogs.apiCmd', 'Or a command that prints the key')),
         h.div.class('stepper').children(
@@ -413,7 +414,7 @@ const CreditsView = Html.component({
         h.div
           .class('dire', 'ger')
           .attrs({ 'data-testid': TESTID.settingsGrantError, hidden: model.grantError ? undefined : '' })
-          .children(model.grantError),
+          .children(model.grantError && errorSign(h), model.grantError),
       ),
     );
   },
