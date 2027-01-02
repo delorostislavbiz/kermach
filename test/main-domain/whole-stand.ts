@@ -15,6 +15,16 @@ const PROJECTS = 'kermach-app://app/renderer/dist/projects.html';
 /** A call from the main frame of an open window. */
 export const fromWindow = (w: StandWindow) => ({ sender: w.webContents, senderFrame: w.webContents.mainFrame });
 
+/** The window of that number in `windows`, once it has its page: waited for by its state, a slow computer takes longer. */
+export async function opened(n: number): Promise<StandWindow> {
+  const end = Date.now() + 10_000;
+  while (!windows[n]?.webContents.mainFrame.url) {
+    if (Date.now() > end) throw new Error(windows[n] ? `window ${n} got no page in 10 s` : `no window ${n} in 10 s`);
+    await new Promise((done) => setTimeout(done, 5));
+  }
+  return windows[n];
+}
+
 export async function wholeStand() {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-whole-stand-')));
   const dataDir = path.join(root, 'data');
@@ -80,9 +90,8 @@ export async function wholeStand() {
   require('../../dist/main/ipc/links.js').serveLinks({ fs });
   const first = windows.length;
   require('../../dist/main/project-window.js').open(ctx, project);
-  const window = windows[first]!;
   // The page of the window is loaded after the snapshot of the old storage.
-  await new Promise((done) => setTimeout(done, 50));
+  const window = await opened(first);
   // The page shows the tab, so a key pressed in it goes to the daemon.
   await call('term:attach', fromWindow(window), { sid: 's1', cols: 80, rows: 24 });
 

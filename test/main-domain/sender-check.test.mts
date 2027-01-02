@@ -8,7 +8,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import { guests, StandWindow, windows } from './projects-window-harness.ts';
-import { fromWindow, wholeStand } from './whole-stand.ts';
+import { fromWindow, opened, wholeStand } from './whole-stand.ts';
 
 const req = createRequire(import.meta.url);
 const sender = req('../../dist/main/sender.js') as typeof import('../../main/sender.ts');
@@ -219,8 +219,7 @@ describe("a page that is not the program's, over the real handlers (whole-stand.
       const count = windows.length;
       // The picture's answer comes when its window closes, so it is not waited for.
       void stand.call('plugin:call', fromWindow(stand.window), plugin, open, args);
-      await new Promise((done) => setTimeout(done, 50));
-      const w = windows[count]!;
+      const w = await opened(count);
       expect(await stand.call('plugin:call', fromWindow(w), plugin, ask, [])).not.toHaveProperty('error');
       const chrome = plugin === 'browser' ? ['pluginWin:dict'] : ['pluginWin:look', 'pluginWin:dict'];
       for (const ch of chrome) expect(await stand.call(ch, fromWindow(w)), ch).not.toBeNull();
@@ -247,17 +246,13 @@ describe("a page that is not the program's, over the real handlers (whole-stand.
   it('the element picked on a site is taken only from the page that was asked', async () => {
     guests.set(901, guest(901, stand.window.webContents));
     const picked = stand.call('plugin:call', fromWindow(stand.window), 'browser', 'browser:pick', [901, true]);
-    let answer: unknown = 'waiting';
-    void picked.then((a) => (answer = a));
-    // Another site, and a page that says it is the guest but is not one.
-    await stand.call('browser:picked', { sender: guest(902, stand.window.webContents) }, null);
+    // Another site, and a page that says it is the guest but is not one. Taken from them, this 7 would be an error.
+    await stand.call('browser:picked', { sender: guest(902, stand.window.webContents) }, 7);
     await stand.call(
       'browser:picked',
       { sender: { ...guest(901, stand.window.webContents), getType: () => 'window' } },
-      null,
+      7,
     );
-    await new Promise((done) => setTimeout(done, 20));
-    expect(answer).toBe('waiting');
     await stand.call('browser:picked', { sender: guests.get(901) }, null);
     expect(await picked).toEqual({ cancelled: true });
   });
