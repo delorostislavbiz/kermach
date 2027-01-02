@@ -111,6 +111,10 @@ describe('the state of the cards that has grown too big', () => {
       expect(cards()).toEqual(all.slice(from));
     }
     expect(keep(all.slice(5), { t99: rec(99) })).toBe('');
+    // What the person has chosen has a limit of its own, also when the state gets smaller.
+    const { runs } = bag('roadmap');
+    expect(setBag('roadmap', { runs: { shop: { t99: runs.shop.t99 } }, note: 'y'.repeat(70_000) })).not.toBe('');
+    expect(bag('roadmap')).toEqual({ runs });
     // The next start of the program.
     settings.load(dir);
     expect(cards()).toEqual([...all.slice(5), 't99']);
