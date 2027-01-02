@@ -193,6 +193,8 @@ const eight = async (p, d) => {
   const names = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
   let sids = [];
   for (const name of names) sids.push(await d.tab(name, 'shell'));
+  // Main writes a tab of the daemon at its next list.
+  check('the eight tabs are in the file', !!(await until(() => tabsFile().length === names.length)));
   let c = d.c;
   try {
     for (const time of ['first', 'second', 'third']) {
