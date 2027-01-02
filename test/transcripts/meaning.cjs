@@ -150,13 +150,14 @@ const timerCall = (r) =>
  * window is open (main/projects-window.ts syncCopies, its round in main/copies-poll.ts, when .git\worktrees changed),
  * and the git plugin from its tick (plugins/git/multi.js:107): where these land among the other git of a step is the
  * timer's. Per launch as a set, like the page timers (§7.5, added in part 3 of S3). Since D-105 every git says
- * `-c core.fsmonitor=false` first (git-first.cjs), so the list is known behind it too: in the run 53179880821 one more
- * round of the timer fell into a step.
+ * `-c core.fsmonitor=false` first and since D-106 `-c safe.bareRepository=explicit` after it (git-first.cjs), so the
+ * list is known behind them too: in the runs 53179880821 and 53219282464 one more round of the timer fell into a step.
  */
+const FIRST_WORDS = ['core.fsmonitor=false', 'safe.bareRepository=explicit'];
 const copiesEdge = (r) => {
   if (r.k !== 'edge' || r.what !== 'execFile' || !Array.isArray(r.args)) return false;
-  const all = r.args.map(String);
-  const a = all[0] === '-c' && all[1] === 'core.fsmonitor=false' ? all.slice(2) : all;
+  let a = r.args.map(String);
+  for (const word of FIRST_WORDS) if (a[0] === '-c' && a[1] === word) a = a.slice(2);
   return (
     (a.length === 3 && a[0] === 'worktree' && a[1] === 'list' && a[2] === '--porcelain') ||
     (a.length === 3 && a[0] === 'rev-list' && a[1] === '--count' && a[2].startsWith('HEAD..kermach/')) ||
