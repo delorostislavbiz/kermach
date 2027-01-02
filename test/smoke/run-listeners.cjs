@@ -1,6 +1,6 @@
 // Runner of the close-and-reopen test of main's listeners (test/smoke/listeners.cjs, docs/main-design.md §1.8): one
-// start of the app on an isolated data dir and pipe, then cleanup by PID. test/smoke/run.cjs runs it after its two
-// starts, so it runs in both channels of CI.
+// start of the app on an isolated data dir and pipe, then cleanup by PID. test/smoke/run.cjs runs it after its
+// starts in channel stable; in channel next only by hand.
 // Usage: node test/smoke/run-listeners.cjs [--channel=next|stable]   (env: LISTENERS_CYCLES, LISTENERS_OUT — a copy of the
 // result)
 'use strict';

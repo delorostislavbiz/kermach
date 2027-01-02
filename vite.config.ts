@@ -82,6 +82,9 @@ export default defineConfig({
   // On a CI runner the teardown alone took more than the default 10 s (all tests green, the run red).
   test: {
     hookTimeout: 60000,
+    // The limit of a test that names none of its own. With the default of 5 s five jobs were red in December only because the
+    // machine was busy; a test that hangs is still red. A test that needs longer names its own limit, as before.
+    testTimeout: 20000,
     // Diagnostics: a worker that ends with a code other than 0 says why (test/worker-exit.ts).
     setupFiles: ['test/worker-exit.ts', 'test/life-edges.setup.ts'],
     // The ratchet of the life edges: counted by the run itself, checked when it ends (test/life-edges.global.ts).
