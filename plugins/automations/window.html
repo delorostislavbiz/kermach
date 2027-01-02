@@ -458,8 +458,8 @@
 <style>
   /* High contrast of Windows: a drawing made by a mask and our switch stay visible (docs/design/1.5.2/README.md). */
   @media (forced-colors: active) {
-    .hint.warn:not(:empty)::before, .msg:not(:empty)::before, .extLine:not(:empty)::before, .abox .tx.bad::before { forced-color-adjust: none; background: CanvasText; }
-    html:is([data-ui="kermach"], [data-ui="termius"]) .areview #revMore summary::before, html:is([data-ui="kermach"], [data-ui="termius"]) .atpl .tpl .tt span.red::before { forced-color-adjust: none; background: CanvasText; }
+    .hint.warn:not(:empty)::before, .msg:not(:empty)::before, .extLine:not(:empty)::before { forced-color-adjust: none; background: CanvasText; }
+    html:is([data-ui="kermach"], [data-ui="termius"]) .abox .tx.bad::before, html:is([data-ui="kermach"], [data-ui="termius"]) .areview #revMore summary::before, html:is([data-ui="kermach"], [data-ui="termius"]) .atpl .tpl .tt span.red::before { forced-color-adjust: none; background: CanvasText; }
     html:is([data-ui="kermach"], [data-ui="termius"]) .alist .row .dot.new { forced-color-adjust: none; background: Highlight; }
     .sw { border: 1px solid ButtonText; } .sw::after { top: 1px; left: 1px; forced-color-adjust: none; background: ButtonText; } .sw.on::after { left: 15px; }
   }
