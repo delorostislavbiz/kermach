@@ -493,6 +493,24 @@ const steps = async (p, d) => {
   await gone('"Phase on credits…" once the rest has gone', '.rcrd');
   check('the rest goes with the next press', jobOf('t5')[0]?.head.check === 'node seven.cjs');
 
+  // ---- the board in the whole window, and the window loaded again: an open tab comes back, a closed one does not ----
+  const BOARD_TAB = '#panes > .pane.page #plugin-roadmap-panel';
+  const again = async () => {
+    await js('window.before = true');
+    wc.reload();
+    // The plugin puts its row and the tab of the last time in one go.
+    await until(() => js("!window.before && !!document.getElementById('plugin-roadmap')"), 300);
+    await shown('the row of the tab in the window loaded again', row);
+  };
+  await press('#plugin-roadmap-panel [data-act="full"]');
+  await shown('the board in a tab', BOARD_TAB);
+  await again();
+  await shown('the board in a tab that was open', BOARD_TAB);
+  await press('#plugin-roadmap-panel [data-act="full"]');
+  await gone('the tab of the board', BOARD_TAB);
+  await again();
+  check('the closed tab of the board stays closed', !(await js(`!!document.querySelector('${BOARD_TAB}')`)));
+
   // ---- a picture of the project instead of its icon ----
   const pictured = async (image) => {
     const said = await projects.executeJavaScript(
