@@ -1,7 +1,9 @@
 // Golden scenarios (plan 6.3), first set: start, terminal, persistence across a daemon restart, shutdown, no leftovers.
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import path from 'node:path';
 import {
   connect,
+  DATA,
   daemonLog,
   IMPL,
   leftovers,
@@ -53,6 +55,17 @@ describe(`daemon basics (${IMPL})`, { timeout: 40000 }, () => {
     expect(sid).not.toBe('');
     const ok = await waitFor(() => JSON.stringify(readJson('sessions.json') || '').includes(sid));
     expect(ok).toBe(true);
+  });
+
+  it('a program gets its arguments whole: spaces, quotes, a backslash at the end, an empty one', async () => {
+    const c = await connect();
+    const file = path.join(DATA, 'arguments.json');
+    const program = "require('fs').writeFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)))";
+    const args = ['c d', '"a b"', 'e"f', 'g h' + String.fromCharCode(92), '"h"', '', 'last'];
+    await c.request('create', shellTab({ file: process.execPath, args: ['-e', program, file, ...args] }));
+    await waitFor(() => readJson('arguments.json'));
+    expect(readJson('arguments.json')).toEqual(args);
+    c.close();
   });
 
   it('shutdown stops the daemon and kills the terminal process', async () => {
