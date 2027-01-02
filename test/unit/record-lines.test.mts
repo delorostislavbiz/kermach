@@ -197,6 +197,20 @@ describe('the small record: files', () => {
       '  - file <data>/settings.json .theme',
     ]);
   });
+  it('a tab or a project that stands twice is red, with the same keys; no other list is counted', () => {
+    const tabs = (...sids: string[]) =>
+      files(DATA, { [`tabs\\${ID(1)}.json`]: { v: 1, tabs: sids.map((sid) => ({ sid })) } });
+    expect(told([tabs('t1', 't2')], [tabs('t1', 't1', 't2')])).toEqual(
+      both('file <data>/tabs/<id>.json .tabs (2)', 'file <data>/tabs/<id>.json .tabs (3)'),
+    );
+    const projects = (...names: string[]) =>
+      files(DATA, { 'projects.json': { v: 2, projects: names.map((name) => ({ name })), groups: names } });
+    expect(told([projects('a', 'b')], [projects('a')])).toEqual(
+      both('file <data>/projects.json .projects (2)', 'file <data>/projects.json .projects (1)'),
+    );
+    // An empty list has no keys of its entries, only its length.
+    expect(lines(tabs())).toContain('file <data>/tabs/<id>.json .tabs (0)');
+  });
   it('a deleted file is red, and so is one that stays', () => {
     const before = files(`${SHORT}\\alpha`, { 'k1.md': ['x'], 'k2.md': ['x'] });
     const after = files(`${SHORT}\\alpha`, { 'k1.md': ['x'] });
