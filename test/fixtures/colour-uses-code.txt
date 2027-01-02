@@ -35,51 +35,9 @@ KINDS | color | #20A98C
 ic | fill: none
 ic | stroke: currentColor
 ic | color: $(c)
-batchPanel | cell | color: var(--$(color))
-batchPanel | note | color: var(--$(color))
-batchPanel | h | color: var(--danger)
 row | --tc: $(esc(color))
-rowNew | where | background: $(esc(color))
-navNew | nav | background: $(esc(p.color))
-listScreenNew | h | color: var(--danger)
-listScreen | h | color: var(--danger)
-agentFields | color = codex ? "var(--warn)" : ""
-autoScreen | h | color: var(--danger)
-autoScreen | h | color: var(--warn)
-autoScreen | h | color: var(--danger)
-autoScreen | h | color: var(--danger)
-autoScreen | h | color: var(--danger)
-autoScreen | skillRows | color: var(--danger)
-autoScreen | extRows | color: var(--danger)
-autoScreen | h | color: var(--danger)
-autoScreenNew | rows | color: var(--danger)
-autoScreenNew | rows | color: var(--danger)
-autoScreenNew | rows | color: var(--danger)
-autoScreenNew | skillRows | color: var(--danger)
-autoScreenNew | extRows | color: var(--danger)
-autoScreenNew | h | color: var(--danger)
-scriptScreen | color: var(--warn)
-scriptScreen | color: var(--danger)
-scriptScreen | color: var(--danger)
-scriptScreen | color: var(--warn)
-reviewScreen | color: var(--warn)
-reviewOne | yesStyle | background: var(--warn)
-reviewOne | yesStyle | border-color: var(--warn)
-reviewOne | yesStyle | color: #1a1a1a
-reviewOne | color: var(--warn)
-reviewOne | color: var(--danger)
-reviewOne | color: var(--danger)
-permScreen | color: var(--danger)
-permScreen | color: var(--danger)
-permScreen | color: var(--warn)
-permScreen | color: var(--danger)
-scriptScreenNew | b | color: var(--danger)
-scriptScreenNew | b | color: var(--warn)
-permScreenNew | state | color: var(--danger)
-runScreen | color: var(--danger)
-pendingCard | color: var(--warn)
-copyCard | color: var(--warn)
-copyCard | color: var(--danger)
+pTile | --p: $()
+pTile | var(--muted)
 
 ## plugins/automations/side.js
 autoSetup | ICON | fill: none
@@ -955,6 +913,7 @@ PAL | indigo | #7A6FF0
 PAL | violet | #A35BE0
 PAL | pink | #DB4B9C
 PAL | gray | #8B93A3
+pTile | --p: $(hex(p.color) || PAL.gray)
 node | row | --lv: $(lv)
 node | row | --hl: $(color)
 node | --lv: $(lv)
@@ -966,7 +925,6 @@ pick | color | blue
 openPick | color | gray
 drawPick | pal | background: $(PAL[k])
 dragMove | lvOf | --lv
-chips | color: var(--danger)
 
 ## plugins/tasks/side.js
 tasksSetup | ICON | fill: none
