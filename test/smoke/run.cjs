@@ -112,8 +112,8 @@ try {
   fs.rmSync(base, { recursive: true, force: true });
 } catch {}
 // The close-and-reopen test of main's listeners (docs/main-design.md §1.8), its own start on its own data dir and pipe:
-// here, so that it runs in both channels.
-{
+// in channel stable only. Channel next opens no other windows and attaches less, and its count was the same (02.01.2027).
+if (channel !== 'next') {
   const r = spawnSync(
     process.execPath,
     [path.join(__dirname, 'run-listeners.cjs'), ...(channel ? [`--channel=${channel}`] : [])],

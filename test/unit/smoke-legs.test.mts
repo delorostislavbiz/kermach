@@ -108,7 +108,7 @@ describe('ci.yml', () => {
     expect(others.join()).not.toMatch(/test\/smoke\/|test:smoke|test:updater/);
     expect(CI).not.toMatch(/^ *continue-on-error/m);
   });
-  // The window checks T4 and T5 (app-smoke.cjs and listeners.cjs, both by run.cjs), in both channels.
+  // The window check T4 (app-smoke.cjs, by run.cjs) in both channels; run.cjs in channel stable also runs T5 (listeners.cjs).
   it('the smoke of the app runs in a leg, in channel stable and in channel next', () => {
     expect(LEGS.flat()).toContain('node test/smoke/run.cjs');
     expect(LEGS.flat()).toContain(CHANNEL);
