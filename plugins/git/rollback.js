@@ -5,9 +5,6 @@
 // 2) the working files go through its own temporary index: read-tree <point>, checkout-index -a -f; then delete the files that are not in the point
 //    but are in the last snapshot. Files outside history (.gitignore: .env, node_modules) get into no tree and are not touched.
 // The real index .git\index, the branch and the commits do not change: we do not use `git checkout <point> -- .`, since it writes to the real index.
-const { execFile } = require('child_process');
-// git by its full path (t1280): Windows looks for a short name in the current folder first.
-const { fullGit } = require('../../dist/main/find-program');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -15,25 +12,7 @@ const points = require('./points');
 /** The name of a point in the language of the program; without the main process it is English. */
 const tr = (/** @type {string} */ k, /** @type {string} */ text) => { try { return require('../../dist/main/i18n').t(k, text); } catch { return text; } };
 
-const TIMEOUT_MS = 60000;
-
-/** @type {import('./points').Run} */
-const here = (file, args, opts) => new Promise((resolve) => {
-  execFile(...fullGit(file, args), { ...opts, encoding: 'utf8' }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout || ''), stderr: String(stderr || '') }));
-});
-
-/** @param {string} dir @param {import('./points').Run} run @param {object} [env] */
-function git(dir, run, env) {
-  /** @param {string[]} args */
-  return async (...args) => {
-    const r = await run('git', ['--no-optional-locks', '-C', dir, ...args], {
-      timeout: TIMEOUT_MS, windowsHide: true, maxBuffer: 32 * 1024 * 1024,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', ...env },
-    });
-    if (r.err) throw new Error(`git ${args[0]}: ${String(r.stderr || '').trim() || r.err.message || r.err}`);
-    return r.stdout;
-  };
-}
+const { here, git } = points;
 
 /** A temporary index for the duration of f. @template T @param {string} dir @param {import('./points').Run} run @param {(idx: (...a: string[]) => Promise<string>) => Promise<T>} f */
 async function withIndex(dir, run, f) {

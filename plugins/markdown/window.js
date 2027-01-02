@@ -65,31 +65,35 @@
   .mdpane { outline: 0; --md-bg: var(--bg, #141729); --md-panel: var(--hover, #1A1D2F); --md-field: var(--bg, #141729); --md-fg: var(--term-fg, #21B568); --md-muted: var(--muted, #8D91A5);
     --md-line: var(--line, rgba(141,145,165,.22)); --md-edge: var(--faint, #5E6278); --md-accent: var(--info, #62B0FA); --md-ok: var(--accent, #21B568); --md-warn: var(--warn, #ECA855);
     background: var(--md-bg); color: var(--md-fg); color-scheme: var(--scheme, dark); }
-  .mdpane .mdbar { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-bottom: 1px solid var(--md-line); }
-  .mdpane .mdseg { display: flex; border: 1px solid var(--md-line); border-radius: var(--corner, 4px); overflow: hidden; }
-  .mdpane .mdseg button { height: 24px; padding: 0 12px; border: 0; background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
+  .mdpane .mdbar { min-height: 36px; flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 4px 10px; border-bottom: 1px solid var(--md-line); }
+  .mdpane .mdseg { flex: none; display: flex; border: 1px solid var(--md-line); border-radius: var(--corner, 8px); overflow: hidden; }
+  .mdpane .mdseg button { flex: none; height: 24px; padding: 0 12px; border: 0; border-radius: var(--corner, 6px); background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
   .mdpane .mdseg button:hover { background: var(--md-panel); }
-  .mdpane .mdseg button.on { background: var(--md-accent); color: var(--md-bg); }
-  .mdpane .mdsize { display: flex; border: 1px solid var(--md-line); border-radius: var(--corner, 4px); overflow: hidden; }
+  .mdpane .mdseg button.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; }
+  .mdpane .mdsize { flex: none; display: flex; border: 1px solid var(--md-line); border-radius: var(--corner, 8px); overflow: hidden; }
   .mdpane.v-edit .mdsize { display: none; }
-  .mdpane .mdsize button { height: 24px; padding: 0 9px; border: 0; background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
+  .mdpane .mdsize button { flex: none; height: 24px; padding: 0 9px; border: 0; border-radius: var(--corner, 6px); background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
   .mdpane .mdsize button:hover { background: var(--md-panel); }
   .mdpane .mdsize .mdz { min-width: 30px; padding: 0 4px; color: var(--md-fg); font-variant-numeric: tabular-nums; }
-  .mdpane .mdpath { flex: 1; min-width: 0; color: var(--md-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; }
-  .mdpane .mdstat { color: var(--md-muted); font-size: 12px; white-space: nowrap; }
+  /* The name gives way first; when it has 5rem left, what does not fit goes to the next line of the bar. */
+  .mdpane .mdpath { flex: 1 1 5rem; min-width: 5rem; color: var(--md-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; }
+  .mdpane .mdend { flex: none; display: flex; align-items: center; gap: 10px; margin-left: auto; }
+  .mdpane .mdstat { flex: none; color: var(--md-muted); font-size: 12px; white-space: nowrap; }
   .mdpane .mdstat.dirty { color: var(--md-warn); }
-  .mdpane .mdsave { height: 24px; padding: 0 12px; border: 1px solid var(--md-line); border-radius: var(--corner, 4px); background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
+  .mdpane .mdsave { flex: none; height: 24px; padding: 0 12px; border: 1px solid var(--md-line); border-radius: var(--corner, 8px); background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
   .mdpane .mdsave:hover:not(:disabled) { background: var(--md-panel); }
   .mdpane .mdsave:disabled { opacity: .45; }
   .mdpane .mdtools { display: none; flex-shrink: 0; align-items: center; flex-wrap: wrap; gap: 2px; padding: 4px 10px; border-bottom: 1px solid var(--md-line); }
   .mdpane.v-edit .mdtools, .mdpane.v-split .mdtools { display: flex; }
   .mdpane.plain.v-edit .mdtools, .mdpane.plain.v-split .mdtools { display: none; }
-  .mdpane .mdtools button { min-width: 28px; height: 24px; padding: 0 7px; border: 0; border-radius: var(--corner, 4px); background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
+  .mdpane .mdtools button { min-width: 28px; height: 24px; padding: 0 7px; border: 0; border-radius: var(--corner, 8px); background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
   .mdpane .mdtools button:hover { background: var(--md-panel); }
   .mdpane .mdtools .sep { width: 1px; height: 16px; margin: 0 4px; background: var(--md-line); }
   .mdpane .mdnote { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--md-panel); border-bottom: 1px solid var(--md-warn); color: var(--md-warn); font-size: 12px; }
   .mdpane .mdnote span { flex: 1; min-width: 0; }
-  .mdpane .mdnote button { height: 24px; padding: 0 12px; border: 1px solid var(--md-line); border-radius: var(--corner, 4px); background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
+  .mdpane .mdstat > .k-sign { margin-right: 6px; }
+  html[data-mode="light"] .mdpane :is(.mdstat.dirty, .mdnote) { color: var(--md-fg); }
+  .mdpane .mdnote button { height: 24px; padding: 0 12px; border: 1px solid var(--md-line); border-radius: var(--corner, 8px); background: none; color: var(--md-fg); font: 12px 'Segoe UI', system-ui, sans-serif; }
   .mdpane .mdnote button:hover { background: var(--md-bg); }
   .mdpane .mdbody { flex: 1; min-height: 0; display: flex; }
   .mdpane .mded { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; padding: 14px 18px; background: var(--md-field); color: var(--md-fg); caret-color: var(--md-fg); user-select: text; tab-size: 2;
@@ -103,8 +107,8 @@
   .mdpane .mdview h1 { font-size: 1.9em; } .mdpane .mdview h2 { font-size: 1.5em; } .mdpane .mdview h3 { font-size: 1.25em; }
   .mdpane .mdview a { color: var(--md-accent); text-decoration: none; cursor: pointer; }
   .mdpane .mdview a:hover { text-decoration: underline; }
-  .mdpane .mdview code { padding: .15em .35em; border-radius: var(--corner, 4px); background: var(--md-panel); font: .9em 'Kermach Mono', Consolas, 'Courier New', monospace; }
-  .mdpane .mdview pre { padding: 12px 14px; overflow: auto; border-radius: var(--corner, 6px); background: var(--md-panel); }
+  .mdpane .mdview code { padding: .15em .35em; border-radius: var(--corner, 6px); background: var(--md-panel); font: .9em 'Kermach Mono', Consolas, 'Courier New', monospace; }
+  .mdpane .mdview pre { padding: 12px 14px; overflow: auto; border-radius: var(--corner, 8px); background: var(--md-panel); }
   .mdpane .mdview pre code { padding: 0; background: none; }
   .mdpane .mdview blockquote { margin: 1em 0; padding: 0 1em; color: var(--md-muted); border-left: 3px solid var(--md-line); }
   .mdpane .mdview table { border-collapse: collapse; margin: 1em 0; }
@@ -114,8 +118,8 @@
   .mdpane .mdview hr { border: 0; border-top: 1px solid var(--md-line); }
   .mdpane .mdview input[type=checkbox] { margin: 0 6px 0 0; accent-color: var(--md-ok); }
   .mdpane .mdview li:has(> input[type=checkbox]) { list-style: none; margin-left: -1.4em; }
-  .mdli { height: 30px; flex: none; display: flex; align-items: center; padding: 0 10px; border-radius: var(--corner, 4px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
-  .mdli:hover, .mdli.on { background: var(--hover, #1A1D2F); }
+  .mdli { height: 30px; flex: none; display: flex; align-items: center; padding: 0 10px; border-radius: var(--corner, 8px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .mdli:hover { background: var(--hover, #1A1D2F); } .mdli.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; }
   .mdlist { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; color-scheme: var(--scheme, dark); }
   .mdnone { padding: 14px 0; text-align: center; color: var(--muted, #8D91A5); font-size: 12px; }
   `;
@@ -138,6 +142,8 @@
     return markedP;
   }
 
+  /** The sign of a warning (ui-kermach.css), before its words. */
+  const WARN = '<i class="k-sign" data-k="warn"></i>';
   const DROP = new Set(['script', 'style', 'iframe', 'object', 'embed', 'link', 'meta', 'base', 'form', 'frame', 'frameset', 'applet', 'svg', 'math', 'video', 'audio', 'source',
     'textarea', 'select', 'button', 'template', 'noscript', 'title', 'head']);
   const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
@@ -337,6 +343,7 @@
       pages.setTab(d.sid, { title: `${d.dirty ? '● ' : ''}${nameOf(d)}`, url: relOf(d.path) });
       d.stat.textContent = d.gone ? I18n.t('md.faylaNetNaDiske', 'file not on disk') : d.dirty ? I18n.t('md.neSohraneno', 'not saved') : I18n.t('md.sohraneno', 'saved');
       d.stat.classList.toggle('dirty', d.dirty || d.gone);
+      if (d.dirty || d.gone) d.stat.insertAdjacentHTML('afterbegin', WARN);
       d.save.disabled = !d.dirty;
     }
 
@@ -550,7 +557,7 @@
     /** @param {Doc} d @param {string} text @param {boolean} choose the buttons "load from disk / keep mine" */
     function showNote(d, text, choose) {
       d.note.hidden = false;
-      d.note.innerHTML = `<span>${esc(text)}</span>${choose ? `<button data-a="load">${I18n.t('md.zagruzitSDiska', 'Reload from disk')}</button><button data-a="keep">${I18n.t('md.ostavitMoi', 'Keep mine')}</button>` : `<button data-a="keep">${I18n.t('md.ponyatno', 'OK')}</button>`}`;
+      d.note.innerHTML = `${WARN}<span>${esc(text)}</span>${choose ? `<button data-a="load">${I18n.t('md.zagruzitSDiska', 'Reload from disk')}</button><button data-a="keep">${I18n.t('md.ostavitMoi', 'Keep mine')}</button>` : `<button data-a="keep">${I18n.t('md.ponyatno', 'OK')}</button>`}`;
     }
     const hideNote = (/** @type {Doc} */ d) => { d.note.hidden = true; d.note.textContent = ''; };
 
@@ -623,7 +630,7 @@
       // label(d) sets the panel labels: on opening and after a language change (t287).
       d.pane.innerHTML = `<div class="mdbar"><div class="mdseg">${VIEWS.map((v) => `<button data-v="${v}"></button>`).join('')}</div>
         <div class="mdsize"><button data-z="-1">A−</button><button class="mdz"></button><button data-z="1">A+</button></div>
-        <span class="mdpath" title="${esc(o.path)}">${esc(relOf(o.path))}</span><span class="mdstat"></span><button class="mdsave" title="Ctrl+S"></button></div>
+        <span class="mdpath" title="${esc(o.path)}">${esc(relOf(o.path))}</span><div class="mdend"><span class="mdstat"></span><button class="mdsave" title="Ctrl+S"></button></div></div>
         <div class="mdtools">${tools().map((t) => (t ? `<button data-t="${t[0]}" tabindex="-1"${t[3] ? ` style="${t[3]}"` : ''}></button>` : '<i class="sep"></i>')).join('')}</div>
         <div class="mdnote" hidden></div>
         <div class="mdbody"><textarea class="mded" spellcheck="false" wrap="off"></textarea><div class="mdview"></div></div>`;

@@ -99,7 +99,10 @@ export function load(dataDir: string, id: string, log: Log): TabsData {
   try {
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (!raw || raw.v !== 1 || !Array.isArray(raw.tabs)) throw new SyntaxError('не тот формат');
-    data = { v: 1, tabs: raw.tabs.filter((t: any) => t && typeof t.sid === 'string' && t.sid).map(entry) };
+    const sids = new Set<string>();
+    const read = raw.tabs.filter((t: any) => t && typeof t.sid === 'string' && t.sid).map(entry);
+    // 1.5.1 could write one terminal twice (`replace`): its first place is the right one.
+    data = { v: 1, tabs: read.filter((t: TabEntry) => !sids.has(t.sid) && sids.add(t.sid)) };
   } catch (e) {
     if (e instanceof SyntaxError) {
       const aside = `${file}.broken-${Date.now()}`;
@@ -204,6 +207,7 @@ export function add(dataDir: string, id: string, t: any, log: Log): void {
 
 /**
  * A tab was started again: the new terminal's entry takes the old one's place, and the tab order does not change.
+ * A list read since the daemon made the terminal has appended it already (`arrange`): that second entry goes.
  * @returns the old entry was found
  */
 export function replace(dataDir: string, id: string, oldSid: string, t: any, log: Log): boolean {
@@ -211,6 +215,7 @@ export function replace(dataDir: string, id: string, oldSid: string, t: any, log
   const i = data.tabs.findIndex((x) => x.sid === oldSid);
   if (i < 0) return false;
   data.tabs[i] = entry(t);
+  data.tabs = data.tabs.filter((x, j) => j === i || x.sid !== t.sid);
   save(dataDir, id, log);
   return true;
 }

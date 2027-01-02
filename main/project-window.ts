@@ -218,6 +218,9 @@ function windowFor(id: string) {
   return w && !w.isDestroyed() ? w : null;
 }
 
+/** The pages of the open project windows. */
+const openWindows = () => [...windows.values()].filter((w) => !w.isDestroyed()).map((w) => w.webContents);
+
 /**
  * A project was removed from the list (t1678, d679): its icons `<id>-….png` are deleted from the icons folder, otherwise the file lies there forever.
  * Returns the number of deleted files; if there is no folder, 0.
@@ -243,4 +246,4 @@ function forgetIcons(dataDir: string, id: string) {
   return n;
 }
 
-export { open, firstLook, projectOf, windowFor, showTab, forgetIcons };
+export { open, firstLook, projectOf, windowFor, openWindows, showTab, forgetIcons };

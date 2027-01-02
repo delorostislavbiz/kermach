@@ -118,6 +118,8 @@ function contextOf(run) {
   // Conversation numbers: random UUIDs the app makes for a Claude tab (`--session-id`, meta.claudeSessionId) and
   // the like, in the order the records name them. Part 3 of S3.
   const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+  // The number of a question about a folder (D-106) is as random, and is none of them.
+  for (const r of all) for (const m of JSON.stringify(r).matchAll(/"ask":"([0-9a-f-]{36})"/g)) ids.set(m[1], '<ask>');
   let convs = 0;
   for (const r of all) {
     const s = JSON.stringify(r);
@@ -251,9 +253,10 @@ function namePaths(cx, s) {
 
 /** @param {ReturnType<typeof contextOf>} cx @param {boolean} [withPids] whether a pid of the run becomes <pid> */
 function textOf(cx, withPids = true) {
+  // A percentage is never a pid: the run 53179881662 had a process 100, and «шрифт окон 100 %» became «шрифт окон <pid> %».
   const pidRe =
     withPids && cx.pids.size
-      ? new RegExp(`(?<![\\w.-])(${[...cx.pids].filter((p) => p >= 100).join('|')})(?![\\w.-])`, 'g')
+      ? new RegExp(`(?<![\\w.-])(${[...cx.pids].filter((p) => p >= 100).join('|')})(?![\\w.-]| ?%)`, 'g')
       : null;
   // A pid under 100 only where the text names a process: `[8] ` at the start of a journal line, `pid 8`, `демон 8`, and the name
   // `main 8` a window gives to the daemon. Elsewhere a small number is a count (main's run 49986779543: the daemon was 8).

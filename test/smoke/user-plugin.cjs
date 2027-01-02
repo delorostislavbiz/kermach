@@ -140,8 +140,8 @@ const SEEN = `(() => {
     ];
   };
   const strip = document.getElementById('rtabs');
-  // divergence: D-066. The page draws "more", the legacy one wrote its character: the drawing is told as the character of the record.
-  const SIGNS = { more: '⋯', wide: '⤢', narrow: '⤡' };
+  // divergence: D-066, D-110. The page draws its signs, the legacy one wrote characters: the drawing is told as the character of the record.
+  const SIGNS = { more: '⋯', wide: '⤢', narrow: '⤡', x: '×' };
   const wordOf = (el) => SIGNS[el.querySelector(':scope > svg[data-sign]')?.dataset.sign] ?? el.innerText;
   return {
     lines: ['bottom', 'right', 'sideFoot'].flatMap(place),

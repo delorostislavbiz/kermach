@@ -14,6 +14,11 @@ const ROOT = path.join(import.meta.dirname, '..', '..');
 const CLI = path.join(ROOT, 'dist', 'bin', 'kermach.cjs');
 const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-foreign-')));
 afterAll(() => fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+const data = path.join(work, 'data');
+// The data folder is named before the first module of the program is loaded.
+process.env.KERMACH_DATA = data;
+process.env.KERMACH_PIPE = 'kermach-foreign-folder-test';
+const { trustFolders } = require('../trusted.cjs');
 
 const slashes = (p: string) => p.replaceAll(path.sep, '/');
 const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, stdio: 'pipe', windowsHide: true });
@@ -21,7 +26,6 @@ const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, stdio
 /** `kermach credits` as in a terminal: the marks of the tab this test runs in are not for it. */
 const call = (cwd: string, args: string[], env: Record<string, string> = {}) => {
   const own = Object.entries(process.env).filter(([k]) => !/^(?:KERMACH|TERMINALUS)_/.test(k));
-  const data = path.join(work, 'data');
   const r = spawnSync(process.execPath, [CLI, 'credits', ...args], {
     cwd,
     env: { ...Object.fromEntries(own), KERMACH_DATA: data, KERMACH_PIPE: 'kermach-foreign-folder-test', ...env },
@@ -30,6 +34,52 @@ const call = (cwd: string, args: string[], env: Record<string, string> = {}) => 
   });
   return { code: r.status, err: r.stderr, out: r.stdout };
 };
+
+/** The files of the program, without the lines that are comments. */
+const sources = () =>
+  ['main', 'plugins', 'bin/src', 'daemon/src', 'daemon/next'].flatMap((d) =>
+    fs
+      .globSync('**/*.{js,ts,cjs}', { cwd: path.join(ROOT, d) })
+      .map((f) => [slashes(path.join(d, f)), fs.readFileSync(path.join(ROOT, d, f), 'utf8')] as const)
+      .map(([f, text]) => [f, text.replace(/^\s*(?:\*|\/\/).*$/gm, '')] as const),
+  );
+
+describe('a program of the system', { timeout: 60_000 }, () => {
+  // Windows looks for a short name in the folder of the call first.
+  it('is started by its full path', () => {
+    const short = sources().flatMap(([f, text]) =>
+      [...text.matchAll(/\b(?:execFile|execFileSync|spawn|spawnSync)\(\s*(['"`])([\w.-]+)\1/g)].map(
+        (m) => `${f}: ${m[2]}`,
+      ),
+    );
+    // ps is only for macOS and Linux: there a short name is looked for in PATH alone.
+    expect(short.filter((x) => !x.endsWith(': ps'))).toEqual([]);
+  });
+
+  it('is found only in the places of PATH that are full paths', () => {
+    const at = path.join(work, 'places');
+    const [here, there] = [path.join(at, 'here'), path.join(at, 'there')];
+    const name = process.platform === 'win32' ? 'tool.exe' : 'tool';
+    for (const d of [here, path.join(here, 'bin'), there]) {
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, name), '', { mode: 0o755 });
+    }
+    const code = `const f = require(${JSON.stringify(path.join(ROOT, 'dist', 'main', 'find-program.js'))});
+f.findProgramsAsync(['tool']).then((m) => console.log(JSON.stringify([f.findProgram('tool'), m.get('tool')])));`;
+    const found = (...places: string[]) => {
+      const own = Object.entries(process.env).filter(([k]) => !/^path$/i.test(k));
+      const env = { ...Object.fromEntries(own), PATH: places.join(path.delimiter) };
+      return JSON.parse(
+        execFileSync(process.execPath, ['-e', code], { cwd: here, env, encoding: 'utf8', windowsHide: true }),
+      );
+    };
+    const drive = here.slice(0, 2);
+    const inFolder = process.platform === 'win32' ? ['.', 'bin', `${drive}bin`, here.slice(2)] : ['.', 'bin'];
+    expect(found(...inFolder)).toEqual([null, null]);
+    const it = { file: path.join(there, name), pre: [] };
+    expect(found(...inFolder, there)).toEqual([it, it]);
+  });
+});
 
 describe('git of the program', { timeout: 60_000 }, () => {
   const find = require('../../dist/main/find-program.js');
@@ -50,13 +100,14 @@ describe('git of the program', { timeout: 60_000 }, () => {
 
   it('goes by the settings of the program', async () => {
     repository();
+    trustFolders(data, dir);
     // A plain git goes by the one of the repository.
     git(dir, 'status');
     expect(fs.existsSync(mark)).toBe(true);
     fs.rmSync(mark);
-    const [file, args] = find.fullGit('git', ['-C', dir, 'status', '--porcelain']);
+    const [file, args] = find.fullGit('git', ['-C', dir, 'status', '--porcelain'], dir);
     await promisify(execFile)(file, args, { windowsHide: true });
-    const g = find.gitExe();
+    const g = find.gitExe(dir);
     await promisify(execFile)(g.file, [...g.pre, 'status'], { cwd: dir, windowsHide: true });
     expect((await status.readStatus(dir)).repo).toBe(true);
     expect(fs.existsSync(mark)).toBe(false);
@@ -73,6 +124,14 @@ describe('git of the program', { timeout: 60_000 }, () => {
       ),
     );
     expect(past.map((f) => slashes(path.relative(ROOT, f)))).toEqual([]);
+    // Whoever looks for git by itself goes past the question about the folder. worktree.ts only asks whether it is installed,
+    // and the automations look for the bash that lies beside it.
+    const own = files.filter((f) => /\bfindProgram\(\s*['"`]git['"`]/.test(fs.readFileSync(f, 'utf8')));
+    expect(own.map((f) => slashes(path.relative(ROOT, f))).sort()).toEqual([
+      'main/find-program.ts',
+      'main/worktree.ts',
+      'plugins/automations/run.js',
+    ]);
   });
 });
 
@@ -118,6 +177,7 @@ describe('the queue of the jobs on credits', { timeout: 60_000 }, () => {
     fs.mkdirSync(path.join(data, 'credits'), { recursive: true });
     const grant = { amount: 100, from: '2026-11-01', expires: '2026-11-22' };
     fs.writeFileSync(path.join(data, 'credits', 'grants.json'), JSON.stringify([grant]));
+    for (const d of [process.env.KERMACH_DATA!, data]) trustFolders(d, dir);
     const started: string[] = [];
     const panel = credits({
       project: { path: dir },
@@ -224,6 +284,7 @@ describe('the conversation in the file of a job', () => {
     const dir = path.join(work, `ended-${++made}`);
     const copy = path.join(work, `ended-${made}-copy`);
     for (const d of [path.join(dir, '.kermach'), copy]) fs.mkdirSync(d, { recursive: true });
+    trustFolders(data, dir);
     const id = credits.add(dir, { title: 'job', kind: 'агент' });
     credits.patchHead(path.join(dir, '.kermach', 'credits', `${id}.md`), {
       status: 'прошло',

@@ -1,5 +1,5 @@
 // The tabs in the background (docs/renderer-inventory.md P23, the menu row N5). They stand in the list on the left
-// (tab-list.ts), in "In background" or, when one needs the person, in "Needs you". A click on the row sends `term:unhide`;
+// (tab-list.ts), in "In background" or, when one needs the person, in "Waiting for you". A click on the row sends `term:unhide`;
 // main answers with `term:show` and the list, and the tab comes back at its place in the order. A refusal is a line of the
 // journal, as the legacy one. "Hide to background" is the menu of a tab (tab-menu.ts, tab-act.ts); what the CLI sees of
 // them is cli.ts. The button "in background: N" with its list went with 1.5.0: no theme showed it.

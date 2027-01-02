@@ -10,6 +10,7 @@ import { Lang, translator } from '../shared/i18n.ts';
 import { iconView } from '../shared/icons.ts';
 import { Look, toneOf } from '../shared/look.ts';
 import { Modal } from '../shared/modal.ts';
+import { errorSign } from '../shared/sign.ts';
 import { TESTID } from '../shared/testids.ts';
 import { ProjectValue } from './feed.ts';
 import { errorText } from './notice.ts';
@@ -128,8 +129,10 @@ const NewProjectView = Html.component({
     const { presets, fromFile } = h.props;
     const { look } = h.reads;
     const { t } = translator(h.reads.lang);
-    const trouble = (place: typeof Place.Type) =>
-      h.span.class('err', `e-${place}`).children(model.trouble.place === place ? model.trouble.text : '');
+    const trouble = (place: typeof Place.Type) => {
+      const text = model.trouble.place === place ? model.trouble.text : '';
+      return h.span.class('err', `e-${place}`).children(text && errorSign(h), text);
+    };
     const enter = ({ key }: Html.KeyPayload) => (key === 'Enter' ? Msg.Agreed() : undefined);
     const dialog = Modal(h, {
       key: 'new-project',

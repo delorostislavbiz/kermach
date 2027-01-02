@@ -307,7 +307,7 @@ describe('renderer/next: dragging tabs (S7, request 8)', () => {
         page.refuse('claude', 'нет связи');
         page.refuse('codex', 'нет связи');
         yield* page.wait();
-        // They need the person: "Needs you", over the others. A row moves inside its group.
+        // They need the person: "Waiting for you", over the others. A row moves inside its group.
         const [one, two] = page.order() as [string, string];
         expect(page.order()).toEqual([one, two, 'a', 'b', 'c']);
         expect([one, two].every((sid) => sid.startsWith('-'))).toBe(true);

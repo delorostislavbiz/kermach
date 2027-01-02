@@ -99,7 +99,7 @@ export const Bg = Schema.Struct({
   agentName: Schema.optional(Schema.String),
   runs: Schema.optional(Schema.String),
   stateAt: Schema.optional(Schema.String),
-  /** How many shown terminals are before it in the list: its place among them in "Needs you". */
+  /** How many shown terminals are before it in the list: its place among them in "Waiting for you". */
   after: Schema.optional(Schema.Finite),
 });
 export type Bg = typeof Bg.Type;
@@ -214,7 +214,7 @@ const relisted = (p: Pane, tab: Tab | undefined): Pane => {
   // The end of a program is told by its own event; the list tells only why a tab did not start.
   const notice = !tab.alive && tab.failed ? tab.notice : p.notice;
   const failed = p.failed || (!tab.alive && tab.failed);
-  const why = !tab.alive && tab.failed ? { why: tab.notice } : {};
+  const why = !tab.alive && tab.failed ? { why: tab.why ?? tab.notice } : {};
   return { ...p, ...look, state, connecting, alive: p.alive && tab.alive, failed, ...why, lost: false, notice };
 };
 export const paneOf = ({
@@ -235,6 +235,7 @@ export const paneOf = ({
   connecting,
   failed,
   notice,
+  why,
   ...ids
 }: Tab): Pane => ({
   sid,
@@ -254,7 +255,7 @@ export const paneOf = ({
   connecting,
   failed: !alive && failed,
   notice: alive ? '' : notice,
-  ...(!alive && failed && { why: notice }),
+  ...(!alive && failed && { why: why ?? notice }),
   lost: false,
   link: 0,
   ...cacheTimes({ warmLast, ...ids } as Tab, 0),

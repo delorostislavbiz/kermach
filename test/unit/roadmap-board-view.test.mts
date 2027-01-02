@@ -36,7 +36,7 @@ function draw(
     { id: 'f1', num: 1, title: 'Phase', status: 'идёт', criteria: [], cards: cards.map((c) => c.id), ...o.phase },
   ];
   const b: any = { phases, cards, inbox: [], waves: [], grades: [], creditJobs: {}, errors: [], ...o.board };
-  b.view = build(b, { depDone: (c: Card) => c.status === 'готово' && !c.grading });
+  b.view = build(b, { depDone: (c: Card) => c.status === 'готово' && !c.grading && !c.stand });
   const none = () => '';
   const body = {
     innerHTML: '',
@@ -59,6 +59,13 @@ function draw(
     when: none,
     crBadge: (c: Card) => (b.creditJobs[c.id] ? '<span data-crb="c1">credits</span>' : ''),
     cardRow: (c: Card) => `<div class="card" data-id="${c.id}"></div>`,
+    standText: (ids: string[], byId: Map<string, Card>) => ({
+      text: ids
+        .filter((id) => byId.get(id)?.stand)
+        .map((id) => `press in ${id}`)
+        .join(', '),
+      rest: ids.filter((id) => !byId.get(id)?.stand),
+    }),
     phDone: (f: any) => f.status === 'готова',
     phStatus: (f: any) => f.status,
     phaseWord: String,
@@ -104,8 +111,10 @@ function draw(
       new RegExp(`<div class="card grow-row[^>]* data-id="${id}".*?</span></div>`, 's').exec(body.innerHTML)?.[0] ?? '',
   };
 }
+/** The words, and a sign as its name: [play]. */
 const words = (html: string) =>
   html
+    .replace(/<i class="k-sign[^>]* data-k="(\w+)"><\/i>/g, ' [$1] ')
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -176,13 +185,19 @@ describe('the picture of the board', () => {
   const waves = (st: string, why = '') => [{ id: 'w', phase: 'f1', state: 'run', items: [{ id: 't7', st, why }] }];
   const ROWS: [string, Card, string, string | null, Record<string, unknown>?][] = [
     ['a question', card('t7', 'ждёт ответа'), 'вопрос', 'answer Ответить'],
-    ['a pause', card('t7', 'пауза'), 'пауза', 'run ▶ Запустить'],
+    ['a pause', card('t7', 'пауза'), 'пауза', 'run [play] Запустить'],
     ['a card for the person', card('t7', 'в очереди', { human: 'нужен человек' }), 'делаете вы', 'open Открыть'],
-    ['an agent', card('t7', 'в работе', { run: { started: 9, gone: false } }), '5 мин', 'go → Перейти'],
+    ['an agent', card('t7', 'в работе', { run: { started: 9, gone: false } }), '5 мин', 'go [go] Перейти'],
     ['a check', card('t7', 'на проверке'), 'проверка', null],
-    ['nothing holds it', card('t7', 'в очереди'), '', 'run ▶ Запустить'],
+    ['nothing holds it', card('t7', 'в очереди'), '', 'run [play] Запустить'],
     ['after a card', card('t7', 'в очереди', { depends: ['t2'] }), 'после t2', null],
     ['after a check', card('t7', 'в очереди', { depends: ['t3'] }), 'после проверки t3', null],
+    [
+      'after a card that waits for a press',
+      card('t7', 'в очереди', { depends: ['t4', 't2'] }),
+      'press in t4 · после t2',
+      null,
+    ],
     ['no such card', card('t7', 'в очереди', { depends: ['t9'] }), 'нет карты t9', null],
     ['a draft', card('t7', 'в очереди', { draft: true }), 'черновик', null],
     ['no place', card('t7', 'в очереди'), 'ждёт места', null, { waves: waves('slot') }],
@@ -197,7 +212,8 @@ describe('the picture of the board', () => {
     ],
   ];
   it.each(ROWS)('says in the row why the card stands and what to press: %s', (_what, c, why, act, board) => {
-    const d = draw([card('t2', 'в работе'), card('t3', 'готово', { grading: true }), c], { board });
+    const pressed = card('t4', 'готово', { stand: 'press' });
+    const d = draw([card('t2', 'в работе'), card('t3', 'готово', { grading: true }), pressed, c], { board });
     const html = d.row('t7');
     expect(words(/<span class="why2[^>]*>.*?(?=<span class="act">)/.exec(html)![0])).toBe(why);
     // The column is narrow: what is cut on the screen is whole in the hint.
@@ -206,9 +222,18 @@ describe('the picture of the board', () => {
     expect(button && `${button[1]} ${words(button[0])}`).toBe(act);
   });
 
+  it('keeps the time beside "Answer" when the narrow board leaves out the word "question"', () => {
+    const c = card('t7', 'ждёт ответа', { run: { started: 9, gone: false } });
+    const why = /<span class="why2[^>]*>.*?(?=<span class="act">)/.exec(draw([c]).row('t7'))![0];
+    // What stands in `aw` is not shown in the narrow board.
+    expect(why).toMatch(/<span class="aw">вопрос/);
+    expect(words(why.replace(/<span class="aw">[^<]*<\/span>/, ''))).toBe('5 мин');
+    expect(words(why)).toContain('вопрос');
+  });
+
   it('has one mark of credits in the row of a card that waits there', () => {
     const d = draw([card('t7', 'в работе')], { board: { creditJobs: { t7: { status: 'в очереди' } } } });
-    expect(words(d.html())).toContain('Ждут других · 1');
+    expect(words(d.html())).toContain('Ждут других, 1');
     expect(words(d.html())).not.toContain('Работают');
     expect(words(d.row('t7'))).toBe('t7 Card t7 credits sonnet');
   });

@@ -38,6 +38,8 @@ const project = path.join(base, 'project');
 fs.mkdirSync(project);
 // The shared guard of every entry point (docs/answers-03-r30.md §2): the pipe is made there, the folder is checked.
 const guard = require('../guard.cjs');
+// No tab starts in a folder the person has not answered for (D-106): each data folder has the answer about its project.
+const { trustFolders } = require('../trusted.cjs');
 /**
  * An isolated data dir and pipe for each phase; `upgrade` is for the two of upgrade-1.2.cjs, and `look` lends its environment to
  * the phases that start no app (`dialogs`, `settings`).
@@ -71,6 +73,8 @@ const PHASES = [
   'upgrade',
   'windows',
   'plugin-pages',
+  'trust',
+  'eight',
 ];
 const runs = PHASES.map((name, i) => {
   // Short names, `r<number>/1`: on macOS the socket of the browser commands in the data folder has to fit (test/own-temp.cjs).
@@ -79,15 +83,18 @@ const runs = PHASES.map((name, i) => {
   // The pictures and downloads of browser-views.cjs and the screenshots of the command in browser-agent.cjs go to the
   // temporary folder, and the program removes old pictures there: each of their phases has one of its own, with the data
   // folder in it (test/guard.cjs asks for that).
-  const temp = /^(views|agent|restart|step|empty|hide|rename|ends|more|error|order|parts|windows|plugin-pages)/.test(
-    name,
-  )
-    ? home
-    : '';
+  const temp =
+    /^(views|agent|restart|eight|step|empty|hide|rename|ends|more|error|order|parts|windows|plugin-pages|trust)/.test(
+      name,
+    )
+      ? home
+      : '';
   // plugin-parts.cjs asks for all that the panel of Git shows, and other phases leave files in the common folder: each of
   // its phases has a project of its own, of the same name.
-  const own = /^(parts|windows|plugin-pages)/.test(name) ? path.join(base, name, 'project') : '';
+  const own = /^(parts|windows|plugin-pages|trust)/.test(name) ? path.join(base, name, 'project') : '';
   if (own) fs.mkdirSync(own, { recursive: true });
+  // The question about trust names a folder in full; the temporary folder of GitHub has a short name (RUNNER~1).
+  const shown = name === 'trust' ? fs.realpathSync.native(own) : own;
   const data = path.join(home, '1');
   fs.mkdirSync(data);
   const pipe = guard.mintPipe('smoke');
@@ -96,9 +103,11 @@ const runs = PHASES.map((name, i) => {
     ...guard.scrub(process.env),
     SMOKE_DATA: data,
     SMOKE_PIPE: pipe,
-    SMOKE_PROJECT: own || project,
+    SMOKE_PROJECT: shown || project,
     SMOKE_NODE: process.execPath,
   };
+  // `trust` is about a folder that nobody has answered for.
+  if (name !== 'trust') trustFolders(data, env.SMOKE_PROJECT);
   env.SMOKE_WORK = path.join(base, 'work-ba');
   if (name === 'menu') fs.mkdirSync(env.SMOKE_WORK);
   if (temp) env.TEMP = env.TMP = env.SMOKE_TEMP = temp;
@@ -199,6 +208,7 @@ const fresh = (run, phase, n) => {
       console.log(`the folder of projects was not emptied: ${e.message}\n`);
     }
   }
+  trustFolders(data, run.env.SMOKE_PROJECT);
   const next = { name: `${phase}, start ${n}`, data, pipe, env: { ...run.env, SMOKE_DATA: data, SMOKE_PIPE: pipe } };
   runs.push(next);
   return next;
@@ -209,6 +219,7 @@ const started = new Set();
 const SCRIPT = {
   look: 'pages-look.cjs',
   restart: 'parts-next.cjs',
+  eight: 'parts-next.cjs',
   'step-kermach': 'parts-next.cjs',
   'step-none': 'parts-next.cjs',
   empty: 'parts-next.cjs',
@@ -237,6 +248,7 @@ const SCRIPT = {
   upgrade: 'upgrade-1.2.cjs',
   windows: 'windows-open.cjs',
   'plugin-pages': 'plugin-pages.cjs',
+  trust: 'trust-next.cjs',
 };
 /**
  * What is wrong in the error output of a phase: Chromium's report of an event handler that walked its observers again
@@ -263,7 +275,7 @@ const start = (run, phase, title, n = 1) => {
   const busy = held(run);
   // The steps of `side` are made one after another, and each waits for the answer of the page; those of `agent` start a
   // process for each command, and `marks` starts agents.
-  const limit = /^(side|agent|marks|parts|windows|plugin-pages)/.test(phase) ? 300000 : 120000;
+  const limit = /^(side|agent|eight|marks|parts|windows|plugin-pages|trust)/.test(phase) ? 300000 : 120000;
   // The error output of the program is kept for the phases of browser-views.cjs only, to be searched after them (#363).
   const errors = phase.startsWith('views') ? path.join(base, `stderr-${phase}-${n}.txt`) : '';
   const fd = errors ? fs.openSync(errors, 'w') : 0;
@@ -371,6 +383,8 @@ holdStore(runs[25]);
 start(runs[25], 'upgrade', 'the first start of this version on it');
 start(runs[26], 'windows', 'the windows and screens that no other check opens, and a menu at an edge of the page');
 start(runs[27], 'plugin-pages', 'the pages and windows of the plugins and what they ask main for');
+start(runs[28], 'trust', 'the question about a folder that is not trusted');
+start(runs[29], 'eight', 'eight saved tabs after the daemon began again, three times');
 
 const missed = asked.filter((p) => !started.has(p));
 if (missed.length) {

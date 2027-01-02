@@ -18,10 +18,9 @@ function roadmapView(kit) {
   const I18n = /** @type {any} */ (window).I18n;
   const T = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => I18n.t(`roadmap.${k}`, ru, v);
 
-  // Drawings and not the characters U+25BE and U+22EF: Segoe UI has neither, and each made the system look for another font (D-066).
-  const drawn = (/** @type {string} */ box, /** @type {number} */ size, /** @type {string} */ lines) => `<svg width="${size}" height="${size}" viewBox="${box}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle" aria-hidden="true">${lines}</svg>`;
-  const DOWN = drawn('5 5 14 14', 10, '<path d="M6 9l6 6 6-6"/>');
-  const MORE = drawn('0 0 24 24', 16, '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>');
+  // A sign is a drawing and never a character (k-sign of renderer/ui-kermach.css): Segoe UI does not have them all, and each made
+  // the system look for another font (D-066).
+  const sign = (/** @type {string} */ k, cls = '') => `<i class="k-sign${cls ? ` ${cls}` : ''}" data-k="${k}"></i>`;
 
   let wide = false;
   /** The phase the person chose; empty means the current one. */
@@ -41,8 +40,8 @@ function roadmapView(kit) {
   const groupName = (/** @type {string} */ g) => (g === 'wait' ? T('grp.wait', 'Waiting for you') : g === 'work' ? T('grp.work', 'Working')
     : g === 'ready' ? T('grp.ready', 'Ready to start') : g === 'blocked' ? T('grp.blocked', 'Waiting for others') : T('grp.done', 'Done'));
 
-  /** What tells the card from the others in its group; the time is a node of its own, the clock rewrites it. @param {string} group @param {any} r @param {any} c */
-  const note = (group, r, c) => {
+  /** What tells the card from the others in its group; the time is a node of its own, the clock rewrites it. @param {string} group @param {any} r @param {any} c @param {Map<string, any>} byId */
+  const note = (group, r, c, byId) => {
     const time = r.since ? `<span data-since="${Number(r.since)}">${esc(lasted(Number(r.since)))}</span>` : '';
     const withTime = (/** @type {string} */ text) => [text ? esc(text) : '', time].filter(Boolean).join(' · ');
     const badge = !!crBadge(c);
@@ -61,14 +60,18 @@ function roadmapView(kit) {
       case 'after': {
         const ids = r.ids.join(', ');
         if (r.gone && r.gone.length) return esc(T('grp.gone', 'no card {ids}', { ids: r.gone.join(', ') }));
+        // What the person has to do there comes first, the rest is waited for without them.
+        const { text, rest } = kit.standText(r.ids, byId);
+        if (text) return esc([text, rest.length ? T('grp.after', 'after {ids}', { ids: rest.join(', ') }) : ''].filter(Boolean).join(' · '));
         if (r.check && r.check.length === r.ids.length) return esc(T('grp.afterCheck', 'after the check of {ids}', { ids }));
         return esc(T('grp.after', 'after {ids}', { ids }));
       }
       case 'slot': return esc(T('wave.slot', 'waits for a slot'));
       case 'limit': return esc(T('grp.limit', 'subscription limit'));
       case 'refused': return esc(T('grp.refused', 'state is not saved'));
-      case 'file': return esc(T('wave.file', 'waits for file: {id}', { id: (r.ids || []).join(', ') }));
+      case 'file': return esc(kit.standText(r.ids || [], byId).text || T('wave.file', 'waits for file: {id}', { id: (r.ids || []).join(', ') }));
       case 'load': return esc(T('wave.load', 'waiting: load flag'));
+      case 'trust': return esc(kit.trustText(r.text));
       case 'draft': return esc(T('draft', 'draft'));
       case 'main': return esc(T('grp.main', 'done by the main session'));
       case 'status': return esc(statusWord(r.text || ''));
@@ -81,8 +84,8 @@ function roadmapView(kit) {
     const text = r.why === 'question' && r.act !== 'open' ? T('ans.btn', 'Answer') : r.act === 'go' ? T('grp.go', 'Go to') : r.act === 'run' ? T('grp.run', 'Start') : T('grp.open', 'Open');
     const tip = r.act === 'go' ? T('grp.goTitle', 'Show the tab of this card’s agent') : r.act === 'run' ? T('grp.runTitle', 'Start the agent of this card') : r.act === 'answer' ? T('grp.answerTitle', 'Open the card at the answer field') : text;
     // In a narrow panel "Run" is a sign: the words take the place of the title.
-    const sign = r.act === 'run' ? '<span class="sg">▶</span>' : r.act === 'go' && group === 'work' ? '<span class="sg">→</span>' : '';
-    return `<button type="button" class="ra ${group}${sign ? ' sgn' : ''}" data-ract="${r.act}" data-cid="${esc(r.id)}" title="${esc(tip)}" aria-label="${esc(`${text} ${r.id}`)}"${starting.has(r.id) ? ' disabled' : ''}>${sign}<span class="wd">${esc(text)}</span></button>`;
+    const sg = r.act === 'run' ? sign('play', 'sg') : r.act === 'go' && group === 'work' ? sign('go', 'sg') : '';
+    return `<button type="button" class="btn ra ${group}${sg ? ' sgn' : ''}" data-ract="${r.act}" data-cid="${esc(r.id)}" title="${esc(tip)}" aria-label="${esc(`${text} ${r.id}`)}"${starting.has(r.id) ? ' disabled' : ''}>${sg}<span class="wd">${esc(text)}</span></button>`;
   };
   /** Who does the card: the person, the model of Claude, otherwise the agent. @param {any} c */
   const who = (c) => (c.human === 'нужен человек' ? T('grp.you', 'you') : c.agent && c.agent !== 'claude' ? c.agent : c.model || c.agent || '');
@@ -93,27 +96,32 @@ function roadmapView(kit) {
       it && it.manual && it.st === 'run' ? T('wave.manual', 'started manually') : '', it && it.st === 'closed' ? T('wave.closed', 'tab closed, card not done') : '',
       c.askScreen || ''].filter(Boolean).join('\n');
   };
-  /** @param {string} group @param {any} r @param {any} c */
-  const row = (group, r, c) => {
+  /** @param {string} group @param {any} r @param {any} c @param {Map<string, any>} byId */
+  const row = (group, r, c, byId) => {
     const bad = r.why === 'stuck' || r.why === 'closed' || r.why === 'fail' || !!(r.gone && r.gone.length);
     // t1215: the line about this card reached no tab.
-    const untold = c.untold ? `<span class="unt" title="${esc(kit.untoldHint(c.untold))}">⚠<span class="wd"> ${esc(T('untold', 'no one to tell'))}</span></span>` : '';
+    const untold = c.untold ? `<span class="unt" title="${esc(kit.untoldHint(c.untold))}">${sign('warn')}<span class="wd"> ${esc(T('untold', 'no one to tell'))}</span></span>` : '';
     const by = r.why === 'human' ? '' : who(c);
     // The words are often longer than their column: the hint has them whole, without the time, which the clock rewrites in the row alone.
-    const own = note(group, r, c);
+    const own = note(group, r, c, byId);
+    // It names a card and what to do in it: the words are not cut off.
+    const says = (r.why === 'after' || r.why === 'file') && !(r.gone && r.gone.length) && !!kit.standText(r.ids || [], byId).text;
     // The mark of the check command. It takes the place of the words only when they say no more: the card waits because of the check, or there is
     // only a time. Else one that asks for attention stands before them, and a quiet one is in the hint.
     const mk = r.chk && kit.checkMark ? kit.checkMark(r.chk) : null;
     const loud = !!mk && mk.tone !== 'quiet';
     const marked = !!mk && (!own || (loud && ((r.why === 'question' && r.act === 'open') || own.startsWith('<span'))));
-    const beside = loud && !marked ? `<span class="ckm ck-${mk.tone}" title="${esc(mk.text)}">${esc(mk.sign)}<span class="wd"> ${esc(mk.words)}</span></span>` : '';
+    const beside = loud && !marked ? `<span class="ckm ck-${mk.tone}" title="${esc(mk.text)}">${sign(mk.sign)}<span class="wd"> ${esc(mk.words)}</span></span>` : '';
     const since = r.since ? `<span data-since="${Number(r.since)}">${esc(lasted(Number(r.since)))}</span>` : '';
-    const said = marked ? [esc(mk.text), since].filter(Boolean).join(' · ') : own;
-    const whole = said.replace(/( · )?<span.*/, '');
+    const whole = marked ? esc(mk.text) : own.replace(/( · )?<span.*/, '');
+    // The word "question" beside the button "Answer" is there in the wide board only.
+    const asks = !marked && r.why === 'question' && r.act !== 'open';
+    const said = marked ? [`${mk.sign ? `${sign(mk.sign)} ` : ''}${whole}`, since].filter(Boolean).join(' · ')
+      : asks ? `<span class="aw">${own.slice(0, own.length - since.length)}</span>${since}` : own;
     const hint = `${tip(c, st().wItems.get(c.id))}${mk && !marked ? `\n${mk.text}` : ''}`;
     return `<div class="card grow-row ${group}${st().sel.ids.has(c.id) ? ' sel' : ''}" data-id="${esc(c.id)}" title="${esc(hint)}"><span class="num">${esc(c.id)}</span>`
       + `<span class="tt"><span class="tn">${esc(c.title || c.id)}</span>${c.askScreen && r.why === 'question' ? `<span class="qs">${esc(c.askScreen)}</span>` : ''}</span>`
-      + `${untold}${crBadge(c)}${beside}<span class="by">${esc(by)}</span><span class="why2${marked ? ` ck-${mk.tone}` : bad ? ' bad' : ''}"${whole ? ` title="${whole}"` : ''}>${said}</span><span class="act">${button(group, r)}</span></div>`;
+      + `${untold}${crBadge(c)}${beside}<span class="by">${esc(by)}</span><span class="why2${asks && !since ? ' aw' : ''}${marked ? ` ck-${mk.tone}` : bad ? ' bad' : says ? ' says' : ''}"${whole ? ` title="${whole}"` : ''}>${said}</span><span class="act">${button(group, r)}</span></div>`;
   };
   /** The groups of a phase. @param {any} f @param {any} g @param {Map<string, any>} byId */
   const groups = (f, g, byId) => {
@@ -121,12 +129,12 @@ function roadmapView(kit) {
     for (const name of GROUPS) {
       const rows = g[name].filter((/** @type {any} */ r) => byId.has(r.id));
       if (!rows.length) continue;
-      html += `<div class="gh ${name}"><i></i>${esc(groupName(name))} · ${rows.length}</div>${rows.map((/** @type {any} */ r) => row(name, r, byId.get(r.id))).join('')}`;
+      html += `<div class="k-head gh ${name}">${esc(groupName(name))}, ${rows.length}</div>${rows.map((/** @type {any} */ r) => row(name, r, byId.get(r.id), byId)).join('')}`;
     }
     if (g.done.length && !st().hideDone) {
       const key = `${f.id}:done`;
       const on = !!st().folds.get(key);
-      html += `<div class="gh done fold" data-fold="${esc(key)}">${chevron(on)}<span>${esc(groupName('done'))} · ${g.done.length}</span>${on ? '' : `<span class="ids">${esc(g.done.join(', '))}</span>`}</div>`;
+      html += `<div class="k-head gh done fold" data-fold="${esc(key)}">${chevron(on)}<span>${esc(groupName('done'))}, ${g.done.length}</span>${on ? '' : `<span class="ids">${esc(g.done.join(', '))}</span>`}</div>`;
       if (on) for (const id of g.done) html += byId.has(id) ? cardRow(byId.get(id), byId, true) : '';
     }
     if (!f.cards.length) html += `<div class="card"><span class="tt" style="color:var(--muted)">${esc(T('noCards', 'No cards in this phase yet'))}</span></div>`;
@@ -154,14 +162,14 @@ function roadmapView(kit) {
     const freeText = later.length && !ready.size ? T('grp.goAfter', 'Start after the check · {n}', { n: later.length }) : T('grp.goReady', 'Start ready · {n}', { n });
     const freeHint = `${T('wave.freeTitle', 'Start ready cards: queued cards whose dependencies are all done')}${later.length ? `. ${T('grp.later', 'These join the wave and start by themselves when the check ends: {ids}', { ids: later.join(', ') })}` : ''}`;
     const open = !!menu && menu.phase === f.id && menu.kind === 'go';
-    const main = nsel ? `<button type="button" class="gob" data-wave="sel" data-ph="${ph}" title="${esc(T('wave.selTitle', 'Run selected cards. Select: Ctrl+click, Shift+click, drag a frame; clear with Esc'))}">${esc(T('grp.goSel', 'Start selected · {n}', { n: nsel }))}</button>`
-      : `<button type="button" class="gob" data-wave="free" data-ph="${ph}" title="${esc(freeHint)}"${off ? ' disabled' : ''}>${esc(freeText)}</button>`;
+    const main = nsel ? `<button type="button" class="btn pri gob" data-wave="sel" data-ph="${ph}" title="${esc(T('wave.selTitle', 'Run selected cards. Select: Ctrl+click, Shift+click, drag a frame; clear with Esc'))}">${esc(T('grp.goSel', 'Start selected · {n}', { n: nsel }))}</button>`
+      : `<button type="button" class="btn pri gob" data-wave="free" data-ph="${ph}" title="${esc(freeHint)}"${off ? ' disabled' : ''}>${esc(freeText)}</button>`;
     const list = open ? menuBox(item(`data-wave="free" data-ph="${ph}"`, T('grp.mFree', 'Ready · {n}', { n }), freeHint, off)
       + item(`data-wave="all" data-ph="${ph}"`, T('grp.mAll', 'All cards of the phase'), T('wave.allTitle', 'Run all queued cards of the phase: cards with unfinished dependencies wait and start on their own'))
       + item(`data-wave="sel" data-ph="${ph}"`, nsel ? T('wave.selN', 'Selected · {n}', { n: nsel }) : T('wave.sel', 'Selected'), T('wave.selTitle', 'Run selected cards. Select: Ctrl+click, Shift+click, drag a frame; clear with Esc'), !nsel)
       + item(`data-wave="one" data-ph="${ph}"`, T('wave.one', 'One agent'), T('wave.oneTitle', "Run with one agent: one prompt and one tab for up to 5 queued cards in order — the selected ones, or the phase's cards if nothing is selected. A card the agent didn't take returns to the queue when the tab closes"))
       + (st().board.creditsBar ? item(`data-wave="credits" data-ph="${ph}"`, T('cr.phase', 'Phase on credits…'), T('cr.phaseTitle', "Put the phase's «queued» cards on credits: each is a separate «agent» task, in dependency order. First a window — what goes and what it costs")) : '')) : '';
-    return `<span class="go">${main}<button type="button" class="gob arr" data-menu="go" data-ph="${ph}" aria-expanded="${open}" title="${esc(T('grp.more', 'Other ways to start'))}" aria-label="${esc(T('grp.more', 'Other ways to start'))}">${DOWN}</button>${list}</span>`;
+    return `<span class="go">${main}<button type="button" class="btn pri gob arr" data-menu="go" data-ph="${ph}" aria-expanded="${open}" title="${esc(T('grp.more', 'Other ways to start'))}" aria-label="${esc(T('grp.more', 'Other ways to start'))}">${sign('down')}</button>${list}</span>`;
   };
   /** The report of a phase whose cards are all done, and the page of the phase. @param {any} f */
   const moreButton = (f) => {
@@ -170,18 +178,18 @@ function roadmapView(kit) {
     const open = !!menu && menu.phase === f.id && menu.kind === 'more';
     const seen = r && phDone(f);
     const sumText = r && (r.sum ? T('report.sumAgain', 'Summary again') : T('report.sum', 'Agent summary'));
-    const own = seen ? `<button type="button" class="gob dots" data-report="${ph}" title="${esc(T('report.openTitle', 'Phase report: what was done and the proof for each card, the phase notes — {file}', { file: r.file }))}">${esc(T('report.open', 'Report'))}</button><button type="button" class="gob dots" data-sum="${ph}" title="${esc(T('report.sumTitle', 'The agent adds a plain-words conclusion and the notes that may help in other projects to the report'))}">${esc(sumText)}</button>` : '';
+    const own = seen ? `<button type="button" class="btn gob" data-report="${ph}" title="${esc(T('report.openTitle', 'Phase report: what was done and the proof for each card, the phase notes — {file}', { file: r.file }))}">${esc(T('report.open', 'Report'))}</button><button type="button" class="btn gob" data-sum="${ph}" title="${esc(T('report.sumTitle', 'The agent adds a plain-words conclusion and the notes that may help in other projects to the report'))}">${esc(sumText)}</button>` : '';
     const list = open ? menuBox(item(`data-ophase="${ph}"`, T('grp.phasePage', 'Open the phase'), T('fz.openTitle', 'Open the phase: goal, readiness criteria, health'))
       + (r && !seen ? item(`data-report="${ph}"`, T('report.open', 'Report'), T('report.openTitle', 'Phase report: what was done and the proof for each card, the phase notes — {file}', { file: r.file }))
         + item(`data-sum="${ph}"`, sumText, T('report.sumTitle', 'The agent adds a plain-words conclusion and the notes that may help in other projects to the report')) : '')) : '';
-    return `${own}<span class="go"><button type="button" class="gob dots" data-menu="more" data-ph="${ph}" aria-expanded="${open}" title="${esc(T('grp.phaseMenu', 'Phase page and report'))}" aria-label="${esc(T('grp.phaseMenu', 'Phase page and report'))}">${MORE}</button>${list}</span>`;
+    return `${own}<span class="go"><button type="button" class="btn gob dots" data-menu="more" data-ph="${ph}" aria-expanded="${open}" title="${esc(T('grp.phaseMenu', 'Phase page and report'))}" aria-label="${esc(T('grp.phaseMenu', 'Phase page and report'))}">${sign('more')}</button>${list}</span>`;
   };
   /** "Done 6 of 17 · signs 1 of 4", the health and the state of a phase that is not on. @param {any} f @param {any} g @param {number} nsel */
   const facts = (f, g, nsel) => {
     const out = [esc(T('grp.doneOf', 'Done {done} of {all}', { done: g.done.length, all: f.cards.length }))];
     if (f.criteria && f.criteria.length) out.push(esc(T('grp.signs', 'criteria {done} of {all}', { done: f.criteria.filter((/** @type {any} */ c) => c.done).length, all: f.criteria.length })));
     const hl = got(kit.HEALTH, f.health);
-    if (hl) out.push(`<span class="h ${hl[0]}">${esc(kit.healthWord(hl))}</span>`);
+    if (hl) out.push(`<span class="h ${hl[0]}">${hl[0] === 'r' ? `${sign('stopped')} ` : ''}${esc(kit.healthWord(hl))}</span>`);
     if (phStatus(f) !== 'идёт') out.push(esc(phaseWord(phStatus(f))));
     if (nsel) out.push(`<span class="seln">${esc(T('wave.selCount', '{n} selected', { n: nsel }))}</span>`);
     return out.join(' · ');
@@ -226,28 +234,30 @@ function roadmapView(kit) {
     return `<div class="phase${on ? ' on' : ''}" data-phase="${esc(f.id)}"><div class="ph fold" data-fold="${esc(f.id)}">${chevron(on)}<span class="n" title="${esc(phaseName(f))}">${esc(phaseName(f))}</span>${marks(f, g, !on)}<span class="c">${count(f, g)}</span></div>`
       + `${on ? `<div class="ph sub${start ? '' : ' one'}"><div class="fx" data-ophase="${esc(f.id)}" title="${esc(T('fz.openTitle', 'Open the phase: goal, readiness criteria, health'))}">${facts(f, g, nsel)}</div><div class="gos">${start}${moreButton(f)}</div></div>${phaseBody(f, g, byId)}` : alarms(f)}</div>`;
   };
-  const count = (/** @type {any} */ f, /** @type {any} */ g) => (phDone(f) && g.done.length === f.cards.length ? '✓' : `${g.done.length} / ${f.cards.length}`);
+  const count = (/** @type {any} */ f, /** @type {any} */ g) => (phDone(f) && g.done.length === f.cards.length ? sign('ready') : `${g.done.length} / ${f.cards.length}`);
   /** Marks of a phase that is not open: somebody waits for the person, somebody works, a wave or a check asks for a decision. @param {any} f @param {any} g @param {boolean} on */
   const marks = (f, g, on) => {
     if (!on) return '';
     const { board: b } = st();
     const ask = (Array.isArray(b.cut) && b.cut.some((/** @type {any} */ w) => w.phase === f.id)) || (Array.isArray(b.checks) && b.checks.some((/** @type {any} */ e) => e.phase === f.id));
-    return (ask ? `<span class="mk bad" title="${esc(T('grp.askMark', 'A wave of this phase needs your decision'))}">!</span>` : '')
+    return (ask ? `<span class="mk bad" title="${esc(T('grp.askMark', 'A wave of this phase needs your decision'))}">${sign('warn')}</span>` : '')
       + (g.wait.length ? `<span class="mk wait" title="${esc(`${groupName('wait')} · ${g.wait.length}`)}"></span>` : '')
       + (g.work.length ? `<span class="mk work" title="${esc(`${groupName('work')} · ${g.work.length}`)}"></span>` : '');
   };
 
   /** The materials of the project: a row opens its page. @param {any} b */
   const materials = (b) => {
+    /** In place of a number: all is there. */
+    const FULL = -1;
     const m = kit.materials();
     const mrow = (/** @type {string} */ what, /** @type {string} */ text, /** @type {string | number} */ n, cls = '', hint = '') =>
-      `<button type="button" class="mr ${cls}" data-do="${what}"${hint ? ` title="${esc(hint)}"` : ''}><span class="mt">${esc(text)}</span><span class="mn">${esc(String(n))}</span></button>`;
+      `<button type="button" class="mr ${cls}" data-do="${what}"${hint ? ` title="${esc(hint)}"` : ''}><span class="mt">${esc(text)}</span><span class="mn">${n === FULL ? sign('ready') : esc(String(n))}</span></button>`;
     const ib = b.view.inbox;
-    let html = `<div class="lh">${esc(T('grp.materials', 'Materials'))}</div>`;
+    let html = `<div class="k-head lh">${esc(T('grp.materials', 'Materials'))}</div>`;
     html += mrow('inbox', T('inbox', 'Inbox'), m.inbox, ib.wait.length ? 'ask' : '', ib.wait.length ? `${groupName('wait')} · ${ib.wait.length}` : '');
     if (m.notes) html += mrow('notes', T('nt.title', 'Notes'), m.notes.fresh);
     if (m.human) html += mrow('human', T('hm.title', 'For a human to check'), m.human.open);
-    if (b.passport) html += mrow('passport', T('passport', 'Project passport'), m.passEmpty ? T('grp.passEmpty', 'empty: {n}', { n: m.passEmpty }) : '✓', m.passEmpty ? 'warn' : '', m.passEmpty ? I18n.n('roadmap.passEmpty', m.passEmpty, ['{n} section not filled in', '{n} sections not filled in', '{n} sections not filled in']) : T('passFull', 'filled in'));
+    if (b.passport) html += mrow('passport', T('passport', 'Project passport'), m.passEmpty ? T('grp.passEmpty', 'empty: {n}', { n: m.passEmpty }) : FULL, m.passEmpty ? 'warn' : '', m.passEmpty ? I18n.n('roadmap.passEmpty', m.passEmpty, ['{n} section not filled in', '{n} sections not filled in', '{n} sections not filled in']) : T('passFull', 'filled in'));
     if (m.decs) html += mrow('decs', T('decs', 'Decisions, dead ends, agreements'), m.decs);
     if (m.wrong) html += mrow('decsWrong', T('wrongBox', 'To review: records marked “wrong”'), m.wrong, 'warn', T('wrongBoxTitle', 'An agent marked these records “wrong” and said why. Agents don’t get them until you decide: “correct” or “cancel”'));
     return html + kit.useRows();
@@ -276,8 +286,8 @@ function roadmapView(kit) {
   /** What the person must read before the board. @param {any} b */
   const messages = (b) => {
     const { ncNote } = st();
-    let html = ncNote ? `<div class="ncnote${ncNote.bad ? ' bad' : ''}">${esc(ncNote.text)}</div>` : '';
-    if (b.errors.length) html += `<div class="box errs"><div class="cap">${esc(T('errsCap', 'Files with errors — not shown: {n}', { n: b.errors.length }))}</div>${b.errors.map((/** @type {any} */ p) => `<div class="e"><b>${esc(p.file)}</b> — ${esc(p.reason)}</div>`).join('')}</div>`;
+    let html = ncNote ? `<div class="ncnote${ncNote.bad ? ' bad' : ''}">${ncNote.bad ? `${sign('stopped')} ` : ''}${esc(ncNote.text)}</div>` : '';
+    if (b.errors.length) html += `<div class="box errs"><div class="cap">${sign('stopped')} ${esc(T('errsCap', 'Files with errors — not shown: {n}', { n: b.errors.length }))}</div>${b.errors.map((/** @type {any} */ p) => `<div class="e"><b>${esc(p.file)}</b> — ${esc(p.reason)}</div>`).join('')}</div>`;
     return html + kit.warnings();
   };
 
@@ -303,7 +313,7 @@ function roadmapView(kit) {
     const now = chosen(b, list);
     seen = now;
     const msg = messages(b);
-    const none = list.length ? '' : `<div class="why" style="padding:8px 14px">${esc(b.phases.length ? T('grp.allHidden', 'All phases are done. They are hidden by the “hide done” box.') : T('noPhases', 'No phases yet: cards without a phase are in the Inbox.'))}</div>`;
+    const none = list.length ? '' : `<div class="why" style="padding:8px 16px">${esc(b.phases.length ? T('grp.allHidden', 'All phases are done. They are hidden by the “hide done” box.') : T('noPhases', 'No phases yet: cards without a phase are in the Inbox.'))}</div>`;
     const done = b.phases.filter(phDone).length;
     if (wide) {
       const left = list.map((/** @type {any} */ f) => {
@@ -311,12 +321,12 @@ function roadmapView(kit) {
         return `<button type="button" class="mr pr${f.id === now ? ' on' : ''}${phDone(f) ? ' fin' : ''}" data-sphase="${esc(f.id)}" title="${esc(phaseName(f))}"><span class="mt">${esc(`${f.num} · ${f.title || f.id}`)}</span>${marks(f, g, true)}<span class="mn">${count(f, g)}</span></button>`;
       }).join('');
       const f = list.find((/** @type {any} */ x) => x.id === now);
-      return `${msg ? `<div class="rmsg">${msg}</div>` : ''}<div class="rcols"><div class="rleft"><div class="lscroll">${b.phases.length ? `<div class="lh"><span>${esc(T('grp.phases', 'Phases'))}</span><span class="mn">${esc(T('count', '{done} of {all}', { done, all: b.phases.length }))}</span></div>${left}` : ''}`
+      return `${msg ? `<div class="rmsg">${msg}</div>` : ''}<div class="rcols"><div class="rleft"><div class="lscroll">${b.phases.length ? `<div class="k-head lh"><span>${esc(T('grp.phases', 'Phases'))}</span><span class="mn">${esc(T('count', '{done} of {all}', { done, all: b.phases.length }))}</span></div>${left}` : ''}`
         + `${materials(b)}${background(b)}</div>${settings(b)}</div><div class="rright">${f ? phaseWide(f, b.view.phases[f.id], byId) : none}</div></div>`;
     }
     const { wait, work } = b.view.totals;
-    const chips = `<div class="chips">${wait ? `<button type="button" class="chip wait" data-jump="wait"><i></i>${esc(groupName('wait'))} ${wait}</button>` : ''}${work ? `<button type="button" class="chip work" data-jump="work"><i></i>${esc(groupName('work'))} ${work}</button>` : ''}`
-      + `<span class="grow"></span><button type="button" class="chip" data-do="newcard"${st().ncBusy ? ' disabled' : ''} title="${esc(T('newcardTip', 'New card — opens a Claude tab: the agent asks what to do, studies the project and proposes a card'))}">+ ${esc(T('grp.newcard', 'Card'))}</button></div>`;
+    const chips = `<div class="chips">${wait ? `<button type="button" class="btn chip wait" data-jump="wait">${sign('needs')}${esc(groupName('wait'))} ${wait}</button>` : ''}${work ? `<button type="button" class="btn chip" data-jump="work">${sign('working')}${esc(groupName('work'))} ${work}</button>` : ''}`
+      + `<span class="grow"></span><button type="button" class="btn chip" data-do="newcard"${st().ncBusy ? ' disabled' : ''} title="${esc(T('newcardTip', 'New card — opens a Claude tab: the agent asks what to do, studies the project and proposes a card'))}">${sign('plus')}${esc(T('grp.newcard', 'Card'))}</button></div>`;
     const phases = list.map((/** @type {any} */ f) => phaseNarrow(f, b.view.phases[f.id], byId, st().folds.has(f.id) ? !!st().folds.get(f.id) : f.id === now)).join('');
     return `${msg}${chips}${phases}${none}<div class="tail">${materials(b)}${background(b)}${settings(b)}</div>`;
   };
@@ -427,147 +437,150 @@ function roadmapView(kit) {
 roadmapView.css = `
   #plugin-roadmap-panel .rbody.bv { padding: 0; gap: 0; }
   #plugin-roadmap-panel .rbody.bv.wide { overflow: hidden; }
-  #plugin-roadmap-panel .bv button { font: inherit; color: inherit; }
-  #plugin-roadmap-panel .bv button:focus-visible { outline: 2px solid var(--focus, var(--rm-info)); outline-offset: -2px; }
-  #plugin-roadmap-panel .bv > .ncnote, #plugin-roadmap-panel .bv > .box, #plugin-roadmap-panel .bv > .note { margin: 8px 12px 0; }
-  #plugin-roadmap-panel .bv .rmsg { flex-shrink: 0; max-height: 40%; overflow: auto; padding: 8px 16px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); }
+  #plugin-roadmap-panel .bv :is(.mr, .mi):focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+  #plugin-roadmap-panel .bv > .ncnote, #plugin-roadmap-panel .bv > .box, #plugin-roadmap-panel .bv > .note { margin: 12px 12px 0; }
+  #plugin-roadmap-panel .bv .rmsg { flex-shrink: 0; max-height: 40%; overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line-strong); }
   #plugin-roadmap-panel .bv .rcols { flex: 1; min-height: 0; display: flex; }
-  #plugin-roadmap-panel .bv .rleft { width: 290px; flex-shrink: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line, rgba(141,145,165,.14)); }
+  #plugin-roadmap-panel .bv .rleft { width: 18.125rem; flex-shrink: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line-strong); }
   #plugin-roadmap-panel .bv .lscroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 8px 12px; }
   #plugin-roadmap-panel .bv .rright { flex: 1; min-width: 0; overflow: auto; padding: 14px 20px 20px; }
-  #plugin-roadmap-panel .bv .lh { display: flex; justify-content: space-between; padding: 14px 10px 6px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-  #plugin-roadmap-panel .bv .lh .mn { letter-spacing: 0; text-transform: none; }
-  #plugin-roadmap-panel .bv .mr { width: 100%; min-height: 30px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 4px 10px; border: 0; background: transparent; text-align: left; cursor: pointer; }
-  #plugin-roadmap-panel .bv .mr:hover { background: var(--hover); }
+  #plugin-roadmap-panel .bv .lh { display: flex; justify-content: space-between; margin: 14px 0 4px; padding: 0 8px; }
+  #plugin-roadmap-panel .bv .mr { width: 100%; min-height: 2.25rem; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 0; border-radius: var(--corner, 8px); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  #plugin-roadmap-panel .bv .mr:hover { background: var(--selected); }
   #plugin-roadmap-panel .bv .mt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #plugin-roadmap-panel .bv .mn { flex-shrink: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
-  #plugin-roadmap-panel .bv .mr.ask .mn, #plugin-roadmap-panel .bv .mr.warn .mn { color: var(--rm-warn); font-weight: 600; }
-  #plugin-roadmap-panel .bv .pr { min-height: 34px; }
-  #plugin-roadmap-panel .bv .pr.on { background: var(--raised, var(--hover)); font-weight: 600; }
+  #plugin-roadmap-panel .bv .mn { flex-shrink: 0; color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+  #plugin-roadmap-panel .bv .mr.ask .mn, #plugin-roadmap-panel .bv .mr.warn .mn { color: var(--rm-say-warn); font-weight: 600; }
+  #plugin-roadmap-panel .bv .pr.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; }
   #plugin-roadmap-panel .bv .pr.fin .mt { color: var(--muted); }
   #plugin-roadmap-panel .bv .mk { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
-  #plugin-roadmap-panel .bv .mk.wait, #plugin-roadmap-panel .bv .chip.wait i { background: var(--rm-warn); }
-  #plugin-roadmap-panel .bv .mk.work, #plugin-roadmap-panel .bv .chip.work i { background: var(--rm-info); }
-  #plugin-roadmap-panel .bv .mk.bad { width: auto; height: auto; color: var(--rm-warn); font-weight: 700; }
-  #plugin-roadmap-panel .bv .use, #plugin-roadmap-panel .bv .asked { min-height: 0; border: 0; background: none; padding: 4px 10px; font-size: 11.5px; line-height: 16px; font-weight: 400; color: var(--muted); display: block; }
+  #plugin-roadmap-panel .bv .mk.wait { background: var(--rm-warn); }
+  #plugin-roadmap-panel .bv .mk.work { background: var(--rm-info); }
+  #plugin-roadmap-panel .bv .mk.bad { width: auto; height: auto; display: flex; }
+  #plugin-roadmap-panel .bv .use, #plugin-roadmap-panel .bv .asked { min-height: 0; border: 0; background: none; padding: 4px 8px; font-size: 0.8125rem; line-height: 1.25rem; font-weight: 400; color: var(--muted); display: block; }
   #plugin-roadmap-panel .bv .use .uq { display: block; }
-  #plugin-roadmap-panel .bv .lim { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 6px 8px; border-top: 1px solid var(--line, rgba(141,145,165,.14)); font-size: 12px; }
-  #plugin-roadmap-panel .bv .lim > .lm { display: flex; align-items: center; gap: 6px; padding: 4px 10px; margin: 0; }
-  #plugin-roadmap-panel .bv .lim .lm .mn { color: var(--rm-ok); font-weight: 600; }
-  #plugin-roadmap-panel .bv .lim .mr { font-size: 11.5px; }
-  #plugin-roadmap-panel .bv .lim .sb { display: flex; flex-direction: column; gap: 6px; padding: 4px 10px 6px 28px; }
+  #plugin-roadmap-panel .bv .lim { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 8px; }
+  #plugin-roadmap-panel .bv .lim > .lm { display: flex; align-items: center; gap: 6px; padding: 4px 8px; }
+  #plugin-roadmap-panel .bv .lim .lm .mn { color: var(--rm-say-ok); font-weight: 600; }
+  #plugin-roadmap-panel .bv .lim .lm select { min-width: 3.75rem; }
+  #plugin-roadmap-panel .bv .lim .mr { font-size: 0.8125rem; color: var(--muted); }
+  #plugin-roadmap-panel .bv .lim .sb { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px 6px 32px; }
   #plugin-roadmap-panel .bv .bgw { margin-top: 10px; }
-  #plugin-roadmap-panel .bv .bgw .bgl { padding: 2px 10px 6px 28px; }
+  #plugin-roadmap-panel .bv .bgw .bgl { padding: 2px 8px 6px 32px; }
   #plugin-roadmap-panel .bv .bgw .bgl-h { display: none; }
 
   #plugin-roadmap-panel .bv .ph { padding: 0; gap: 8px; flex-wrap: nowrap; white-space: normal; }
   #plugin-roadmap-panel .bv .ph.big { align-items: flex-start; padding-bottom: 10px; }
   #plugin-roadmap-panel .bv .ph .hh { flex: 1; min-width: 0; }
-  #plugin-roadmap-panel .bv .ph.big .n { font-size: 16px; line-height: 22px; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  #plugin-roadmap-panel .bv .ph.big .n { font-size: 1rem; line-height: 1.375rem; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
   #plugin-roadmap-panel .bv .ph.big .n:hover, #plugin-roadmap-panel .bv .fx[data-ophase]:hover { text-decoration: underline; }
-  #plugin-roadmap-panel .bv .fx { color: var(--muted); font-size: 12px; line-height: 18px; }
+  #plugin-roadmap-panel .bv .fx { color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
   #plugin-roadmap-panel .bv .fx[data-ophase] { cursor: pointer; }
-  #plugin-roadmap-panel .bv .go { position: relative; display: inline-flex; flex-shrink: 0; }
-  #plugin-roadmap-panel .bv .gob { height: 30px; padding: 0 14px; border: 0; background: var(--button, var(--accent)); color: var(--button-fg, var(--on-accent, #fff)); font-weight: 600; white-space: nowrap; cursor: pointer; }
-  #plugin-roadmap-panel .bv .gob:hover:not(:disabled) { filter: brightness(.9); }
-  #plugin-roadmap-panel .bv .gob:disabled { background: var(--hover); color: var(--muted); cursor: default; }
-  #plugin-roadmap-panel .bv .gob.arr { padding: 0 9px; border-left: 1px solid color-mix(in srgb, var(--button-fg, #000) 30%, transparent); }
-  #plugin-roadmap-panel .bv .gob.dots { padding: 0 10px; background: transparent; color: var(--text); border: 1px solid var(--line, rgba(141,145,165,.2)); }
-  #plugin-roadmap-panel .bv .gob.dots:hover:not(:disabled) { background: var(--hover); filter: none; }
-  #plugin-roadmap-panel .bv .menu2 { position: absolute; z-index: 6; top: 34px; right: 0; width: 320px; padding: 4px; background: var(--menu, var(--bg)); border: 1px solid var(--line, rgba(141,145,165,.3)); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
-  #plugin-roadmap-panel .bv .mi { display: block; width: 100%; padding: 7px 10px; border: 0; background: transparent; text-align: left; white-space: normal; cursor: pointer; }
+  /* The main button and its arrow are one shape of two parts. */
+  #plugin-roadmap-panel .bv .go { position: relative; display: inline-flex; flex-shrink: 0; max-width: 100%; }
+  #plugin-roadmap-panel .bv .gob { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #plugin-roadmap-panel .bv .gob:is(.arr, .dots) { flex: none; display: flex; align-items: center; justify-content: center; width: 2rem; padding: 0; }
+  #plugin-roadmap-panel .bv .go .gob:has(+ .arr) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  #plugin-roadmap-panel .bv .gob.arr { border-left-color: color-mix(in srgb, var(--on-accent) 30%, transparent); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  #plugin-roadmap-panel .bv .gob.dots { color: var(--muted); }
+  #plugin-roadmap-panel .bv .menu2 { position: absolute; z-index: 6; top: calc(100% + 4px); right: 0; box-sizing: border-box; width: min(20rem, calc(100cqw - 36px)); padding: 6px; background: var(--menu); border: 1px solid var(--line-strong); border-radius: var(--corner, 10px); box-shadow: var(--shadow-pop); }
+  #plugin-roadmap-panel .bv .mi { display: block; width: 100%; padding: 6px 10px; border: 0; border-radius: var(--corner, 6px); background: transparent; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; }
   #plugin-roadmap-panel .bv .mi b { display: block; font-weight: 600; }
-  #plugin-roadmap-panel .bv .mi span { display: block; margin-top: 1px; color: var(--muted); font-size: 11.5px; line-height: 15px; font-weight: 400; }
-  #plugin-roadmap-panel .bv .mi:hover:not(:disabled) { background: var(--hover); }
-  #plugin-roadmap-panel .bv .mi:disabled { opacity: .5; cursor: default; }
+  #plugin-roadmap-panel .bv .mi span { display: block; margin-top: 1px; color: var(--muted); font-size: 0.8125rem; line-height: 1.125rem; }
+  #plugin-roadmap-panel .bv .mi:hover:not(:disabled) { background: var(--selected); }
+  #plugin-roadmap-panel .bv .mi:disabled { opacity: .45; cursor: default; }
 
-  #plugin-roadmap-panel .bv .pbar { height: 6px; display: flex; gap: 2px; margin-bottom: 8px; }
-  #plugin-roadmap-panel .bv .pbar i { flex: 1 1 0; min-width: 3px; background: var(--hover); }
+  #plugin-roadmap-panel .bv .pbar { height: 6px; display: flex; gap: 3px; margin-bottom: 10px; }
+  #plugin-roadmap-panel .bv .pbar i { flex: 1 1 0; min-width: 3px; border-radius: 3px; background: var(--selected); }
   #plugin-roadmap-panel .bv .pbar i.done { background: var(--muted); }
   #plugin-roadmap-panel .bv .pbar i.wait { background: var(--rm-warn); }
   #plugin-roadmap-panel .bv .pbar i.work { background: var(--rm-info); }
   #plugin-roadmap-panel .bv .pbar i.ready { background: var(--rm-ok); }
   #plugin-roadmap-panel .bv .phase .why { padding: 0 0 6px; }
   #plugin-roadmap-panel .bv .phase .wnote { padding: 0 0 6px; }
-  #plugin-roadmap-panel .bv .phase .wave { margin: 2px 0 6px; border-radius: 0; }
+  #plugin-roadmap-panel .bv .phase .wave { margin: 2px 0 8px; }
 
-  #plugin-roadmap-panel .bv .gh { height: 28px; margin-top: 8px; display: flex; align-items: center; gap: 7px; padding: 0 12px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
-  #plugin-roadmap-panel .bv .gh i { width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; }
-  #plugin-roadmap-panel .bv .gh.wait { color: var(--rm-warn); } #plugin-roadmap-panel .bv .gh.wait i { background: var(--rm-warn); }
-  #plugin-roadmap-panel .bv .gh.work { color: var(--rm-info); } #plugin-roadmap-panel .bv .gh.work i { background: var(--rm-info); }
-  #plugin-roadmap-panel .bv .gh.ready { color: var(--rm-ok); } #plugin-roadmap-panel .bv .gh.ready i { border: 2px solid var(--rm-ok); }
-  #plugin-roadmap-panel .bv .gh.blocked i { display: none; }
-  #plugin-roadmap-panel .bv .gh.done { cursor: pointer; }
-  #plugin-roadmap-panel .bv .gh .ids { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+  #plugin-roadmap-panel .bv .cards { padding: 0 0 8px; }
+  #plugin-roadmap-panel .bv .gh { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; padding: 0 16px; white-space: nowrap; }
+  #plugin-roadmap-panel .bv .gh.wait { margin-top: 14px; color: var(--rm-say-warn); }
+  #plugin-roadmap-panel .bv .gh.done { margin: 6px 8px 0; min-height: 2.25rem; padding: 0 8px; border-radius: var(--corner, 8px); cursor: pointer; }
+  #plugin-roadmap-panel .bv .gh.done:hover { background: var(--selected); }
+  #plugin-roadmap-panel .bv .gh .ids { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
 
-  #plugin-roadmap-panel .bv .grow-row { flex-wrap: nowrap; min-height: 34px; box-sizing: border-box; gap: 10px; padding: 0 12px 0 9px; border: 0; border-left: 3px solid transparent; border-bottom: 1px solid var(--line, rgba(141,145,165,.12)); cursor: default; }
-  #plugin-roadmap-panel .bv .grow-row:hover { background: var(--hover); }
-  #plugin-roadmap-panel .bv .grow-row.wait { border-left-color: var(--rm-warn); background: color-mix(in srgb, var(--rm-warn) 7%, transparent); }
-  #plugin-roadmap-panel .bv .grow-row.work { border-left-color: var(--rm-info); }
-  #plugin-roadmap-panel .bv .grow-row.ready { border-left-color: var(--rm-ok); }
+  #plugin-roadmap-panel .bv .card { box-sizing: border-box; min-height: 2.25rem; margin: 0 8px; padding: 2px 8px; border: 0; border-radius: var(--corner, 8px); }
+  #plugin-roadmap-panel .bv .grow-row { flex-wrap: nowrap; gap: 10px; cursor: default; }
+  #plugin-roadmap-panel .bv .grow-row.wait .tn { font-weight: 600; }
   #plugin-roadmap-panel .bv .grow-row.blocked .tn { color: var(--muted); }
-  #plugin-roadmap-panel .bv .grow-row.sel { background: color-mix(in srgb, var(--rm-info) 18%, transparent); box-shadow: none; }
-  #plugin-roadmap-panel .bv .grow-row .num { min-width: 36px; }
+  #plugin-roadmap-panel .bv .grow-row .num { min-width: 1.75rem; }
   #plugin-roadmap-panel .bv .grow-row .tt { flex: 1; display: flex; gap: 10px; }
   #plugin-roadmap-panel .bv .grow-row .tn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  #plugin-roadmap-panel .bv .grow-row .qs { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--rm-warn); }
-  #plugin-roadmap-panel .bv .grow-row .unt { color: var(--rm-warn); font-size: 11.5px; flex-shrink: 0; }
-  #plugin-roadmap-panel .bv .grow-row [data-crb] { flex: 0 1 auto; min-width: 48px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #plugin-roadmap-panel .bv .grow-row .by { width: 92px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
-  #plugin-roadmap-panel .bv .grow-row .why2 { width: 168px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
-  #plugin-roadmap-panel .bv .grow-row.wait .why2, #plugin-roadmap-panel .bv .grow-row .why2.bad { color: var(--rm-warn); }
-  #plugin-roadmap-panel .bv .grow-row.work .why2:not(.bad) { color: var(--rm-info); }
-  #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-bad { color: var(--rm-bad); }
-  #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-warn { color: var(--rm-warn); }
+  #plugin-roadmap-panel .bv .grow-row .qs { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--rm-say-warn); font-size: 0.8125rem; }
+  #plugin-roadmap-panel .bv .grow-row .unt { color: var(--rm-say-warn); font-size: 0.8125rem; flex-shrink: 0; }
+  #plugin-roadmap-panel .bv .grow-row [data-crb] { flex: 0 1 auto; min-width: 48px; max-width: 13.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #plugin-roadmap-panel .bv .grow-row :is(.by, .why2) { flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 0.8125rem; }
+  #plugin-roadmap-panel .bv .grow-row .by { width: 5.75rem; }
+  #plugin-roadmap-panel .bv .grow-row .why2 { width: 10.5rem; }
+  #plugin-roadmap-panel .bv .grow-row.wait .why2, #plugin-roadmap-panel .bv .grow-row .why2.bad { color: var(--rm-say-warn); }
+  #plugin-roadmap-panel .bv .grow-row.work .why2:not(.bad) { color: var(--rm-say-info); }
+  #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-bad { color: var(--text); }
+  #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-warn { color: var(--rm-say-warn); }
   #plugin-roadmap-panel .bv .grow-row .why2.why2.ck-quiet { color: var(--muted); }
-  #plugin-roadmap-panel .bv .grow-row .ckm { flex-shrink: 0; font-size: 11.5px; color: var(--rm-warn); }
-  #plugin-roadmap-panel .bv .grow-row .ckm.ck-bad { color: var(--rm-bad); }
+  #plugin-roadmap-panel .bv .grow-row .ckm { flex-shrink: 0; font-size: 0.8125rem; color: var(--rm-say-warn); }
+  #plugin-roadmap-panel .bv .grow-row .ckm.ck-bad { color: var(--text); }
   /* A mark is longer than the word "question": it gives up its end before the button leaves the panel. */
   #plugin-roadmap-panel .bv .grow-row .why2.ck-bad, #plugin-roadmap-panel .bv .grow-row .why2.ck-warn { flex-shrink: 1; min-width: 0; }
-  #plugin-roadmap-panel .bv .grow-row .act { min-width: 88px; flex-shrink: 0; display: flex; justify-content: flex-end; }
-  #plugin-roadmap-panel .bv .ra { height: 26px; padding: 0 10px; border: 1px solid var(--line, rgba(141,145,165,.25)); background: transparent; cursor: pointer; white-space: nowrap; }
-  #plugin-roadmap-panel .bv .ra:hover:not(:disabled) { background: var(--raised, var(--hover)); }
-  #plugin-roadmap-panel .bv .ra:disabled { opacity: .5; cursor: default; }
-  #plugin-roadmap-panel .bv .ra.wait { border-color: var(--rm-warn); color: var(--rm-warn); font-weight: 600; }
-  #plugin-roadmap-panel .bv .ra.work { border-color: transparent; color: var(--muted); }
-  #plugin-roadmap-panel .bv .ra.ready { color: var(--rm-ok); }
+  #plugin-roadmap-panel .bv .grow-row .why2.says { flex-shrink: 1; width: auto; max-width: 40%; white-space: normal; overflow-wrap: anywhere; color: var(--rm-say-warn); }
+  #plugin-roadmap-panel .bv .grow-row .act { min-width: 7rem; flex-shrink: 0; display: flex; justify-content: flex-end; }
+  #plugin-roadmap-panel .bv .ra { white-space: nowrap; }
   #plugin-roadmap-panel .bv .ra .sg { display: none; }
 
   #plugin-roadmap-panel .bv:not(.wide) .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
-  #plugin-roadmap-panel .bv .chip { height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line, rgba(141,145,165,.25)); background: transparent; white-space: nowrap; cursor: pointer; }
-  #plugin-roadmap-panel .bv .chip:hover { background: var(--hover); }
-  #plugin-roadmap-panel .bv .chip i { width: 8px; height: 8px; border-radius: 50%; }
-  #plugin-roadmap-panel .bv .chip.wait { border-color: var(--rm-warn); color: var(--rm-warn); font-weight: 600; }
-  #plugin-roadmap-panel .bv .chip.work { color: var(--rm-info); }
-  #plugin-roadmap-panel .bv:not(.wide) .phase { border-top: 1px solid var(--line, rgba(141,145,165,.14)); }
-  #plugin-roadmap-panel .bv .ph.fold { min-height: 34px; padding: 0 12px; cursor: pointer; }
-  #plugin-roadmap-panel .bv .ph.fold:hover { background: var(--hover); }
+  #plugin-roadmap-panel .bv .chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; text-align: left; white-space: normal; }
+  #plugin-roadmap-panel .bv:not(.wide) .phase { padding: 4px 0; border-top: 1px solid var(--line-strong); }
+  #plugin-roadmap-panel .bv .ph.fold { min-height: 2.5rem; margin: 0 8px; padding: 0 8px; border-radius: var(--corner, 8px); cursor: pointer; }
+  #plugin-roadmap-panel .bv .ph.fold:hover { background: var(--selected); }
   #plugin-roadmap-panel .bv .ph.fold .n { font-weight: 400; white-space: nowrap; }
-  #plugin-roadmap-panel .bv .phase.on > .ph.fold .n { font-weight: 600; }
-  #plugin-roadmap-panel .bv .ph.sub { flex-direction: column; align-items: stretch; padding: 0 12px 8px; }
-  #plugin-roadmap-panel .bv .ph.sub .gos { display: flex; justify-content: space-between; gap: 8px; }
+  #plugin-roadmap-panel .bv .phase.on > .ph.fold .n { font-size: 1rem; font-weight: 600; }
+  #plugin-roadmap-panel .bv .ph.sub { flex-direction: column; align-items: stretch; padding: 0 16px 10px; }
+  #plugin-roadmap-panel .bv .ph.sub .gos { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
   #plugin-roadmap-panel .bv .ph.sub .gos .go:first-child:not(:last-child) .menu2 { left: 0; right: auto; }
-  #plugin-roadmap-panel .bv .ph.sub .gos .go:only-child { margin-left: auto; }
+  #plugin-roadmap-panel .bv .ph.sub .gos .go:last-child { margin-left: auto; }
   #plugin-roadmap-panel .bv .ph.sub.one { flex-flow: row wrap; align-items: center; }
-  #plugin-roadmap-panel .bv .ph.sub.one .fx { flex: 1 1 140px; }
-  #plugin-roadmap-panel .bv .ph.sub.one .gos { margin-left: auto; }
-  #plugin-roadmap-panel .bv:not(.wide) .pbar, #plugin-roadmap-panel .bv:not(.wide) .phase .why, #plugin-roadmap-panel .bv:not(.wide) .phase .wnote, #plugin-roadmap-panel .bv:not(.wide) .phase .wave { margin-left: 12px; margin-right: 12px; }
-  #plugin-roadmap-panel .bv:not(.wide) .grow-row { gap: 8px; }
-  #plugin-roadmap-panel .bv:not(.wide) .grow-row .num { min-width: 30px; }
+  #plugin-roadmap-panel .bv .ph.sub.one .fx { flex: 1 1 8.75rem; }
+  #plugin-roadmap-panel .bv .ph.sub.one .gos { max-width: 100%; min-width: 0; margin-left: auto; }
+  #plugin-roadmap-panel .bv:not(.wide) .pbar, #plugin-roadmap-panel .bv:not(.wide) .phase .why, #plugin-roadmap-panel .bv:not(.wide) .phase .wnote, #plugin-roadmap-panel .bv:not(.wide) .phase .wave { margin-left: 16px; margin-right: 16px; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .tt { flex-direction: column; gap: 0; }
-  #plugin-roadmap-panel .bv:not(.wide) .grow-row .qs { flex: 0 0 auto; padding-bottom: 5px; font-size: 11.5px; }
-  #plugin-roadmap-panel .bv:not(.wide) .grow-row .tn:not(:last-child) { padding-top: 5px; }
-  #plugin-roadmap-panel .bv:not(.wide) .grow-row .by, #plugin-roadmap-panel .bv:not(.wide) .grow-row .why2 { width: auto; max-width: 128px; }
+  #plugin-roadmap-panel .bv:not(.wide) .grow-row .qs { flex: 0 0 auto; }
+  #plugin-roadmap-panel .bv:not(.wide) .grow-row .by, #plugin-roadmap-panel .bv:not(.wide) .grow-row .why2 { flex-shrink: 1; width: auto; max-width: 8rem; }
+  /* The button says "Answer" already: the word "question" beside it goes, the time stays. */
+  #plugin-roadmap-panel .bv:not(.wide) .grow-row .aw { display: none; }
+  #plugin-roadmap-panel .bv:not(.wide) .grow-row .why2.says { max-width: 55%; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .by:empty, #plugin-roadmap-panel .bv:not(.wide) .grow-row .why2:empty { display: none; }
-  #plugin-roadmap-panel .bv:not(.wide) .grow-row [data-crb] { max-width: 96px; }
+  #plugin-roadmap-panel .bv:not(.wide) .grow-row [data-crb] { max-width: 6rem; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row.blocked .by { display: none; }
-  #plugin-roadmap-panel .bv:not(.wide) .grow-row .act { min-width: 0; }
+  /* At the least width the words of the button are cut with dots, after everything else has given its place. */
+  #plugin-roadmap-panel .bv:not(.wide) .grow-row .act { flex-shrink: .01; min-width: 0; }
+  #plugin-roadmap-panel .bv:not(.wide) .ra { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   #plugin-roadmap-panel .bv:not(.wide) .grow-row .act:empty { display: none; }
-  #plugin-roadmap-panel .bv:not(.wide) .ra.sgn .sg { display: inline; }
+  #plugin-roadmap-panel .bv:not(.wide) .ra.sgn { display: flex; align-items: center; justify-content: center; width: 2rem; padding: 0; }
+  #plugin-roadmap-panel .bv:not(.wide) .ra.sgn .sg { display: block; }
+  #plugin-roadmap-panel .bv .ra .sg[data-k="play"] { color: var(--accent); }
   #plugin-roadmap-panel .bv:not(.wide) .ra.sgn .wd, #plugin-roadmap-panel .bv:not(.wide) .grow-row .ckm .wd, #plugin-roadmap-panel .bv:not(.wide) .grow-row .unt .wd { display: none; }
-  #plugin-roadmap-panel .bv .tail { border-top: 1px solid var(--line, rgba(141,145,165,.14)); padding: 0 2px; }
+  #plugin-roadmap-panel .bv .tail { border-top: 1px solid var(--line-strong); padding: 0 8px 10px; }
+  #plugin-roadmap-panel .bv .tail .mr { min-height: 2rem; }
+  #plugin-roadmap-panel .bv .tail .lim { padding: 0; }
   #plugin-roadmap-panel:has(.bv:not(.wide):not([hidden])) .rh [data-act="newcard"] { display: none; }
   @container rmp (max-width: 399px) { #plugin-roadmap-panel .bv:not(.wide) .grow-row .by { display: none; } }
+  /* The edges of the side panel (window.js): what stands at the right leaves 8 px to the bar of the scroll; the lines are 12 px from both sides. */
+  #plugin-roadmap-panel .bv:not(.wide) > :is(.ncnote, .box, .note) { margin-right: 4px; }
+  #plugin-roadmap-panel .bv:not(.wide) .chips { padding-right: 4px; }
+  #plugin-roadmap-panel .bv:not(.wide) :is(.phase, .tail) { border-top: 0; padding-top: 0; }
+  #plugin-roadmap-panel .bv:not(.wide) .phase::before { content: ""; display: block; margin: 0 4px 4px 12px; border-top: 1px solid var(--line-strong); }
+  #plugin-roadmap-panel .bv:not(.wide) .tail { padding-right: 0; }
+  #plugin-roadmap-panel .bv:not(.wide) .tail::before { content: ""; display: block; margin: 0 4px; border-top: 1px solid var(--line-strong); }
+  #plugin-roadmap-panel .bv:not(.wide) :is(.ph.fold, .card, .gh.done) { margin-right: 0; }
+  #plugin-roadmap-panel .bv:not(.wide) :is(.ph.sub, .gh:not(.done)) { padding-right: 8px; }
+  #plugin-roadmap-panel .bv:not(.wide) :is(.pbar, .phase .why, .phase .wnote, .phase .wave) { margin-right: 8px; }
+  @container rmp (max-width: 239px) { #plugin-roadmap-panel .bv:not(.wide) .grow-row .why2 { display: none; } }
 `;
 
 /** @type {any} */ (window).kermachRoadmapView = roadmapView;

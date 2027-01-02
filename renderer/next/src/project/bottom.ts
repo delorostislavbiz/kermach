@@ -94,12 +94,12 @@ export const bottomArgs = (
   const agents = strip.filter((p) => !p.page);
   const open = agents.find((p) => p.sid === active);
   return {
-    need: needs ? n('page.railNeed', needs, ['{n} needs you', '{n} need you', '{n} need you']) : '',
+    need: needs ? n('page.railNeed', needs, ['{n} waiting for you', '{n} waiting for you', '{n} waiting for you']) : '',
     needHint: needs
       ? n('page.needHint', needs, [
-          '{n} tab needs you. A press shows the list of the tabs.',
-          '{n} tabs need you. A press shows the list of the tabs.',
-          '{n} tabs need you. A press shows the list of the tabs.',
+          '{n} tab is waiting for you. A press shows the list of the tabs.',
+          '{n} tabs are waiting for you. A press shows the list of the tabs.',
+          '{n} tabs are waiting for you. A press shows the list of the tabs.',
         ])
       : '',
     drawn: ready || agents.length > 0,
@@ -132,7 +132,7 @@ export const bottomArgs = (
 
 const own = (line: HTMLElement, id: string) =>
   Array.from(line.children).find((c) => c.id === id) as HTMLElement | undefined;
-/** The sign of "needs you" of the list, in the colour of the words beside it. */
+/** The sign of "waiting for you" of the list, in the colour of the words beside it. */
 const NEED_SIGN = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${STATES.waiting.svg.replaceAll('{c}', 'currentColor')}</svg>`;
 
 /** Draws the two own parts of the line and its `hidden`; a part changes only when its words or look differ. */

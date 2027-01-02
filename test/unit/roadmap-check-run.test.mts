@@ -116,6 +116,7 @@ beforeAll(() => {
 beforeEach(() => {
   dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-check-')));
   dirs.push(dir);
+  fast.trust(dir);
   // A place of its own: the tests do not stand in the queue of this computer.
   turn = `kermach-check-test-${path.basename(dir)}`;
   fs.writeFileSync(path.join(dir, 'dummy.cjs'), DUMMY);
@@ -653,6 +654,7 @@ function board(cards: Record<string, Card>) {
   const branch = 'kermach/credits-c1';
   fast.gitCommitted(project, branch);
   cp.execFileSync('git', ['worktree', 'add', '-q', copy, branch], { cwd: project, stdio: 'ignore', windowsHide: true });
+  for (const d of [project, copy]) fast.trust(d, data);
   fs.mkdirSync(root, { recursive: true });
   fs.writeFileSync(
     path.join(root, 'f1.md'),

@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const projectKey = require('../roadmap/project-key.js');
+const { held, isBusy, replace } = require('./origin.js');
 
 /** The defaults of plan() in main.js are the same. */
 const TOPUP_DAYS = 5;
@@ -32,13 +33,16 @@ function fileOf(dir, dataDir) {
   return path.join(dataDir, 'credits', 'projects', `${projectKey.nameOf(dir)}.json`);
 }
 
-/** What is written for the project; {} if there is nothing, the file is damaged or it is of another project. @param {string} dir @param {string} dataDir @returns {Record<string, any>} */
-function kept(dir, dataDir) {
+/** What is written for the project; {} if there is nothing, the file is damaged or it is of another project. change: a file that cannot be read now is an error, or it would be written over. @param {string} dir @param {string} dataDir @param {boolean} [change] @returns {Record<string, any>} */
+function kept(dir, dataDir, change = false) {
   const file = fileOf(dir, dataDir);
   try {
-    const s = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const s = JSON.parse(held(() => fs.readFileSync(file, 'utf8')));
     return s && s.project === projectKey.keyOf(dir) ? s : {};
-  } catch { return {}; }
+  } catch (e) {
+    if (change && isBusy(e)) throw e;
+    return {};
+  }
 }
 
 /**
@@ -75,11 +79,7 @@ function read(dir, dataDir) {
 /** Change some and keep the rest. @param {string} dir @param {string} dataDir @param {Partial<Settings> & { formerSeen?: boolean }} ch @returns {Settings} */
 function save(dir, dataDir, ch) {
   const file = fileOf(dir, dataDir);
-  const text = `${JSON.stringify({ ...kept(dir, dataDir), ...ch, project: projectKey.keyOf(dir) }, null, 2)}\n`;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, text);
-  fs.renameSync(tmp, file);
+  replace(file, { ...kept(dir, dataDir, true), ...ch, project: projectKey.keyOf(dir) });
   return read(dir, dataDir);
 }
 

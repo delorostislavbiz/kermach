@@ -10,6 +10,7 @@ import { errorText } from '../error-text.ts';
 import { Lang, translator } from '../i18n.ts';
 import { Select } from '../select.ts';
 import { Folder, FolderChange, Settings, SettingsChange, type SettingsPatch } from '../settings.ts';
+import { errorSign } from '../sign.ts';
 import { Switch } from '../switch.ts';
 import { TESTID, type TestId } from '../testids.ts';
 import { SectionProps, isOn, pane } from './section.ts';
@@ -179,7 +180,7 @@ const GeneralView = Html.component({
         h.div
           .class('dire')
           .attrs({ 'data-k': id, hidden: error ? undefined : '' })
-          .children(error),
+          .children(error && errorSign(h), error),
       ];
     };
     // A later plugin with the same language gives its name, as main/i18n.ts takes its dictionary.

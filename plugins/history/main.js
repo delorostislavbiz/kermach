@@ -8,7 +8,7 @@
 // a switch for checks on fake journals: the real ones are gigabytes and hold secrets. A person may set it too.
 // Commands (the window calls plugin.call('history', cmd, args)):
 //   list({ scope: 'project' | 'all', agent: 'all' | 'claude' | 'codex' | 'agy' | 'grok', offset }) and search({ q, ... }) return { items, total, offset, more, agents }, 200 per page;
-//   agents is the number of conversations per agent in scope, without selection by agent (t1149); for waiting it is the same for the "Waiting for me" view.
+//   agents is the number of conversations per agent in scope, without selection by agent (t1149); for waiting it is the same for the "Waiting for you" view.
 //   details({ agent, id }) → { first, turns, subagents, command, cwd }; status(), refresh() → { phase, done, total, error? };
 //   trash({ agent, id }) moves the journal file and the <id>\ folder (subagents, tool-results) to the Trash, after a question in the window. A running conversation is refused.
 //   The path is checked with realpath inside the roots, as in Orca (ref\orca-out\main\index.js, aiVault:deleteSession).
@@ -17,7 +17,7 @@
 // The conversation state (t1115) is the record fields state and stateWhy, without AI, from the journal end (scan.js, turn) and the "running" mark (live.js), stateOf below.
 //   A conversation of a Roadmap card agent (t1142, the card field from scan.js) uses the card status and the launch source tab: cardStateOf below.
 //   The "abandoned" threshold is staleDays in the plugin's settings bag, 3 days by default; staleDays({ days? }) reads or sets it.
-// The "Waiting for me" view (t1116): waiting({ agent, offset, q? }) returns the conversations of all projects in the wait state, without marked ones (t1130: next and stale are excluded);
+// The "Waiting for you" view (t1116): waiting({ agent, offset, q? }) returns the conversations of all projects in the wait state, without marked ones (t1130: next and stale are excluded);
 //   a record has last, the first line of the agent's last answer. mark({ agent, id, done | until: 'YYYY-MM-DD' | clear }) means "done", "postpone until",
 //   or clear. The marks are in <ctx.dataDir>\marks.json, and the agents' journals are not touched. A mark remembers the conversation's updatedAt: if the journal is appended, the mark no longer applies.
 // "Hand over to another agent" (t1475, handoff.js): handoffOf({ sid, kind?, runs?, claudeSessionId?, codexSessionId? }) returns { agent, id, guessed }, the tab's conversation;
@@ -73,7 +73,7 @@ function stateOf(it, l, days, now) {
 /**
  * A conversation of a Roadmap card agent (t1142): its question is addressed to the orchestrator, not to the user. It stays "waiting for you" only if
  * the card is now "awaiting an answer" and nobody could receive the notice (t1126), meaning the last launch has no live source tab.
- * If the card is "done" or "canceled", or a newer conversation of the same card exists, the result is 'gone' (not in "Waiting for me"); if the card is not closed, it is "can continue".
+ * If the card is "done" or "canceled", or a newer conversation of the same card exists, the result is 'gone' (not in "Waiting for you"); if the card is not closed, it is "can continue".
  * It changes only 'wait': running, abandoned and the rest are as in stateOf.
  * @param {{ state: string | null, why: string | null }} st from stateOf @param {string} status the card status from its file
  * @param {boolean} newer a newer conversation of the same card exists @param {boolean} source the launch source tab is alive
@@ -89,7 +89,7 @@ function cardStateOf(st, status, newer, source) {
 const cardFiles = new Map();
 /**
  * The status of card tN of project root, or null if there is no file. Asynchronous (t1670, d600): a synchronous stat for every "waiting" record with a card
- * held the main process ~0.04 ms per record, and dress runs over the whole "Waiting for me" list too. @param {string} root @param {string} card @returns {Promise<string | null>}
+ * held the main process ~0.04 ms per record, and dress runs over the whole "Waiting for you" list too. @param {string} root @param {string} card @returns {Promise<string | null>}
  */
 async function cardStatus(root, card) {
   const file = path.join(root, '.kermach', 'roadmap', `${card}.md`);
@@ -128,7 +128,7 @@ function rootsOf() {
 
 /**
  * The conversation tab was muted by the Roadmap (t2125): the card's question is now only with the main session, so the badge and the "Projects" window do not count it.
- * The "Waiting for me" list shows it as it is. @param {any} it the record after dress
+ * The "Waiting for you" list shows it as it is. @param {any} it the record after dress
  */
 function hushedLive(it) {
   const l = it && it.live;
@@ -136,12 +136,12 @@ function hushedLive(it) {
   try { return require('../../dist/main/sound').isHushed(String(l.sid)); } catch { return false; }
 }
 
-/** The state order in "Waiting for me" (t1116): first those awaiting an answer, then those that can continue, with abandoned ones last. */
+/** The state order in "Waiting for you" (t1116): first those awaiting an answer, then those that can continue, with abandoned ones last. */
 const WAIT_ORDER = { wait: 0, next: 1, stale: 2 };
-/** A "Waiting for me" page. */
+/** A "Waiting for you" page. */
 const WAIT_PAGE = 200;
 
-/** The "Waiting for me" marks, shared by windows of all projects: a file maps to { 'agent:number': { seen, until? } }. @type {{ file: string, m: Record<string, any> } | null} */
+/** The "Waiting for you" marks, shared by windows of all projects: a file maps to { 'agent:number': { seen, until? } }. @type {{ file: string, m: Record<string, any> } | null} */
 let marks = null;
 /** @param {any} ctx */
 function marksOf(ctx) {
@@ -399,7 +399,7 @@ module.exports = (ctx) => {
     if (Date.now() - srcTabs.at >= LIVE_MS) srcTabs = { at: Date.now(), m: new Map() };
     let p = srcTabs.m.get(projectId);
     if (!p) {
-      // All projects, not only its own: ctx.terminals() gives only this project window's tabs, while "Waiting for me" covers all.
+      // All projects, not only its own: ctx.terminals() gives only this project window's tabs, while "Waiting for you" covers all.
       p = require('../../dist/main/terminals').projectTabs(projectId).then((/** @type {any} */ r) => new Set((r && Array.isArray(r.tabs) ? r.tabs : []).map((/** @type {any} */ t) => String(t.sid))))
         .catch(() => new Set());
       srcTabs.m.set(projectId, p);
@@ -493,7 +493,7 @@ module.exports = (ctx) => {
   /** The "running" marks are stale (fresh, t825): recompute. */
   const stale = () => { liveAt = 0; };
 
-  /** The conversations of the "Waiting for me" view in its order, without marked ones (t1116); a thread error is { error }. @param {any} a */
+  /** The conversations of the "Waiting for you" view in its order, without marked ones (t1116); a thread error is { error }. @param {any} a */
   async function waitAll(a) {
     // One pass over all projects until "changed": the "This project" list (pin, t1130) and the badge (waitCount) ask for it one after another (t1131).
     // The "running" marks and the state are recomputed on every call (dress), and the list itself only after "changed": otherwise every window redraw is a needless request.
@@ -718,7 +718,7 @@ module.exports = (ctx) => {
       await Promise.all(items.map(async (it) => { it.last = await lastOf(it); }));
       return { items, total: out.length, offset: o, more: out.length > o + WAIT_PAGE, agents };
     },
-    // The badge on the "History" row (t1117): how many of this project's conversations "Waiting for me" shows as "waiting for you"; postponed and done ones do not count.
+    // The badge on the "History" row (t1117): how many of this project's conversations "Waiting for you" shows as "waiting for you"; postponed and done ones do not count.
     async waitCount(a) {
       if (a.fresh) stale();
       const out = await waitAll({});

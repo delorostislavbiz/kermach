@@ -1,12 +1,18 @@
 /* The squeeze of the tab strip of the right panel (docs/renderer-inventory.md P9): the page puts the classes by the step of `fit`
-   (project/right.ts). The rules are the more specific than those of the look, which pad the tabs by 8 px. */
+   (project/right.ts). The rules are the more specific than those of the look, which pad the tabs by 10 px. */
 html #rtabs.rt-pad > [data-op] {
-  padding: 0 var(--rt-pad, 8px);
+  padding-inline: var(--rt-pad, 10px);
 }
 html #rtabs.rt-ell > [data-op] {
   min-width: 0;
   overflow: hidden;
+}
+/* The caption is cut first, down to a letter; the number of the waiting beside it only when that does not fit either. */
+html #rtabs.rt-ell > [data-op] > .cap {
+  min-width: 1ch;
+  overflow: hidden;
   text-overflow: ellipsis;
-  display: block;
-  line-height: 26px;
+}
+html #rtabs > [data-op] > .wn {
+  flex: none;
 }

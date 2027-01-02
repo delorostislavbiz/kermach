@@ -103,6 +103,8 @@ async function grader() {
   const fake = path.join(__dirname, 'fake-grader.js');
   process.env.KERMACH_GRADER = fake;
   delete process.env.TERMINALUS_GRADER;
+  // The grader is started only in a folder the person has answered for.
+  require(path.join(ROOT, 'test', 'trusted.cjs')).trustFolders(DATA, ROOT);
   const g = require(path.join(SRC, 'plugins', 'roadmap', 'grader.js'));
   process.env.T2099_MODE = 'ok';
   const r = await g.grade(ROOT, 'задание пробы t2099');

@@ -129,7 +129,7 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
         yield* page.wait(300);
         expect(page.shown()).toEqual(['a', 'd']);
         expect(page.bgHead()).toBe('In background, 1');
-        // The one that waits stands in "Needs you" and says where it is.
+        // The one that waits stands in "Waiting for you" and says where it is.
         expect(page.bgRows()).toEqual(['FixClaudeWaits for your answer, in background', 'Build']);
         yield* page.bring('b');
         expect(page.args('term:unhide')).toEqual([['b']]);
@@ -144,7 +144,7 @@ describe('renderer/next: the tabs in the background (S7, request 12)', () => {
         yield* page.wait(300);
         expect(page.shown()).toEqual(['a', 'b', 'd']);
         expect(page.bgHead()).toBe('');
-        // The one in "Needs you" is brought back the same way.
+        // The one in "Waiting for you" is brought back the same way.
         yield* page.bring('c');
         expect(page.args('term:unhide')).toEqual([['b'], ['c']]);
       }),
