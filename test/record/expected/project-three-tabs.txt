@@ -131,7 +131,7 @@
   file <data>/projects.json .importedFromOrca.count
   file <data>/projects.json .importedFromOrca.note
   file <data>/projects.json .last
-  file <data>/projects.json .projects
+  file <data>/projects.json .projects (1)
   file <data>/projects.json .projects[].color
   file <data>/projects.json .projects[].group
   file <data>/projects.json .projects[].icon
@@ -159,7 +159,7 @@
   file <data>/sessions.json .sessions[].titleManual
   file <data>/sessions.json .v
   file <data>/tabs/<id>.json
-  file <data>/tabs/<id>.json .tabs
+  file <data>/tabs/<id>.json .tabs (2)
   file <data>/tabs/<id>.json .tabs[].color
   file <data>/tabs/<id>.json .tabs[].createdAt
   file <data>/tabs/<id>.json .tabs[].icon
@@ -264,7 +264,7 @@
   file <data>/projects.json .importedFromOrca.count
   file <data>/projects.json .importedFromOrca.note
   file <data>/projects.json .last
-  file <data>/projects.json .projects
+  file <data>/projects.json .projects (1)
   file <data>/projects.json .projects[].color
   file <data>/projects.json .projects[].group
   file <data>/projects.json .projects[].icon
@@ -292,7 +292,7 @@
   file <data>/sessions.json .sessions[].titleManual
   file <data>/sessions.json .v
   file <data>/tabs/<id>.json
-  file <data>/tabs/<id>.json .tabs
+  file <data>/tabs/<id>.json .tabs (2)
   file <data>/tabs/<id>.json .tabs[].color
   file <data>/tabs/<id>.json .tabs[].createdAt
   file <data>/tabs/<id>.json .tabs[].icon
