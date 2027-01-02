@@ -638,7 +638,7 @@ describe('renderer/next: the keys of the project window, on the page', () => {
         expect(p.focused()).toBe('a');
         yield* p.onRow('a', 'ArrowRight');
         expect([p.focused(), p.heads()]).toEqual(['a', []]);
-        // "Needs you" does not fold, and in an open group Right does nothing.
+        // "Waiting for you" does not fold, and in an open group Right does nothing.
         const calls = p.args('prefs:set').length;
         yield* p.onRow('c', 'ArrowLeft');
         yield* p.onRow('b', 'ArrowRight');

@@ -13,19 +13,21 @@
   // The "Tasks" service drawings are the shared set Icons.SVC (renderer\icons.js, t1672).
   /** @type {Record<string, string>} */
   const SVC = /** @type {any} */ (window).Icons.SVC;
-  const ico = (/** @type {string} */ n, s = 16, c = 'currentColor') => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="svc">${SVC[n] || ''}</svg>`;
+  const ico = (/** @type {string} */ n, s = 16, c = 'currentColor') => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="svc">${SVC[n] || Icons.ICONS[n] || ''}</svg>`;
   /** The task palette (mockup t1156): a name maps to #hex; #RRGGBB goes as it is. */
   const PAL = /** @type {Record<string, string>} */ ({ red: '#E5484D', orange: '#EC7A30', amber: '#D99A1E', lime: '#86A92B', green: '#2FA86A', teal: '#14A39A',
     cyan: '#2B9FD9', blue: '#4C7DF0', indigo: '#7A6FF0', violet: '#A35BE0', pink: '#DB4B9C', gray: '#8B93A3' });
   const hex = (/** @type {string} */ c) => PAL[String(c || '').toLowerCase()] || (/^#[0-9a-f]{6}$/i.test(String(c || '')) ? String(c) : '');
   /** A task or project icon from the shared set; the color is only #hex. */
   const art = (/** @type {string} */ name, /** @type {string} */ color, s = 14) => Icons.svg(name || 'folder', hex(color) || PAL.gray, s);
-  /** The project icon: its picture if there is one (Icons.projectArt checks it with isImage), otherwise an icon in the project color (t1678, d681). @param {any} p */
-  const pArt = (p, s = 16) => (p.image ? Icons.projectArt({ icon: p.icon || 'folder', image: p.image }, hex(p.color) || PAL.gray, s) : art(p.icon, p.color, s));
+  /** The tile of a project in its color (.ptile in ui-kermach.css; its size is given by the place). @param {any} p */
+  const pTile = (p) => `<span class="ptile" style="--p:${hex(p.color) || PAL.gray}">${art(p.icon, p.color)}</span>`;
+  /** The project icon: its picture if there is one (t1678, d681), otherwise the tile. @param {any} p */
+  const pArt = (p, s = 20) => (Icons.isImage(p.image) ? Icons.projectArt({ icon: p.icon || 'folder', image: p.image }, hex(p.color) || PAL.gray, s) : pTile(p));
   const list = (/** @type {string} */ v) => String(v || '').replace(/^\[|\]$/g, '').split(',').map((x) => x.trim()).filter(Boolean);
   /** The new design (t2161): the Kermach and Termius Dark themes, all there are. */
   const nu = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '');
-  const DD = ' <span class="dd">▾</span>';
+  const DD = '<i class="k-sign dd" data-k="down"></i>';
 
   /** @type {any} */
   let data = { projects: [], pick: '', task: '', view: '', today: '', inbox: '', missed: [] };
@@ -157,7 +159,7 @@
       const so = sortOf().sort;
       if (so && so !== 'manual' && so !== 'project') ns.sort(sorter(so, (x) => x.r));
       const name = s ? (p.sections.find((/** @type {any} */ x) => x.id === s) || { name: s }).name : '';
-      return (name ? `<h3>${esc(name)}<em>${ns.length}</em></h3>` : '') + ns.map((n) => node(n, 0, p)).join('');
+      return (name ? `<h3 class="k-head">${esc(name)}<em>${ns.length}</em></h3>` : '') + ns.map((n) => node(n, 0, p)).join('');
     }).join('');
   }
 
@@ -181,7 +183,7 @@
     const by = new Map();
     for (const x of all) { const [k, title] = group(x.n.r, x.p); if (!by.has(k)) by.set(k, { title, items: [] }); /** @type {any} */ (by.get(k)).items.push(x); }
     const gs = explicit ? [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map((e) => e[1]) : [...by.values()];
-    return gs.map((g) => `<h3>${g.title}<em>${g.items.length}</em></h3>` + g.items.map(({ p, n }) => node(n, 0, p, true)).join('')).join('');
+    return gs.map((g) => `<h3 class="k-head">${g.title}<em>${g.items.length}</em></h3>` + g.items.map(({ p, n }) => node(n, 0, p, true)).join('')).join('');
   }
   /** A day heading: Russian "Tomorrow · Wed, 21 Oct." or "Fri, 23 Oct.". @param {string} day YYYY-MM-DD */
   function dayTitle(day) {
@@ -199,7 +201,7 @@
   }
   /** "Today": overdue ones on top with a "Move to today" button, then today's (Todoist, section 3). */
   const todayHtml = () => flatHtml(isToday, (r) => (dayOf(r) < data.today
-    ? ['late', `${esc(t('overdue', 'Просрочено'))}<span class="fbtn" data-act="resched">${esc(t('resched', 'Перенести на сегодня'))}</span>`]
+    ? ['late', `${esc(t('overdue', 'Просрочено'))}<span class="fbtn btn" data-act="resched">${esc(t('resched', 'Перенести на сегодня'))}</span>`]
     : ['today', dayTitle(data.today)]));
   const upcomingOk = (/** @type {any} */ r) => open(r) && !!dayOf(r) && dayOf(r) > data.today;
   /** "All tasks" (t1294): the open tasks of all projects in one list. */
@@ -213,21 +215,21 @@
     const q = query.trim();
     if (q) {
       const b = byQuery(q);
-      h += `<h3>${esc(t('result', 'Результат'))}${b.error ? '' : `<em>${cntP(b.ok)}</em>`}</h3>`;
+      h += `<h3 class="k-head">${esc(t('result', 'Результат'))}${b.error ? '' : `<em>${cntP(b.ok)}</em>`}</h3>`;
       h += b.error ? `<div class="tempty err">${esc(t('filterBad', 'Не понял запрос: {e}', { e: b.error }))}</div>`
-        : `<div class="fsave"><input data-f="fname" spellcheck="false" maxlength="60" placeholder="${esc(t('filterName', 'Имя фильтра'))}"><span class="fbtn" data-act="fsave">${esc(t('filterSave', 'Сохранить фильтр'))}</span></div>` + flatHtml(b.ok);
+        : `<div class="fsave"><input class="k-box" data-f="fname" spellcheck="false" maxlength="60" placeholder="${esc(t('filterName', 'Имя фильтра'))}"><span class="fbtn btn pri" data-act="fsave">${esc(t('filterSave', 'Сохранить фильтр'))}</span></div>` + flatHtml(b.ok);
     }
     const fs = /** @type {any[]} */ (data.filters || []);
-    h += `<h3>${esc(t('filtersH', 'Фильтры'))}${fs.length ? `<em>${fs.length}</em>` : ''}</h3>`;
+    h += `<h3 class="k-head">${esc(t('filtersH', 'Фильтры'))}${fs.length ? `<em>${fs.length}</em>` : ''}</h3>`;
     h += fs.length ? fs.map((f) => {
       const b = byQuery(f.query);
       return `<div class="frow" data-view="filter:${esc(f.name)}">${ico('filter', 16)}<span class="fn">${esc(f.name)}</span><span class="fq">${esc(f.query)}</span>`
-        + `<span class="n">${b.error ? '!' : cntP(b.ok)}</span><span class="fdel" data-act="fdel" data-v="${esc(f.name)}" title="${esc(t('filterDel', 'Удалить фильтр'))}">${ico('x', 14)}</span></div>`;
+        + `<span class="n">${b.error ? '<i class="k-sign" data-k="stopped"></i>' : cntP(b.ok)}</span><span class="fdel" data-act="fdel" data-v="${esc(f.name)}" title="${esc(t('filterDel', 'Удалить фильтр'))}">${ico('x', 14)}</span></div>`;
     }).join('') : `<div class="tempty">${esc(t('noFilters', 'Сохранённых фильтров нет. Напишите запрос в строке выше и сохраните его.'))}</div>`;
     /** @type {Map<string, number>} */
     const labels = new Map();
     for (const p of data.projects) for (const r of p.rows) if (open(r)) for (const l of list(r.head.labels)) labels.set(l, (labels.get(l) || 0) + 1);
-    h += `<h3>${esc(t('labels', 'Метки'))}${labels.size ? `<em>${labels.size}</em>` : ''}</h3>`;
+    h += `<h3 class="k-head">${esc(t('labels', 'Метки'))}${labels.size ? `<em>${labels.size}</em>` : ''}</h3>`;
     h += labels.size ? [...labels].sort((a, b) => a[0].localeCompare(b[0])).map(([l, n]) => `<div class="frow" data-view="label:${esc(l)}">${ico('at', 16)}<span class="fn">${esc(l)}</span><span class="n">${n}</span></div>`).join('')
       : `<div class="tempty">${esc(t('noLabels', 'Меток нет: допишите к делу @метка'))}</div>`;
     return h;
@@ -253,14 +255,14 @@
     if (!ms.length) return '';
     const rows = ms.map((m) => { const p = projectOf(m.p); const r = p && p.rows.find((/** @type {any} */ x) => x.id === m.id); return p && r ? node({ r, kids: [] }, 0, p, true) : ''; }).join('');
     return `<div class="missed"><div class="mh">${art('bell', 'red', 15)}<span>${esc(t('missed', 'Пропущено напоминаний: {n}', { n: ms.length }))}</span>`
-      + `<span class="mx" data-act="mclear">${esc(t('missedOk', 'Понятно'))}</span></div>${rows}</div>`;
+      + `<span class="mx btn" data-act="mclear">${esc(t('missedOk', 'Понятно'))}</span></div>${rows}</div>`;
   }
 
   /** The "to favorites" icon on a view item. @param {string} key */
   const starHtml = (key) => `<span class="star${P().fav.includes(key) ? ' on' : ''}" data-act="star" data-v="${esc(key)}" title="${esc(t('favHint', 'В избранное'))}">${ico('star', 14)}</span>`;
   /** The name and icon of a favorites item by view key; if there is none (the project was removed, the filter deleted), null. @param {string} key */
   function favItem(key) {
-    if (key.startsWith('project:')) { const p = projectOf(key.slice(8)); return p ? { icon: pArt(p, 16), label: p.inbox ? `${p.name} (${t('inbox', 'Входящие')})` : p.name, n: p.ok ? p.rows.filter((/** @type {any} */ r) => open(r)).length : 0, off: !p.ok } : null; }
+    if (key.startsWith('project:')) { const p = projectOf(key.slice(8)); return p ? { icon: pArt(p), label: p.inbox ? `${p.name} (${t('inbox', 'Входящие')})` : p.name, n: p.ok ? p.rows.filter((/** @type {any} */ r) => open(r)).length : 0, off: !p.ok } : null; }
     if (key.startsWith('label:')) { const l = key.slice(6); return { icon: ico('at'), label: l, n: cntP((r) => open(r) && list(r.head.labels).includes(l)), off: false }; }
     if (key.startsWith('filter:')) { const f = (data.filters || []).find((/** @type {any} */ x) => x.name === key.slice(7)); if (!f) return null; const b = byQuery(f.query); return { icon: ico('filter'), label: f.name, n: b.error ? 0 : cntP(b.ok), off: false }; }
     return null;
@@ -284,7 +286,7 @@
     // t1184: favorites go above projects; a deleted project or filter is shown dimmed, not hidden.
     const favs = P().fav;
     if (favs.length) {
-      h += `<h4>${esc(t('favorites', 'Избранное'))}</h4>`;
+      h += `<h4 class="k-head">${esc(t('favorites', 'Избранное'))}</h4>`;
       for (const k of favs) {
         const it = favItem(k);
         if (!it) { h += `<div class="nav off" title="${esc(k)}">${ico('star')}<span class="l">${esc(k.replace(/^[a-z]+:/, ''))}</span><small>${esc(t('favGone', 'нет такого'))}</small>${starHtml(k)}</div>`; continue; }
@@ -293,24 +295,24 @@
       }
     }
     if (shown('projects')) {
-      h += `<h4>${esc(t('projects', 'Проекты Kermach'))}</h4>`;
+      h += `<h4 class="k-head">${esc(t('projects', 'Проекты Kermach'))}</h4>`;
       for (const p of data.projects) {
         const label = p.inbox ? `${p.name} (${t('inbox', 'Входящие')})` : p.name;
-        if (!p.ok) { h += `<div class="nav off" title="${esc(p.path)}">${pArt(p, 16)}<span class="l">${esc(p.name)}</span><small>${esc(t('folderGone', 'папка недоступна'))}</small></div>`; continue; }
-        h += nav(`project:${p.path}`, pArt(p, 16), label, p.rows.filter((/** @type {any} */ r) => open(r)).length, view.name === 'project' && view.path.toLowerCase() === p.path.toLowerCase(), `project:${p.path}`);
+        if (!p.ok) { h += `<div class="nav off" title="${esc(p.path)}">${pArt(p)}<span class="l">${esc(p.name)}</span><small>${esc(t('folderGone', 'папка недоступна'))}</small></div>`; continue; }
+        h += nav(`project:${p.path}`, pArt(p), label, p.rows.filter((/** @type {any} */ r) => open(r)).length, view.name === 'project' && view.path.toLowerCase() === p.path.toLowerCase(), `project:${p.path}`);
       }
     }
     /** @type {Map<string, number>} */
     const labels = new Map();
     for (const p of data.projects) for (const r of p.rows) if (open(r)) for (const l of list(r.head.labels)) labels.set(l, (labels.get(l) || 0) + 1);
     if (labels.size && shown('labels')) {
-      h += `<h4>${esc(t('labels', 'Метки'))}</h4>`;
+      h += `<h4 class="k-head">${esc(t('labels', 'Метки'))}</h4>`;
       for (const [l, n] of [...labels].sort((a, b) => a[0].localeCompare(b[0]))) h += nav(`label:${l}`, ico('at'), l, n, view.name === 'label' && view.label === l, `label:${l}`);
     }
     // Saved filters (t1161) go as a group, like labels; the number is the matching open tasks.
     const fs = /** @type {any[]} */ (data.filters || []);
     if (fs.length && shown('filtersList')) {
-      h += `<h4>${esc(t('filtersH', 'Фильтры'))}</h4>`;
+      h += `<h4 class="k-head">${esc(t('filtersH', 'Фильтры'))}</h4>`;
       for (const f of fs) { const b = byQuery(f.query); h += nav(`filter:${f.name}`, ico('filter'), f.name, b.error ? 0 : cntP(b.ok), view.name === 'filter' && view.label === f.name, `filter:${f.name}`); }
     }
     h += `<div class="nav cfg" data-act="cfg">${ico('gear')}<span class="l">${esc(nu() ? t('sideCfgCol', 'Настроить колонку') : t('sideCfg', 'Настроить панель'))}</span></div>`;
@@ -323,7 +325,7 @@
     const p = projectOf(view.path);
     let head = '', sub = '', body = '';
     if (view.name === 'project' && p) {
-      head = `${pArt(p, 20)}<span>${esc(p.inbox ? `${p.name} (${t('inbox', 'Входящие')})` : p.name)}</span>`;
+      head = `${pArt(p, 28)}<span>${esc(p.inbox ? `${p.name} (${t('inbox', 'Входящие')})` : p.name)}</span>`;
       const n = p.rows.filter((/** @type {any} */ r) => open(r)).length;
       sub = `${t('openCount', 'Открытых дел: {n}', { n })}${p.folded.length ? ` · ${t('foldedCount', 'свёрнуто веток: {n}', { n: p.folded.length })}` : ''}`;
       body = projectHtml(p) + toolsHtml();
@@ -359,17 +361,17 @@
       const favable = /^(project|label|filter):/.test(key);
       // t2161: in the new look: "Order ▾", "Groups: ... ▾" (flat views only) and "..." (favorites, CSV); the star stays in the markup, and its place is "...".
       const lab = nu() ? t('orderBtn', 'Порядок') : so.sort ? /** @type {any} */ (SORT_NAMES())[so.sort] : t('sortBtn', 'Сортировка');
-      head += `<span class="hbtns"><span class="hbtn${so.own ? ' on' : ''}" data-act="sortmenu" title="${esc(t('sortHint', 'Сортировка и группировка'))}">${ico('sort', 14)}${esc(lab)}${DD}</span>`;
+      head += `<span class="hbtns"><span class="hbtn btn${so.own ? ' on' : ''}" data-act="sortmenu" title="${esc(t('sortHint', 'Сортировка и группировка'))}">${ico('sort', 14)}${esc(lab)}${DD}</span>`;
       if (nu() && view.name !== 'project' && view.name !== 'filters') {
         const g = so.group || 'default';
         const gv = g === 'default' ? t('gDefault', 'Как в виде') : /** @type {any} */ (GROUP_NAMES())[g] || g;
-        head += `<span class="hbtn" data-act="groupmenu" title="${esc(t('groupBtn', 'Группировка'))}"><span class="gl">${esc(t('groupsBtn', 'Группы'))}:&nbsp;</span><span class="gv">${esc(gv)}</span>${DD}</span>`;
+        head += `<span class="hbtn btn" data-act="groupmenu" title="${esc(t('groupBtn', 'Группировка'))}"><span class="gl">${esc(t('groupsBtn', 'Группы'))}:&nbsp;</span><span class="gv">${esc(gv)}</span>${DD}</span>`;
       }
-      head += (favable ? `<span class="hbtn${P().fav.includes(key) ? ' on' : ''}" data-act="star" data-v="${esc(key)}" title="${esc(t('favHint', 'В избранное'))}">${ico('star', 14)}</span>` : '')
-        + (nu() && (favable || view.name === 'project') ? `<span class="hbtn" data-act="moremenu" title="${esc(t('moreView', 'Ещё'))}">${ico('more', 16)}</span>` : '') + '</span>';
+      head += (favable ? `<span class="hbtn btn${P().fav.includes(key) ? ' on' : ''}" data-act="star" data-v="${esc(key)}" title="${esc(t('favHint', 'В избранное'))}">${ico('star', 14)}</span>` : '')
+        + (nu() && (favable || view.name === 'project') ? `<span class="hbtn k-ib" data-act="moremenu" title="${esc(t('moreView', 'Ещё'))}">${ico('more', 16)}</span>` : '') + '</span>';
     }
-    // t2172: a narrow window (N2): ◧ to the left of the view name opens the left column over the list; above 640 the button is hidden by a style rule.
-    if (nu() && head) head = `<i class="sidetg" data-act="sidetoggle" title="${esc(t('sideOpen', 'Показать колонку'))}">◧</i>${head}`;
+    // t2172: a narrow window (N2): a button to the left of the view name opens the left column over the list; above 640 the button is hidden by a style rule.
+    if (nu() && head) head = `<i class="sidetg k-ib" data-act="sidetoggle" title="${esc(t('sideOpen', 'Показать колонку'))}">${ico('sidebar')}</i>${head}`;
     $('head').innerHTML = head;
     $('headSub').textContent = sub;
     // The filter name the person is typing now survives a redraw from polling.
@@ -386,7 +388,7 @@
     selPrune();
     drawBulk();
     document.title = `Kermach — ${t('name', 'Дела')}`;
-    $('sub').textContent = `· ${t('name', 'Дела')}`;
+    $('sub').textContent = t('name', 'Дела');
   }
 
   // ---- t1164: completed tasks (the done\YYYY-MM.md journal of all projects), CSV import and export, templates. ----
@@ -419,23 +421,23 @@
     doneLog = { month: m, months: [...ms].sort().reverse(), items };
   }
   function doneHtml() {
-    const months = doneLog.months.length > 1 ? `<div class="months">${doneLog.months.map((m) => `<span class="fbtn${m === doneLog.month ? ' on' : ''}" data-act="month" data-v="${esc(m)}">${esc(m)}</span>`).join('')}</div>` : '';
+    const months = doneLog.months.length > 1 ? `<div class="months k-tabs">${doneLog.months.map((m) => `<span class="fbtn${m === doneLog.month ? ' on' : ''}" data-act="month" data-v="${esc(m)}">${esc(m)}</span>`).join('')}</div>` : '';
     if (!doneLog.items.length) return `${months}<div class="tempty">${esc(t('doneEmpty', 'За этот месяц сделанных дел нет'))}</div>`;
     let day = '', h = months;
     for (const { p, e } of doneLog.items) {
       const d = e.at.slice(0, 10);
-      if (d !== day) { day = d; h += `<h3>${esc(dayTitle(d))}</h3>`; }
+      if (d !== day) { day = d; h += `<h3 class="k-head">${esc(dayTitle(d))}</h3>`; }
       const r = p.rows.find((/** @type {any} */ x) => x.id === e.id);
       // "Return" works while the task file is alive and closed; there is nothing to return for a repeat or a task moved to the journal.
-      const back = r && !open(r) && !e.more ? `<span class="fbtn" data-act="dback" data-p="${esc(p.path)}" data-v="${esc(e.id)}">${esc(t('reopen', 'Вернуть'))}</span>` : '';
+      const back = r && !open(r) && !e.more ? `<span class="fbtn btn" data-act="dback" data-p="${esc(p.path)}" data-v="${esc(e.id)}">${esc(t('reopen', 'Вернуть'))}</span>` : '';
       h += `<div class="drow">${ico('check', 16)}<span class="t" title="${esc(e.id)}">${esc(e.title || e.id)}</span>${e.more ? `<span class="tm">${ico('repeat', 12)}</span>` : ''}`
         + `<span class="tlab">${esc(p.name)}</span><span class="tm">${esc(e.at.slice(11))}</span>${back}</div>`;
     }
     return h;
   }
   /** Buttons under the project list: CSV export and import (the Todoist format). */
-  const toolsHtml = () => `<div class="tools"><span class="fbtn" data-act="export">${ico('arrowR', 13)}${esc(t('exportCsv', 'Экспорт в CSV'))}</span>`
-    + `<span class="fbtn" data-act="import">${ico('plus', 13)}${esc(t('importCsv', 'Импорт из CSV'))}</span></div>`;
+  const toolsHtml = () => `<div class="tools"><span class="fbtn btn" data-act="export">${ico('arrowR', 13)}${esc(t('exportCsv', 'Экспорт в CSV'))}</span>`
+    + `<span class="fbtn btn" data-act="import">${ico('plus', 13)}${esc(t('importCsv', 'Импорт из CSV'))}</span></div>`;
   /** CSV to a file through the browser's "Save". @param {string} csv @param {string} name */
   function download(csv, name) {
     const a = document.createElement('a');
@@ -524,14 +526,14 @@
       + `<div class="dview" data-act="dedit"${descEdit ? ' hidden' : ''}>${TaskFormat.render(d.desc)}</div>`
       + `<textarea class="ddesc" data-f="desc" rows="1" spellcheck="false"${descEdit ? '' : ' hidden'} placeholder="${esc(t('descPh', 'Описание'))}">${esc(d.desc)}</textarea>`
       + `<div class="files">${files.map((x) => `<div class="fl"><span class="fn" data-act="fopen" data-n="${esc(x)}" title="${esc(t('fileOpen', 'Открыть файл'))}">${ico('link', 14)}${esc(x)}</span><span class="rm" data-act="fdel" data-n="${esc(x)}" title="${esc(t('fileDel', 'Убрать файл'))}">${ico('x', 12)}</span></div>`).join('')}`
-      + `<span class="fbtn" data-act="fadd">${ico('plus', 13)}${esc(t('fileAdd', 'Прикрепить файл'))}</span></div>`
-      + `<h3>${esc(t('subtasks', 'Подзадачи'))}${me.total ? `<em>${me.done}/${me.total}</em>` : ''}</h3>`
+      + `<span class="fbtn btn" data-act="fadd">${ico('plus', 13)}${esc(t('fileAdd', 'Прикрепить файл'))}</span></div>`
+      + `<h3 class="k-head">${esc(t('subtasks', 'Подзадачи'))}${me.total ? `<em>${me.done}/${me.total}</em>` : ''}</h3>`
       + `<div class="dsub">${kids}</div>`
       + `<div class="addline">${ico('plus', 16)}<input class="addsub" data-f="sub" spellcheck="false" placeholder="${esc(t('addSub', 'Добавить подзадачу'))}"></div>`
-      + `<div class="cm"><h3>${esc(t('comments', 'Комментарии'))}${d.comments.length ? `<em>${d.comments.length}</em>` : ''}</h3>${cms}`
+      + `<div class="cm"><h3 class="k-head">${esc(t('comments', 'Комментарии'))}${d.comments.length ? `<em>${d.comments.length}</em>` : ''}</h3>${cms}`
       + `<div class="addline">${ico('plus', 16)}<input class="addcm" data-f="cm" spellcheck="false" placeholder="${esc(t('addComment', 'Написать комментарий'))}"></div></div>`
       // t1164: the task history from the done\YYYY-MM.md journal: when done, reopened, deleted.
-      + ((d.hist || []).length ? `<h3>${esc(t('history', 'История'))}</h3>${d.hist.map((/** @type {any} */ e) => `<div class="hist"><b>${esc(e.at)}</b>${esc(histText(e))}</div>`).join('')}` : '');
+      + ((d.hist || []).length ? `<h3 class="k-head">${esc(t('history', 'История'))}</h3>${d.hist.map((/** @type {any} */ e) => `<div class="hist"><b>${esc(e.at)}</b>${esc(histText(e))}</div>`).join('')}` : '');
     const due = h.due ? dueText(h.due) : null;
     const dlv = h.deadline ? dueText(h.deadline) : null;
     const color = hex(h.color);
@@ -542,7 +544,7 @@
       + Object.keys(PAL).map((k) => `<i style="background:${PAL[k]}" class="${String(h.color).toLowerCase() === k ? 'on' : ''}" data-act="dcolor" data-v="${k}" title="${esc(colorName(k))}"></i>`).join('')
       + `<i class="own${color && !PAL[String(h.color).toLowerCase()] ? ' on' : ''}" title="${esc(t('ownColor', 'свой цвет'))}"><input type="color" data-f="owncolor" value="${color || '#4C7DF0'}"></i>`;
     const rem = list(h.reminders);
-    $('dr').innerHTML = `<div class="prop">${esc(t('project', 'Проект'))}</div><div class="val">${art(p.icon, p.color, 14)}<span>${esc(p.name)}</span></div>`
+    $('dr').innerHTML = `<div class="prop">${esc(t('project', 'Проект'))}</div><div class="val">${pTile(p)}<span>${esc(p.name)}</span></div>`
       + `<div class="prop">${esc(t('due', 'Срок'))}</div><div class="val ${due ? due.cls : ''}">${ico(h.repeat ? 'repeat' : 'calendar', 14)}<input data-f="due" spellcheck="false" placeholder="${esc(t('duePh', 'завтра 10:00, каждый пн…'))}" value="${esc(due ? due.text + (h.repeat ? ` · ${h.repeat}` : '') : '')}"></div>`
       // t1185: the deadline is a separate date, "by which date it must be done"; a repeat moves the due date and the deadline stays.
       + `<div class="prop">${esc(t('deadline', 'Дедлайн'))}</div><div class="val ${dlv ? dlv.cls : ''}">${ico('flag', 14)}<input data-f="deadline" spellcheck="false" placeholder="${esc(t('deadlinePh', 'дата: пт, 2026-11-01…'))}" value="${esc(dlv ? dlv.text : '')}"></div>`
@@ -554,11 +556,11 @@
       + `<div class="prop">${esc(t('reminders', 'Напоминания'))}</div><div class="val">${ico('clock', 14)}<input data-f="rem" spellcheck="false" placeholder="${esc(t('remPh', 'ГГГГ-ММ-ДД ЧЧ:ММ'))}" value="${esc(rem.join(', '))}"></div>`
       // t1163: the task went to a card: a chip with its state; if there is no card (or its file was deleted), a "To the project roadmap" button.
       + (h.card && me.cardStatus ? `<div class="prop">${esc(t('card', 'Карта роадмапа'))}</div><div class="val"><span class="tcard">${esc(cardText(h.card, me.cardStatus))}</span></div>`
-        : h.status === 'сделано' ? '' : `<span class="btn2" data-act="dcard">${ico('arrowR', 14)}${esc(t('toRoadmap', 'В роадмап проекта'))}</span>`)
-      + `<span class="btn2" data-act="dlink">${ico('link', 14)}${esc(t('mCopyLink', 'Копировать ссылку'))}</span>`
-      + `<div class="tools"><span class="fbtn" data-act="dtpl">${ico('arrowR', 13)}${esc(t('saveTpl', 'Сохранить как шаблон'))}</span>`
-      + `<span class="fbtn" data-act="dusetpl">${ico('plus', 13)}${esc(t('useTpl', 'Вставить шаблон'))}</span></div>`
-      + `<span class="btn2 danger" data-act="ddel">${ico('x', 14)}${esc(t('delete', 'Удалить'))}</span>`;
+        : h.status === 'сделано' ? '' : `<span class="btn2 btn pri" data-act="dcard">${ico('arrowR', 14)}${esc(t('toRoadmap', 'В роадмап проекта'))}</span>`)
+      + `<span class="btn2 btn" data-act="dlink">${ico('link', 14)}${esc(t('mCopyLink', 'Копировать ссылку'))}</span>`
+      + `<div class="tools"><span class="fbtn btn" data-act="dtpl">${ico('arrowR', 13)}${esc(t('saveTpl', 'Сохранить как шаблон'))}</span>`
+      + `<span class="fbtn btn" data-act="dusetpl">${ico('plus', 13)}${esc(t('useTpl', 'Вставить шаблон'))}</span></div>`
+      + `<span class="btn2 btn danger" data-act="ddel">${ico('x', 14)}${esc(t('delete', 'Удалить'))}</span>`;
     $('dlg').querySelector('.x').innerHTML = ico('x', 16);
     $('dlg').hidden = false;
     $('veil').hidden = false;
@@ -620,7 +622,7 @@
     box.hidden = false;
     const bw = box.offsetWidth, bh = box.offsetHeight;
     box.style.left = `${Math.max(8, Math.min(innerWidth - bw - 8, r.right - bw))}px`;
-    box.style.top = `${r.bottom + 6 + bh > innerHeight - 8 ? Math.max(44, r.top - bh - 6) : r.bottom + 6}px`;
+    box.style.top = `${r.bottom + 6 + bh > innerHeight - 8 ? Math.max(56, r.top - bh - 6) : r.bottom + 6}px`;
     const q = /** @type {HTMLInputElement} */ (box.querySelector('input[data-f="iq"]'));
     if (q) q.focus();
   }
@@ -637,13 +639,13 @@
       || `<div class="none">${esc(t('noIconFound', 'Ничего не нашлось'))}</div>`;
     const pal = Object.keys(PAL).map((k) => `<i style="background:${PAL[k]}" class="${pick.color === k ? 'on' : ''}" data-act="pcolor" data-v="${k}" title="${esc(colorName(k))}"></i>`).join('')
       + `<i class="own${PAL[pick.color] ? '' : ' on'}" title="${esc(t('ownColor', 'свой цвет'))}"><input type="color" data-f="powncolor" value="${c}"></i>`;
-    const chips = have.map((x, i) => { const [nm, cc] = x.split(':'); return `<b data-act="psel" data-i="${i}" class="${i === pick.i ? 'on' : ''}">${art(nm, cc || 'gray', 14)}${esc(T2[nm] || nm)}<span class="rm" data-act="prm" data-i="${i}">×</span></b>`; }).join('');
+    const chips = have.map((x, i) => { const [nm, cc] = x.split(':'); return `<b data-act="psel" data-i="${i}" class="${i === pick.i ? 'on' : ''}">${art(nm, cc || 'gray', 14)}${esc(T2[nm] || nm)}<span class="rm" data-act="prm" data-i="${i}"><i class="k-sign" data-k="x"></i></span></b>`; }).join('');
     const box = $('pick');
     const qv = /** @type {HTMLInputElement | null} */ (box.querySelector('input[data-f="iq"]'));
     const focused = qv && document.activeElement === qv;
     // t2172: in the new look, a dialog header with a title and ×, like the "Dialog" sample (N22).
-    box.innerHTML = (nu() ? `<div class="phd"><b>${esc(t('icons', 'Иконки'))}</b><span class="px" data-act="pclose" title="${esc(t('close', 'Закрыть'))}">${ico('x', 14)}</span></div>` : '')
-      + `<div class="q">${ico('search', 14)}<input data-f="iq" spellcheck="false" placeholder="${esc(t('iconSearch', 'Найти иконку: телефон, деньги, звезда…'))}" value="${esc(pick.q)}"><small>${names.length}</small></div>`
+    box.innerHTML = (nu() ? `<div class="phd"><b>${esc(t('icons', 'Иконки'))}</b><span class="px k-ib" data-act="pclose" title="${esc(t('close', 'Закрыть'))}">${ico('x', 14)}</span></div>` : '')
+      + `<div class="q k-box">${ico('search', 16)}<input data-f="iq" spellcheck="false" placeholder="${esc(t('iconSearch', 'Найти иконку: телефон, деньги, звезда…'))}" value="${esc(pick.q)}"><small>${names.length}</small></div>`
       + `<div class="lab">${esc(t('iconLab', 'Иконка'))}</div><div class="grid">${grid}</div>`
       + `<div class="lab">${esc(t('iconColor', 'Цвет иконки'))}</div><div class="pal">${pal}</div>`
       + `<div class="chosen"><span>${esc(t('inTask', 'В деле:'))}</span>${chips || `<span>${esc(t('noIcons', 'нет'))}</span>`}<span class="hint">${esc(t('iconsHint', 'до 3 иконок'))}</span></div>`;
@@ -752,7 +754,7 @@
   function say(/** @type {string} */ s, err = false, /** @type {(() => Promise<any>) | null} */ back = null, stick = false) {
     undo = back;
     $('tmsg').innerHTML = esc(s) + (back ? `<span class="undo" data-act="undo">${esc(t('undo', 'Отменить'))}</span>` : '')
-      + (stick ? `<span class="undo" data-act="msgclose" title="${esc(t('selClear', 'Снять'))}">×</span>` : '');
+      + (stick ? `<span class="undo" data-act="msgclose" title="${esc(t('selClear', 'Снять'))}"><i class="k-sign" data-k="x"></i></span>` : '');
     $('tmsg').className = err ? 'tmsg err' : 'tmsg';
     clearTimeout(msgTimer);
     if (!stick) msgTimer = setTimeout(() => { $('tmsg').textContent = ''; undo = null; }, back ? 10000 : 6000);
@@ -808,9 +810,9 @@
     const many = !off && agents && agents.length > 1;
     const m = off ? 'solveoff' : many ? 'solvemenu' : `solve:${(agents && agents[0] && agents[0].id) || 'claude'}`;
     const tip = off ? t('solveNoProjectHint', 'у дела нет проекта') : t('solveHint', 'Открыть новую вкладку агента в окне проекта и дать ему это дело заданием');
-    const attr = kind === 'mi' ? `class="mi solve${off ? ' off' : ''}" data-m="${esc(m)}"` : `class="bb solve${off ? ' off' : ''}" data-b="${esc(m)}"`;
+    const attr = kind === 'mi' ? `class="mi solve${off ? ' off' : ''}" data-m="${esc(m)}"` : `class="bb btn solve${off ? ' off' : ''}" data-b="${esc(m)}"`;
     const tag = kind === 'mi' ? 'div' : 'span';
-    return `<${tag} ${attr} title="${esc(tip)}">${art('bot', off ? 'gray' : 'teal', kind === 'mi' ? 15 : 14)}${kind === 'mi' ? `<span>${esc(label)}</span>` : esc(label)}${many && kind === 'mi' ? '<em>›</em>' : many ? DD : ''}</${tag}>`;
+    return `<${tag} ${attr} title="${esc(tip)}">${art('bot', off ? 'gray' : 'teal', kind === 'mi' ? 15 : 14)}${kind === 'mi' ? `<span>${esc(label)}</span>` : esc(label)}${many && kind === 'mi' ? '<em><i class="k-sign" data-k="right"></i></em>' : many ? DD : ''}</${tag}>`;
   }
   /** Tasks whose launch is in progress: a second click waits for the first. @type {Set<string>} */
   const solvingNow = new Set();
@@ -839,35 +841,35 @@
       const one = menuTargets.length === 1;
       const r0 = one ? rowOf(menuTargets[0].p, menuTargets[0].id) : null;
       if (one && !r0) { closeMenu(); return; }
-      if (!one) h += `<div class="mh">${esc(t('selected', 'Выбрано дел: {n}', { n: menuTargets.length }))}</div>`;
+      if (!one) h += `<div class="mh k-head">${esc(t('selected', 'Выбрано дел: {n}', { n: menuTargets.length }))}</div>`;
       else h += mi('open', 'arrowR', t('mOpen', 'Открыть'));
       h += mi('done', 'check', t('mDone', 'Сделано'))
-        + `<hr><div class="mh">${esc(t('due', 'Срок'))}</div>`
+        + `<hr><div class="mh k-head">${esc(t('due', 'Срок'))}</div>`
         + mi('due:today', 'sun', t('today', 'сегодня')) + mi('due:tomorrow', 'calendar', t('tomorrow', 'завтра')) + mi('due:monday', 'calendar', t('mMonday', 'в понедельник')) + mi('due:none', 'x', t('mNoDue', 'без срока'))
-        + `<hr><div class="mh">${esc(t('priority', 'Приоритет'))}</div>`
+        + `<hr><div class="mh k-head">${esc(t('priority', 'Приоритет'))}</div>`
         + [1, 2, 3, 4].map((n) => mi(`prio:${n}`, 'flag', `P${n}`, r0 && String(r0.head.priority || '4') === String(n) ? ' on' : '')).join('')
-        + '<hr>' + (one ? (nu() ? `<div class="mh">${esc(t('moreView', 'Ещё'))}</div>` : '') + mi('copy', 'link', t('mCopyLink', 'Копировать ссылку')) + mi('card', 'arrowR', t('toRoadmap', 'В роадмап проекта')) + solveItem(menuTargets[0].p, 'mi') : '')
+        + '<hr>' + (one ? (nu() ? `<div class="mh k-head">${esc(t('moreView', 'Ещё'))}</div>` : '') + mi('copy', 'link', t('mCopyLink', 'Копировать ссылку')) + mi('card', 'arrowR', t('toRoadmap', 'В роадмап проекта')) + solveItem(menuTargets[0].p, 'mi') : '')
         // t2172: in the new look, the dangerous item goes last, separately after a divider (N20, the "Menu" sample).
         + (nu() && one ? '<hr>' : '') + mi('del', 'trash', t('delete', 'Удалить'), ' danger');
     } else if (menuOpen === 'solve') {
       // t2166: the "Solve in a new tab" submenu lists the enabled agents, with the first (Claude) as the default.
-      h += `<div class="mh">${esc(t('solve', 'Решить в новой вкладке'))}</div>`
+      h += `<div class="mh k-head">${esc(t('solve', 'Решить в новой вкладке'))}</div>`
         + (agents || []).map((a, i) => `<div class="mi" data-m="solve:${esc(a.id)}">${art('bot', 'teal', 15)}<span>${esc(a.title)}</span>${i === 0 ? `<em>${esc(t('solveDefault', 'по умолчанию'))}</em>` : ''}</div>`).join('');
     } else if (menuOpen === 'sort') {
       const key = viewKey(), so = sortOf(key), flat = view.name !== 'project', names = /** @type {any} */ (SORT_NAMES());
       const cur0 = flat && (!so.sort || so.sort === 'manual') ? 'due' : so.sort || 'manual';
-      h += `<div class="mh">${esc(t('sortBtn', 'Сортировка'))}</div>`
+      h += `<div class="mh k-head">${esc(t('sortBtn', 'Сортировка'))}</div>`
         + ['manual', 'due', 'priority', 'name', 'project', 'created'].filter((s) => (flat ? s !== 'manual' : s !== 'project')).map((s) => mi(`sort:${s}`, 'sort', names[s], cur0 === s ? ' on' : '')).join('');
       if (flat) {
         const gn = /** @type {any} */ (GROUP_NAMES());
-        h += `<hr><div class="mh">${esc(t('groupBtn', 'Группировка'))}</div>` + mi('group:', 'sort', t('gDefault', 'Как в виде'), !so.group ? ' on' : '')
+        h += `<hr><div class="mh k-head">${esc(t('groupBtn', 'Группировка'))}</div>` + mi('group:', 'sort', t('gDefault', 'Как в виде'), !so.group ? ' on' : '')
           + ['none', 'day', 'priority', 'project'].map((g) => mi(`group:${g}`, 'sort', gn[g], so.group === g ? ' on' : '')).join('');
       }
       h += '<hr>' + mi('sortall', 'check', t('sortAll', 'Этот порядок — для всех видов')) + (so.own ? mi('sortreset', 'x', t('sortReset', 'Вернуть общий порядок')) : '');
     } else if (menuOpen === 'group') {
       // t2161: "Groups ▾" has the same grouping items as the bottom of the "Order" menu.
       const so = sortOf(viewKey()), gn = /** @type {any} */ (GROUP_NAMES());
-      h += `<div class="mh">${esc(t('groupBtn', 'Группировка'))}</div>` + mi('group:', 'sort', t('gDefault', 'Как в виде'), !so.group ? ' on' : '')
+      h += `<div class="mh k-head">${esc(t('groupBtn', 'Группировка'))}</div>` + mi('group:', 'sort', t('gDefault', 'Как в виде'), !so.group ? ' on' : '')
         + ['none', 'day', 'priority', 'project'].map((g) => mi(`group:${g}`, 'sort', gn[g], so.group === g ? ' on' : '')).join('');
     } else if (menuOpen === 'more') {
       // t2161: the view header's "..." holds favorites and CSV (the buttons from under the project list).
@@ -878,7 +880,7 @@
       const names = /** @type {Record<string, string>} */ ({ search: t('search', 'Поиск'), inbox: t('inbox', 'Входящие'), today: t('todayView', 'Сегодня'), upcoming: t('upcoming', 'Предстоящее'), all: t('allView', 'Все дела'),
         filters: t('filters', 'Фильтры и метки'), done: t('doneView', 'Выполненные'), projects: t('projects', 'Проекты Kermach'), labels: t('labels', 'Метки'),
         filtersList: t('filtersH', 'Фильтры'), counts: t('cfgCounts', 'Числа у пунктов') });
-      h += `<div class="mh">${esc(t('cfgTitle', 'Что показывать в панели'))}</div>` + Object.keys(names).map((k) => `<div class="mi" data-m="hide:${k}"><span>${esc(names[k])}</span><span class="tog${P().hide.includes(k) ? '' : ' on'}" style="margin-left:auto"></span></div>`).join('')
+      h += `<div class="mh k-head">${esc(t('cfgTitle', 'Что показывать в панели'))}</div>` + Object.keys(names).map((k) => `<div class="mi" data-m="hide:${k}"><span>${esc(names[k])}</span><span class="tog${P().hide.includes(k) ? '' : ' on'}" style="margin-left:auto"></span></div>`).join('')
         + `<div class="mh">${esc(t('cfgHint', 'Скрытое открывается через Ctrl+K'))}</div>`
         + `<hr><div class="mi" data-m="nodate:" title="${esc(t('cfgNodateHint', 'Слова «завтра», «в пятницу» и дедлайн в фигурных скобках в строке добавления остаются в названии'))}"><span>${esc(t('cfgNodate', 'Распознавать дату в названии'))}</span><span class="tog${P().nodate ? '' : ' on'}" style="margin-left:auto"></span></div>`
         + `<div class="mi" data-m="badge:" title="${esc(t('cfgBadgeHint', 'Синяя плашка с числом дел на сегодня на кнопке Kermach в панели задач. Выключено — кнопка показывает только точку «агент ждёт»'))}"><span>${esc(t('cfgBadge', 'Число дел на значке программы'))}</span><span class="tog${P().badge ? ' on' : ''}" style="margin-left:auto"></span></div>`;
@@ -990,10 +992,10 @@
       const bb = (/** @type {string} */ a, /** @type {string} */ icon, /** @type {string} */ label, extra = '') => `<span class="bb${extra}" data-b="${a}">${icon ? ico(icon, 14) : ''}${esc(label)}</span>`;
       const pop = (/** @type {string} */ k, /** @type {string} */ items) => `<div class="bpop" data-pop="${k}"${bulkPop === k ? '' : ' hidden'}>${items}</div>`;
       const one = sel.size === 1;
-      b.innerHTML = `<b>${esc(t('selectedShort', 'Выбрано: {n}', { n: sel.size }))}</b>` + bb('done', 'check', t('mDone', 'Сделано'))
-        + `<span class="bb" data-bp="due">${esc(t('due', 'Срок'))}${DD}${pop('due', bb('due:today', 'sun', t('today', 'сегодня')) + bb('due:tomorrow', 'calendar', t('tomorrow', 'завтра')) + bb('due:monday', 'calendar', t('mMonday', 'в понедельник')) + bb('due:none', 'x', t('mNoDue', 'без срока')))}</span>`
-        + `<span class="bb" data-bp="prio">${esc(t('priority', 'Приоритет'))}${DD}${pop('prio', [1, 2, 3, 4].map((n) => bb(`prio:${n}`, 'flag', `P${n}`)).join(''))}</span>`
-        + (one ? bb('card', '', t('toRoadmap', 'В роадмап проекта')) + solveItem(selList()[0].p, 'bb') : '') + bb('del', 'trash', t('delete', 'Удалить')) + bb('clear', 'x', t('selClear', 'Снять'));
+      b.innerHTML = `<b>${esc(t('selectedShort', 'Выбрано: {n}', { n: sel.size }))}</b>` + bb('done', 'check', t('mDone', 'Сделано'), ' btn')
+        + `<span class="bb btn" data-bp="due">${esc(t('due', 'Срок'))}${DD}${pop('due', bb('due:today', 'sun', t('today', 'сегодня')) + bb('due:tomorrow', 'calendar', t('tomorrow', 'завтра')) + bb('due:monday', 'calendar', t('mMonday', 'в понедельник')) + bb('due:none', 'x', t('mNoDue', 'без срока')))}</span>`
+        + `<span class="bb btn" data-bp="prio">${esc(t('priority', 'Приоритет'))}${DD}${pop('prio', [1, 2, 3, 4].map((n) => bb(`prio:${n}`, 'flag', `P${n}`)).join(''))}</span>`
+        + (one ? bb('card', '', t('toRoadmap', 'В роадмап проекта'), ' btn') + solveItem(selList()[0].p, 'bb') : '') + bb('del', 'trash', t('delete', 'Удалить'), ' btn') + bb('clear', 'x', t('selClear', 'Снять'), ' btn');
       b.hidden = false;
       return;
     }
@@ -1099,7 +1101,7 @@
     const views = [['search', 'search', t('search', 'Поиск')], ['inbox', 'inbox', t('inbox', 'Входящие')], ['today', 'sun', t('todayView', 'Сегодня')], ['upcoming', 'calendar', t('upcoming', 'Предстоящее')],
       ['all', 'layers', t('allView', 'Все дела')], ['filters', 'filter', t('filters', 'Фильтры и метки')], ['done', 'check', t('doneView', 'Выполненные')]];
     for (const [k, ic, lb] of views) add(ico(ic, 16), lb, t('ckView', 'вид'), () => goView(k));
-    for (const p of data.projects) if (p.ok) add(pArt(p, 16), p.name, t('ckProject', 'проект'), () => goKey(`project:${p.path}`));
+    for (const p of data.projects) if (p.ok) add(pArt(p), p.name, t('ckProject', 'проект'), () => goKey(`project:${p.path}`));
     /** @type {Set<string>} */
     const labels = new Set();
     for (const p of data.projects) for (const r of p.rows) if (open(r)) for (const l of list(r.head.labels)) labels.add(l);
@@ -1213,7 +1215,7 @@
     ['G U', t('kUpcoming', 'Предстоящее')], ['G A', t('kAll', 'Все дела')], ['G V', t('kFilters', 'Фильтры и метки')], ['G C', t('kDone', 'Выполненные')], ['Z', t('kUndo', 'отменить последнее')], ['Ctrl+K', t('kCmdk', 'быстрый переход')], ['.', t('kMenu', 'меню дела под мышью')], [t('kMultiKey', 'Ctrl/Shift + клик'), t('kMulti', 'выбрать несколько дел')],
     ['Enter', t('kEnter', 'добавить или сохранить поле')], ['Esc', t('kEsc', 'закрыть окно, отменить правку')], ['?', t('kHelp', 'эта справка')]];
   function helpOpen() {
-    $('help').innerHTML = `<h2>${esc(t('keysTitle', 'Горячие клавиши'))}${nu() ? `<span class="hx" data-act="hclose" title="${esc(t('close', 'Закрыть'))}">${ico('x', 14)}</span>` : ''}</h2>${KEYS().map(([k, v]) => `<div class="k"><kbd>${esc(k)}</kbd><span>${esc(v)}</span></div>`).join('')}`;
+    $('help').innerHTML = `<h2>${esc(t('keysTitle', 'Горячие клавиши'))}${nu() ? `<span class="hx k-ib" data-act="hclose" title="${esc(t('close', 'Закрыть'))}">${ico('x', 14)}</span>` : ''}</h2>${KEYS().map(([k, v]) => `<div class="k"><kbd>${esc(k)}</kbd><span>${esc(v)}</span></div>`).join('')}`;
     $('help').hidden = false;
     $('veil').hidden = false;
   }
@@ -1244,14 +1246,14 @@
     if (seq !== parseSeq) return;
     if (!text.trim()) skipDate = false;
     if (w && w.deadline) out.push(`<span class="tchip d">${ico('flag', 12)}${esc(t('deadline', 'Дедлайн'))} ${esc(dueText(w.deadline).text)}</span>`);
-    if (w && w.due) out.push(`<span class="tchip d">${ico('calendar', 12)}${esc(dueText(w.time ? `${w.due} ${w.time}` : w.due).text)}<span class="x" data-act="nodate1" title="${esc(t('noDateOnce', 'Не считать это датой'))}">×</span></span>`);
+    if (w && w.due) out.push(`<span class="tchip d">${ico('calendar', 12)}${esc(dueText(w.time ? `${w.due} ${w.time}` : w.due).text)}<span class="x" data-act="nodate1" title="${esc(t('noDateOnce', 'Не считать это датой'))}"><i class="k-sign" data-k="x"></i></span></span>`);
     if (w && w.plain && skipDate) out.push(`<span class="tchip" data-act="redate" title="${esc(t('reDate', 'Снова искать дату'))}">${ico('calendar', 12)}${esc(t('dateOffOnce', 'дата — просто текст'))}</span>`);
     if (w && w.repeat) out.push(`<span class="tchip d">${ico('repeat', 12)}${esc(w.repeat)}</span>`);
     if (pm) out.push(`<span class="tchip p${pm[1]}">${ico('flag', 12)}P${pm[1]}</span>`);
     if (hm) {
       const n = hm[1].replace(/_/g, ' ').toLowerCase();
       const p = data.projects.find((/** @type {any} */ x) => x.name.toLowerCase() === n) || data.projects.find((/** @type {any} */ x) => x.name.toLowerCase().startsWith(n));
-      out.push(p ? `<span class="tchip">${art(p.icon, p.color, 12)}${esc(p.name)}</span>` : `<span class="tchip" style="color:var(--danger)">#${esc(hm[1])} — ${esc(t('noSuch', 'нет такого проекта'))}</span>`);
+      out.push(p ? `<span class="tchip">${pTile(p)}${esc(p.name)}</span>` : `<span class="tchip nop"><i class="k-sign" data-k="stopped"></i>#${esc(hm[1])} — ${esc(t('noSuch', 'нет такого проекта'))}</span>`);
     }
     for (const m of text.matchAll(/(?:^|\s)@([^\s#@]+)/gu)) out.push(`<span class="tchip">${ico('at', 12)}${esc(m[1])}</span>`);
     $('tchips').innerHTML = out.join('');
@@ -1284,7 +1286,7 @@
     // t1164: "Undo", completed tasks, CSV.
     if (el.closest('[data-act="undo"]')) return runUndo();
     if (!$('help').hidden) { if (!el.closest('#help') || el.closest('[data-act="hclose"]')) helpClose(); return; }
-    // t2172: in a narrow window the ◧ button in the view header opens the left column over the list; choosing an item or clicking outside closes it.
+    // t2172: in a narrow window the button in the view header opens the left column over the list; choosing an item or clicking outside closes it.
     if (el.closest('[data-act="sidetoggle"]')) { document.body.classList.toggle('sideopen'); return; }
     if (document.body.classList.contains('sideopen') && (!el.closest('#tside') || el.closest('[data-view], [data-act="add"]'))) document.body.classList.remove('sideopen');
     // t1184: the Ctrl+K palette, the menu, the selection panel, favorites, list paste.
@@ -1549,7 +1551,6 @@
   I18n.onChange(() => render());
   // t2161: a theme change on the fly gives the new look or the previous one at once, without restarting the window.
   new MutationObserver(() => { closeMenu(); render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui'] });
-  $('appIcon').innerHTML = ico('check', 15);
   load();
   agentsRefresh();
 })();

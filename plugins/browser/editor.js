@@ -17,7 +17,7 @@
   const MAC = /Mac/.test(navigator.platform);
   /** A window colour field of the scheme maps to the theme.css variable that editor.html uses (t264). */
   const LOOK_VARS = {
-    bg: '--bg', text: '--text', title: '--title', line: '--line', hover: '--hover', accentBg: '--accent-bg', accent: '--accent', disabled: '--disabled',
+    bg: '--bg', text: '--text', title: '--title', line: '--line', hover: '--hover', selected: '--selected', accent: '--accent', disabled: '--disabled',
     button: '--button', buttonFg: '--button-fg', accentHover: '--accent-hover', raised: '--raised', muted: '--muted', danger: '--danger', viewBack: '--view-back',
   };
 
@@ -341,6 +341,15 @@
     api.cancel();
   }
 
+  /** An error in the line of hints: its sign (ui-kermach.css) and its words. @param {string} text */
+  function fail(text) {
+    const s = document.createElement('i');
+    s.className = 'k-sign';
+    s.dataset.k = 'stopped';
+    hint.classList.add('err');
+    hint.replaceChildren(s, text);
+  }
+
   /** The finished PNG: the screenshot with marks at full size, cropped to the area. */
   async function send() {
     if (busy || !img) return;
@@ -361,8 +370,7 @@
     } catch (err) {
       busy = false;
       sendBtn.disabled = false;
-      hint.classList.add('err');
-      hint.textContent = I18n.t('browser.neOtpravleno', 'Не отправлено: {v1}', { v1: err && /** @type {Error} */ (err).message || err });
+      fail(I18n.t('browser.neOtpravleno', 'Не отправлено: {v1}', { v1: err && /** @type {Error} */ (err).message || err }));
     }
   }
 
@@ -382,7 +390,7 @@
   fitBar();
   api.open().then((d) => {
     if (d) paintLook(d.look);
-    if (!d || d.error) { hint.classList.add('err'); hint.textContent = I18n.t('browser.snimokNePoluchen', 'Снимок не получен: {v1}', { v1: d ? d.error : I18n.t('browser.netOtveta', 'нет ответа') }); return; }
+    if (!d || d.error) { fail(I18n.t('browser.snimokNePoluchen', 'Снимок не получен: {v1}', { v1: d ? d.error : I18n.t('browser.netOtveta', 'нет ответа') })); return; }
     K = Math.max(1, Number(d.scale) || 1);
     const im = new Image();
     im.onload = () => {

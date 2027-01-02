@@ -35,51 +35,9 @@ KINDS | color | #20A98C
 ic | fill: none
 ic | stroke: currentColor
 ic | color: $(c)
-batchPanel | cell | color: var(--$(color))
-batchPanel | note | color: var(--$(color))
-batchPanel | h | color: var(--danger)
 row | --tc: $(esc(color))
-rowNew | where | background: $(esc(color))
-navNew | nav | background: $(esc(p.color))
-listScreenNew | h | color: var(--danger)
-listScreen | h | color: var(--danger)
-agentFields | color = codex ? "var(--warn)" : ""
-autoScreen | h | color: var(--danger)
-autoScreen | h | color: var(--warn)
-autoScreen | h | color: var(--danger)
-autoScreen | h | color: var(--danger)
-autoScreen | h | color: var(--danger)
-autoScreen | skillRows | color: var(--danger)
-autoScreen | extRows | color: var(--danger)
-autoScreen | h | color: var(--danger)
-autoScreenNew | rows | color: var(--danger)
-autoScreenNew | rows | color: var(--danger)
-autoScreenNew | rows | color: var(--danger)
-autoScreenNew | skillRows | color: var(--danger)
-autoScreenNew | extRows | color: var(--danger)
-autoScreenNew | h | color: var(--danger)
-scriptScreen | color: var(--warn)
-scriptScreen | color: var(--danger)
-scriptScreen | color: var(--danger)
-scriptScreen | color: var(--warn)
-reviewScreen | color: var(--warn)
-reviewOne | yesStyle | background: var(--warn)
-reviewOne | yesStyle | border-color: var(--warn)
-reviewOne | yesStyle | color: #1a1a1a
-reviewOne | color: var(--warn)
-reviewOne | color: var(--danger)
-reviewOne | color: var(--danger)
-permScreen | color: var(--danger)
-permScreen | color: var(--danger)
-permScreen | color: var(--warn)
-permScreen | color: var(--danger)
-scriptScreenNew | b | color: var(--danger)
-scriptScreenNew | b | color: var(--warn)
-permScreenNew | state | color: var(--danger)
-runScreen | color: var(--danger)
-pendingCard | color: var(--warn)
-copyCard | color: var(--warn)
-copyCard | color: var(--danger)
+pTile | --p: $()
+pTile | var(--muted)
 
 ## plugins/automations/side.js
 autoSetup | ICON | fill: none
@@ -104,7 +62,7 @@ LOOK_VARS | text | --text
 LOOK_VARS | title | --title
 LOOK_VARS | line | --line
 LOOK_VARS | hover | --hover
-LOOK_VARS | accentBg | --accent-bg
+LOOK_VARS | selected | --selected
 LOOK_VARS | accent | --accent
 LOOK_VARS | disabled | --disabled
 LOOK_VARS | button | --button
@@ -150,7 +108,7 @@ MARK_CSS | .bmark.dropa { box-shadow: var(--accent) }
 MARK_CSS | .bmrow.dropb { box-shadow: var(--accent) }
 MARK_CSS | .bmrow.dropa { box-shadow: var(--accent) }
 MARK_CSS | .bbar .bb[data-b="mark"].on svg { fill: currentColor }
-MARK_CSS | .bmark.bfold.open { background: var(--accent-bg,var(--hover)) }
+MARK_CSS | .bmark.bfold.open { background: var(--selected) }
 MARK_CSS | .bmark.bfold.dropin,.bmrow.bmfold.dropin,.bmarks.dropin { box-shadow: var(--accent) }
 MARK_CSS | .bfoldbox { background: var(--panel,var(--bg)); border: var(--line,rgba(141,145,165,0.14)); box-shadow: rgba(0,0,0,0.25) }
 MARK_CSS | .bfoldbox .bfrow { color: var(--text) }
@@ -168,23 +126,25 @@ MARK_CSS | .bvmenu { background: var(--panel,var(--bg)); border: var(--line,rgba
 MARK_CSS | .bvitem { color: var(--text) }
 MARK_CSS | .bvitem span:last-child { color: var(--muted) }
 MARK_CSS | .bvitem:hover { background: var(--hover) }
-MARK_CSS | .bvitem.on { color: var(--accent); background: var(--accent-bg) }
+MARK_CSS | .bvitem.on { background: var(--selected); box-shadow: var(--muted) }
 MARK_CSS | .bvsep { background: var(--line,rgba(141,145,165,0.14)) }
 MARK_CSS | .bvcap { color: var(--muted) }
 MARK_CSS | .bvperm,.bvshare { color: var(--text) }
 MARK_CSS | .bvperm:hover,.bvshare:hover { background: var(--hover) }
 MARK_CSS | .bvperm .bvbox,.bvshare .bvbox { border: var(--muted) }
 MARK_CSS | .bvperm.on .bvbox,.bvshare.on .bvbox { background: var(--accent); border-color: var(--accent) }
+MARK_CSS | .bvperm.on .bvbox::before,.bvshare.on .bvbox::before { background: var(--on-accent) }
 MARK_CSS | .bvperm.off,.bvshare.off { opacity: 0.45 }
-MARK_CSS | .bpermask { background: var(--panel,var(--bg)); color: var(--text); border: var(--accent); box-shadow: rgba(0,0,0,0.35) }
+MARK_CSS | .bpermask { background: var(--panel,var(--bg)); color: var(--text); border: var(--line-strong); box-shadow: rgba(0,0,0,0.35) }
 MARK_CSS | .bnotes { color: var(--text); border-bottom: var(--line,rgba(141,145,165,0.14)) }
 MARK_CSS | .bnhead .t { color: var(--muted) }
 MARK_CSS | .bnbtn { border: var(--line,rgba(141,145,165,0.3)); background: transparent; color: var(--text) }
 MARK_CSS | .bnbtn:hover { background: var(--hover) }
-MARK_CSS | .bnbtn.main { border-color: var(--accent); color: var(--accent) }
+MARK_CSS | .bnbtn.main { border-color: var(--accent); background: var(--accent); color: var(--on-accent) }
+MARK_CSS | .bnbtn.main:hover { border-color: var(--accent-hover); background: var(--accent-hover) }
 MARK_CSS | .bnbtn[disabled] { opacity: 0.5 }
 MARK_CSS | .bnsub { background: currentColor }
-MARK_CSS | @media (forced-colors: active) | .bnsub { forced-color-adjust: none; background: CanvasText }
+MARK_CSS | @media (forced-colors: active) | .bnsub,.bvperm.on .bvbox::before,.bvshare.on .bvbox::before { forced-color-adjust: none; background: CanvasText }
 MARK_CSS | .bnitem:hover { background: var(--hover) }
 MARK_CSS | .bnitem .n { background: #21b568; color: #fff }
 MARK_CSS | .bnitem .el { color: var(--muted) }
@@ -192,6 +152,7 @@ MARK_CSS | .bnitem .x { color: var(--muted) }
 MARK_CSS | .bnitem .x:hover { color: var(--text) }
 MARK_CSS | .bnask { background: var(--panel,var(--bg)); color: var(--text); border: var(--line,rgba(141,145,165,0.3)); box-shadow: rgba(0,0,0,0.3) }
 MARK_CSS | .bnask input { border: var(--line,rgba(141,145,165,0.3)); background: var(--bg); color: var(--text) }
+MARK_CSS | .bnask input:focus { outline: var(--focus) }
 glyph | fill: none
 glyph | stroke: currentColor
 layout | background | var(--view-back)
@@ -200,40 +161,34 @@ layout | background | var(--view-back)
 creditsSetup | ICON | fill: none
 creditsSetup | ICON | stroke: currentColor
 creditsSetup | textContent | #plugin-credits-panel { color: var(--text,#c9d0dc); outline: 0 }
-creditsSetup | textContent | #plugin-credits-panel button { background: transparent; color: var(--text,#c9d0dc); border: var(--line,rgba(141,145,165,0.25)) }
-creditsSetup | textContent | #plugin-credits-panel button:hover { background: var(--hover,rgba(141,145,165,0.12)) }
-creditsSetup | textContent | #plugin-credits-panel button:disabled { opacity: 0.5 }
-creditsSetup | textContent | #plugin-credits-panel button.ok { background: var(--ok,#21b568); color: #0d1a14; border-color: transparent }
-creditsSetup | textContent | #plugin-credits-panel button.bad { color: var(--danger,#f0a3a8); border-color: rgba(240,90,100,0.35) }
-creditsSetup | textContent | #plugin-credits-panel button.warn { color: var(--warn,#f2c777); border-color: rgba(242,199,119,0.45) }
 creditsSetup | textContent | #plugin-credits-panel .cr-head { border-bottom: var(--line,rgba(141,145,165,0.18)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-card { border: var(--line,rgba(141,145,165,0.22)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-card .l,#plugin-credits-panel .muted { color: var(--muted,#8d91a5) }
 creditsSetup | textContent | #plugin-credits-panel .cr-card.soon { border-color: rgba(242,199,119,0.5) }
 creditsSetup | textContent | #plugin-credits-panel .cr-form { border: var(--line,rgba(141,145,165,0.22)) }
-creditsSetup | textContent | #plugin-credits-panel .cr-form input,#plugin-credits-panel .cr-form textarea,#plugin-credits-panel .cr-form select { color: var(--text,#c9d0dc); background: var(--input,rgba(0,0,0,0.15)); border: var(--line,rgba(141,145,165,0.25)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-tbl { border: var(--line,rgba(141,145,165,0.22)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-row { border-bottom: var(--line,rgba(141,145,165,0.12)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-row:last-child { border-bottom: 0 }
 creditsSetup | textContent | #plugin-credits-panel .cr-row.th { color: var(--muted,#8d91a5) }
-creditsSetup | textContent | #plugin-credits-panel .cr-row.sel { background: var(--hover,rgba(141,145,165,0.1)) }
-creditsSetup | textContent | #plugin-credits-panel .res.ok { color: var(--ok,#7fdca8) }
-creditsSetup | textContent | #plugin-credits-panel .res.bad { color: var(--danger,#f0a3a8) }
-creditsSetup | textContent | #plugin-credits-panel .res.warn { color: var(--warn,#f2c777) }
-creditsSetup | textContent | #plugin-credits-panel .res.run { color: var(--accent,#9cc3ff) }
+creditsSetup | textContent | #plugin-credits-panel .cr-row.sel { background: var(--selected); box-shadow: var(--muted) }
+creditsSetup | textContent | #plugin-credits-panel .res:is(.ok,.run) { color: var(--ok) }
+creditsSetup | textContent | #plugin-credits-panel .res.bad { color: var(--danger) }
+creditsSetup | textContent | #plugin-credits-panel .res.warn { color: var(--warn) }
+creditsSetup | textContent | html[data-mode="light"] #plugin-credits-panel .res:is(.ok,.run,.bad,.warn):has(> .k-sign) { color: var(--text) }
+creditsSetup | textContent | #plugin-credits-panel .res.ok > .k-sign { color: var(--ok) }
 creditsSetup | textContent | #plugin-credits-panel .cr-log { border: var(--line,rgba(141,145,165,0.22)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-log pre { color: var(--muted,#aeb4c6) }
-creditsSetup | textContent | #plugin-credits-panel .cr-msg { color: var(--danger,#f0a3a8) }
+creditsSetup | textContent | #plugin-credits-panel .cr-msg { color: var(--danger) }
+creditsSetup | textContent | html[data-mode="light"] #plugin-credits-panel :is(.cr-msg,.pk-send-to b,.pk-secret b) { color: var(--text) }
 creditsSetup | textContent | #plugin-credits-panel .empty { color: var(--muted,#8d91a5) }
 creditsSetup | textContent | #plugin-credits-panel .cr-pk { border-bottom: var(--line,rgba(141,145,165,0.12)) }
 creditsSetup | textContent | #plugin-credits-panel .cr-pk:last-child { border-bottom: 0 }
 creditsSetup | textContent | #plugin-credits-panel .cr-pk.th { color: var(--muted,#8d91a5) }
-creditsSetup | textContent | #plugin-credits-panel .cr-pk.sel { background: var(--hover,rgba(141,145,165,0.1)) }
-creditsSetup | textContent | #plugin-credits-panel .pk-steps button.cur { border-color: var(--accent,#9cc3ff); color: var(--accent,#9cc3ff) }
+creditsSetup | textContent | #plugin-credits-panel .cr-pk.sel { background: var(--selected); box-shadow: var(--muted) }
 creditsSetup | textContent | #plugin-credits-panel .pk-cards { border: var(--line,rgba(141,145,165,0.18)) }
 creditsSetup | textContent | #plugin-credits-panel .pk-review { border: var(--line,rgba(141,145,165,0.22)) }
-creditsSetup | textContent | #plugin-credits-panel .pk-send-to b { color: var(--warn,#f2c777) }
-creditsSetup | textContent | #plugin-credits-panel .pk-secret b { color: var(--danger,#f0a3a8) }
+creditsSetup | textContent | #plugin-credits-panel .pk-send-to b { color: var(--warn) }
+creditsSetup | textContent | #plugin-credits-panel .pk-secret b { color: var(--danger) }
 creditsSetup | cssText | color: var(--muted)
 creditsSetup | cssText | border-top: rgba(var(--muted-rgb),.14)
 creditsSetup | innerHTML | color: var(--faint,var(--muted))
@@ -408,27 +363,12 @@ limitsSetup | cssText | color: var(--text)
 limitsSetup | cssText | background: var(--menu)
 limitsSetup | cssText | border: var(--line)
 limitsSetup | cssText | box-shadow: rgba(0,0,0,.35)
-limitsSetup | cssText | var(--corner, 10px)
+limitsSetup | cssText | var(--corner, 12px)
 limitsSetup | cssText | color: var(--muted)
-limitsSetup | cssText | background: var(--input)
-limitsSetup | cssText | color: var(--text)
-limitsSetup | cssText | border: var(--line)
-limitsSetup | cssText | var(--corner, 6px)
-limitsSetup | cssText | border: var(--line)
-limitsSetup | cssText | color: var(--text)
-limitsSetup | cssText | background: var(--raised)
-limitsSetup | cssText | var(--corner, 6px)
 limitsSetup | cssText | color: var(--muted)
-limitsSetup | cssText | color: var(--warn, var(--text))
-limitsSetup | cssText | background: var(--input)
-limitsSetup | cssText | color: var(--text)
-limitsSetup | cssText | border: var(--line)
-limitsSetup | cssText | var(--corner, 6px)
+limitsSetup | textContent | #limitsTimerWarn { color: var(--warn) }
+limitsSetup | textContent | html[data-mode="light"] #limitsTimerWarn { color: var(--text) }
 limitsSetup | cssText | color: var(--muted)
-limitsSetup | cssText | background: var(--input)
-limitsSetup | cssText | color: var(--text)
-limitsSetup | cssText | border: var(--line)
-limitsSetup | cssText | var(--corner, 6px)
 
 ## plugins/markdown/window.js
 COLOR | #E0A458
@@ -437,7 +377,7 @@ CSS | .mdpane .mdbar { border-bottom: var(--md-line) }
 CSS | .mdpane .mdseg { border: var(--md-line) }
 CSS | .mdpane .mdseg button { border: 0; background: none; color: var(--md-fg) }
 CSS | .mdpane .mdseg button:hover { background: var(--md-panel) }
-CSS | .mdpane .mdseg button.on { background: var(--md-accent); color: var(--md-bg) }
+CSS | .mdpane .mdseg button.on { background: var(--selected); box-shadow: var(--muted) }
 CSS | .mdpane .mdsize { border: var(--md-line) }
 CSS | .mdpane .mdsize button { border: 0; background: none; color: var(--md-fg) }
 CSS | .mdpane .mdsize button:hover { background: var(--md-panel) }
@@ -453,6 +393,7 @@ CSS | .mdpane .mdtools button { border: 0; background: none; color: var(--md-fg)
 CSS | .mdpane .mdtools button:hover { background: var(--md-panel) }
 CSS | .mdpane .mdtools .sep { background: var(--md-line) }
 CSS | .mdpane .mdnote { background: var(--md-panel); border-bottom: var(--md-warn); color: var(--md-warn) }
+CSS | html[data-mode="light"] .mdpane :is(.mdstat.dirty,.mdnote) { color: var(--md-fg) }
 CSS | .mdpane .mdnote button { border: var(--md-line); background: none; color: var(--md-fg) }
 CSS | .mdpane .mdnote button:hover { background: var(--md-bg) }
 CSS | .mdpane .mded { border: 0; outline: 0; background: var(--md-field); color: var(--md-fg); caret-color: var(--md-fg) }
@@ -468,7 +409,8 @@ CSS | .mdpane .mdview th,.mdpane .mdview td { border: var(--md-line) }
 CSS | .mdpane .mdview th { background: var(--md-panel) }
 CSS | .mdpane .mdview hr { border: 0; border-top: var(--md-line) }
 CSS | .mdpane .mdview input[type=checkbox] { accent-color: var(--md-ok) }
-CSS | .mdli:hover,.mdli.on { background: var(--hover,#1a1d2f) }
+CSS | .mdli:hover { background: var(--hover,#1a1d2f) }
+CSS | .mdli.on { background: var(--selected); box-shadow: var(--muted) }
 CSS | .mdlist { color-scheme: var(--scheme,dark) }
 CSS | .mdnone { color: var(--muted,#8d91a5) }
 
@@ -922,17 +864,12 @@ hud | innerHTML | --c: $(s.col)
 streamSetup | textContent | #plugin-stream-panel { color: var(--text) }
 streamSetup | textContent | #right > :not([hidden]) ~ #plugin-stream-panel:not([hidden]) { border-top: var(--line,rgba(141,145,165,0.14)) }
 streamSetup | textContent | #plugin-stream-panel .sh { border-bottom: var(--line,rgba(141,145,165,0.14)) }
-streamSetup | textContent | #plugin-stream-panel .sx { color: var(--muted) }
-streamSetup | textContent | #plugin-stream-panel .sx:hover { background: var(--hover); color: var(--text) }
 streamSetup | textContent | #plugin-stream-panel .sl { color: var(--muted) }
-streamSetup | textContent | #plugin-stream-panel button { border: var(--line,rgba(141,145,165,0.3)); background: none; color: var(--text) }
-streamSetup | textContent | #plugin-stream-panel button:hover { background: var(--hover) }
 streamSetup | textContent | #plugin-stream-panel .sn { color: var(--muted) }
-streamSetup | textContent | #plugin-stream-panel .sn.bad { color: var(--danger,#e5534b) }
+streamSetup | textContent | #plugin-stream-panel .sn.bad { color: var(--danger) }
+streamSetup | textContent | html[data-mode="light"] #plugin-stream-panel .sn.bad { color: var(--text) }
 streamSetup | cssText | color: var(--muted)
 streamSetup | cssText | border-top: rgba(var(--muted-rgb),.14)
-streamSetup | innerHTML | fill: none
-streamSetup | innerHTML | stroke: currentColor
 streamSetup | innerHTML | fill: none
 streamSetup | innerHTML | stroke: currentColor
 streamSetup | color = on ? "var(--text)" : "var(--muted)"
@@ -955,6 +892,7 @@ PAL | indigo | #7A6FF0
 PAL | violet | #A35BE0
 PAL | pink | #DB4B9C
 PAL | gray | #8B93A3
+pTile | --p: $(hex(p.color) || PAL.gray)
 node | row | --lv: $(lv)
 node | row | --hl: $(color)
 node | --lv: $(lv)
@@ -966,7 +904,6 @@ pick | color | blue
 openPick | color | gray
 drawPick | pal | background: $(PAL[k])
 dragMove | lvOf | --lv
-chips | color: var(--danger)
 
 ## plugins/tasks/side.js
 tasksSetup | ICON | fill: none
@@ -1132,7 +1069,7 @@ waitBadge | background | #F59E0B
 waitBadge | color | #111
 agents | tinted(terminal, faint, #5E6278)
 agents | tinted(bot, muted, #8D91A5)
-state | style | color: stateColor(d.look, name)
+state | style | color: modeOf(d.look) === "light" ? "var(--text)" : stateColor(d.look, name)
 
 ## renderer/next/src/projects/row.ts
 picture | style | --p: safeColor(p.color)
@@ -1142,6 +1079,7 @@ tableHead | stateIcon(done)
 tableHead | tinted(eye, muted, #8D91A5)
 tableHead | tinted(bot, muted, #8D91A5)
 cells | style | color: stateColor(d.look, "working")
+cells | stateIcon(working)
 
 ## renderer/next/src/projects/search.ts
 searchBar | tinted(search, muted, #8D91A5)

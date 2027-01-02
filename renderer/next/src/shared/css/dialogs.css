@@ -196,9 +196,6 @@
   border: 1px solid rgba(var(--muted-rgb), 0.18);
   border-radius: var(--corner, 4px);
 }
-.dlg .find:focus-within {
-  border-color: rgba(var(--muted-rgb), 0.4);
-}
 .dlg .find input,
 .dlg .field {
   flex: 1;
@@ -343,8 +340,8 @@
   border: 1px solid rgba(var(--muted-rgb), 0.18);
   border-radius: var(--corner, 4px);
 }
-.dlg .field:focus {
-  border-color: rgba(var(--muted-rgb), 0.4);
+.dlg-body > .field {
+  flex: none;
 }
 .dlg .msg {
   display: flex;
@@ -396,7 +393,7 @@
   background: var(--hover);
 }
 .dlg .btns button:focus-visible {
-  outline: 1px solid var(--text);
+  outline: 2px solid var(--focus);
 }
 .dlg .btns .ok {
   background: var(--button);
@@ -432,7 +429,7 @@
 .dlg .stepper input {
   height: 30px;
   border: 1px solid rgba(var(--muted-rgb), 0.25);
-  border-radius: var(--corner, 4px);
+  border-radius: var(--corner, 8px);
   background: none;
   color: var(--text);
   font:
@@ -449,13 +446,12 @@
   background: var(--hover);
 }
 .dlg .seg button.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
+  background: var(--selected);
+  font-weight: 600;
 }
 .dlg .seg button:focus-visible,
 .dlg .stepper button:focus-visible {
-  outline: 1px solid var(--text);
+  outline: 2px solid var(--focus);
 }
 .dlg .stepper {
   display: flex;
@@ -471,6 +467,10 @@
   padding: 0 8px;
   text-align: center;
   background: var(--hover);
+}
+.dlg .stepper input:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
 }
 .dlg .stepper .hint {
   color: var(--muted);
@@ -511,7 +511,7 @@
   height: 30px;
   padding: 0 14px;
   border: 1px solid rgba(var(--danger-rgb), 0.55);
-  border-radius: var(--corner, 6px);
+  border-radius: var(--corner, 8px);
   background: none;
   color: var(--danger);
   font:
@@ -530,11 +530,18 @@
 }
 .dlg .stopr .hint {
   min-width: 0;
-  font-size: 12px;
+  font-size: 0.8125rem;
   color: var(--muted);
 }
 .dlg .stopr .hint.bad {
   color: var(--danger);
+}
+/* The sign before the words of an error; in Light only the sign has the colour. */
+.dlg :is(.stopr .hint.bad, .dirs .dire) > .k-sign {
+  margin-right: 6px;
+}
+html[data-mode='light'] .dlg :is(.stopr .hint.bad, .dirs .dire) {
+  color: var(--text);
 }
 .dlg .set-wrap {
   flex: 1;
@@ -567,12 +574,13 @@
   color: var(--text);
 }
 .dlg .set-nav button.on {
-  background: var(--hover);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--muted);
   color: var(--text);
   font-weight: 600;
 }
 .dlg .set-nav button:focus-visible {
-  outline: 1px solid var(--text);
+  outline: 2px solid var(--focus);
 }
 .dlg .set-main {
   flex: 1;
@@ -605,7 +613,7 @@
   padding: 12px 14px;
   background: var(--card, var(--hover));
   border: 1px solid var(--line, rgba(var(--muted-rgb), 0.14));
-  border-radius: var(--corner, 10px);
+  border-radius: var(--corner, 12px);
 }
 .dlg .set-pane > .frm {
   display: flex;
@@ -654,12 +662,12 @@
 .dlg .dirs .dirh {
   margin-top: 4px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.8125rem;
 }
 .dlg .dirs .dire {
   margin-top: 4px;
   color: var(--danger, #e5484d);
-  font-size: 12px;
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 .dlg .dirs .dirs-gap {
@@ -689,9 +697,9 @@
   font-size: 12px;
 }
 .dlg .agt .chk.cur {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--muted);
   outline-offset: 4px;
-  border-radius: var(--corner, 4px);
+  border-radius: var(--corner, 8px);
 }
 /* Хук Codex (t797): итог проверки у самого Codex и кнопка «Проверить снова». */
 .dlg .cxh .st {
@@ -705,7 +713,7 @@
   height: 30px;
   padding: 0 14px;
   border: 1px solid rgba(var(--muted-rgb), 0.25);
-  border-radius: var(--corner, 4px);
+  border-radius: var(--corner, 8px);
   background: none;
   color: var(--text);
   font:
@@ -725,7 +733,7 @@
 .dlg .agt .mng:focus-visible,
 .dlg .cxh .re:focus-visible,
 .dlg .agt .how button:focus-visible {
-  outline: 1px solid var(--text);
+  outline: 2px solid var(--focus);
 }
 .dlg .agt .list {
   display: flex;
@@ -791,7 +799,7 @@
   flex: 1;
   min-width: 0;
   padding: 4px 8px;
-  border-radius: var(--corner, 4px);
+  border-radius: var(--corner, 8px);
   background: var(--hover);
   color: var(--text);
   font:
@@ -888,11 +896,9 @@
 }
 .dlg-menu .ghead {
   padding: 6px 10px 2px;
-  font-size: 10px;
-  line-height: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
   cursor: default;
@@ -907,7 +913,7 @@
      The dialog itself sets the colour --c: the chosen one in "Colour and icon", the one of the terminal in "Rename"; a tint is the share --tint-a of it. */
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg {
   border: 1px solid var(--line-strong);
-  border-radius: var(--corner, 14px);
+  border-radius: var(--corner, 12px);
   box-shadow: var(--shadow-pop);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg.ci {
@@ -1021,7 +1027,9 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg .own {
   border-radius: var(--corner, 12px);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg .own.on {
-  border-color: var(--text);
+  border-color: var(--muted);
+  background: var(--selected);
+  font-weight: 600;
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg .own i {
   border-radius: 50%;
@@ -1046,7 +1054,8 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg .find {
   border-radius: var(--corner, 8px);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg .find:focus-within {
-  border-color: var(--accent);
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg .find input {
   font-size: 12px;
@@ -1072,12 +1081,9 @@ html:is([data-ui='kermach'], [data-ui='termius']) .dlg .g:hover {
   background: var(--hover);
   transform: scale(1.08);
 }
-/* "Rename": the border of the field is 2 px of the accent, its padding is 1 px less for that; what is selected is 28 % of the accent. */
+/* "Rename": what is selected in the field is 28 % of the accent. */
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg.rn .field {
   flex: none;
-  padding: 0 9px;
-  border: 2px solid var(--accent);
-  box-shadow: none;
   background: var(--card);
 }
 html:is([data-ui='kermach'], [data-ui='termius']) .dlg.rn .field::selection {
@@ -1235,6 +1241,9 @@ html .dlg-menu.rich .item.warn > svg,
 html .dlg-menu.rich .item.warn .note {
   color: var(--warn);
 }
+html[data-mode='light'] .dlg-menu.rich .item.warn .note {
+  color: var(--text);
+}
 html .dlg-menu.rich .item > svg.to {
   width: 1rem;
   height: 1rem;
@@ -1249,11 +1258,6 @@ html .dlg-menu.rich .item:focus-visible {
 }
 html .dlg-menu.rich .ghead {
   padding: 6px 9px 2px;
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
-  font-weight: 600;
-  letter-spacing: normal;
-  text-transform: none;
 }
 html .dlg-menu.rich .sep {
   flex-shrink: 0;

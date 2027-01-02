@@ -37,14 +37,15 @@ let win = null;
 /** The filter the window was last opened with: '' means all, otherwise a project folder. */
 let filter = '';
 
-/** The projects from the program's list: projects.json is written by the "Projects" window, here it is only read. @param {string} dataDir */
+/** The projects from the program's list: projects.json is written by the "Projects" window, here it is only read. An icon that is not there is the folder. @param {string} dataDir */
 function projectsOf(dataDir) {
   try {
     const file = path.join(dataDir, 'projects.json');
     // A size limit (t1684): a file of hundreds of MB would hang the main process, so the list is empty then.
     if (fs.statSync(file).size > 8 * 1024 * 1024) return [];
     const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return Array.isArray(d.projects) ? d.projects.map((/** @type {any} */ p) => ({ path: String(p.path), name: String(p.name || path.basename(p.path)), color: String(p.color || '') })) : [];
+    return Array.isArray(d.projects) ? d.projects.map((/** @type {any} */ p) => ({ path: String(p.path), name: String(p.name || path.basename(p.path)), color: String(p.color || ''),
+      ...(p.icon && p.icon !== 'folder' ? { icon: String(p.icon) } : {}), ...(typeof p.image === 'string' && p.image ? { image: p.image } : {}) })) : [];
   } catch { return []; }
 }
 

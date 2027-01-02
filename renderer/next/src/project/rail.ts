@@ -211,7 +211,7 @@ export type RailProps<M> = {
 
 /** How many tabs of a project need the person, and of one where none does, how many work; '' none. */
 const need = (tr: Translator, n: number): string =>
-  tr.n('page.railNeed', n, ['{n} needs you', '{n} need you', '{n} need you']);
+  tr.n('page.railNeed', n, ['{n} waiting for you', '{n} waiting for you', '{n} waiting for you']);
 const saysOf = (tr: Translator, r: RailRow): string =>
   r.waiting
     ? need(tr, r.waiting)

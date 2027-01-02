@@ -19,7 +19,7 @@ describe('the places of the rows', () => {
     expect(groups(settle(first.places, [tab('b', 'waiting')], at(1)).places)).toEqual({ b: 'you' });
   });
 
-  it('to "Needs you" at once, to another group after the state has held for a second', () => {
+  it('to "Waiting for you" at once, to another group after the state has held for a second', () => {
     const { places } = settle({}, [tab('a', 'working')], at(0));
     expect(groups(settle(places, [tab('a', 'waiting')], at(1)).places)).toEqual({ a: 'you' });
     const held = settle(places, [tab('a', 'done')], at(100));
@@ -38,7 +38,7 @@ describe('the places of the rows', () => {
     expect(settle(back.places, [tab('a', 'done')], at(1200)).again).toBe(HOLD_MS);
   });
 
-  it('while the pointer moves over the list nothing moves, not to "Needs you" either', () => {
+  it('while the pointer moves over the list nothing moves, not to "Waiting for you" either', () => {
     const { places } = settle({}, [tab('a', 'working')], at(0));
     const still = settle(places, [tab('a', 'waiting')], at(100, { stillUntil: 1500 }));
     expect([groups(still.places), still.again]).toEqual([{ a: 'work' }, 1400]);

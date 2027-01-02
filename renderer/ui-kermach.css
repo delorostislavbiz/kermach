@@ -26,8 +26,8 @@ html:is([data-ui="kermach"], [data-ui="termius"]) {
   --ease-in: cubic-bezier(.2,.8,.2,1); --ease-spring: cubic-bezier(.3,1.5,.5,1);
 }
 /* The corners of these looks. A radius is written var(--corner, <its number>), and no sheet sets --corner: one line that sets it
-   to 0 makes all of them straight. What is round in any case (a switch, a dot of a state, a bubble with a count) has a plain number, and so have
-   the pages of Tasks, Automations and Dashboard (their window.html), which do not follow --corner. */
+   to 0 makes all of them straight. What is round in any case (a switch, a dot of a state, a bubble with a count, a bar) has a plain number.
+   The pages of Tasks, Automations and Dashboard (their window.html) follow it too. */
 /* The program sets --r-sm, --r-md and --r-lg of a look on <html> itself: only !important is above that. */
 html:is([data-ui="kermach"], [data-ui="termius"]) {
   --r-sm: var(--corner, 6px) !important; --r-md: var(--corner, 8px) !important; --r-lg: var(--corner, 10px) !important;
@@ -55,19 +55,19 @@ html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-s
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):checked { background: var(--accent); }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):checked::before { transform: translateX(14px); }
-html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):is(:focus-visible, :focus-visible > *) { outline: 2px solid var(--accent); }
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):is(:focus-visible, :focus-visible > *) { outline: 2px solid var(--focus); }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(input[type="checkbox"].k-switch, .dlg .chk input[type="checkbox"]):disabled { opacity: .45; cursor: default; }
 /* Окно «Агенты»: место под выключатель в строках без него — ширины переключателя, иначе имена Gemini и Kimi правее остальных (t407). */
 html:is([data-ui="kermach"], [data-ui="termius"]) .dlg .agt .fixed { width: 32px; flex: 0 0 32px; }
 
-/* A row of choices: one border around the buttons, 30 px with it, no gaps; the chosen one is filled with the accent. In a dialog: .dlg .seg, the chosen button is .on. */
+/* A row of choices: one border around the buttons, 30 px with it, no gaps; the chosen one looks like the open row of the list of tabs. In a dialog: .dlg .seg, the chosen button is .on. */
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) { display: inline-flex; gap: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > button {
   height: 28px; min-width: 52px; padding: 0 12px; border: 0; border-radius: var(--corner, 6px); background: none; color: var(--text); font-size: 12px; cursor: pointer;
   transition: background .2s, color .2s;
 }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > button:hover:not(.on):not(:disabled) { background: var(--hover); }
-html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > button.on { background: var(--selected); box-shadow: inset 0 0 0 1px var(--muted); font-weight: 600; }
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-seg, .dlg .seg) > button:disabled { opacity: .45; cursor: default; }
 
 /* Buttons: 30 px; the main one is the accent, any other has the border --line-strong. In a dialog: .dlg .btns button and .ok. No shadows. */
@@ -85,11 +85,11 @@ html:is([data-ui="kermach"], [data-ui="termius"]) .k-card > .k-row { display: fl
 html:is([data-ui="kermach"], [data-ui="termius"]) .k-card > .k-row + .k-row { border-top: 1px solid var(--line); }
 html:is([data-ui="kermach"], [data-ui="termius"]) .k-row .k-sub { font-size: var(--fs-desc); color: var(--muted); }
 
-/* A field: 30 px; in focus its border is 2 px of the accent (by box-shadow, so the text does not move). */
+/* A field: 30 px; in focus it has the ring of every field. */
 html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field) {
   height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--corner, 8px); background: var(--input); color: var(--text); font-size: 12px; outline: 0;
 }
-html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field):focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(.k-field, .dlg .field):focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 
 /* The tile of a project, in both windows, and the small one of a tab with a colour of its own (docs/design/README.md "Colours").
    --p is the colour. The size and the corners are given by the place. The drawing has its colour as an attribute (shared/icons.ts);

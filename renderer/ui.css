@@ -34,7 +34,7 @@ html[data-ui] #right ::-webkit-scrollbar-thumb { border-width: 2px; }
 
 /* Раздел «Проекты» левой панели (t2073, project-page.js): заголовок сворачивает раздел, строка — плитка, имя, точка состояния, число вкладок (t2084; номеров 1…9 нет, клавиши остались).
    Высота ограничена: много проектов — свой прокрут, вкладки над ним не уезжают. */
-#sideProj { flex-shrink: 0; margin: 0 12px; border-top: 1px solid var(--line-strong, rgba(141,145,165,.14)); padding: 2px 0 10px; }
+#sideProj { flex-shrink: 0; margin: 0 8px; border-top: 1px solid var(--line-strong, rgba(141,145,165,.14)); padding: 2px 0 8px; }
 /* t2082: низкое окно — раздел сжимается первым, до строки заголовка (в окне не ниже 600 px — до трёх строк, --rows); его строки прокручиваются внутри. Список вкладок (#list) места не отдаёт:
    раньше при высоте 500 он сжимался до 31 px, выбранная вкладка в нём не была видна (t1072-scroll). */
 #sideProj { --cap: calc(1.25rem + 32px); flex: 0 1000 auto; min-height: var(--cap); display: flex; flex-direction: column; overflow: clip; overflow-clip-margin: 2px; }

@@ -1,5 +1,5 @@
 // Where the rows of the list of tabs stand, so that no row jumps under the hand (plan 1.5.0 §4.3 point 5):
-// - a row goes to "Needs you" at once, and to another group when the new state has held for a second;
+// - a row goes to "Waiting for you" at once, and to another group when the new state has held for a second;
 // - while the pointer moves over the list, and for a second after, nothing moves;
 // - the row of the open tab does not move because the person looks at it, only when its state changes.
 // Inside a group the order is the person's own: it is the order of the strip, and nothing here changes it.
@@ -80,7 +80,7 @@ export type Row = { readonly pane: Pane } | { readonly back: Bg };
 export type GroupName = Need | 'pages' | 'bg';
 /**
  * The rows of the list from top to bottom, group by group; an empty group is not here. `panes` in the order of the tabs. A tab in
- * the background that needs the person stands in "Needs you", at the place it has among the others.
+ * the background that needs the person stands in "Waiting for you", at the place it has among the others.
  */
 export const inGroups = (
   panes: readonly Pane[],
@@ -105,7 +105,7 @@ export const inGroups = (
   ].filter(({ rows }) => rows.length > 0);
 };
 
-/** How many tabs the list has under "Needs you". */
+/** How many tabs the list has under "Waiting for you". */
 export const needCount = (panes: readonly Pane[], bg: readonly Bg[], rows: Rows): number =>
   inGroups(panes, bg, rows).find(({ g }) => g === 'you')?.rows.length ?? 0;
 

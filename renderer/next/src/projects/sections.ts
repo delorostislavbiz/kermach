@@ -1,4 +1,4 @@
-// The column of the sections (docs/renderer-inventory.md W6, t2155, t2171), from renderer/projects-page.js: "Waiting for reply",
+// The column of the sections (docs/renderer-inventory.md W6, t2155, t2171), from renderer/projects-page.js: "Waiting for you",
 // "Working", "All projects", "Pinned", the groups, "No group", each with how many projects it has. The looks Kermach and
 // Termius Dark have it: on the left from 900 px, under that behind the button #secBtn, over the list. Which project is in which
 // section is in feed.ts; what a group in the column takes when something is dropped on it, in drag.ts.
@@ -42,7 +42,7 @@ export const sectionAt = (all: readonly string[], from: string, key: string): st
 
 /** The name of a section. */
 export const sectionName = ({ t }: Translator, list: List, section: string): string => {
-  if (section === 'wait') return t('projects.secWait', 'Waiting for reply');
+  if (section === 'wait') return t('projects.secWait', 'Waiting for you');
   if (section === 'run') return t('projects.secRun', 'Working');
   if (section === 'pin') return t('projects.zakreplennye', 'Pinned');
   if (section === NONE) return t('projects.bezGruppy', 'No group');
