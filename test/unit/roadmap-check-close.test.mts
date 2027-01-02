@@ -122,7 +122,7 @@ function start(
   const notes: string[] = [];
   const sent: { type: string; data: any }[] = [];
   /** While it is lost, a message to an agent waits. waiting: the tabs it still brings back after a restart. */
-  const daemon = { lost: false, waiting: [] as string[] };
+  const daemon = { lost: false, waiting: [] as string[], told: null as null | (() => boolean) };
   const make = () =>
     require('../../plugins/roadmap/main.js')({
       id: 'roadmap',
@@ -139,8 +139,12 @@ function start(
         typed.push({ sid, text });
         return { ok: true };
       },
-      terminals: async () =>
-        daemon.lost ? { error: 'lost' } : { tabs: structuredClone(tabs), waiting: [...daemon.waiting] },
+      terminals: async () => {
+        if (daemon.lost) return { error: 'lost' };
+        const r = { tabs: structuredClone(tabs), waiting: [...daemon.waiting] };
+        if (daemon.told?.()) daemon.told = null;
+        return r;
+      },
       onState: () => () => {},
       openTab: async (t: any) => {
         const sid = `s${tabs.length + 1}`;
@@ -2348,6 +2352,51 @@ describe('a "done" starts something by itself only if it was finished here', { t
     expect(p.runs()).toBe(1);
   });
 
+  /** The daemon has just told the tabs to a look at the board, and then this happens. */
+  const afterTold = async (p: Plugin, act: () => void) => {
+    let done = false;
+    p.daemon.told = () => {
+      if (!/syncOnce/.test(new Error().stack ?? '')) return false;
+      act();
+      return (done = true);
+    };
+    await p.handle('sync');
+    await until(() => done);
+    await p.still(250);
+  };
+  it('the tab is closed and the card done elsewhere right after the daemon has told the tabs: the checker waits', async () => {
+    const p = start({ t1: { status: 'в очереди', line: '' }, t2: NEXT });
+    checkerSaysYes(p);
+    await p.open();
+    await p.launch();
+    await wave(p, 'f1', ['t2']);
+    await afterTold(p, () => {
+      p.tabs.splice(0);
+      p.edit('t1');
+    });
+    await until(async () => (await asksFor(p)).length || checked(p) || p.tabs.length);
+    await p.still(250);
+    expect([p.tabs.length, checked(p), await asksFor(p), await standOf(p)]).toEqual([0, 0, ['t1'], 'press']);
+  });
+  it('the same for the command of a card', async () => {
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0 });
+    await p.open();
+    await p.launch();
+    await afterTold(p, () => {
+      p.tabs.splice(0);
+      p.edit('t1');
+    });
+    expect([p.runs(), checked(p), await standOf(p)]).toEqual([0, 0, 'press']);
+  });
+  it('done right after the daemon has told the tabs, and the tab stays: the command goes by itself', async () => {
+    const p = start({ t1: { status: 'в очереди' } }, { code: 0 });
+    await p.open();
+    await p.launch();
+    await afterTold(p, () => p.edit('t1'));
+    await until(() => p.head('check_result'), 5000);
+    expect(p.runs()).toBe(1);
+  });
+
   it('a tab that the daemon still brings back is waited for', async () => {
     const p = start(queued(), { code: 0 });
     await p.open();
@@ -2828,6 +2877,7 @@ process.stdin.on('end', () => {
     p.tabs.splice(0);
     p.edit('t1');
     await p.handle('sync');
+    await until(async () => (await asksFor(p)).length || checked(p) || p.tabs.length);
     await p.still(250);
     expect([p.tabs.length, checked(p), await asksFor(p), await standOf(p)]).toEqual([0, 0, ['t1'], 'press']);
     const b = await boardOf(p);
@@ -2862,10 +2912,11 @@ process.stdin.on('end', () => {
     checkerSaysYes(p);
     await p.open();
     await wave(p);
-    expect(p.tabs).toHaveLength(1);
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
     p.tabs.splice(0);
     p.edit('t1');
     await p.handle('sync');
+    await until(async () => (await asksFor(p)).length || checked(p) || p.tabs.length);
     await p.still(250);
     const [w] = (await boardOf(p)).waves;
     expect([w.state, w.done, w.stands, p.tabs.length]).toEqual(['run', 0, [{ id: 't1', stand: 'press' }], 0]);
@@ -2889,9 +2940,11 @@ process.stdin.on('end', () => {
     const p = start({ t1: { status: 'в очереди', line: '' } });
     await p.open();
     await wave(p);
+    expect(await until(() => p.tabs.length === 1)).toBe(true);
     p.tabs.splice(0);
     p.edit('t1');
     await p.handle('sync');
+    await until(async () => (await asksFor(p)).length || p.tabs.length);
     await p.still(250);
     expect((await boardOf(p)).waves[0].state).toBe('run');
     p.shut();
