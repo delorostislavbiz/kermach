@@ -478,9 +478,13 @@ const tableLook = (r) =>
 /** `taskkill /T /F /PID n`, started by a thread. @param {any} r */
 const threadKill = (r) =>
   r.what === 'execFileSync' && Array.isArray(r.args) && /^\/T \/F \/PID \S+$/.test(r.args.join(' '));
-/** The line of watchKids when the programs of a stopped thread had already ended. */
+/**
+ * The line of watchKids when the programs of a stopped thread had already ended. The thread may be stopped before it says
+ * when its program ended; then the line has one more part, that the children of that number are left alone. Nothing was
+ * killed in that case either (the run 53319168720).
+ */
 const NOTHING_LEFT =
-  /поток запуска вышел, его программы не догашены \([^)]*\) — погашены по снимку: живых уже не было$/;
+  /поток запуска вышел, его программы не догашены \([^)]*\) — погашены по снимку: живых уже не было(?:; не гасил [\d, ]+: номера нет в снимке, а когда вышла программа, неизвестно — её потомков не отличить от чужих)?$/;
 
 /** The start of the process table's PowerShell, main/agents.ts psRows: its arguments as a whole, the file named any way. @param {any} r */
 function shellTable(r) {
