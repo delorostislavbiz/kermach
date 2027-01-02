@@ -162,6 +162,18 @@ describe('main/ipc/adapter.ts', () => {
     (s.ons.get('storage:legacy') as Listener)(e);
     expect(e.returnValue).toBe(null);
     expect(s.checked).toEqual([]);
+  });
+
+  it('the channels of OWN_CHECK are these six: with one more, a page that is not ours would reach its handler', () => {
+    expect(Object.keys(adapter.OWN_CHECK).sort()).toEqual([
+      'browser:picked',
+      'plugin:call',
+      'pluginWin:dict',
+      'pluginWin:look',
+      'pluginWin:win',
+      'storage:legacy',
+    ]);
+    // What they answer to such a page is in test/main-domain/sender-check.test.mts.
     expect(Object.keys(adapter.OWN_CHECK).every((c) => c in CHANNELS)).toBe(true);
   });
 
