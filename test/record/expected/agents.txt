@@ -1,0 +1,169 @@
+== launch 0 ==
+  daemon attach "Claude"
+  daemon attach "Codex"
+  daemon create "Claude" args=["/d","/c","<tmp>/bin/claude.cmd","--settings","<data>/hooks-settings.json","--name","beta-Claude","--session-id","<id1>"]
+  daemon create "Claude" color="#2091F6"
+  daemon create "Claude" cwd=<project1>
+  daemon create "Claude" env.KERMACH_AGENT_HINT
+  daemon create "Claude" env.KERMACH_BROWSER_AUTH=<secret>
+  daemon create "Claude" env.KERMACH_BROWSER_PIPE="\\\\.\\pipe\\<pipe>-browser"
+  daemon create "Claude" env.KERMACH_NODE=<exe>
+  daemon create "Claude" env.PATH=<app>/bin
+  daemon create "Claude" file="cmd.exe"
+  daemon create "Claude" icon="bot"
+  daemon create "Claude" meta.byHand="1"
+  daemon create "Claude" meta.claudeSessionId=<id1>
+  daemon create "Claude" meta.kind="claude"
+  daemon create "Claude" project=<project1>
+  daemon create "Claude" wake.args=["/d","/c","<tmp>/bin/claude.cmd","--settings","<data>/hooks-settings.json","--name","beta-Claude","--resume","<id1>"]
+  daemon create "Claude" wake.env.KERMACH_AGENT_HINT
+  daemon create "Claude" wake.env.KERMACH_BROWSER_AUTH=<secret>
+  daemon create "Claude" wake.env.KERMACH_BROWSER_PIPE="\\\\.\\pipe\\<pipe>-browser"
+  daemon create "Claude" wake.env.KERMACH_NODE=<exe>
+  daemon create "Claude" wake.env.PATH=<app>/bin
+  daemon create "Claude" wake.file="cmd.exe"
+  daemon create "Claude" wake.note="asleep — press a key"
+  daemon create "Codex" args=["/d","/c","<tmp>/bin/codex.cmd","--no-daemon","-c","tui.notifications=true","-c","tui.notification_method=osc9","-c","tui.notification_condition=always","-c","check_for_update_on_startup=false"]
+  daemon create "Codex" color="#ECA855"
+  daemon create "Codex" cwd=<project1>
+  daemon create "Codex" env.KERMACH_AGENT_HINT
+  daemon create "Codex" env.KERMACH_BROWSER_AUTH=<secret>
+  daemon create "Codex" env.KERMACH_BROWSER_PIPE="\\\\.\\pipe\\<pipe>-browser"
+  daemon create "Codex" env.KERMACH_NODE=<exe>
+  daemon create "Codex" env.PATH=<app>/bin
+  daemon create "Codex" file="cmd.exe"
+  daemon create "Codex" icon="cpu"
+  daemon create "Codex" meta.byHand="1"
+  daemon create "Codex" meta.kind="codex"
+  daemon create "Codex" project=<project1>
+  daemon detach "Claude"
+  daemon detach "Codex"
+  daemon hello key=<secret>
+  daemon hello name="main <n>"
+  daemon hello role="window"
+  daemon hello v=1
+  daemon list
+  daemon sleep min=60
+  file <data>/browser-cli.key
+  file <data>/daemon.key
+  file <data>/folder-trust/<id>.json
+  file <data>/folder-trust/<id>.json .answer
+  file <data>/folder-trust/<id>.json .at
+  file <data>/folder-trust/<id>.json .from
+  file <data>/folder-trust/<id>.json .project
+  file <data>/folder-trust/<id>.json .top
+  file <data>/folder-trust/list-carried.json
+  file <data>/folder-trust/list-carried.json .at
+  file <data>/folder-trust/list-carried.json .projects
+  file <data>/hooks-settings.json
+  file <data>/hooks-settings.json .crossSessionInbound
+  file <data>/hooks-settings.json .hooks
+  file <data>/hooks-settings.json .hooks.Notification
+  file <data>/hooks-settings.json .hooks.Notification[].hooks
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Notification[].matcher
+  file <data>/hooks-settings.json .hooks.PermissionRequest
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].type
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].url
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].matcher
+  file <data>/hooks-settings.json .hooks.Stop
+  file <data>/hooks-settings.json .hooks.StopFailure
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].type
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Stop[].hooks
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].url
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].type
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].url
+  file <data>/hooks-settings.json .statusLine
+  file <data>/hooks-settings.json .statusLine.command
+  file <data>/hooks-settings.json .statusLine.type
+  file <data>/icons/<id>-737373-folder.png
+  file <data>/legacy-storage.done
+  file <data>/plugins-data/history/index.sqlite
+  file <data>/projects.json
+  file <data>/projects.json .groups
+  file <data>/projects.json .importedFromOrca
+  file <data>/projects.json .importedFromOrca.at
+  file <data>/projects.json .importedFromOrca.count
+  file <data>/projects.json .importedFromOrca.note
+  file <data>/projects.json .last
+  file <data>/projects.json .projects
+  file <data>/projects.json .projects[].color
+  file <data>/projects.json .projects[].group
+  file <data>/projects.json .projects[].icon
+  file <data>/projects.json .projects[].id
+  file <data>/projects.json .projects[].name
+  file <data>/projects.json .projects[].openedAt
+  file <data>/projects.json .projects[].path
+  file <data>/projects.json .v
+  file <data>/sessions.json
+  file <data>/sessions.json .savedAt
+  file <data>/sessions.json .sessions
+  file <data>/sessions.json .sessions[].args
+  file <data>/sessions.json .sessions[].autoTitle
+  file <data>/sessions.json .sessions[].color
+  file <data>/sessions.json .sessions[].createdAt
+  file <data>/sessions.json .sessions[].cwd
+  file <data>/sessions.json .sessions[].file
+  file <data>/sessions.json .sessions[].icon
+  file <data>/sessions.json .sessions[].meta
+  file <data>/sessions.json .sessions[].meta.byHand
+  file <data>/sessions.json .sessions[].meta.claudeSessionId
+  file <data>/sessions.json .sessions[].meta.kind
+  file <data>/sessions.json .sessions[].project
+  file <data>/sessions.json .sessions[].sid
+  file <data>/sessions.json .sessions[].title
+  file <data>/sessions.json .sessions[].titleManual
+  file <data>/sessions.json .v
+  file <data>/tabs/<id>.json
+  file <data>/tabs/<id>.json .tabs
+  file <data>/tabs/<id>.json .tabs[].claudeSessionId
+  file <data>/tabs/<id>.json .tabs[].color
+  file <data>/tabs/<id>.json .tabs[].createdAt
+  file <data>/tabs/<id>.json .tabs[].icon
+  file <data>/tabs/<id>.json .tabs[].kind
+  file <data>/tabs/<id>.json .tabs[].sid
+  file <data>/tabs/<id>.json .tabs[].title
+  file <data>/tabs/<id>.json .v
+  file <data>/windows.json
+  file <data>/windows.json .v
+  file <data>/windows.json .windows
+  file <data>/windows.json .windows.<id>
+  file <data>/windows.json .windows.<id>.height
+  file <data>/windows.json .windows.<id>.maximized
+  file <data>/windows.json .windows.<id>.width
+  file <data>/windows.json .windows.<id>.x
+  file <data>/windows.json .windows.<id>.y
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project1> status --porcelain=v1 -z -b -uall
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -c core.quotepath=false -C <project1> rev-parse --show-toplevel

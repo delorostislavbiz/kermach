@@ -128,9 +128,13 @@ const run = {
     await h.next.menuOf(w, 'projects.row', row(id), 'copy');
     await closeProject(h, 60000);
   },
-  'remove-copy': async (h) => {
+  'remove-copy': async (h, ctx) => {
     const w = await projects(h);
-    const copy = await h.waitFor(() => h.next.projectId(w, 'копия'), 10000, 'the row of the copy');
+    const copy = await h.waitFor(
+      () => h.next.projectId(w, ctx.record ? '— copy' : 'копия'),
+      10000,
+      'the row of the copy',
+    );
     await h.next.menuOf(w, 'projects.row', row(copy), 'removeCopy');
     await h.next.dialogButton(w, 'ok');
     await h.next.gone(w, 'projects.row', row(copy), 30000);

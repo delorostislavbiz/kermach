@@ -172,7 +172,8 @@ describe('ci.yml', () => {
   });
   it('every job is in a required check: all in `checks`, only `ported` in `golden`', () => {
     const needs = (name: string) => /^ {4}needs: \[(.*)\]$/m.exec(job(name))?.[1]?.split(', ') ?? [];
-    expect([...needs('checks'), 'ported', 'golden', 'checks'].sort()).toEqual([...JOBS.keys()].sort());
+    // `record` waits for its twenty green runs (record-twenty.yml); then it takes the place of `transcripts` in `checks`.
+    expect([...needs('checks'), 'ported', 'golden', 'checks', 'record'].sort()).toEqual([...JOBS.keys()].sort());
     expect(needs('golden')).toEqual(['changes', 'ported']);
     expect([...RESULTS.keys()].sort()).toEqual(needs('checks').sort());
   });

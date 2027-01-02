@@ -1,0 +1,149 @@
+== launch 0 ==
+  daemon hello key=<secret>
+  daemon hello name="main <n>"
+  daemon hello role="window"
+  daemon hello v=1
+  daemon list
+  daemon sleep min=60
+  dialog.showOpenDialog
+  file <data>/daemon.key
+  file <data>/folder-trust/<id>.json
+  file <data>/folder-trust/<id>.json .answer
+  file <data>/folder-trust/<id>.json .at
+  file <data>/folder-trust/<id>.json .from
+  file <data>/folder-trust/<id>.json .project
+  file <data>/folder-trust/<id>.json .top
+  file <data>/folder-trust/list-carried.json
+  file <data>/folder-trust/list-carried.json .at
+  file <data>/folder-trust/list-carried.json .projects
+  file <data>/hooks-settings.json
+  file <data>/hooks-settings.json .crossSessionInbound
+  file <data>/hooks-settings.json .hooks
+  file <data>/hooks-settings.json .hooks.Notification
+  file <data>/hooks-settings.json .hooks.Notification[].hooks
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Notification[].matcher
+  file <data>/hooks-settings.json .hooks.PermissionRequest
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].type
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].url
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].matcher
+  file <data>/hooks-settings.json .hooks.Stop
+  file <data>/hooks-settings.json .hooks.StopFailure
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].type
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Stop[].hooks
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].url
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].type
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].url
+  file <data>/hooks-settings.json .statusLine
+  file <data>/hooks-settings.json .statusLine.command
+  file <data>/hooks-settings.json .statusLine.type
+  file <data>/icons/<id>-2E8BEA-globe.png
+  file <data>/legacy-storage.done
+  file <data>/plugins-data/history/index.sqlite
+  file <data>/projects-view.json
+  file <data>/projects-view.json .collapsed
+  file <data>/projects-view.json .mode
+  file <data>/projects-view.json .section
+  file <data>/projects-view.json .v
+  file <data>/projects.json
+  file <data>/projects.json .groups
+  file <data>/projects.json .groups[].id
+  file <data>/projects.json .groups[].name
+  file <data>/projects.json .importedFromOrca
+  file <data>/projects.json .importedFromOrca.at
+  file <data>/projects.json .importedFromOrca.count
+  file <data>/projects.json .importedFromOrca.note
+  file <data>/projects.json .last
+  file <data>/projects.json .projects
+  file <data>/projects.json .projects[].color
+  file <data>/projects.json .projects[].group
+  file <data>/projects.json .projects[].icon
+  file <data>/projects.json .projects[].id
+  file <data>/projects.json .projects[].name
+  file <data>/projects.json .projects[].openedAt
+  file <data>/projects.json .projects[].path
+  file <data>/projects.json .v
+  file <data>/windows.json
+  file <data>/windows.json .v
+  file <data>/windows.json .windows
+  file <data>/windows.json .windows.<id>
+  file <data>/windows.json .windows.<id>.height
+  file <data>/windows.json .windows.<id>.maximized
+  file <data>/windows.json .windows.<id>.width
+  file <data>/windows.json .windows.<id>.x
+  file <data>/windows.json .windows.<id>.y
+  file <data>/windows.json .windows.projects
+  file <data>/windows.json .windows.projects.height
+  file <data>/windows.json .windows.projects.maximized
+  file <data>/windows.json .windows.projects.width
+  file <data>/windows.json .windows.projects.x
+  file <data>/windows.json .windows.projects.y
+  file <project1>/.git/
+  file <project1>/README.md
+  file <project2>/.git/
+  file <project2>/.gitignore
+  file <tmp>/projects/alpha-копии/alpha-<time>.del-<n>
+  gone <data>/icons/<id>-737373-folder.png
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project1> for-each-ref --count=1 --format=%(refname) refs/kermach/points/
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project2> -c commit.gpgsign=false commit-tree <sha> -m "History enabled\n\nKermach-Prev: <sha>\nKermach-Stat: 1 26 0\nKermach-Agent: Kermach\n"
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project2> add -A
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project2> diff-tree -r --numstat -M <sha> <sha>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project2> for-each-ref --format=%(refname)%00%(objectname)%00%(tree)%00%(committerdate:unix)%00%(contents)%01 refs/kermach/points/
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project2> read-tree --empty
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project2> update-ref refs/kermach/points/00000001 <sha> ""
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project2> write-tree
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project3> status --porcelain=v1 -z -b -uall
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <tmp>/projects/alpha-копии/alpha-<time> for-each-ref --count=1 --format=%(refname) refs/kermach/points/
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <tmp>/projects/alpha-копии/alpha-<time> rev-parse --show-prefix --show-toplevel
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <tmp>/projects/alpha-копии/alpha-<time> status --porcelain=v1 -z -b -uall
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -c core.quotepath=false -C <project3> rev-parse --show-toplevel
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit -C <project2> init -q
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit -c core.quotePath=false status --porcelain --ignored | in <tmp>/projects/alpha-копии/alpha-<time>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit add -A | in <project1>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit branch -d kermach/alpha-<time> | in <project1>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit ls-files --others --exclude-standard -z | in <project1>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit ls-files --others --ignored --exclude-standard --directory -z | in <project1>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit read-tree HEAD | in <project1>
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit rev-list --count HEAD..kermach/alpha-<time> | in <project1>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit rev-parse --abbrev-ref HEAD | in <tmp>/projects/alpha-копии/alpha-<time>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit rev-parse --path-format=absolute --git-common-dir | in <tmp>/projects/alpha-копии/alpha-<time>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit rev-parse --verify --quiet refs/heads/kermach/alpha-<time> | in <project1>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit rev-parse --verify HEAD | in <project1>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit rev-parse HEAD^{tree} | in <project1>
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit status --porcelain | in <tmp>/projects/alpha-копии/alpha-<time>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit worktree add -b kermach/alpha-<time> <tmp>/projects/alpha-копии/alpha-<time> HEAD | in <project1>
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit worktree list --porcelain | in <project1>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit worktree prune | in <project1>
+  program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit write-tree | in <project1>

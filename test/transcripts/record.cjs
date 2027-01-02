@@ -4,7 +4,9 @@
 // <app root>/main/main.js and drives one launch of a scripted session by clicking the page's own elements.
 //
 // Started only by test/transcripts/session.cjs with TRANSCRIPT_CTX = a JSON file of the run:
-//   { session, file (of its steps), launch, appRoot, out, p1, p2, data, tmp, home, projects: [dirs] }
+//   { session, file (of its steps), launch, appRoot, out, p1, p2, data, tmp, home, projects: [dirs], record }
+// `record` is for the small record (test/record/): the program is in English, each file it writes is told once (k: 'write'),
+// a .json that does not parse is marked, and an empty kermach-* folder left at the exit is in the last look at the files.
 // Every record goes to `out` as one JSON line, raw (real paths, pids, sids); test/transcripts/normalize.cjs makes them
 // comparable. The recorder writes with the fs functions it took before main loaded: hang-watch wraps the sync ones
 // (main/main.js:15) and would count the recorder's own writes as stalls of main.
@@ -15,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { pageName: nameOfPage } = require('./page-name.cjs');
 const { quietPages } = require('./quiet.cjs');
+const { BROKEN, installWrites } = require('../record/lines.cjs');
 
 const CTX = JSON.parse(fs.readFileSync(String(process.env.TRANSCRIPT_CTX), 'utf8'));
 const OUT = CTX.out;
@@ -305,7 +308,7 @@ function installProcesses(rec, clone, strict) {
       const d = doubled(cmdFile(cmd), String(cmd).split(/\s+/));
       edgeProc('exec', cmdFile(cmd), [String(cmd)], d, op.cwd);
       if (!d) return o.exec.call(this, cmd, ...rest);
-      const c = fakeChild(file);
+      const c = fakeChild(cmdFile(cmd));
       if (cb) setImmediate(() => cb(null, emptyOut(op), emptyOut(op)));
       return c;
     };
@@ -330,13 +333,30 @@ installProcesses(rec, clone, !!CTX.strict);
 const THREAD_CHANNEL = `kermach-transcript-${process.pid}`;
 {
   const bc = new (require('worker_threads').BroadcastChannel)(THREAD_CHANNEL);
-  bc.onmessage = (e) => rec({ ...e.data, thread: true });
+  bc.onmessage = (e) => (e.data.k === 'write' ? wrote(e.data.path) : rec({ ...e.data, thread: true }));
   if (bc.unref) bc.unref();
 }
+/** The paths told already, by main and by the threads. */
+const written = new Set([OUT, DIAG].map((p) => path.resolve(p)));
+/**
+ * A path that the program writes. Not by `write`: a step waits for a time without records (`lastAt`), and a file that a timer
+ * writes would hold it. The recorder's own two files are not told: Node's appendFileSync calls fs.writeFileSync.
+ * @param {string} p
+ */
+function wrote(p) {
+  if (written.has(p)) return;
+  written.add(p);
+  F.appendFileSync(OUT, `${JSON.stringify({ n: nextN(), k: 'write', path: p })}\n`);
+}
+if (CTX.record) installWrites(fs, wrote);
 const threadCode =
   clockCode +
   `{ const bc = new (require('worker_threads').BroadcastChannel)(${JSON.stringify(THREAD_CHANNEL)}); if (bc.unref) bc.unref();\n` +
-  `(${installProcesses.toString()})((r) => bc.postMessage(r), ${clone.toString()}, ${JSON.stringify(!!CTX.strict)}); }\n`;
+  `(${installProcesses.toString()})((r) => bc.postMessage(r), ${clone.toString()}, ${JSON.stringify(!!CTX.strict)});\n` +
+  (CTX.record
+    ? `(${installWrites.toString()})(require('fs'), (path) => bc.postMessage({ k: 'write', path }));\n`
+    : '') +
+  '}\n';
 // The thread of the History plugin. It says in main.log that the watch of the Codex folder is not on: the home of a run
 // has no such folder, so each start of the thread writes that line once, after its first walk.
 const isHistory = (file) => /[\\/]history[\\/]scan\.js$/.test(file);
@@ -592,10 +612,11 @@ dialog.showErrorBox = (title, content) => {
 {
   // The machine's own settings that the app reads, pinned so that every machine records the same transcript:
   //   - the label language: with no `lang` in settings.json the app takes app.getLocale() (main/settings.js sysLang,
-  //     "it honours the --lang switch"); ru is the app's own language, the one its texts are written in;
+  //     "it honours the --lang switch"); ru is the app's own language, the one its texts are written in
+  //     (the small record is in English);
   //   - the pixel scale, as a precaution (no difference was seen from it): a terminal's columns and rows are the
   //     window's CSS size over the font's cell, and xterm measures the cell in device pixels.
-  app.commandLine.appendSwitch('lang', 'ru');
+  app.commandLine.appendSwitch('lang', CTX.record ? 'en' : 'ru');
   app.commandLine.appendSwitch('force-device-scale-factor', '1');
 }
 {
@@ -947,6 +968,7 @@ async function fileValue(file) {
       return JSON.parse(s.replace(/^﻿/, ''));
     } catch {
       // a JSON file that is not JSON is kept as text
+      if (CTX.record) return BROKEN;
     }
   }
   return s.split(/\r?\n/);
@@ -1014,7 +1036,7 @@ function snapshotSync() {
           try {
             out[r] = JSON.parse(s.replace(/^﻿/, ''));
           } catch {
-            out[r] = s.split(/\r?\n/);
+            out[r] = CTX.record ? BROKEN : s.split(/\r?\n/);
           }
         } else out[r] = s.split(/\r?\n/);
       }
@@ -1037,6 +1059,8 @@ function snapshotSync() {
   }
   const kept = names.filter((d) => d.name.startsWith('kermach-'));
   for (const d of kept) walkSync(CTX.tmp, new Set(), tmp, d.isDirectory() ? d.name : '');
+  // A folder with no file in it has no name among the files.
+  if (CTX.record) for (const d of kept) if (d.isDirectory()) tmp[`${d.name}/`] = '';
   rec({
     k: 'files',
     root: CTX.tmp,

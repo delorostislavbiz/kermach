@@ -1,0 +1,329 @@
+== launch 0 ==
+  daemon hello key=<secret>
+  daemon hello name="main <n>"
+  daemon hello role="window"
+  daemon hello v=1
+  daemon list
+  daemon sleep min=60
+  dialog.showOpenDialog
+  file <data>/daemon.key
+  file <data>/folder-trust/<id>.json
+  file <data>/folder-trust/<id>.json .answer
+  file <data>/folder-trust/<id>.json .at
+  file <data>/folder-trust/<id>.json .from
+  file <data>/folder-trust/<id>.json .project
+  file <data>/folder-trust/<id>.json .top
+  file <data>/folder-trust/list-carried.json
+  file <data>/folder-trust/list-carried.json .at
+  file <data>/folder-trust/list-carried.json .projects
+  file <data>/hooks-settings.json
+  file <data>/hooks-settings.json .crossSessionInbound
+  file <data>/hooks-settings.json .hooks
+  file <data>/hooks-settings.json .hooks.Notification
+  file <data>/hooks-settings.json .hooks.Notification[].hooks
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Notification[].matcher
+  file <data>/hooks-settings.json .hooks.PermissionRequest
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].type
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].url
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].matcher
+  file <data>/hooks-settings.json .hooks.Stop
+  file <data>/hooks-settings.json .hooks.StopFailure
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].type
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Stop[].hooks
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].url
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].type
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].url
+  file <data>/hooks-settings.json .statusLine
+  file <data>/hooks-settings.json .statusLine.command
+  file <data>/hooks-settings.json .statusLine.type
+  file <data>/icons/<id>-737373-folder.png
+  file <data>/legacy-storage.done
+  file <data>/plugins-data/history/index.sqlite
+  file <data>/plugins-data/roadmap/run-state.json
+  file <data>/plugins-data/roadmap/run-state.json .v
+  file <data>/projects.json
+  file <data>/projects.json .groups
+  file <data>/projects.json .importedFromOrca
+  file <data>/projects.json .importedFromOrca.at
+  file <data>/projects.json .importedFromOrca.count
+  file <data>/projects.json .importedFromOrca.note
+  file <data>/projects.json .last
+  file <data>/projects.json .projects
+  file <data>/projects.json .projects[].color
+  file <data>/projects.json .projects[].group
+  file <data>/projects.json .projects[].icon
+  file <data>/projects.json .projects[].id
+  file <data>/projects.json .projects[].name
+  file <data>/projects.json .projects[].openedAt
+  file <data>/projects.json .projects[].path
+  file <data>/projects.json .v
+  file <data>/settings.json
+  file <data>/settings.json .agents
+  file <data>/settings.json .appearance
+  file <data>/settings.json .copySelect
+  file <data>/settings.json .inboxDir
+  file <data>/settings.json .lang
+  file <data>/settings.json .layoutPresets
+  file <data>/settings.json .mdShift
+  file <data>/settings.json .notify
+  file <data>/settings.json .pluginMain
+  file <data>/settings.json .pluginSettings
+  file <data>/settings.json .plugins
+  file <data>/settings.json .plugins.automations
+  file <data>/settings.json .plugins.browser
+  file <data>/settings.json .plugins.credits
+  file <data>/settings.json .plugins.files
+  file <data>/settings.json .plugins.frame
+  file <data>/settings.json .plugins.git
+  file <data>/settings.json .plugins.history
+  file <data>/settings.json .plugins.limits
+  file <data>/settings.json .plugins.markdown
+  file <data>/settings.json .plugins.prompts
+  file <data>/settings.json .plugins.roadmap
+  file <data>/settings.json .plugins.tasks
+  file <data>/settings.json .plugins.translate
+  file <data>/settings.json .projectsBase
+  file <data>/settings.json .sleepMin
+  file <data>/settings.json .sound
+  file <data>/settings.json .termFont
+  file <data>/settings.json .theme
+  file <data>/settings.json .ui
+  file <data>/settings.json .uiZoom
+  file <data>/settings.json .v
+  file <data>/tabs/<id>.agent.json
+  file <data>/tabs/<id>.agent.json .open
+  file <data>/tabs/<id>.agent.json .v
+  file <data>/tabs/<id>.markdown.json
+  file <data>/tabs/<id>.markdown.json .tabs
+  file <data>/tabs/<id>.markdown.json .v
+  file <data>/tabs/<id>.marks.json
+  file <data>/tabs/<id>.marks.json .marks
+  file <data>/tabs/<id>.marks.json .marks[].title
+  file <data>/tabs/<id>.marks.json .marks[].url
+  file <data>/tabs/<id>.marks.json .v
+  file <data>/windows.json
+  file <data>/windows.json .v
+  file <data>/windows.json .windows
+  file <data>/windows.json .windows.<id>
+  file <data>/windows.json .windows.<id>.height
+  file <data>/windows.json .windows.<id>.maximized
+  file <data>/windows.json .windows.<id>.width
+  file <data>/windows.json .windows.<id>.x
+  file <data>/windows.json .windows.<id>.y
+  file <project1>/README.md
+  file <project1>/notes.md (empty)
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project1> status --porcelain=v1 -z -b -uall
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -c core.quotepath=false -C <project1> rev-parse --show-toplevel
+== launch 1 ==
+  daemon hello key=<secret>
+  daemon hello name="main <n>"
+  daemon hello role="window"
+  daemon hello v=1
+  daemon list
+  daemon sleep min=60
+  dialog.showOpenDialog
+  file <data>/automations-spend/limit.json
+  file <data>/automations-spend/limit.json .limit
+  file <data>/automations.json
+  file <data>/daemon.key
+  file <data>/folder-trust/<id>.json
+  file <data>/folder-trust/<id>.json .answer
+  file <data>/folder-trust/<id>.json .at
+  file <data>/folder-trust/<id>.json .from
+  file <data>/folder-trust/<id>.json .project
+  file <data>/folder-trust/<id>.json .top
+  file <data>/folder-trust/list-carried.json
+  file <data>/folder-trust/list-carried.json .at
+  file <data>/folder-trust/list-carried.json .projects
+  file <data>/hooks-settings.json
+  file <data>/hooks-settings.json .crossSessionInbound
+  file <data>/hooks-settings.json .hooks
+  file <data>/hooks-settings.json .hooks.Notification
+  file <data>/hooks-settings.json .hooks.Notification[].hooks
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Notification[].matcher
+  file <data>/hooks-settings.json .hooks.PermissionRequest
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].type
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].url
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].matcher
+  file <data>/hooks-settings.json .hooks.Stop
+  file <data>/hooks-settings.json .hooks.StopFailure
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].type
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Stop[].hooks
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].url
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].type
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].url
+  file <data>/hooks-settings.json .statusLine
+  file <data>/hooks-settings.json .statusLine.command
+  file <data>/hooks-settings.json .statusLine.type
+  file <data>/icons/<id>-737373-folder.png
+  file <data>/legacy-storage.done
+  file <data>/plugins-data/history/index.sqlite
+  file <data>/plugins-data/roadmap/run-state.json
+  file <data>/plugins-data/roadmap/run-state.json .v
+  file <data>/plugins-data/tasks/filters.json
+  file <data>/plugins-data/tasks/folded.json
+  file <data>/plugins-data/tasks/folded.json .<project1>
+  file <data>/plugins-data/tasks/prefs.json
+  file <data>/plugins-data/tasks/prefs.json .badge
+  file <data>/plugins-data/tasks/prefs.json .fav
+  file <data>/plugins-data/tasks/prefs.json .group
+  file <data>/plugins-data/tasks/prefs.json .hide
+  file <data>/plugins-data/tasks/prefs.json .nodate
+  file <data>/plugins-data/tasks/prefs.json .sort
+  file <data>/plugins-data/tasks/prefs.json .views
+  file <data>/projects.json
+  file <data>/projects.json .groups
+  file <data>/projects.json .importedFromOrca
+  file <data>/projects.json .importedFromOrca.at
+  file <data>/projects.json .importedFromOrca.count
+  file <data>/projects.json .importedFromOrca.note
+  file <data>/projects.json .last
+  file <data>/projects.json .projects
+  file <data>/projects.json .projects[].color
+  file <data>/projects.json .projects[].group
+  file <data>/projects.json .projects[].icon
+  file <data>/projects.json .projects[].id
+  file <data>/projects.json .projects[].name
+  file <data>/projects.json .projects[].openedAt
+  file <data>/projects.json .projects[].path
+  file <data>/projects.json .v
+  file <data>/settings.json
+  file <data>/settings.json .agents
+  file <data>/settings.json .appearance
+  file <data>/settings.json .copySelect
+  file <data>/settings.json .inboxDir
+  file <data>/settings.json .lang
+  file <data>/settings.json .layoutPresets
+  file <data>/settings.json .mdShift
+  file <data>/settings.json .notify
+  file <data>/settings.json .pluginMain
+  file <data>/settings.json .pluginSettings
+  file <data>/settings.json .plugins
+  file <data>/settings.json .plugins.automations
+  file <data>/settings.json .plugins.browser
+  file <data>/settings.json .plugins.credits
+  file <data>/settings.json .plugins.files
+  file <data>/settings.json .plugins.frame
+  file <data>/settings.json .plugins.git
+  file <data>/settings.json .plugins.history
+  file <data>/settings.json .plugins.limits
+  file <data>/settings.json .plugins.markdown
+  file <data>/settings.json .plugins.prompts
+  file <data>/settings.json .plugins.roadmap
+  file <data>/settings.json .plugins.tasks
+  file <data>/settings.json .plugins.translate
+  file <data>/settings.json .projectsBase
+  file <data>/settings.json .sleepMin
+  file <data>/settings.json .sound
+  file <data>/settings.json .termFont
+  file <data>/settings.json .theme
+  file <data>/settings.json .ui
+  file <data>/settings.json .uiZoom
+  file <data>/settings.json .v
+  file <data>/tabs/<id>.agent.json
+  file <data>/tabs/<id>.agent.json .open
+  file <data>/tabs/<id>.agent.json .v
+  file <data>/tabs/<id>.markdown.json
+  file <data>/tabs/<id>.markdown.json .tabs
+  file <data>/tabs/<id>.markdown.json .v
+  file <data>/tabs/<id>.marks.json
+  file <data>/tabs/<id>.marks.json .marks
+  file <data>/tabs/<id>.marks.json .marks[].title
+  file <data>/tabs/<id>.marks.json .marks[].url
+  file <data>/tabs/<id>.marks.json .v
+  file <data>/windows.json
+  file <data>/windows.json .v
+  file <data>/windows.json .windows
+  file <data>/windows.json .windows.<id>
+  file <data>/windows.json .windows.<id>.height
+  file <data>/windows.json .windows.<id>.maximized
+  file <data>/windows.json .windows.<id>.width
+  file <data>/windows.json .windows.<id>.x
+  file <data>/windows.json .windows.<id>.y
+  file <data>/windows.json .windows.projects
+  file <data>/windows.json .windows.projects.height
+  file <data>/windows.json .windows.projects.maximized
+  file <data>/windows.json .windows.projects.width
+  file <data>/windows.json .windows.projects.x
+  file <data>/windows.json .windows.projects.y
+  file <project1>/.kermach/roadmap/counter.json
+  file <project1>/.kermach/roadmap/counter.json .d
+  file <project1>/.kermach/roadmap/counter.json .t
+  file <project1>/.kermach/roadmap/t1.md
+  file <project1>/.kermach/tasks/counter.json
+  file <project1>/.kermach/tasks/counter.json .k
+  file <project1>/.kermach/tasks/counter.json .s
+  file <project1>/.kermach/tasks/done/2026-11.md
+  file <project1>/.kermach/tasks/k1.md
+  file <project1>/.kermach/tasks/k3.md
+  file <project1>/.kermach/tasks/k4.md
+  file <project1>/.kermach/tasks/trash/k2.md
+  file <project1>/README.md
+  file <project1>/notes.md (empty)
+  shell.openPath ["<data>/automation-runs/<id>/работа"]

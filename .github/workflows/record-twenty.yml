@@ -1,0 +1,43 @@
+# Twenty runs of the small record (test/record/) on twenty fresh machines, all on one commit and none started again: it may replace
+# the old record only after it was never red without a fault of the program. One red: find the cause, mend it, and begin the twenty anew.
+# Started by hand from the Actions tab. This file goes away together with the old record.
+name: record-twenty
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # The runners are shared with the requests.
+      max-parallel: 5
+      matrix:
+        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - name: Build dist/ (the daemon bundle and main)
+        run: pnpm run build:daemon
+
+      - name: The sessions against the small record
+        run: node test/record/run.cjs --out "${{ runner.temp }}/record-now"
+
+      - name: The lines of this run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: record-now-${{ matrix.run }}
+          path: ${{ runner.temp }}/record-now/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: No process of the tests is left alive
+        if: always()
+        run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"

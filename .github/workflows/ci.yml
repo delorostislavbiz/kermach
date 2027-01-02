@@ -359,6 +359,38 @@ jobs:
         if: always()
         run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
 
+  # The small record (test/record/): the same sessions in English against what they did in v1.5.2. It compares only the programs that
+  # are started, the files that are written with their keys, and what the daemon is asked for. It stands beside `transcripts`
+  # until it has shown itself on twenty runs (record-twenty.yml), and no required check waits for it yet.
+  record:
+    needs: changes
+    # Skipped only when `changes` succeeded and said: documents only. If `changes` failed, this runs.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - name: Build dist/ (the daemon bundle and main)
+        run: pnpm run build:daemon
+
+      - name: The sessions against the small record
+        run: node test/record/run.cjs --out "${{ runner.temp }}/record-now"
+
+      - name: The lines of this run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: record-now
+          path: ${{ runner.temp }}/record-now/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: No process of the tests is left alive
+        if: always()
+        run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
+
   # The transcript oracle of main (docs/main-design.md §7.6): the sessions of test/transcripts/sessions/ replayed against
   # this tree and compared by meaning with the baselines of v1.1.1 in test/transcripts/main/ (recorded on a runner by
   # transcripts-record.yml). The run's own transcripts are an artifact, so a red difference can be read in full.

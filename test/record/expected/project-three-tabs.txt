@@ -1,0 +1,314 @@
+== launch 0 ==
+  daemon attach "Terminal 2"
+  daemon attach "Terminal 3"
+  daemon attach "Terminal"
+  daemon create "Terminal 2" args=["-NoLogo","-NoExit","-Command","$OutputEncoding = [Text.UTF8Encoding]::new($false)"]
+  daemon create "Terminal 2" color="#8D91A5"
+  daemon create "Terminal 2" cwd=<project1>
+  daemon create "Terminal 2" env.KERMACH_AGENT_HINT
+  daemon create "Terminal 2" env.KERMACH_BROWSER_AUTH=<secret>
+  daemon create "Terminal 2" env.KERMACH_BROWSER_PIPE="\\\\.\\pipe\\<pipe>-browser"
+  daemon create "Terminal 2" env.KERMACH_NODE=<exe>
+  daemon create "Terminal 2" env.PATH=<app>/bin
+  daemon create "Terminal 2" file="powershell.exe"
+  daemon create "Terminal 2" icon="terminal"
+  daemon create "Terminal 2" meta.byHand="1"
+  daemon create "Terminal 2" meta.kind="shell"
+  daemon create "Terminal 2" project=<project1>
+  daemon create "Terminal 3" args=["-NoLogo","-NoExit","-Command","$OutputEncoding = [Text.UTF8Encoding]::new($false)"]
+  daemon create "Terminal 3" color="#8D91A5"
+  daemon create "Terminal 3" cwd=<project1>
+  daemon create "Terminal 3" env.KERMACH_AGENT_HINT
+  daemon create "Terminal 3" env.KERMACH_BROWSER_AUTH=<secret>
+  daemon create "Terminal 3" env.KERMACH_BROWSER_PIPE="\\\\.\\pipe\\<pipe>-browser"
+  daemon create "Terminal 3" env.KERMACH_NODE=<exe>
+  daemon create "Terminal 3" env.PATH=<app>/bin
+  daemon create "Terminal 3" file="powershell.exe"
+  daemon create "Terminal 3" icon="terminal"
+  daemon create "Terminal 3" meta.byHand="1"
+  daemon create "Terminal 3" meta.kind="shell"
+  daemon create "Terminal 3" project=<project1>
+  daemon create "Terminal" args=["-NoLogo","-NoExit","-Command","$OutputEncoding = [Text.UTF8Encoding]::new($false)"]
+  daemon create "Terminal" color="#8D91A5"
+  daemon create "Terminal" cwd=<project1>
+  daemon create "Terminal" env.KERMACH_AGENT_HINT
+  daemon create "Terminal" env.KERMACH_BROWSER_AUTH=<secret>
+  daemon create "Terminal" env.KERMACH_BROWSER_PIPE="\\\\.\\pipe\\<pipe>-browser"
+  daemon create "Terminal" env.KERMACH_NODE=<exe>
+  daemon create "Terminal" env.PATH=<app>/bin
+  daemon create "Terminal" file="powershell.exe"
+  daemon create "Terminal" icon="terminal"
+  daemon create "Terminal" meta.byHand="1"
+  daemon create "Terminal" meta.kind="shell"
+  daemon create "Terminal" project=<project1>
+  daemon detach "Terminal 2"
+  daemon detach "Terminal 3"
+  daemon detach "Terminal"
+  daemon hello key=<secret>
+  daemon hello name="main <n>"
+  daemon hello role="window"
+  daemon hello v=1
+  daemon kill "Terminal 2"
+  daemon list
+  daemon sleep min=60
+  daemon update "Terminal 2" meta.hidden=null
+  daemon update "Terminal 2" meta.hidden=true
+  daemon update "Terminal" title="renamed-one"
+  daemon write "Terminal 2" "echo kermach-transcript-mark-2\r"
+  daemon write "Terminal 3" "echo kermach-transcript-mark-3\r"
+  daemon write "Terminal" "echo kermach-transcript-mark-1\r"
+  file <data>/browser-cli.key
+  file <data>/daemon.key
+  file <data>/folder-trust/<id>.json
+  file <data>/folder-trust/<id>.json .answer
+  file <data>/folder-trust/<id>.json .at
+  file <data>/folder-trust/<id>.json .from
+  file <data>/folder-trust/<id>.json .project
+  file <data>/folder-trust/<id>.json .top
+  file <data>/folder-trust/list-carried.json
+  file <data>/folder-trust/list-carried.json .at
+  file <data>/folder-trust/list-carried.json .projects
+  file <data>/hooks-settings.json
+  file <data>/hooks-settings.json .crossSessionInbound
+  file <data>/hooks-settings.json .hooks
+  file <data>/hooks-settings.json .hooks.Notification
+  file <data>/hooks-settings.json .hooks.Notification[].hooks
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Notification[].matcher
+  file <data>/hooks-settings.json .hooks.PermissionRequest
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].type
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].url
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].matcher
+  file <data>/hooks-settings.json .hooks.Stop
+  file <data>/hooks-settings.json .hooks.StopFailure
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].type
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Stop[].hooks
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].url
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].type
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].url
+  file <data>/hooks-settings.json .statusLine
+  file <data>/hooks-settings.json .statusLine.command
+  file <data>/hooks-settings.json .statusLine.type
+  file <data>/icons/<id>-737373-folder.png
+  file <data>/legacy-storage.done
+  file <data>/plugins-data/history/index.sqlite
+  file <data>/projects.json
+  file <data>/projects.json .groups
+  file <data>/projects.json .importedFromOrca
+  file <data>/projects.json .importedFromOrca.at
+  file <data>/projects.json .importedFromOrca.count
+  file <data>/projects.json .importedFromOrca.note
+  file <data>/projects.json .last
+  file <data>/projects.json .projects
+  file <data>/projects.json .projects[].color
+  file <data>/projects.json .projects[].group
+  file <data>/projects.json .projects[].icon
+  file <data>/projects.json .projects[].id
+  file <data>/projects.json .projects[].name
+  file <data>/projects.json .projects[].openedAt
+  file <data>/projects.json .projects[].path
+  file <data>/projects.json .v
+  file <data>/sessions.json
+  file <data>/sessions.json .savedAt
+  file <data>/sessions.json .sessions
+  file <data>/sessions.json .sessions[].args
+  file <data>/sessions.json .sessions[].autoTitle
+  file <data>/sessions.json .sessions[].color
+  file <data>/sessions.json .sessions[].createdAt
+  file <data>/sessions.json .sessions[].cwd
+  file <data>/sessions.json .sessions[].file
+  file <data>/sessions.json .sessions[].icon
+  file <data>/sessions.json .sessions[].meta
+  file <data>/sessions.json .sessions[].meta.byHand
+  file <data>/sessions.json .sessions[].meta.kind
+  file <data>/sessions.json .sessions[].project
+  file <data>/sessions.json .sessions[].sid
+  file <data>/sessions.json .sessions[].title
+  file <data>/sessions.json .sessions[].titleManual
+  file <data>/sessions.json .v
+  file <data>/tabs/<id>.json
+  file <data>/tabs/<id>.json .tabs
+  file <data>/tabs/<id>.json .tabs[].color
+  file <data>/tabs/<id>.json .tabs[].createdAt
+  file <data>/tabs/<id>.json .tabs[].icon
+  file <data>/tabs/<id>.json .tabs[].kind
+  file <data>/tabs/<id>.json .tabs[].sid
+  file <data>/tabs/<id>.json .tabs[].title
+  file <data>/tabs/<id>.json .tabs[].titleManual
+  file <data>/tabs/<id>.json .v
+  file <data>/windows.json
+  file <data>/windows.json .v
+  file <data>/windows.json .windows
+  file <data>/windows.json .windows.<id>
+  file <data>/windows.json .windows.<id>.height
+  file <data>/windows.json .windows.<id>.maximized
+  file <data>/windows.json .windows.<id>.width
+  file <data>/windows.json .windows.<id>.x
+  file <data>/windows.json .windows.<id>.y
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project1> status --porcelain=v1 -z -b -uall
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -c core.quotepath=false -C <project1> rev-parse --show-toplevel
+== launch 1 ==
+  daemon attach "Terminal 3"
+  daemon attach "Terminal"
+  daemon detach "Terminal 3"
+  daemon detach "Terminal"
+  daemon hello key=<secret>
+  daemon hello name="main <n>"
+  daemon hello role="window"
+  daemon hello v=1
+  daemon list
+  daemon sleep min=60
+  file <data>/browser-cli.key
+  file <data>/daemon.key
+  file <data>/folder-trust/<id>.json
+  file <data>/folder-trust/<id>.json .answer
+  file <data>/folder-trust/<id>.json .at
+  file <data>/folder-trust/<id>.json .from
+  file <data>/folder-trust/<id>.json .project
+  file <data>/folder-trust/<id>.json .top
+  file <data>/folder-trust/list-carried.json
+  file <data>/folder-trust/list-carried.json .at
+  file <data>/folder-trust/list-carried.json .projects
+  file <data>/hooks-settings.json
+  file <data>/hooks-settings.json .crossSessionInbound
+  file <data>/hooks-settings.json .hooks
+  file <data>/hooks-settings.json .hooks.Notification
+  file <data>/hooks-settings.json .hooks.Notification[].hooks
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Notification[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Notification[].matcher
+  file <data>/hooks-settings.json .hooks.PermissionRequest
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].type
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].hooks[].url
+  file <data>/hooks-settings.json .hooks.PermissionRequest[].matcher
+  file <data>/hooks-settings.json .hooks.Stop
+  file <data>/hooks-settings.json .hooks.StopFailure
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].type
+  file <data>/hooks-settings.json .hooks.StopFailure[].hooks[].url
+  file <data>/hooks-settings.json .hooks.Stop[].hooks
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].type
+  file <data>/hooks-settings.json .hooks.Stop[].hooks[].url
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].allowedEnvVars
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Tab
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].headers.X-Kermach-Token
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].timeout
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].type
+  file <data>/hooks-settings.json .hooks.UserPromptSubmit[].hooks[].url
+  file <data>/hooks-settings.json .statusLine
+  file <data>/hooks-settings.json .statusLine.command
+  file <data>/hooks-settings.json .statusLine.type
+  file <data>/icons/<id>-737373-folder.png
+  file <data>/legacy-storage.done
+  file <data>/plugins-data/history/index.sqlite
+  file <data>/projects.json
+  file <data>/projects.json .groups
+  file <data>/projects.json .importedFromOrca
+  file <data>/projects.json .importedFromOrca.at
+  file <data>/projects.json .importedFromOrca.count
+  file <data>/projects.json .importedFromOrca.note
+  file <data>/projects.json .last
+  file <data>/projects.json .projects
+  file <data>/projects.json .projects[].color
+  file <data>/projects.json .projects[].group
+  file <data>/projects.json .projects[].icon
+  file <data>/projects.json .projects[].id
+  file <data>/projects.json .projects[].name
+  file <data>/projects.json .projects[].openedAt
+  file <data>/projects.json .projects[].path
+  file <data>/projects.json .v
+  file <data>/sessions.json
+  file <data>/sessions.json .savedAt
+  file <data>/sessions.json .sessions
+  file <data>/sessions.json .sessions[].args
+  file <data>/sessions.json .sessions[].autoTitle
+  file <data>/sessions.json .sessions[].color
+  file <data>/sessions.json .sessions[].createdAt
+  file <data>/sessions.json .sessions[].cwd
+  file <data>/sessions.json .sessions[].file
+  file <data>/sessions.json .sessions[].icon
+  file <data>/sessions.json .sessions[].meta
+  file <data>/sessions.json .sessions[].meta.byHand
+  file <data>/sessions.json .sessions[].meta.kind
+  file <data>/sessions.json .sessions[].project
+  file <data>/sessions.json .sessions[].sid
+  file <data>/sessions.json .sessions[].title
+  file <data>/sessions.json .sessions[].titleManual
+  file <data>/sessions.json .v
+  file <data>/tabs/<id>.json
+  file <data>/tabs/<id>.json .tabs
+  file <data>/tabs/<id>.json .tabs[].color
+  file <data>/tabs/<id>.json .tabs[].createdAt
+  file <data>/tabs/<id>.json .tabs[].icon
+  file <data>/tabs/<id>.json .tabs[].kind
+  file <data>/tabs/<id>.json .tabs[].sid
+  file <data>/tabs/<id>.json .tabs[].title
+  file <data>/tabs/<id>.json .tabs[].titleManual
+  file <data>/tabs/<id>.json .v
+  file <data>/windows.json
+  file <data>/windows.json .v
+  file <data>/windows.json .windows
+  file <data>/windows.json .windows.<id>
+  file <data>/windows.json .windows.<id>.height
+  file <data>/windows.json .windows.<id>.maximized
+  file <data>/windows.json .windows.<id>.width
+  file <data>/windows.json .windows.<id>.x
+  file <data>/windows.json .windows.<id>.y
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -C <project1> status --porcelain=v1 -z -b -uall
+~ program git.exe -c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks -c core.quotepath=false -C <project1> rev-parse --show-toplevel
