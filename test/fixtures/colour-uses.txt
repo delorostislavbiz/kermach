@@ -114,10 +114,9 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .alist .where { color: var(--te
 html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row.foreign { background: none }
 html:is([data-ui="kermach"],[data-ui="termius"]) .alist .empty .et { color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .amodal { background: var(--overlay,rgba(0,0,0,0.5)) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .abox { background: var(--menu,var(--raised)); border: var(--line); box-shadow: rgba(0,0,0,0.35) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox { background: var(--menu,var(--raised)); border: var(--line-strong,var(--line)); box-shadow: var(--shadow-pop) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .abox .tx.muted { color: var(--muted) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .abox .tx.bad { color: var(--danger) }
-html:is([data-ui="kermach"],[data-ui="termius"]) .amain .bbtn.fill:disabled { color: var(--accent); border-color: var(--accent) }
+html:is([data-ui="kermach"],[data-ui="termius"]) .abox .tx.bad::before { background: var(--danger) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2 { background: none; border: var(--line); color: var(--text) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2.risk { border-color: var(--warn) }
 html:is([data-ui="kermach"],[data-ui="termius"]) .amain .card.abox2.risk.bad { border-color: var(--danger) }
@@ -166,7 +165,7 @@ html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl { background: var(--
 html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl .tt span.red::before { background: var(--danger) }
 @media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.navOpen .arail #navTgl { background: var(--selected); color: var(--text) }
 @media (max-width: 999px) | html:is([data-ui="kermach"],[data-ui="termius"]) body.navOpen .anav:not(.enav) { background: var(--side); box-shadow: var(--shadow-pop) }
-@media (forced-colors: active) | .hint.warn:not(:empty)::before,.msg:not(:empty)::before,.extLine:not(:empty)::before { forced-color-adjust: none; background: CanvasText }
+@media (forced-colors: active) | .hint.warn:not(:empty)::before,.msg:not(:empty)::before,.extLine:not(:empty)::before,.abox .tx.bad::before { forced-color-adjust: none; background: CanvasText }
 @media (forced-colors: active) | html:is([data-ui="kermach"],[data-ui="termius"]) .areview #revMore summary::before,html:is([data-ui="kermach"],[data-ui="termius"]) .atpl .tpl .tt span.red::before { forced-color-adjust: none; background: CanvasText }
 @media (forced-colors: active) | html:is([data-ui="kermach"],[data-ui="termius"]) .alist .row .dot.new { forced-color-adjust: none }
 @media (forced-colors: active) | .sw::after { forced-color-adjust: none }
