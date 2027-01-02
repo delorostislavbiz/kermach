@@ -3,7 +3,7 @@
 // The prompt template is in card t1475 (the "Prompt template" section). Here there is no AI: the tab kind maps to a "History" agent, plus the first message text and
 // the excerpt file. The probe of 09.11: claude does not read the ~\.codex\... journal outside the project folder without permission, so the excerpt goes into a file
 // in the conversation's working folder (.kermach\handoff\), and the first message names both it and the journal itself. The previous agent's journal is not changed.
-const fs = require('fs');
+const own = require('../roadmap/own-files');
 const path = require('path');
 const i18n = require('../../dist/main/i18n');
 
@@ -96,12 +96,11 @@ function excerptText(x, to, now) {
   return `${out.join('\n').trim()}\n`;
 }
 
-/** The folder for excerpts: create it and put a .gitignore in, so the excerpts do not go into the project's git. @param {string} cwd */
-function ensureDir(cwd) {
-  const d = path.join(cwd, DIR);
-  fs.mkdirSync(d, { recursive: true });
-  try { fs.writeFileSync(path.join(d, '.gitignore'), '# Kermach: выжимки разговоров для передачи другому агенту — не для git.\n*\n', { flag: 'wx' }); } catch { /* already exists */ }
-  return d;
+/** A file in the folder for excerpts, which has a .gitignore of its own, so the excerpts do not go into the project's git. @param {string} cwd @param {string} name @param {string} text @returns {string} its full path */
+function put(cwd, name, text) {
+  const dir = own.unkept(cwd, DIR, 'выжимки разговоров для передачи другому агенту');
+  own.write(cwd, path.join(DIR, name), text);
+  return path.join(dir, name);
 }
 
 /**
@@ -112,11 +111,7 @@ const BOM = '﻿';
 
 /** Write the excerpt (UTF-8 with BOM); returns the file path. @param {string} cwd @param {Parameters<typeof excerptText>[0]} x @param {string} to @param {number} now */
 function writeExcerpt(cwd, x, to, now) {
-  const f = path.join(ensureDir(cwd), fileName(x.agent, x.id));
-  const tmp = `${f}.tmp`;
-  fs.writeFileSync(tmp, BOM + excerptText(x, to, now));
-  fs.renameSync(tmp, f);
-  return f;
+  return put(cwd, fileName(x.agent, x.id), BOM + excerptText(x, to, now));
 }
 
 /**
@@ -125,7 +120,7 @@ function writeExcerpt(cwd, x, to, now) {
  */
 function writePrompt(cwd, agent, id, text) {
   const name = `${agent}-${String(id).toLowerCase()}-prompt.md`;
-  fs.writeFileSync(path.join(ensureDir(cwd), name), BOM + text);
+  put(cwd, name, BOM + text);
   return i18n.t('history.handoffViaFile', 'The whole task is in the file {rel}. Read this file in full and carry it out.', { rel: `${DIR.split(path.sep).join('/')}/${name}` });
 }
 

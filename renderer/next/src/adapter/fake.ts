@@ -7,6 +7,7 @@ import { Layer } from 'effect';
 import { type AnswerOf, BRIDGE, type KermachBridge, type Tag } from '../../../../contract/bridge.ts';
 import type { EventName } from '../../../../contract/index.ts';
 import { Bridge } from './bridge.ts';
+import { claim } from './call.ts';
 
 /** One recorded call: the channel and the member's arguments as given. */
 export type FakeCall = { readonly ch: string; readonly args: readonly unknown[] };
@@ -66,6 +67,7 @@ export const makeFake = (handlers: Partial<Record<string, FakeHandler>> = {}): F
       s.add(cb);
       return () => void s.delete(cb);
     };
+    if (kind === 'claim') return () => build(e.of as Record<string, unknown>);
     if (kind === 'on') return listen;
     if (kind === 'plugin.on')
       return (id: string, event: string, cb: (payload: unknown) => void) =>
@@ -83,6 +85,7 @@ export const makeFake = (handlers: Partial<Record<string, FakeHandler>> = {}): F
       }),
     );
   const bridge = build(BRIDGE as unknown as Record<string, unknown>) as unknown as KermachBridge;
+  claim(bridge);
   return {
     bridge,
     calls,
@@ -148,6 +151,7 @@ const answers = {
   'projects:canHistory': () => ({ git: true }),
   'projects:enableHistory': () => ({ ok: true, files: 0, n: 0, own: true }),
   'project:info': () => ({ id: 'p1', name: 'Project', path: 'C:/project', color: '#888888', icon: '' }),
+  'trust:look': () => ({ st: 'yes', project: 'C:/project', top: '', ask: 'q1' }),
   'projects:rail': () => ({
     current: 'p1',
     projects: [

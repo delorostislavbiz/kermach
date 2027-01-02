@@ -9,6 +9,7 @@
 // - The journal lines are the legacy ones: the browser writes with its own prefix «браузер:».
 // - The loader (loader.ts) puts the tag in and starts the browser once the settings came (t188).
 import type { Raw } from '../adapter/raw.ts';
+import { withTrust } from '../shared/trust-host.ts';
 import { makeCaps } from './caps.ts';
 import type { Activation, HostPage } from './host.ts';
 
@@ -124,7 +125,10 @@ export const browserHost = (raw: Raw, page: HostPage, win: BrowserWindow, act: A
      */
     newAgent: async (kind: string) => {
       if (kind !== 'claude' && kind !== 'codex') return '';
-      const r = (await page.openTab(kind, { human: true }, true)) as { error?: string; session?: { sid?: unknown } };
+      const r = (await withTrust(() => page.openTab(kind, { human: true }, true))) as {
+        error?: string;
+        session?: { sid?: unknown };
+      };
       if (r && r.error) win.failed(kind, String(r.error));
       const sid = r && !r.error && r.session ? String(r.session.sid) : '';
       if (!sid) return '';

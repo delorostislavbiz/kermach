@@ -16,6 +16,7 @@ const PLAIN: Handlers = {
   'projects:canCopy': () => false,
   'projects:isCopy': () => false,
   'projects:canHistory': () => false,
+  'trust:look': () => ({ st: 'yes', project: 'D:/work/a', top: '', ask: 'q1' }),
 };
 /** The calls of the projects, but for the reads of the list. */
 const asked = (page: Page) =>
@@ -140,7 +141,7 @@ describe('the menu of a project (m05 S5, W11)', () => {
       .flatMap((m) => m.children as readonly TestHost.TestElement[])
       .map((e) => e.attrs['data-id'] ?? `(${Locator.textOf(e)})`);
 
-  it('W11: asks whether it can be copied, is a copy, can have a history, then opens; the old error goes at once', async () => {
+  it('W11: asks whether it can be copied, is a copy, can have a history, is trusted (D-106), then opens; the old error goes at once', async () => {
     const free: Array<(v: boolean) => void> = [];
     const held = () => new Promise<boolean>((done) => free.push(done));
     const handlers: Handlers = {
@@ -161,7 +162,8 @@ describe('the menu of a project (m05 S5, W11)', () => {
           free.shift()?.(false);
           yield* page.wait();
         }
-        expect(items(page)).toHaveLength(6);
+        expect(page.fake.calls.at(-1)).toMatchObject({ ch: 'trust:look', args: ['a'] });
+        expect(items(page)).toHaveLength(7);
       }),
     );
   });
@@ -169,11 +171,13 @@ describe('the menu of a project (m05 S5, W11)', () => {
   it('W11: the items in their order: captions only in the new looks, Git and "Delete copy" only where main says so', async () => {
     const menu = (handlers: Handlers) =>
       open(handlers, (page) => Effect.map(rightClick(page, 'a'), () => drawn(page).join(' ')));
-    expect(await menu({})).toBe('(Project) pin look bypass (Group) move newGroup () remove');
+    expect(await menu({})).toBe('(Project) pin look bypass trust (Group) move newGroup () remove');
     expect(await menu(GIT)).toBe(
-      '(Project) pin look bypass (Group) move newGroup (Git) copy history () removeCopy remove',
+      '(Project) pin look bypass trust (Group) move newGroup (Git) copy history () removeCopy remove',
     );
-    expect(await menu({ ...old, ...GIT })).toBe('pin look bypass move newGroup copy history () removeCopy remove');
+    expect(await menu({ ...old, ...GIT })).toBe(
+      'pin look bypass trust move newGroup copy history () removeCopy remove',
+    );
   });
 
   it('a tile has the same menu, and an added project is marked as a tile too', async () => {
@@ -837,9 +841,9 @@ describe('the two ways to add a project (m05 S5, W12, W13)', () => {
     const { ProjectMenuCases: menus, AddProjectCases: adds, NewProjectCases: news } = cases;
     // How many items and captions the menu has, the title of the dialog, the error at the folder.
     const want = [
-      [menus.plain, 6, 2, null, null],
-      [menus.gitCopy, 9, 3, null, null],
-      [menus.old, 9, 0, null, null],
+      [menus.plain, 7, 2, null, null],
+      [menus.gitCopy, 10, 3, null, null],
+      [menus.old, 10, 0, null, null],
       [adds.menu, 2, 0, null, null],
       [adds.create, 0, 0, 'New project', ''],
       [news.empty, 0, 0, 'New project', ''],

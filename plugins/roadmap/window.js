@@ -35,6 +35,8 @@ const RM_STATUS = {
 const RM_GRADING = { icon: '◐', tone: 'info' };
 /** A card is finished for the window: "done" and the check is over; the wave counts it the same way. @param {any} c */
 const rmDone = (c) => c.status === 'готово' && !c.grading;
+/** What comes after it may start: its check does not wait for the person either (c.stand from main.js). */
+const rmFree = (c) => rmDone(c) && !['press', 'ask', 'list', 'bad'].includes(c.stand);
 /** Card body fields (board.js keys): the label; mono means monospaced, for paths and commands. */
 const RM_TEXT = [
   { key: 'what', en: 'what to do' }, { key: 'why', en: 'why' }, { key: 'files', en: 'files', mono: true },
@@ -280,6 +282,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .card .num { color: var(--muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
     #plugin-roadmap-panel .card .tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     #plugin-roadmap-panel .card .meta { margin-left: auto; padding-left: 8px; color: var(--muted); font-size: 11.5px; flex-shrink: 0; }
+    #plugin-roadmap-panel .card .meta.says { flex-shrink: 1; max-width: 60%; white-space: normal; overflow-wrap: anywhere; }
     /* t1522: карты на кредитах — значок на строке, плашка в шапке, форма в карте, окно фазы. */
     #plugin-roadmap-panel .crb { margin-left: 6px; padding: 0 6px; height: 18px; line-height: 16px; border: 1px solid color-mix(in srgb, var(--rm-info) 50%, transparent); border-radius: 9px; color: var(--rm-info); font-size: 11px; flex-shrink: 0; cursor: pointer; white-space: nowrap; }
     #plugin-roadmap-panel .crb.run { color: var(--rm-ok); border-color: color-mix(in srgb, var(--rm-ok) 50%, transparent); }
@@ -292,15 +295,25 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .crform input, #plugin-roadmap-panel .rcrd input[type=text] { width: 64px; padding: 0 6px; }
     #plugin-roadmap-panel .crform .tx, #plugin-roadmap-panel .rcrd .tx { color: var(--muted); font-size: 11.5px; line-height: 16px; }
     #plugin-roadmap-panel .crform [data-cr="check"] { min-width: 0; overflow-wrap: anywhere; }
+    #plugin-roadmap-panel .crform .cmd { white-space: pre-wrap; }
+    #plugin-roadmap-panel .crform .never { padding: 0; }
     #plugin-roadmap-panel .crform .err, #plugin-roadmap-panel .rcrd .err { color: var(--rm-bad); font-size: 11.5px; }
     #plugin-roadmap-panel .rcrd { flex: 1; min-height: 0; overflow: auto; padding: 8px 8px 12px; display: flex; flex-direction: column; gap: 10px; }
     #plugin-roadmap-panel .rcrd .ttl { font-weight: 600; color: var(--text); }
-    #plugin-roadmap-panel .rcrd .tw { overflow-x: auto; }
+    #plugin-roadmap-panel .rcrd .tw { flex: none; overflow-x: auto; }
     #plugin-roadmap-panel .rcrd table { border-collapse: collapse; width: 100%; font-size: 12px; }
     #plugin-roadmap-panel .rcrd td, #plugin-roadmap-panel .rcrd th { padding: 4px 6px; border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); text-align: left; vertical-align: middle; }
     #plugin-roadmap-panel .rcrd th { color: var(--muted); font-weight: 500; font-size: 11px; }
+    #plugin-roadmap-panel .rcrd tr[data-cid] td { padding-bottom: 0; border-bottom: 0; }
+    /* The command is as wide as what is seen of the table, whatever the table takes: it is cut at that edge, the whole one is in the hint. */
+    #plugin-roadmap-panel .rcrd .tw { container-type: inline-size; }
+    #plugin-roadmap-panel .rcrd .cmd { position: sticky; left: 6px; box-sizing: border-box; width: calc(100cqw - 14px); padding-left: 24px; overflow: hidden; text-overflow: ellipsis; white-space: pre; font-size: 11px; }
+    #plugin-roadmap-panel .rcrd .cmd.none { white-space: normal; }
+    #plugin-roadmap-panel .rcrd .never { position: sticky; left: 6px; box-sizing: border-box; width: calc(100cqw - 14px); padding: 0 0 0 24px; }
+    #plugin-roadmap-panel .rcrd .cmd .k { color: var(--muted); }
+    #plugin-roadmap-panel .rcrd .cmd bdi, #plugin-roadmap-panel .crform .cmd bdi { font-family: var(--font-mono, Consolas, ui-monospace, monospace); }
     #plugin-roadmap-panel .rcrd tr.off td { color: var(--muted); }
-    #plugin-roadmap-panel .rcrd .why { color: var(--rm-warn); font-size: 11px; }
+    #plugin-roadmap-panel .rcrd .why, #plugin-roadmap-panel .crform .never { color: var(--rm-warn); font-size: 11px; }
     #plugin-roadmap-panel .rcrd .dep { color: var(--muted); font-size: 11px; }
     #plugin-roadmap-panel .rcrd .tiles { display: flex; flex-wrap: wrap; gap: 8px; }
     #plugin-roadmap-panel .rcrd .tile { flex: 1 1 140px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line, rgba(141,145,165,.2)); border-radius: 6px; }
@@ -559,6 +572,7 @@ function roadmapSetup(host) {
     #plugin-roadmap-panel .rdecs .none { padding: 4px; color: var(--muted); }
     @container rmp (max-width: 479px) {
       #plugin-roadmap-panel .card { flex-wrap: wrap; row-gap: 1px; padding-top: 4px; padding-bottom: 4px; }
+      #plugin-roadmap-panel .card .meta.says { max-width: none; }
       #plugin-roadmap-panel .card .meta { flex-basis: 100%; margin-left: 0; padding-left: 26px; white-space: normal; }
     }
     /* Узкая панель: подпись поля над значением, три списка и переключатель — на всю ширину строки. */
@@ -734,6 +748,7 @@ function roadmapSetup(host) {
         : g.st === 'limit' ? T('bgl.gradeLimit', 'waiting for limit reset · until {t}', { t: when(g.until) })
           : g.st === 'retry' ? T('bgl.gradeRetry', 'retry at {t}', { t: when(g.until) })
             : g.st === 'load' ? T('bgl.gradeLoad', 'waiting for the load flag to be removed')
+              : g.st === 'trust' ? T('bgl.gradeTrust', 'waiting until you trust the folder')
               : g.st === 'send' ? T('bgl.gradeSend', 'remarks waiting for the agent tab') : bgWord('start'));
     // The card checker (t1633): claude -p without a tab: a row without buttons, there is nowhere to bring them.
     const gr = grades.map((/** @type {any} */ g) => `<div class="bgr gr" data-grade="${esc(g.card)}">`
@@ -748,7 +763,7 @@ function roadmapSetup(host) {
       + `<span class="bn">${esc(v.kind === 'phase' ? T('bgl.revPhase', 'Phase review {ph}', { ph: v.phase }) : T('bgl.revRoadmap', 'Roadmap review'))}`
       + ` · ${esc(T('bgl.revRound', 'round {n} of {m}', { n: v.round, m: v.rounds }))} · ${esc(T('bgl.revSince', 'running since {t}', { t: when(Number(v.since) || 0) }))}</span>`
       + `<span class="bm">${esc(T('bgl.revWho', 'claude {model}, read-only', { model: v.model }))}</span>`
-      + `<span class="bs ${v.load ? 'wait' : 'work'}">${esc(v.load ? T('bgl.gradeLoad', 'waiting for the load flag to be removed') : bgWord('work'))}</span><span class="bt" data-since="${Number(v.since) || 0}">${esc(lasted(Number(v.since) || 0))}</span></div>`).join('');
+      + `<span class="bs ${v.load || v.trust ? 'wait' : 'work'}">${esc(v.load ? T('bgl.gradeLoad', 'waiting for the load flag to be removed') : v.trust ? T('bgl.gradeTrust', 'waiting until you trust the folder') : bgWord('work'))}</span><span class="bt" data-since="${Number(v.since) || 0}">${esc(lasted(Number(v.since) || 0))}</span></div>`).join('');
     if (!rows.length && !rv && !gr) return `<div class="bgl">${head}<div class="bgl-e">${esc(T('bgl.empty', 'nobody in background'))}</div></div>`;
     return `<div class="bgl">${head}${rv}${gr}${rows.map((r) => `<div class="bgr" data-bgsid="${esc(r.sid)}">`
       + `<span class="bn">${r.card ? `<b>${esc(r.card)}</b> ` : ''}${esc(r.title || r.sid)}</span>`
@@ -804,10 +819,46 @@ function roadmapSetup(host) {
     const cls = j.status === 'идёт' ? ' run' : j.status === 'не прошло' ? ' bad' : '';
     return `<span class="crb${cls}" data-crb="${esc(j.id)}" title="${esc(T('cr.badgeTitle', 'Task {id} of the «Credits» plugin — open in the panel', { id: j.id }))}">${esc(txt)}</span>`;
   };
+  /**
+   * What the person does for the cards these ids name, so that what waits for them goes on: which card and what to do; rest: the others, there is nothing to do for them.
+   * @param {string[]} ids @param {Map<string, any>} byId
+   */
+  const standText = (ids, byId) => {
+    const of = (/** @type {string} */ s) => ids.filter((d) => (byId.get(d) || {}).stand === s).join(', ');
+    const press = of('press'), ask = of('ask'), trust = of('trust'), list = of('list'), bad = of('bad');
+    const text = [press && T('stand.press', 'waits for {ids}: press “Check” in the card', { ids: press }), ask && T('stand.ask', 'waits for {ids}: give your consent in the card', { ids: ask }),
+      trust && T('stand.trust', 'waits for {ids}: answer the question about the folder', { ids: trust }),
+      list && T('stand.list', 'waits for {ids}: the list of consents cannot be read, the card says what to do', { ids: list }),
+      bad && T('stand.bad', 'waits for {ids}: the program never runs such a check command, mend it in the file of the card', { ids: bad })].filter(Boolean).join(' · ');
+    return { text, rest: ids.filter((d) => !(byId.get(d) || {}).stand) };
+  };
+  /** What a card of a wave waits for that may not start in the folder. @param {string} [why] why of the answer (folder-trust.ts) */
+  const trustText = (why) => (why === 'offline' ? T('wave.trustOffline', 'waiting: the server of the folder does not answer')
+    : why === 'list' ? T('wave.trustList', 'waiting: the list of trusted folders cannot be used')
+      : why === 'damaged' ? T('wave.trustDamaged', 'waiting: the answer about the folder cannot be read')
+        : T('bgl.gradeTrust', 'waiting until you trust the folder'));
+  /** The same in the line of the wave, in the words of the line above the terminals, and what to do. @param {any[]} items */
+  const waveTrust = (items) => {
+    const held = items.filter((x) => x.st === 'trust');
+    if (!held.length) return '';
+    const { why } = held[0];
+    const ids = held.map((x) => x.id).join(', ');
+    const says = why === 'offline' ? I18n.t('trust.barOffline', 'The server of this folder does not answer: agents and git are not started in it')
+      : why === 'list' ? I18n.t('trust.barList', 'Kermach cannot read or write the list of trusted folders: agents and git are not started. Check that the disk is not full and restart Kermach')
+        : why === 'damaged' ? I18n.t('trust.damaged', 'The earlier answer about this folder cannot be read, so Kermach asks again.')
+          : I18n.t('trust.bar', 'This folder is not trusted: agents and git are not started in it');
+    const then = why === 'offline' || why === 'list' ? T('wave.trustWait', 'The wave waits: {ids}', { ids })
+      : T('wave.trustPress', 'Press “Trust” above the terminals and the wave continues by itself. Waiting: {ids}', { ids });
+    return `<div class="wx warn trust">${esc(`${says.replace(/\.$/, '')}. ${then}`)}</div>`;
+  };
+  /** "waits for t1", and what to do there if it is for the person. @param {string[]} ids @param {Map<string, any>} byId */
+  const waitsText = (ids, byId) => { const { text, rest } = standText(ids, byId); return [text, rest.length ? T('waits', 'waits for {ids}', { ids: rest.join(', ') }) : ''].filter(Boolean).join(' · '); };
   const cardRow = (c, byId, pick = false) => {
     const m = c.grading ? RM_GRADING : got(RM_STATUS, c.status) || RM_STATUS['в очереди'];
     let meta = shownWord(c);
     let tone = '';
+    /** The row names what the person has to do: the words are long and go on in the next line. */
+    let says = '';
     // A draft of a far phase (t1325, the "draft" field set to yes): the "all" and "independent" waves do not take it until "How to check" is filled in on the check.
     if (c.status !== 'готово' && c.draft) meta += ` · ${T('draft', 'draft')}`;
     // The place in a wave (t687): "waits for a slot" before the start; "tab closed, card not done" and "not launched" after.
@@ -817,10 +868,12 @@ function roadmapSetup(host) {
     // Launched by the button while it waited in a wave (t728): the wave "stop" will not close its tab.
     if (wi && wi.manual && wi.st === 'run' && ['в работе', 'ждёт ответа'].includes(c.status)) meta += ` · ${T('wave.manual', 'started manually')}`;
     if (c.status === 'в очереди') {
-      const wait = c.depends.filter((/** @type {string} */ d) => { const x = byId.get(d); return !x || !rmDone(x); });
-      if (wait.length) meta += ` · ${T('waits', 'waits for {ids}', { ids: wait.join(', ') })}`;
-      else if (wi && wi.st === 'file') meta += ` · ${T('wave.file', 'waits for file: {id}', { id: wi.why })}`;
+      const wait = c.depends.filter((/** @type {string} */ d) => { const x = byId.get(d); return !x || !rmFree(x); });
+      if (standText(wait.length ? wait : wi && wi.st === 'file' ? [wi.why] : [], byId).text) says = ' says';
+      if (wait.length) meta += ` · ${waitsText(wait, byId)}`;
+      else if (wi && wi.st === 'file') meta += ` · ${standText([wi.why], byId).text || T('wave.file', 'waits for file: {id}', { id: wi.why })}`;
       else if (wi && wi.st === 'load') meta += ` · ${T('wave.load', 'waiting: load flag')}`;
+      else if (wi && wi.st === 'trust' && wi.state === 'run') meta += ` · ${trustText(wi.why)}`;
       else if (wi && wi.st === 'slot') meta += ` · ${T('wave.slot', 'waits for a slot')}`;
     } else {
       if (c.agent) meta += ` · ${c.agent}`;
@@ -843,7 +896,7 @@ function roadmapSetup(host) {
     if (c.untold) { meta += ` · ⚠ ${T('untold', 'no one to tell')}`; tone = ' warn'; }
     const on = pick && sel.ids.has(c.id) ? ' sel' : '';
     return `<div class="card${on}" data-id="${esc(c.id)}"><span class="si ${c.askMain && c.status === 'ждёт ответа' ? 'info' : m.tone}">${esc(m.icon)}</span><span class="num">${esc(c.id)}</span>`
-      + `<span class="tt">${esc(c.title || c.id)}</span>${crBadge(c)}<span class="meta${tone}"${c.untold ? ` title="${esc(T('untoldHint', 'The “[Roadmap]” line about this card did not reach the tab it was started from ({why}) and went out as a Windows notification. Open the card and the mark goes away; it also goes away after the next message to that tab', { why: c.untold }))}"` : ''}>${esc(meta)}</span></div>`;
+      + `<span class="tt">${esc(c.title || c.id)}</span>${crBadge(c)}<span class="meta${tone || (says && ' warn')}${says}"${c.untold ? ` title="${esc(T('untoldHint', 'The “[Roadmap]” line about this card did not reach the tab it was started from ({why}) and went out as a Windows notification. Open the card and the mark goes away; it also goes away after the next message to that tab', { why: c.untold }))}"` : ''}>${esc(meta)}</span></div>`;
   };
 
   /** A live composing tab in this window (t568): the number is from the board (the main part bag) or from the compose answer. @returns {any} */
@@ -926,6 +979,20 @@ function roadmapSetup(host) {
     Object.assign(WHY, { changed: T('wave.why.changed', 'changed after the stop'), gone: T('wave.why.gone', 'card is not on the board') });
     return got(WHY, x.why) || x.why;
   };
+  /** What a wave waits for from the person: which card and what to do there. @param {any} wv */
+  const waveStands = (wv) => {
+    const list = Array.isArray(wv.stands) ? wv.stands : [];
+    const { text } = standText(list.map((/** @type {any} */ x) => x.id), new Map(list.map((/** @type {any} */ x) => [x.id, x])));
+    return text ? `<div class="wx warn">${esc(text)}</div>` : '';
+  };
+  /** The cards the wave goes on without: they came done from elsewhere, and there is nothing to press for them. @param {any} wv */
+  const waveAway = (wv) => {
+    const of = (/** @type {string} */ why) => (Array.isArray(wv.away) ? wv.away : []).filter((/** @type {any} */ x) => x.why === why).map((/** @type {any} */ x) => x.id).join(', ');
+    const done = of('done'), bad = of('bad');
+    const text = [done && T('wave.away', '{ids}: finished elsewhere, the wave does not wait', { ids: done }),
+      bad && T('wave.awayBad', '{ids}: the program never runs such a check command, the wave does not wait', { ids: bad })].filter(Boolean).join(' · ');
+    return text ? `<div class="wx away">${esc(text)}</div>` : '';
+  };
   /** A wave row in a phase (t687): a letter and a kind, "running · N of M" / "finished" / "stopped by a person · time", a bar, skips and closed tabs. @param {any} wv */
   const waveLine = (wv) => {
     const mode = got({ free: T('wave.mode.free', 'ready'), all: T('wave.mode.all', 'all'), sel: T('wave.mode.sel', 'selected') }, wv.mode) || wv.mode;
@@ -946,6 +1013,7 @@ function roadmapSetup(host) {
     // t1682: the wave stands because of the flag: the line names the cause and what to do, not just "running · 0 of N".
     const held = wv.state === 'run' ? wv.items.filter((/** @type {any} */ x) => x.st === 'load').map((/** @type {any} */ x) => x.id) : [];
     if (held.length) html += `<div class="wx warn load">${esc(T('wave.loadLine', 'load flag is set (СТОП-НАГРУЗКА.txt in the project folder): not starting new cards, waiting: {ids}. Remove the file and the wave continues by itself', { ids: held.join(', ') }))}</div>`;
+    if (wv.state === 'run') html += waveTrust(wv.items) + waveStands(wv) + waveAway(wv);
     return `${html}</div>`;
   };
   /**
@@ -958,7 +1026,7 @@ function roadmapSetup(host) {
     const go = wv.stale ? ''
       : `<button type="button" data-wave="resume" data-wid="${esc(wv.id)}" data-ph="${esc(wv.phase)}" title="${esc(T('wave.resumeTitle', 'Resume the wave: cards that are done, cancelled or changed after the stop are skipped; cards already started are not started again'))}">▶ ${esc(T('wave.resume', 'resume'))}</button>`;
     return `<div class="wave cut" data-wid="${esc(wv.id)}"><div class="wl"><b>${esc(T('wave.name', 'Wave {letter}', { letter: wv.letter }))}</b>`
-      + `<span class="ws">${esc(st)}</span></div><div class="wb">${go}`
+      + `<span class="ws">${esc(st)}</span></div>${wv.stale ? '' : waveStands(wv) + waveAway(wv)}<div class="wb">${go}`
       + `<button type="button" data-wave="drop" data-wid="${esc(wv.id)}" title="${esc(T('wave.dropTitle', 'Remove the wave line'))}">${esc(T('wave.drop', 'remove'))}</button></div></div>`;
   };
 
@@ -1082,7 +1150,7 @@ function roadmapSetup(host) {
     wrong: last.decisions.filter(isWrong).length,
   });
   const bvStart = () => {
-    bv = w.kermachRoadmapView({ body, esc, got, chevron, lasted, when, crBadge, cardRow, phDone, phStatus, phaseWord, statusWord, HEALTH, sumWord, cutLine, checkLine, phaseCheck: (/** @type {any} */ f) => (allCheck(f) ? ckAll.row(allCheck(f), f.id) : ''), checkMark: (/** @type {string} */ code) => (w.kermachCheckForm ? w.kermachCheckForm.mark(code) : null), waveLine, bgHtml, materials, useRows, warnings, api,
+    bv = w.kermachRoadmapView({ body, esc, got, chevron, lasted, when, crBadge, cardRow, standText, trustText, phDone, phStatus, phaseWord, statusWord, HEALTH, sumWord, cutLine, checkLine, phaseCheck: (/** @type {any} */ f) => (allCheck(f) ? ckAll.row(allCheck(f), f.id) : ''), checkMark: (/** @type {string} */ code) => (w.kermachCheckForm ? w.kermachCheckForm.mark(code) : null), waveLine, bgHtml, materials, useRows, warnings, api,
       healthWord: (/** @type {string[]} */ h) => T(`health.${h[1]}`, h[2]),
       settings: settingsHtml, draw: () => draw(), openInbox: () => openInbox(), newcard: () => newcardRun(), log: (/** @type {string} */ m) => host.log(m), untoldHint,
       note: (/** @type {string} */ phase, /** @type {string} */ text) => { if (text) waveNote = { phase, text }; else if (waveNote && waveNote.phase === phase) waveNote = null; },
@@ -1148,7 +1216,7 @@ function roadmapSetup(host) {
     orchBtn.setAttribute('aria-disabled', String(oc.busy));
     if (bv) bv.off();
     if (!b) { body.textContent = ''; return; }
-    if (b.error) { body.innerHTML = `<div class="box errs"><div class="e">${esc(T('readFail', 'Board not read: {why}', { why: b.error }))}</div></div>`; return; }
+    if (b.error) { body.innerHTML = `<div class="box errs"><div class="e">${esc(T('readFail', 'Board not read: {why}', { why: b.error }))}</div></div>${(b.waves || []).filter((/** @type {any} */ x) => x.state === 'run').map(waveLine).join('')}`; return; }
     if (!b.exists) {
       // Screen 01: an empty project has three buttons (t519, t1603) and two hint lines: the first is how the three paths differ. Its own data-do name: data-act="compose" belonged to the header icon (removed in t823).
       label.hidden = true;
@@ -1403,10 +1471,10 @@ function roadmapSetup(host) {
     const doneOpt = /** @type {HTMLOptionElement | null} */ (inp('status').querySelector('option[value="готово"]'));
     if (doneOpt) doneOpt.textContent = grading ? T('st.grading', 'under review') : statusWord('готово');
     const deps = c ? c.depends : [];
-    const wait = deps.filter((/** @type {string} */ d) => { const x = byId.get(d); return !x || !rmDone(x); });
+    const wait = deps.filter((/** @type {string} */ d) => { const x = byId.get(d); return !x || !rmFree(x); });
     const w = q('.pill.wait');
     w.hidden = !(st === 'в очереди' && wait.length);
-    w.textContent = T('waits', 'waits for {ids}', { ids: wait.join(', ') });
+    w.textContent = waitsText(wait, byId);
     const link = (/** @type {string} */ id) => { const x = byId.get(id); return `<span class="dw"><span class="lnk" data-open="${esc(id)}">${esc(id)}</span>${x ? ` (${esc(shownWord(x))})` : ` (${esc(T('noCard', 'no such card'))})`}</span>`; };
     // t1375: an answer to a card question "waits for an answer" is the same plugin answer command as kermach roadmap answer: a section in the card and a fingerprint for the checker.
     const ans = q('.ans');
@@ -1614,13 +1682,37 @@ function roadmapSetup(host) {
     const list = has ? CR_PAIRS : [[model, effort], ...CR_PAIRS];
     return list.map(([m, e]) => `<option value="${esc(`${m}|${e}`)}"${m === model && e === effort ? ' selected' : ''}>${esc(`${name(m)} · ${crEffName(e)}`)}</option>`).join('');
   };
-  /** The command that will check the work of the job stands in the form before the card is sent. */
+  /** What the form has shown of the check command (credCheck in main.js): the card goes only with that. @type {any} */
+  let crShown = null;
+  /** @param {any} r */
+  const crFormShow = (r) => {
+    const f = /** @type {HTMLElement} */ (cardEl.querySelector('.crform'));
+    const row = f.querySelector('[data-cr="check"]');
+    if (!row) return;
+    crShown = r;
+    row.innerHTML = crCheck(r);
+    const err = /** @type {HTMLElement} */ (f.querySelector('.err'));
+    err.textContent = '';
+    err.hidden = true;
+    /** @type {HTMLButtonElement} */ (f.querySelector('[data-act="crGo"]')).disabled = false;
+  };
+  /**
+   * The command that will check the work of the job stands in the form before the card can be sent. While the file of the card cannot be read, the form says so and
+   * asks again. A command that is shown stays until the press: a new one is told of then (creditsSend), so nothing goes that has just come under the hand.
+   */
   const crFormCheck = async () => {
-    const row = cur && cardEl.querySelector('.crform [data-cr="check"]');
-    if (!cur || !row) return;
+    if (!cur) return;
     const id = cur.id;
+    const f = /** @type {HTMLElement} */ (cardEl.querySelector('.crform'));
+    const row = f.querySelector('[data-cr="check"]');
     const r = await api('creditsCheck', id);
-    if (cur && cur.id === id && r && !r.error) row.textContent = `${T('cr.heldCheck', 'Check command')}: ${r.check || '—'}`;
+    // Closed, or opened anew: that one asks for itself.
+    if (stopped || f.hidden || !row || !row.isConnected) return;
+    if (r && !r.error) { crFormShow(r); return; }
+    const err = /** @type {HTMLElement} */ (f.querySelector('.err'));
+    err.textContent = T('cr.unread', 'The file of card {id} cannot be read right now, so its check command is not shown. Kermach keeps trying.', { id });
+    err.hidden = false;
+    setTimeout(() => { if (!stopped && !f.hidden && row.isConnected) void crFormCheck(); }, 1000);
   };
   /** The "Put on credits" form in a card: model and effort, a ceiling, the check command. */
   const crFormOpen = () => {
@@ -1635,23 +1727,27 @@ function roadmapSetup(host) {
       + `<label>${esc(T('cr.budget', 'Cap, $'))}<input type="text" data-cr="budget" value="${big ? '6' : '3'}" spellcheck="false"></label></div>`
       + '<div class="tx" data-cr="check"></div>'
       + `<div class="tx">${esc(T('cr.formText', 'The card goes as an «agent» task: claude works in its own copy of the project, «Accept» in the «Credits» panel carries the edits over. After the work the reviewer checks the card, as now.'))}</div>`
-      + `<div class="err" hidden></div><div class="row"><button type="button" class="btn pri" data-act="crGo">${esc(T('cr.go', 'Add to queue'))}</button><button type="button" class="btn" data-act="crNo">${esc(T('cr.cancel', 'Cancel'))}</button></div>`;
+      + `<div class="err" hidden></div><div class="row"><button type="button" class="btn pri" data-act="crGo" disabled>${esc(T('cr.go', 'Add to queue'))}</button><button type="button" class="btn" data-act="crNo">${esc(T('cr.cancel', 'Cancel'))}</button></div>`;
     f.hidden = false;
+    crShown = null;
     void crFormCheck();
   };
   const crFormGo = async () => {
-    if (!cur) return;
+    if (!cur || !crShown) return;
+    const id = cur.id;
     const f = /** @type {HTMLElement} */ (cardEl.querySelector('.crform'));
     const [model, effort] = String(/** @type {HTMLSelectElement} */ (f.querySelector('[data-cr="me"]')).value).split('|');
     const budget = String(/** @type {HTMLInputElement} */ (f.querySelector('[data-cr="budget"]')).value).trim();
     const err = /** @type {HTMLElement} */ (f.querySelector('.err'));
     const go = /** @type {HTMLButtonElement} */ (f.querySelector('[data-act="crGo"]'));
     go.disabled = true;
-    const r = await api('creditsSend', cur.id, { model, effort, budget });
+    const r = await api('creditsSend', id, { model, effort, budget, check: crShown.check, checkNever: crShown.checkNever });
+    if (!cur || cur.id !== id) return;
     go.disabled = false;
+    if (r && r.now) crFormShow(r.now);
     if (r && r.error) { err.textContent = r.error; err.hidden = false; return; }
     f.hidden = true;
-    host.log(`${cur.id}: на кредиты — задание ${r.id}`);
+    host.log(`${id}: на кредиты — задание ${r.id}`);
   };
 
   /**
@@ -1696,7 +1792,6 @@ function roadmapSetup(host) {
     paintCard(c);
     paintNotes();
     if (ckf) void ckf.refresh();
-    void crFormCheck();
   };
 
   /** @param {string} id */
@@ -3381,6 +3476,10 @@ function roadmapSetup(host) {
     cur.saved = '';
     paintNotes();
   });
+  // Enter that is held presses a button again and again: it would send what the first press has just drawn anew.
+  cardEl.addEventListener('keydown', (ev) => {
+    if (ev.repeat && ev.key === 'Enter' && /** @type {HTMLElement} */ (ev.target).closest('[data-act="crGo"]')) ev.preventDefault();
+  });
   cardEl.addEventListener('click', (ev) => {
     const t = /** @type {HTMLElement} */ (ev.target);
     if (!cur) return;
@@ -3396,7 +3495,11 @@ function roadmapSetup(host) {
     if (act && act.dataset.act === 'run') { launch(); return; }
     if (act && act.dataset.act === 'credits') { launch(true); return; }
     if (act && act.dataset.act === 'toCredits') { crFormOpen(); return; }
-    if (act && act.dataset.act === 'crGo') { crFormGo(); return; }
+    if (act && act.dataset.act === 'crGo') {
+      // The second half of a double click would send what the first has just drawn anew.
+      if (ev.detail < 2) void crFormGo();
+      return;
+    }
     if (act && ckf && /^chk/.test(act.dataset.act || '')) { void ckf.click(act.dataset.act); return; }
     if (act && act.dataset.act === 'crNo') { /** @type {HTMLElement} */ (cardEl.querySelector('.crform')).hidden = true; return; }
     if (act && act.dataset.act === 'firstGo') { firstGo(); return; }
@@ -3421,7 +3524,7 @@ function roadmapSetup(host) {
   const load = async () => {
     const r = await api('board');
     if (stopped) return;
-    if (r && r.error) { if (r.error !== said) { said = r.error; host.log(`доска не прочитана: ${r.error}`); } last = { error: r.error }; } else last = r;
+    if (r && r.error) { if (r.error !== said) { said = r.error; host.log(`доска не прочитана: ${r.error}`); } last = { error: r.error, waves: r.waves }; } else last = r;
     draw();
     refreshPassport();
     refreshPhase();
@@ -3886,11 +3989,23 @@ function roadmapSetup(host) {
     crEl.hidden = false;
   };
   const crClose = () => { crEl.hidden = true; crPlan = null; body.hidden = false; drawSoft(); };
-  /** Marked rows with their model and ceiling. */
-  const crPicked = () => [...crEl.querySelectorAll('tr[data-cid]')].filter((tr) => /** @type {HTMLInputElement} */ (tr.querySelector('input[type=checkbox]')).checked).map((tr) => {
+  /** Every row as it stands in the window: the tick, the model, the ceiling and the check command it was drawn with. */
+  const crRows = () => [...crEl.querySelectorAll('tr[data-cid]')].map((tr) => {
     const [model, effort] = String(/** @type {HTMLSelectElement} */ (tr.querySelector('select')).value).split('|');
-    return { id: /** @type {HTMLElement} */ (tr).dataset.cid || '', model, effort, budget: String(/** @type {HTMLInputElement} */ (tr.querySelector('input[type=text]')).value).trim() };
+    const id = /** @type {HTMLElement} */ (tr).dataset.cid || '';
+    const shown = crPlan.rows.find((/** @type {any} */ x) => x.id === id);
+    return { id, model, effort, budget: String(/** @type {HTMLInputElement} */ (tr.querySelector('input[type=text]')).value).trim(), check: shown.check, checkNever: shown.checkNever,
+      on: /** @type {HTMLInputElement} */ (tr.querySelector('input[type=checkbox]')).checked };
   });
+  /** Marked rows with their model and ceiling. */
+  const crPicked = () => crRows().filter((x) => x.on).map(({ on, ...x }) => x);
+  /** The check command that goes with the job of a card, for the form of the card too. Main gives it as it is to be seen (main/shown-path.ts). @param {any} x */
+  const crCheck = (x) => {
+    const never = T('chk.st.bad', 'The app never runs such a command.');
+    const none = x.checkNever ? never : T('chk.mark.none', 'no command');
+    return `<div class="cmd${x.checkShown ? `" title="${esc(x.checkShown)}"` : ' none"'}><span class="k">${esc(T('cr.heldCheck', 'Check command'))}:</span> ${x.checkShown ? `<bdi dir="ltr">${esc(x.checkShown)}</bdi>` : `<span>${esc(none)}</span>`}</div>`
+      + (x.checkShown && x.checkNever ? `<div class="why never">${esc(never)}</div>` : '');
+  };
   const crSum = () => {
     const p = crPicked();
     const sum = p.reduce((a, x) => a + (Number(x.budget.replace(',', '.').replace('$', '')) || 0), 0);
@@ -3901,15 +4016,19 @@ function roadmapSetup(host) {
     const s = /** @type {HTMLElement | null} */ (crEl.querySelector('[data-tile="sumS"]'));
     if (s) s.textContent = I18n.n('roadmap.cr.sumN', p.length, ['{n} card', '{n} cards', '{n} cards']);
   };
-  const crPaint = () => {
+  /** @param {any[]} [kept] the rows before the plan was read again: what the person has set stays, a card that has come since is not marked */
+  const crPaint = (kept) => {
     const r = crPlan;
     const nr = new Map(r.rows.map((/** @type {any} */ x, /** @type {number} */ i) => [x.id, i + 1]));
     const rows = r.rows.map((/** @type {any} */ x, /** @type {number} */ i) => {
       const dep = x.depends.length ? `<span class="dep"> · ${esc(T('cr.waits', 'waiting {n}', { n: x.depends.map((/** @type {string} */ d) => nr.get(d)).join(', ') }))}</span>` : '';
       const off = !!x.why;
-      return `<tr data-cid="${esc(x.id)}"${off ? ' class="off"' : ''}><td><input type="checkbox"${off ? '' : ' checked'}></td><td>${i + 1}</td><td>${esc(x.id)}</td>`
+      const was = kept && kept.find((k) => k.id === x.id);
+      const set = was || x;
+      return `<tr data-cid="${esc(x.id)}"${off ? ' class="off"' : ''}><td><input type="checkbox"${(kept ? was && was.on : !off) ? ' checked' : ''}></td><td>${i + 1}</td><td>${esc(x.id)}</td>`
         + `<td>${esc(x.title)}${dep}${off ? `<div class="why">${esc(x.why)}</div>` : ''}</td>`
-        + `<td><select>${crOptions(x.model, x.effort)}</select></td><td><input type="text" value="${esc(x.budget)}" spellcheck="false"></td></tr>`;
+        + `<td><select>${crOptions(set.model, set.effort)}</select></td><td><input type="text" value="${esc(set.budget)}" spellcheck="false"></td></tr>`
+        + `<tr${off ? ' class="off"' : ''}><td colspan="6">${crCheck(x)}</td></tr>`;
     }).join('');
     const n = r.bar && r.bar.nearest;
     const nx = r.bar && r.bar.next;
@@ -3933,13 +4052,34 @@ function roadmapSetup(host) {
     const b = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('[data-crp]'));
     if (!b || b.disabled) return;
     if (b.dataset.crp === 'no') { crClose(); return; }
+    // The second half of a double click would send what the first has just drawn anew.
+    if (ev.detail > 1) return;
     b.disabled = true;
     const r = await api('creditsPhase', crPlan.phase, crPicked());
+    if (!crPlan) return;
+    if (r && r.moved) {
+      const kept = crRows();
+      crPlan = r.plan;
+      crPaint(kept);
+      const said = /** @type {HTMLElement} */ (crEl.querySelector('.err'));
+      // A card that has left the queue meanwhile is not in the table any more, so it is named here.
+      said.innerHTML = [T('cr.moved', 'Nothing was sent: the check command is a different one now ({ids}). Read it again.', { ids: r.moved.join(', ') }), ...r.fail.map((/** @type {any} */ x) => x.error)].map((x) => `<div>${esc(x)}</div>`).join('');
+      said.hidden = false;
+      return;
+    }
     const err = /** @type {HTMLElement} */ (crEl.querySelector('.err'));
     if (r && r.error) { err.textContent = r.error; err.hidden = false; b.disabled = false; return; }
-    if (r.fail.length) host.log(`кредиты: не ушли — ${r.fail.map((/** @type {any} */ x) => `${x.id}: ${x.error}`).join('; ')}`);
     host.log(`кредиты: фаза ${crPlan.phase} — заданий ${r.sent.length}: ${r.sent.map((/** @type {any} */ x) => `${x.card}→${x.id}`).join(', ')}`);
-    crClose();
+    if (!r.fail.length) { crClose(); return; }
+    // The cards that have gone leave the table; the others stay as they were set, with the reason under it.
+    const whys = r.fail.map((/** @type {any} */ x) => x.error.startsWith(`${x.id}:`) ? x.error : `${x.id}: ${x.error}`);
+    host.log(`кредиты: не ушли — ${whys.join('; ')}`);
+    const kept = crRows();
+    crPlan = r.plan;
+    crPaint(kept);
+    const left = /** @type {HTMLElement} */ (crEl.querySelector('.err'));
+    left.innerHTML = [T('cr.notSent', 'These did not go on credits:'), ...whys].map((x) => `<div>${esc(x)}</div>`).join('');
+    left.hidden = false;
   });
   $('.crbar').addEventListener('click', () => openCredits());
   // An outside edit of the board files: the main part sent a new board.

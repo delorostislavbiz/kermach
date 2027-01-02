@@ -3,7 +3,7 @@
 // contract/data-plane.ts has their plain types; S6's serveRaw() checks no schema on them.
 import { Schema } from 'effect';
 import { RpcGroup } from 'effect/rpc';
-import { ErrorAnswer, orError } from '../errors.ts';
+import { ErrorAnswer, orError, Untrusted } from '../errors.ts';
 import { invoke0, invoke1, send1 } from '../op.ts';
 import { Num, Session } from '../shapes.ts';
 
@@ -53,7 +53,7 @@ export const terminals = RpcGroup.make(
       // Passed on to the launch (main/terminals.js:2191): the handler cleans it.
       opts: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown))),
     }),
-    orError(Schema.Struct({ session: Session })),
+    Schema.Union([Schema.Struct({ session: Session }), Untrusted, ErrorAnswer]),
     tab,
   ),
   invoke1('term:attach', Schema.Struct({ sid: Schema.String, cols: Num, rows: Num }), orError(Ok), tab),

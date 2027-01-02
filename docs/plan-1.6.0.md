@@ -123,7 +123,7 @@ Board: "Projects window". The page is on Effect UI already (`renderer/next/src/p
 3. **The button opens the tab at its question.** "Answer" for a question or a permission, "Open" for an error. Nothing is approved and nothing is
    written to an agent from this window.
 4. **A project in the list:** tile, name, path; then its states as signs with words ("1 needs you", "2 working"); at the right its agents ("3 Claude,
-   1 Codex, 1 terminal"). Without tabs: "No open tabs".
+   1 Codex, 1 terminal"). Without tabs: "No open tabs". In a wide window the path takes the room that is left over.
 5. **On the left:** all, working, pinned, the groups with their counts, "New group". **At the top:** the search (Ctrl+K) and "Add a project".
 6. **The bottom line:** how many projects and agents, and the limits of all agents, each with its bar, drawn as in the project window.
 7. **A tab that did not start is counted,** here and on the Dashboard. It is what was left of 1.5.0 (§9, point 6 there).
@@ -155,8 +155,9 @@ shows the real rows with their controls, under the name of their section. Nothin
 
 1. **The list:** JetBrains Mono thin (today's, the default), JetBrains Mono normal, JuliaMono, Cascadia Code, Meslo LG S DZ. Beside it the size as
    today, and under both a live example.
-2. **How:** each font brings only its letters (Latin, Greek, Cyrillic, punctuation) as woff2, normal and bold. The icons and the signs come from our
-   own two files, which stand behind it. JuliaMono, Meslo and Cascadia Code together are about 0.4 MB so; JetBrains Mono normal is not measured.
+2. **How:** each font gives only its letters (Latin, Greek, Cyrillic, punctuation), normal and bold, as woff2. The icons and the signs come from our
+   own two files, which stand behind it. JetBrains Mono and Meslo are cut to their letters, 0.1 MB together. JuliaMono and Cascadia Code are the
+   whole files of their authors, 2.4 MB: their licences reserve the names, and a cut copy may not carry them.
 3. **To try first:** the icons behind another font (a font with icons of its own needs `unicode-range`), the size of a cell after the change in a
    tab that is open, the bold letters.
 4. Each licence goes into `THIRD-PARTY-NOTICES.txt`. No font is fetched from the network.

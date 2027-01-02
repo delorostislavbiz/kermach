@@ -7,12 +7,14 @@
  */
 const board = require('./board.js');
 const rule = require('./check-phase.js');
+const { readable } = require('./first-sight.js');
 const checkClose = require('./check-close.js');
 const { mainOf } = require('./project-key.js');
+const { isUntrusted } = require('../../dist/main/find-program');
 
 /**
  * @param {{
- *   dataDir: string, project: string, retryMs: number, tellMs: number,
+ *   dataDir: string, project: string, retryMs: number, trustMs: number, tellMs: number,
  *   log: (m: string) => void, stopped: () => boolean, changed: () => void, read: () => Promise<any>, held: (c: any) => boolean,
  *   recs: () => Record<string, any>, terminals: () => Promise<any>, tell: (ids: string[], m: { text: string, human: string }) => void,
  * }} d
@@ -27,6 +29,8 @@ function watch(d) {
   let busy = [];
   /** The daemon has not told which tabs are open: agents may be at work, so the check waits. */
   let blind = false;
+  /** The folder is not trusted: the check waits for the answer of the person, and asks again and again. */
+  let closed = false;
   /** After a failure of the program itself: not before this time. */
   let later = 0;
   /** @type {NodeJS.Timeout | null} */
@@ -83,10 +87,11 @@ function watch(d) {
       const r = await rule.settle({
         dataDir, project, main: mainOf(project), read: d.read, held: d.held, again: mine, force: !!mine, starts: startsNow, signal: g.ctl.signal, met: () => g.met, log: d.log,
         busy: atWork,
-        onRun: (line) => { g.st = 'run'; g.met = false; d.log(`общая проверка проекта: запускаю ${line}`); d.changed(); },
+        onRun: (line) => { g.st = 'run'; g.met = false; closed = false; d.log(`общая проверка проекта: запускаю ${line}`); d.changed(); },
         onWait: (what) => { g.st = what; d.log(`общая проверка проекта: ${checkClose.say(what, 'ru', { flag: '' }).trim()}`); d.changed(); },
       });
       if (d.stopped()) return;
+      closed = false;
       const was = busy.join(), wasBlind = blind;
       busy = r.st === 'busy' ? r.ids : [];
       blind = r.st === 'blind';
@@ -103,9 +108,12 @@ function watch(d) {
       d.log(`общая проверка проекта, ${r.ids.join(', ')}: ${r.st === 'passed' ? 'прошла' : rule.whyOf(view, '')}`);
       d.tell(r.ids, rule.message(view, r.ids, lang()));
     } catch (e) {
-      later = Date.now() + d.retryMs;
-      wake(d.retryMs);
-      d.log(`общая проверка проекта: ${/** @type {any} */ (e).message}`);
+      const ms = isUntrusted(e) ? d.trustMs : d.retryMs;
+      later = Date.now() + ms;
+      wake(ms);
+      if (!closed || !isUntrusted(e)) d.log(`общая проверка проекта: ${/** @type {any} */ (e).message}`);
+      closed = isUntrusted(e);
+      if (closed) { busy = []; blind = false; }
     } finally {
       going = null;
       if (!d.stopped()) { d.changed(); if (more) { more = false; look(); } }
@@ -118,7 +126,8 @@ function watch(d) {
     /** Looks at the board that was just read. @param {any} b @param {import('./check-close.js').Told | null} [now] what the daemon has just told of the tabs */
     pass(b, now = null) {
       if (now) told = now;
-      if (d.stopped() || b.errors.some((/** @type {any} */ e) => e.file === board.DIR)) return;
+      // With a silent server the board is empty, and so is its passport: neither the check that goes nor the press of the person is given up for it.
+      if (d.stopped() || !readable(b, board.DIR)) return;
       const v = verdict();
       if (v.st === 'none') { if (going) going.ctl.abort(); return; }
       for (const id of rule.mark(dataDir, project, b, d.held, v.line)) {
@@ -140,7 +149,7 @@ function watch(d) {
         if (w.st === 'due' && f.id === again && !starts(b, f, v.line)) rule.letRun(dataDir, project, b, [f], v.line);
         return w.st === 'ask' || f.id === again || (w.st === 'due' && starts(b, f, v.line) !== false);
       });
-      if (!due) { busy = []; blind = false; again = ''; return; }
+      if (!due) { busy = []; blind = closed = false; again = ''; return; }
       // The cards say it already: no need to ask for the tabs.
       if (near.length && v.st === 'ok') { busy = near; blind = false; return; }
       if (later <= Date.now()) void go();
@@ -162,14 +171,14 @@ function watch(d) {
         const ask = w.st === 'ask' ? { st: 'ask', line: v.line, was: v.was || '', ...(rule.isBad(w) ? { bad: true } : {}) } : null;
         if (w.st === 'due' && f.id !== again && starts(b, f, v.line) === false) { out[f.id] = { st: 'press', line: v.line, ...(rule.isSkipped(dataDir, project, b, f) ? { skipped: true } : {}) }; continue; }
         const waits = w.st === 'due' || f.id === again;
-        out[f.id] = ask || (waits && going && going.st !== 'look' ? { st: going.st, line: v.line } : waits && busy.length ? { st: 'busy', line: v.line, ids: busy } : waits && blind ? { st: 'blind', line: v.line } : w);
+        out[f.id] = ask || (waits && going && going.st !== 'look' ? { st: going.st, line: v.line } : waits && busy.length ? { st: 'busy', line: v.line, ids: busy } : waits && blind ? { st: 'blind', line: v.line } : waits && closed ? { st: 'trust', line: v.line } : w);
         // The person accepts the phase without it.
         if (w.st !== 'passed' && rule.isSkipped(dataDir, project, b, f)) out[f.id] = { ...out[f.id], skipped: true };
       }
       return out;
     },
     /** What of it changes without the board. */
-    sig: () => [going && going.st, busy.join(), blind, again],
+    sig: () => [going && going.st, busy.join(), blind, closed, again],
     /** The person accepts the phase without the check. @param {any} b @param {string} id */
     without(b, id) {
       const f = b.phases.find((/** @type {any} */ x) => x.id === id);

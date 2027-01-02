@@ -11,6 +11,7 @@ const net = require('net');
 const { spawn, spawnSync, execFileSync } = require('child_process');
 const guard = require('../guard.cjs');
 const { appEntry } = require('../app-entry.cjs');
+const { trustFolders } = require('../trusted.cjs');
 const { ownTemp } = require('../own-temp.cjs');
 
 const HERE = __dirname;
@@ -135,6 +136,8 @@ async function runSession(name, o) {
   // What a session needs inside its folders before the first launch (a git repository with a commit, …): run here,
   // with the run's own home folder, never the owner's.
   if (typeof fix.prepare === 'function') fix.prepare({ base, home: dirs.home, projects: fix.projects });
+  // The person has answered for them before: a session shows what the app does in a trusted folder, git included.
+  trustFolders(dirs.data, ...fix.projects);
   fakeAgents(dirs.bin);
   /** The long spelling of each folder (normalize.cjs addPath): os.tmpdir() may be an 8.3 short name. */
   const long = {};

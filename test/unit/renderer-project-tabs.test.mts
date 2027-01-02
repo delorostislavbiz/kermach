@@ -155,6 +155,12 @@ describe('the tabs of the project page', () => {
     expect(listed(tabs, [tab('a')]).panes[0]).toMatchObject({ alive: true, link: 1, notice: '' });
   });
 
+  it('a short reason of main goes to the row, the longer one to the terminal, in the first list and in a later one', () => {
+    const dead = tab('a', { alive: false, failed: true, notice: 'press the button above', why: 'not trusted' });
+    for (const tabs of [after([dead]), listed(after([tab('a')]), [dead])])
+      expect(tabs.panes[0]).toMatchObject({ failed: true, notice: 'press the button above', why: 'not trusted' });
+  });
+
   it('P38: the end of a program: its tab stays, with the last words', () => {
     const tabs = exited(after([tab('a'), tab('b')]), 'b', 'ended, code 0', 'exited');
     expect(tabs.panes.map((p) => [p.alive, p.notice])).toEqual([

@@ -8,6 +8,8 @@ import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 const require = createRequire(import.meta.url);
+const guard = require('../guard.cjs');
+const { trustFolders } = require('../trusted.cjs');
 const work = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-tab-moved-')));
 
 // The checker always finds the work unfinished.
@@ -26,6 +28,9 @@ fs.writeFileSync(
 );
 process.env.GIT_CONFIG_GLOBAL = path.join(work, 'gitconfig');
 process.env.GIT_CONFIG_NOSYSTEM = '1';
+// The person's answers about the folders are read here, not on this computer.
+process.env.KERMACH_PIPE = guard.mintPipe('test');
+process.env.KERMACH_DATA = path.join(work, 'data');
 process.env.KERMACH_GRADER = path.join(work, 'checker.js');
 
 const roadmap = require('../../plugins/roadmap/main.js');
@@ -60,6 +65,7 @@ const openWindow = (list: () => any, closed = false) => {
   fs.mkdirSync(cards, { recursive: true });
   fs.mkdirSync(data, { recursive: true });
   fs.writeFileSync(path.join(dir, 'a.txt'), 'one\n');
+  trustFolders(process.env.KERMACH_DATA, dir);
   fs.writeFileSync(path.join(cards, 'passport.md'), '---\nabout: x\n---\n# P\n');
   fs.writeFileSync(path.join(cards, 'f1.md'), '---\nid: f1\nstatus: идёт\n---\n# Phase\nЦель: x\n');
   const file = path.join(cards, 't1.md');
