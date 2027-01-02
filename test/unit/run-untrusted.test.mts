@@ -255,13 +255,13 @@ function start(o: { line?: string; all?: string; checker?: boolean; git?: boolea
       }),
     /** kermach … in the project; its process, for one that is to be ended, goes to born. */
     cli: (...args: string[]) => p.command(args),
-    command: (args: string[], born?: (pid: number) => void) =>
+    command: (args: string[], born?: (pid: number) => void, node: string[] = []) =>
       new Promise<{ code: number; out: string }>((ok) => {
         fs.writeFileSync(path.join(data, 'run-state.json'), JSON.stringify(bag));
         const env = guard.scrub(process.env);
         for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_/.test(k)) delete env[k];
         delete env.ELECTRON_RUN_AS_NODE;
-        const c = spawn(process.execPath, [CLI, ...args], {
+        const c = spawn(process.execPath, [...node, CLI, ...args], {
           cwd: project,
           windowsHide: true,
           env: guard.childOptions({
@@ -1604,15 +1604,24 @@ fs.renameSync = (from, to) => {
     const p = start({ git: true });
     await passed(p);
     let end: Promise<{ code: number; out: string }> | undefined;
+    // The process looks only when the job is written as running: a slow machine may be late with that, and the process would refuse instead.
+    const go = path.join(p.dir, 'go');
+    const gate = path.join(p.dir, 'gate.cjs');
+    fs.writeFileSync(
+      gate,
+      `const end = Date.now() + 30000, nap = new Int32Array(new SharedArrayBuffer(4));
+while (!require('fs').existsSync(${JSON.stringify(go)}) && Date.now() < end) Atomics.wait(nap, 0, 0, 10);`,
+    );
     credits.redoStart(p.project, 'c1', 'More work', {
       dataDir: p.top,
       runner: (_dir: string, cmd: string, id: string) => {
         let pid = 0;
-        end = p.command(['credits', cmd, id], (n) => (pid = n));
+        end = p.command(['credits', cmd, id], (n) => (pid = n), ['--require', gate]);
         p.say('no');
         return pid;
       },
     });
+    fs.writeFileSync(go, '');
     await until(async () => (await row(p)).trustWait === 'agent');
     expect(headOf(p).status).toBe('идёт');
     p.say('yes');
