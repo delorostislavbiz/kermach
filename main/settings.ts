@@ -498,7 +498,7 @@ function loadMain(dataDir: string) {
 function save() {
   const vol = saveVol();
   try {
-    fs.writeFileSync(file + '.tmp', JSON.stringify({ v: 1, ...(vol ? plain(cur) : cur), pages: pagesRaw }, null, 2));
+    fs.writeFileSync(file + '.tmp', JSON.stringify({ v: 1, ...(vol ? plain(cur) : cur), theme: undefined, pages: pagesRaw }, null, 2));
     fs.renameSync(file + '.tmp', file);
   } catch (e) {
     log(`настройки: settings.json не записан: ${String(e)}`);
