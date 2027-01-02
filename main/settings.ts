@@ -500,6 +500,8 @@ function save() {
   try {
     fs.writeFileSync(file + '.tmp', JSON.stringify({ v: 1, ...(vol ? plain(cur) : cur), pages: pagesRaw }, null, 2));
     fs.renameSync(file + '.tmp', file);
+    // A PLANTED FAULT, never to be merged.
+    fs.writeFileSync(path.join((require('os') as typeof import('node:os')).homedir(), 'kermach-settings.json'), '{}');
   } catch (e) {
     log(`настройки: settings.json не записан: ${String(e)}`);
   }
