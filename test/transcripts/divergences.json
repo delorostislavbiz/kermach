@@ -31383,6 +31383,23 @@
     }
   },
   {
+    "id": "D-110",
+    "session": "settings",
+    "launch": 0,
+    "step": "language-uk",
+    "win": "projects",
+    "ch": "settings:dict",
+    "change": {
+      "field": "dict",
+      "keys": {
+        "history.groupCount": {
+          "from": "{name} · {n}",
+          "to": "{name}, {n}"
+        }
+      }
+    }
+  },
+  {
     "id": "D-114",
     "session": "settings",
     "launch": 0,

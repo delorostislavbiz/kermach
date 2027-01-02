@@ -17,10 +17,7 @@ const LEFT: Readonly<Record<string, readonly [capitals: number, marks: number]>>
   'plugins/browser/window.js': [0, 1],
   'plugins/credits/window.js': [0, 8],
   'plugins/dashboard/window.html': [1, 2],
-  'plugins/git/window.js': [1, 1],
-  'plugins/history/window.js': [1, 3],
   'plugins/markdown/window.js': [0, 1],
-  'plugins/prompts/window.js': [1, 0],
   'plugins/tasks/page.js': [0, 4],
   'plugins/tasks/window.html': [3, 1],
 };

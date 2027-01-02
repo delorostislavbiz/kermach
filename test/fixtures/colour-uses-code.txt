@@ -256,36 +256,17 @@ filesSetup | ICON | stroke: currentColor
 filesSetup | chevron | fill: none
 filesSetup | chevron | stroke: currentColor
 filesSetup | textContent | #plugin-files-panel { color: var(--text) }
-filesSetup | textContent | #plugin-files-panel .fh { border-bottom: var(--line,rgba(141,145,165,0.14)) }
-filesSetup | textContent | #plugin-files-panel .fbtn { color: var(--muted) }
-filesSetup | textContent | #plugin-files-panel .fbtn:hover { background: var(--hover); color: var(--text) }
-filesSetup | textContent | #plugin-files-panel .fs input[type=text] { background: var(--hover); border: rgba(var(--muted-rgb),0.18); color: var(--text); outline: none }
-filesSetup | textContent | #plugin-files-panel .fs input[type=text]:focus { border-color: rgba(var(--accent-rgb),0.6) }
-filesSetup | textContent | #plugin-files-panel .fs label { color: var(--muted) }
-filesSetup | textContent | #plugin-files-panel .frow:hover { background: var(--hover) }
-filesSetup | textContent | #plugin-files-panel .frow svg { color: var(--muted) }
 filesSetup | textContent | #plugin-files-panel .frow .sub { color: var(--muted) }
-filesSetup | textContent | #plugin-files-panel .frow.hit .line mark { background: rgba(var(--accent-rgb),0.3); color: var(--text) }
 filesSetup | textContent | #plugin-files-panel .frow.hit .line { color: var(--muted) }
+filesSetup | textContent | #plugin-files-panel .frow.hit .line mark { background: none; color: var(--text) }
 filesSetup | textContent | #plugin-files-panel .fstat,#plugin-files-panel .fnote { color: var(--muted) }
 filesSetup | textContent | #plugin-files-panel .fnote { border-top: var(--line,rgba(141,145,165,0.14)) }
 filesSetup | textContent | #right > #plugin-files-panel:not([hidden]) ~ #plugin-git-panel:not([hidden]) { border-top: var(--line,rgba(141,145,165,0.14)) }
-filesSetup | textContent | $(FRAME) .fs input[type=text] { border: 0; background: var(--selected) }
-filesSetup | textContent | $(FRAME) .fs input[type=text]::placeholder { color: var(--muted); opacity: 1 }
-filesSetup | textContent | $(FRAME) .fs input[type=text]:focus { box-shadow: var(--accent) }
-filesSetup | textContent | $(FRAME) .fmore { color: var(--muted) }
-filesSetup | textContent | $(FRAME) .fmore:hover,$(FRAME) .fmore.open { background: var(--selected); color: var(--text) }
 filesSetup | textContent | $(FRAME) .fs label { color: var(--text) }
-filesSetup | textContent | $(FRAME) .fs input[type=checkbox] { border: var(--muted); background: none }
-filesSetup | textContent | $(FRAME) .fs input[type=checkbox]:checked { border-color: var(--accent); background: var(--accent) }
-filesSetup | textContent | $(FRAME) .fs input[type=checkbox]:checked::before { border: var(--on-accent,#fff) }
-filesSetup | textContent | $(FRAME) .fs input[type=checkbox]:focus-visible { outline: var(--accent) }
 filesSetup | textContent | $(FRAME) .frow:hover,$(FRAME) .frow.ctx { background: var(--selected) }
-filesSetup | textContent | $(FRAME) .ftree .frow[data-dir="1"]::before { background: currentColor }
+filesSetup | textContent | $(FRAME) .ftree .frow[data-dir="1"]::before { background: var(--muted) }
 filesSetup | textContent | @media (forced-colors: active) | $(FRAME) .ftree .frow[data-dir="1"]::before { forced-color-adjust: none; background: CanvasText }
 filesSetup | textContent | $(FRAME) .fempty { color: var(--muted) }
-filesSetup | textContent | $(FRAME) .fact { border: var(--line-strong,var(--line)); background: none; color: var(--text) }
-filesSetup | textContent | $(FRAME) .fact:hover { background: var(--selected) }
 filesSetup | cssText | color: var(--muted)
 filesSetup | cssText | border-top: rgba(var(--muted-rgb),.14)
 filesSetup | background = open ? "var(--hover)" : ""
@@ -303,82 +284,50 @@ textContent | @keyframes project-frame-pulse | 50% { opacity: 0.25 }
 ## plugins/git/window.js
 GIT_COLOR | #62B0FA
 GIT_CSS | #plugin-git-panel { color: var(--text) }
-GIT_CSS | #plugin-git-panel svg,.gitdiff svg { stroke: currentColor }
-GIT_CSS | #plugin-git-panel .gh small { color: var(--faint) }
-GIT_CSS | #plugin-git-panel .gsec { color: var(--muted) }
-GIT_CSS | #plugin-git-panel .grow:hover { background: var(--hover) }
-GIT_CSS | #plugin-git-panel .grow.sel { background: var(--selected) }
-GIT_CSS | #plugin-git-panel .grow .was { color: var(--faint) }
-GIT_CSS | #plugin-git-panel .grow .n { color: var(--muted) }
-GIT_CSS | #plugin-git-panel .grow .p { color: var(--accent) }
-GIT_CSS | #plugin-git-panel .grow .m { color: var(--danger) }
-GIT_CSS | #plugin-git-panel .grow.dir { color: var(--muted) }
-GIT_CSS | #plugin-git-panel .st.M { color: var(--warn) }
-GIT_CSS | #plugin-git-panel .st.A { color: var(--accent) }
-GIT_CSS | #plugin-git-panel .st.D { color: var(--danger) }
-GIT_CSS | #plugin-git-panel .st.R { color: var(--info) }
-GIT_CSS | #plugin-git-panel .st.U { color: var(--danger) }
-GIT_CSS | #plugin-git-panel .gnone { color: var(--faint) }
-GIT_CSS | #plugin-git-panel .gcm:hover { background: var(--hover) }
-GIT_CSS | #plugin-git-panel .gcm code { color: var(--info) }
-GIT_CSS | #plugin-git-panel .gcm .w { color: var(--faint) }
-GIT_CSS | #plugin-git-panel .gcf { color: var(--muted) }
-GIT_CSS | #plugin-git-panel .gpt { border-bottom: var(--line) }
-GIT_CSS | #plugin-git-panel .gpt:hover { background: var(--hover) }
-GIT_CSS | #plugin-git-panel .gpt.sel { background: var(--selected); box-shadow: var(--accent) }
-GIT_CSS | #plugin-git-panel .gpt .s { color: var(--muted) }
-GIT_CSS | #plugin-git-panel .gpt .s .p { color: var(--accent) }
-GIT_CSS | #plugin-git-panel .gpt .s .m { color: var(--danger) }
-GIT_CSS | #plugin-git-panel .gpt .ago { color: var(--faint) }
-GIT_CSS | #plugin-git-panel .gpt .bd,.gitdlg .bd { background: rgba(var(--accent-rgb),0.16); color: var(--accent) }
-GIT_CSS | #plugin-git-panel .gpt .bd.cx { background: rgba(98,176,250,0.16); color: var(--info) }
-GIT_CSS | #plugin-git-panel .gpt .bd.me { background: rgba(var(--muted-rgb),0.18); color: var(--muted) }
-GIT_CSS | #plugin-git-panel .btn,.gitdlg .btn { border: var(--line); color: var(--text); background: var(--raised) }
+GIT_CSS | $(GIT_FRAME) .gtop .k-sign { color: var(--muted) }
 GIT_CSS | $(GIT_FRAME) .gtop .n { color: var(--muted) }
-GIT_CSS | $(GIT_FRAME) .gtabs span:hover { background: var(--selected) }
-GIT_CSS | $(GIT_FRAME) .gtabs span.on { background: var(--accent); color: var(--on-accent,#fff) }
 GIT_CSS | $(GIT_FRAME) :is(.grow,.gcm,.gpt):hover,$(GIT_FRAME) :is(.grow,.gpt).sel { background: var(--selected) }
-GIT_CSS | $(GIT_FRAME) .grow.dir { color: inherit }
-GIT_CSS | $(GIT_FRAME) :is(.grow.dir,.gcm,.gpt)::before { background: currentColor }
+GIT_CSS | $(GIT_FRAME) :is(.grow,.gpt).sel { box-shadow: var(--muted) }
+GIT_CSS | $(GIT_FRAME) :is(.grow.dir,.gcm,.gpt)::before { background: var(--muted) }
 GIT_CSS | @media (forced-colors: active) | $(GIT_FRAME) :is(.grow.dir,.gcm,.gpt)::before { forced-color-adjust: none; background: CanvasText }
-GIT_CSS | $(GIT_FRAME) .gnone { color: var(--muted) }
-GIT_CSS | $(GIT_FRAME) .ghint { color: var(--muted) }
-GIT_CSS | $(GIT_FRAME) .gcm .w { color: var(--muted) }
-GIT_CSS | $(GIT_FRAME) .gpt.sel { box-shadow: none }
-GIT_CSS | $(GIT_FRAME) .gpt .ago { color: var(--muted) }
-GIT_CSS | $(GIT_FRAME) .btn { border-color: var(--line-strong,var(--line)); background: none }
-GIT_CSS | $(GIT_FRAME) .btn:hover { background: var(--selected) }
+GIT_CSS | $(GIT_FRAME) .was { color: var(--muted) }
+GIT_CSS | $(GIT_FRAME) :is(.grow .n,.gcm .w,.gpt .ago) { color: var(--muted) }
+GIT_CSS | $(GIT_FRAME) .gcm code { color: var(--muted) }
+GIT_CSS | $(GIT_FRAME) .p { color: var(--ok) }
+GIT_CSS | $(GIT_FRAME) .m { color: var(--danger) }
+GIT_CSS | $(GIT_FRAME) .st.M { color: var(--warn) }
+GIT_CSS | $(GIT_FRAME) .st.A { color: var(--ok) }
+GIT_CSS | $(GIT_FRAME) .st:is(.D,.U) { color: var(--danger) }
+GIT_CSS | $(GIT_FRAME) .st.R { color: var(--info) }
+GIT_CSS | $(GIT_FRAME) :is(.gnone,.ghint,.gempty) { color: var(--muted) }
+GIT_CSS | $(GIT_FRAME) .gpt .s { color: var(--muted) }
 GIT_CSS | $(GIT_FRAME) .gerr span { color: var(--danger) }
-GIT_CSS | $(GIT_FRAME) .gempty { color: var(--muted) }
 GIT_CSS | .gitdlg { background: var(--overlay); color: var(--text) }
 GIT_CSS | .gitdlg .dlg { background: var(--menu); border: var(--line); box-shadow: rgba(0,0,0,0.35) }
 GIT_CSS | .gitdlg p { color: var(--muted) }
 GIT_CSS | .gitdlg p.warn { color: var(--warn) }
-GIT_CSS | .gitdlg p.warn svg { stroke: currentColor }
-GIT_CSS | .gitdlg ul { background: var(--input); border: var(--line) }
-GIT_CSS | .gitdlg .btn.pri { background: var(--button); color: var(--button-fg); border-color: transparent }
-GIT_CSS | .gitdlg .btn:disabled { opacity: 0.6 }
+GIT_CSS | html[data-mode="light"] .gitdlg p.warn { color: var(--text) }
+GIT_CSS | .gitdlg p.err { color: var(--danger) }
+GIT_CSS | html[data-mode="light"] :is(.gitdlg p.err,.gitmulti .msay.bad,.gitmulti .mst.err) { color: var(--text) }
+GIT_CSS | .gitdlg ul { background: var(--bg); border: var(--line-strong) }
+GIT_CSS | .gitdlg .mmodel:disabled { opacity: 0.45 }
 GIT_CSS | .gitdiff { background: var(--bg); color: var(--text); outline: none }
+GIT_CSS | .gitdiff svg { stroke: currentColor }
 GIT_CSS | .gitdiff .dh { border-bottom: var(--line) }
+GIT_CSS | .gitdiff .dh > svg { color: var(--muted) }
 GIT_CSS | .gitdiff .dh .path { color: var(--muted) }
-GIT_CSS | .gitdiff .dh .p { color: var(--accent) }
-GIT_CSS | .gitdiff .dh .m { color: var(--danger) }
-GIT_CSS | .gitdiff .seg { border: var(--line) }
-GIT_CSS | .gitdiff .seg button { border: 0; background: none; color: var(--muted) }
-GIT_CSS | .gitdiff .seg button.on { background: var(--selected); color: var(--text) }
-GIT_CSS | .gitdiff .btn { border: var(--line); color: var(--text); background: var(--raised) }
-GIT_CSS | .gitdiff .ln i { color: var(--faint) }
-GIT_CSS | .gitdiff .ln s { text-decoration: none; color: var(--faint) }
-GIT_CSS | .gitdiff .ln.a { background: rgba(var(--accent-rgb),0.14) }
-GIT_CSS | .gitdiff .ln.a s { color: var(--accent) }
+GIT_CSS | .gitdiff .p { color: var(--ok) }
+GIT_CSS | .gitdiff .m { color: var(--danger) }
+GIT_CSS | .gitdiff .ln i { color: var(--muted) }
+GIT_CSS | .gitdiff .ln s { text-decoration: none; color: var(--muted) }
+GIT_CSS | .gitdiff .ln.a { background: color-mix(in srgb,var(--ok) 14%,transparent) }
+GIT_CSS | .gitdiff .ln.a s { color: var(--ok) }
 GIT_CSS | .gitdiff .ln.d { background: rgba(var(--danger-rgb),0.14) }
 GIT_CSS | .gitdiff .ln.d s { color: var(--danger) }
-GIT_CSS | .gitdiff .hunk { color: var(--info); background: rgba(98,176,250,0.08) }
-GIT_CSS | .gitdiff .gap { color: var(--muted); background: var(--hover) }
-GIT_CSS | .gitdiff .gap:hover { color: var(--text) }
+GIT_CSS | .gitdiff .hunk { color: var(--muted); background: var(--hover) }
+GIT_CSS | .gitdiff .gap { color: var(--muted) }
+GIT_CSS | .gitdiff .gap:hover { background: var(--hover); color: var(--text) }
 GIT_CSS | .gitdiff .note { border: var(--line); color: var(--muted) }
-GIT_CSS | .gitdlg textarea,.gitdlg select,.gitdlg input { background: var(--input); color: var(--text); border: var(--line) }
-GIT_CSS | .gitdlg p.err { color: var(--danger) }
 GIT_CSS | .gitmulti .mh { border-bottom: var(--line) }
 GIT_CSS | .gitmulti .mtask { color: var(--muted) }
 GIT_CSS | .gitmulti .msay.bad { color: var(--danger) }
@@ -386,18 +335,12 @@ GIT_CSS | .gitmulti .mgrid { background: var(--line); border-bottom: var(--line)
 GIT_CSS | .gitmulti .mcol,.gitmulti .mdf { background: var(--bg) }
 GIT_CSS | .gitmulti .mst { color: var(--muted) }
 GIT_CSS | .gitmulti .mst.err { color: var(--danger) }
-GIT_CSS | .gitmulti .msum .p,.gitmulti .mf .p { color: var(--accent) }
-GIT_CSS | .gitmulti .msum .m,.gitmulti .mf .m { color: var(--danger) }
-GIT_CSS | .gitmulti .mf:hover { background: var(--hover) }
-GIT_CSS | .gitmulti .mf.sel { background: var(--selected) }
-GIT_CSS | .gitmulti .btn.pri { background: var(--button); color: var(--button-fg); border-color: transparent }
-GIT_CSS | .gitmulti .btn:disabled { opacity: 0.55 }
+GIT_CSS | .gitmulti .mf:hover,.gitmulti .mf.sel { background: var(--selected) }
+GIT_CSS | .gitmulti .mf.sel { box-shadow: var(--muted) }
 GIT_SIGN | fill: none
 GIT_SIGN | stroke: currentColor
 gitSetup | icon | svg(#8D91A5)
 gitSetup | v | --info
-gitSetup | innerHTML | color: var(--accent)
-gitSetup | innerHTML | replace(#8D91A5)
 
 ## plugins/history/window.js
 historySetup | ICON | fill: none
@@ -405,101 +348,49 @@ historySetup | ICON | stroke: currentColor
 historySetup | TAB_COLOR | #5B8DEF
 historySetup | textContent | #plugin-history-panel { color: var(--text); outline: 0 }
 historySetup | textContent | .pane.page > #plugin-history-panel { outline: 0 }
-historySetup | textContent | #plugin-history-panel .hh { border-bottom: var(--line,rgba(141,145,165,0.14)) }
-historySetup | textContent | #plugin-history-panel .ib { color: var(--muted) }
-historySetup | textContent | #plugin-history-panel .ib:hover { background: var(--hover); color: var(--text) }
-historySetup | textContent | #plugin-history-panel .hs { background: var(--input,transparent); border: var(--line,rgba(141,145,165,0.2)); color: var(--faint,var(--muted)) }
-historySetup | textContent | #plugin-history-panel .hs:focus-within { border-color: var(--accent) }
-historySetup | textContent | #plugin-history-panel .hs input { background: none; border: 0; color: var(--text); outline: none }
-historySetup | textContent | #plugin-history-panel .seg span { color: var(--muted); border: var(--line,rgba(141,145,165,0.2)) }
-historySetup | textContent | #plugin-history-panel .seg span:hover { color: var(--text) }
-historySetup | textContent | #plugin-history-panel .seg select { color: var(--text); background: var(--bg,#1e1f26); border: var(--line,rgba(141,145,165,0.2)) }
-historySetup | textContent | #plugin-history-panel .seg select:hover,#plugin-history-panel .seg select:focus { border-color: var(--accent); outline: none }
-historySetup | textContent | #plugin-history-panel .seg span.on { color: var(--text); background: var(--hover); border-color: var(--accent) }
-historySetup | textContent | #plugin-history-panel .st { color: var(--faint,var(--muted)) }
-historySetup | textContent | #plugin-history-panel .st .bar { background: var(--line,rgba(141,145,165,0.2)) }
-historySetup | textContent | #plugin-history-panel .st .bar i { background: var(--accent) }
-historySetup | textContent | #plugin-history-panel .grp { color: var(--faint,var(--muted)) }
-historySetup | textContent | #plugin-history-panel .grp.wg { color: var(--text) }
-historySetup | textContent | #plugin-history-panel .msg { color: var(--muted) }
-historySetup | textContent | #plugin-history-panel .msg.bad { color: var(--danger,#e5534b) }
-historySetup | textContent | #plugin-history-panel .it { border-top: var(--line,rgba(141,145,165,0.14)) }
-historySetup | textContent | #plugin-history-panel .it:hover,#plugin-history-panel .it.sel { background: var(--hover) }
-historySetup | textContent | #plugin-history-panel .t2 { color: var(--muted) }
-historySetup | textContent | #plugin-history-panel .badge { border: currentColor }
-historySetup | textContent | #plugin-history-panel .b-claude { color: var(--claude,#d97757) }
-historySetup | textContent | #plugin-history-panel .b-codex { color: var(--codex,#8d91a5) }
-historySetup | textContent | #plugin-history-panel .b-agy { color: var(--agy,#4f8ff7) }
-historySetup | textContent | #plugin-history-panel .b-grok { color: var(--grok,#a371f7) }
-historySetup | textContent | #plugin-history-panel .live { color: var(--ok,#3fb37f) }
-historySetup | textContent | #plugin-history-panel .live.out { color: var(--warn,#e3b341) }
-historySetup | textContent | #plugin-history-panel .hit { color: var(--muted) }
-historySetup | textContent | #plugin-history-panel .wl { color: var(--text) }
-historySetup | textContent | #plugin-history-panel .wst.s-wait { color: var(--warn,#e3b341) }
-historySetup | textContent | #plugin-history-panel .wst.s-next { color: var(--ok,#3fb37f) }
-historySetup | textContent | #plugin-history-panel .wst.s-stale { color: var(--faint,var(--muted)) }
-historySetup | textContent | #plugin-history-panel .modal input[type="date"] { background: var(--input,transparent); color: var(--text); border: var(--line,rgba(141,145,165,0.25)); color-scheme: dark light }
-historySetup | textContent | #plugin-history-panel .hit mark { background: none; color: var(--text); text-decoration-color: var(--accent) }
-historySetup | textContent | #plugin-history-panel .det { background: var(--card,transparent); border: var(--line,rgba(141,145,165,0.2)) }
-historySetup | textContent | #plugin-history-panel .det .k { color: var(--faint,var(--muted)) }
-historySetup | textContent | #plugin-history-panel .det .v { color: var(--text) }
-historySetup | textContent | #plugin-history-panel .det .turn { color: var(--muted) }
-historySetup | textContent | #plugin-history-panel .det .turn b { color: var(--text) }
-historySetup | textContent | #plugin-history-panel .det .why { color: var(--warn,#e3b341) }
-historySetup | textContent | #plugin-history-panel .btn { border: var(--line,rgba(141,145,165,0.25)); color: var(--text); background: var(--hover) }
-historySetup | textContent | #plugin-history-panel .btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent,#fff) }
-historySetup | textContent | #plugin-history-panel .btn.red { background: var(--danger,#e5534b); border-color: var(--danger,#e5534b); color: #fff }
-historySetup | textContent | #plugin-history-panel .btn[aria-disabled="true"] { opacity: 0.45 }
-historySetup | textContent | #plugin-history-panel .more { color: var(--accent); border: 0; border-top: var(--line,rgba(141,145,165,0.14)); background: none }
-historySetup | textContent | #plugin-history-panel .menu { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.45) }
-historySetup | textContent | #plugin-history-panel .menu div { color: var(--text) }
-historySetup | textContent | #plugin-history-panel .menu div:hover { background: var(--hover) }
-historySetup | textContent | #plugin-history-panel .menu div[aria-disabled="true"] { opacity: 0.45; background: none }
-historySetup | textContent | #plugin-history-panel .menu hr { border: 0; border-top: var(--line,rgba(141,145,165,0.2)) }
-historySetup | textContent | #plugin-history-panel .menu .red { color: var(--danger,#e5534b) }
-historySetup | textContent | #plugin-history-panel .shade { background: rgba(0,0,0,0.35) }
-historySetup | textContent | #plugin-history-panel .modal { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.55) }
-historySetup | textContent | #plugin-history-panel .modal .w { color: var(--muted) }
-historySetup | textContent | #plugin-history-panel .modal .why { color: var(--danger,#e5534b) }
-historySetup | textContent | #plugin-history-panel .toast { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); color: var(--text) }
-historySetup | textContent | $(FRAME) .hs { border: 0; background: var(--selected) }
-historySetup | textContent | $(FRAME) .hs:focus-within { box-shadow: var(--accent) }
-historySetup | textContent | $(FRAME) .hs input::placeholder { color: var(--muted); opacity: 1 }
-historySetup | textContent | $(FRAME) .hmore { color: var(--muted) }
-historySetup | textContent | $(FRAME) .hmore:hover,$(FRAME) .hmore.open { background: var(--selected); color: var(--text) }
-historySetup | textContent | $(FRAME) .seg span { border: 0; color: var(--text) }
-historySetup | textContent | $(FRAME) .seg span:hover { background: var(--selected) }
-historySetup | textContent | $(FRAME) .seg span.on { background: var(--accent); color: var(--on-accent,#fff) }
-historySetup | textContent | $(FRAME) .seg select { border-color: var(--line-strong,var(--line)); background: var(--bg) }
-historySetup | textContent | $(FRAME) .grp,$(FRAME) .grp.wg { color: var(--muted) }
-historySetup | textContent | $(FRAME) .it { border-top: 0; border-bottom: var(--line,rgba(141,145,165,0.14)) }
+historySetup | textContent | $(FRAME) .st { color: var(--muted) }
+historySetup | textContent | $(FRAME) .st .bar { background: var(--line,rgba(141,145,165,0.2)) }
+historySetup | textContent | $(FRAME) .st .bar i { background: var(--ok) }
+historySetup | textContent | $(FRAME) .grp.gn { color: var(--muted) }
+historySetup | textContent | $(FRAME) .msg { color: var(--muted) }
+historySetup | textContent | $(FRAME) .msg.bad { color: var(--danger) }
 historySetup | textContent | $(FRAME) .it:hover,$(FRAME) .it.sel,$(FRAME) .it.ctx { background: var(--selected) }
-historySetup | textContent | $(FRAME) .t1 .live.out { color: var(--text) }
-historySetup | textContent | $(FRAME) .wst.s-stale { color: var(--muted) }
+historySetup | textContent | $(FRAME) .it.sel { box-shadow: var(--muted) }
+historySetup | textContent | $(FRAME) .t2 { color: var(--muted) }
 historySetup | textContent | $(FRAME) .t2 > span + span::before { color: var(--muted) }
-historySetup | textContent | $(FRAME) .b-agy,$(FRAME) .b-grok { color: var(--agent,var(--muted)) }
-historySetup | textContent | $(FRAME) .btn { border-color: var(--line-strong,var(--line)); background: none }
-historySetup | textContent | $(FRAME) .btn:hover { background: var(--hover) }
-historySetup | textContent | $(FRAME) .btn.pri { background: var(--accent); border-color: var(--accent) }
-historySetup | textContent | $(FRAME) .btn.red { background: var(--danger); border-color: var(--danger) }
-historySetup | textContent | $(FRAME) .det { border: 0; background: none }
+historySetup | textContent | $(FRAME) .wst.s-wait { color: var(--warn) }
+historySetup | textContent | $(FRAME) :is(.wst.s-next,.live:not(.out)),$(FRAME) .wst.s-next .k-sign { color: var(--ok) }
+historySetup | textContent | $(FRAME) .live.out { color: var(--text) }
+historySetup | textContent | html[data-mode="light"] #plugin-history-panel .t2 > :is(.wst.s-wait,.wst.s-next,.live) { color: var(--text) }
+historySetup | textContent | $(FRAME) .hit { color: var(--muted) }
+historySetup | textContent | $(FRAME) .hit mark { background: none; color: var(--text) }
 historySetup | textContent | $(FRAME) .det .k { color: var(--muted) }
+historySetup | textContent | $(FRAME) .det .turn { color: var(--muted) }
+historySetup | textContent | $(FRAME) .det .turn b { color: var(--text) }
 historySetup | textContent | $(FRAME) .det .kv.fb > .v { color: var(--muted) }
-historySetup | textContent | $(FRAME) .more { border-top: 0 }
+historySetup | textContent | $(FRAME) .det .why { color: var(--warn) }
+historySetup | textContent | html[data-mode="light"] #plugin-history-panel .det .why { color: var(--text) }
+historySetup | textContent | html[data-mode="light"] :is(#plugin-history-panel .modal,#plugin-history-handoff) .why { color: var(--text) }
+historySetup | textContent | $(FRAME) .menu { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.45) }
+historySetup | textContent | $(FRAME) .menu div:hover { background: var(--selected) }
+historySetup | textContent | $(FRAME) .menu div[aria-disabled="true"] { opacity: 0.45; background: none }
+historySetup | textContent | $(FRAME) .menu hr { border: 0; border-top: var(--line,rgba(141,145,165,0.2)) }
+historySetup | textContent | $(FRAME) .menu .red { color: var(--danger,#e5534b) }
+historySetup | textContent | $(FRAME) .toast { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)) }
 historySetup | textContent | $(FRAME) .shade { background: rgba(0,0,0,0.45) }
+historySetup | textContent | $(FRAME) .modal { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.55) }
+historySetup | textContent | $(FRAME) .modal .w { color: var(--muted) }
+historySetup | textContent | $(FRAME) .modal .why { color: var(--danger,#e5534b) }
+historySetup | textContent | $(FRAME) .modal input[type="date"] { color-scheme: dark light }
 historySetup | textContent | #right > :not([hidden]) ~ #plugin-history-panel:not([hidden]) { border-top: var(--line,rgba(141,145,165,0.14)) }
 historySetup | textContent | #plugin-history-handoff { color: var(--text) }
 historySetup | textContent | #plugin-history-handoff .shade { background: rgba(0,0,0,0.45) }
-historySetup | textContent | #plugin-history-handoff .box { background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.55) }
+historySetup | textContent | #plugin-history-handoff .box { outline: 0; background: var(--menu,var(--card,#222)); border: var(--line,rgba(141,145,165,0.25)); box-shadow: rgba(0,0,0,0.55) }
 historySetup | textContent | #plugin-history-handoff .w { color: var(--muted) }
 historySetup | textContent | #plugin-history-handoff label { color: var(--muted) }
-historySetup | textContent | #plugin-history-handoff select,#plugin-history-handoff textarea { background: var(--input,var(--bg,#1e1f26)); color: var(--text); border: var(--line,rgba(141,145,165,0.25)) }
-historySetup | textContent | #plugin-history-handoff select:focus,#plugin-history-handoff textarea:focus { border-color: var(--accent); outline: none }
 historySetup | textContent | #plugin-history-handoff .warn { border: var(--warn,#d29922); color: var(--warn,#d29922) }
+historySetup | textContent | html[data-mode="light"] #plugin-history-handoff .warn { color: var(--text) }
 historySetup | textContent | #plugin-history-handoff .why { color: var(--danger,#e5534b) }
-historySetup | textContent | #plugin-history-handoff .btn { border: var(--line,rgba(141,145,165,0.25)); color: var(--text); background: var(--hover) }
-historySetup | textContent | #plugin-history-handoff .btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent,#fff) }
-historySetup | textContent | #plugin-history-handoff .btn[aria-disabled="true"] { opacity: 0.45 }
 historySetup | cssText | color: var(--muted)
 historySetup | cssText | border-top: rgba(var(--muted-rgb),.14)
 historySetup | innerHTML | background: var(--wait-badge)
@@ -583,17 +474,17 @@ CSS | .mdnone { color: var(--muted,#8d91a5) }
 
 ## plugins/prompts/window.js
 COLOR | #7FB2E5
-CSS | .pane.page.prpane { background: var(--bg,#14161b); color: var(--text,#c9d0dc) }
-CSS | .prpane .prl { border-right: var(--line,#2a2e37) }
-CSS | .prpane .prg { opacity: 0.8 }
-CSS | .prpane .prh { opacity: 0.6 }
-CSS | .prpane .pri { background: none; border: 0; color: inherit }
-CSS | .prpane .pri:hover { background: var(--hover,#1e222a) }
-CSS | .prpane .pri.on { background: var(--sel,#25303f) }
-CSS | .prpane .prctx details { border: var(--line,#2a2e37) }
-CSS | .prpane .prctx pre { border-top: var(--line,#2a2e37) }
-CSS | .prpane .muted { opacity: 0.6 }
-CSS | .prpane .prempty { opacity: 0.7 }
+CSS | .pane.page.prpane { background: var(--bg); color: var(--text) }
+CSS | .prpane .prl { border-right: var(--line) }
+CSS | .prpane .pri { border: 0; background: none; color: inherit }
+CSS | .prpane .pri:hover,.prpane .pri.on { background: var(--selected) }
+CSS | .prpane .pri.on { box-shadow: var(--muted) }
+CSS | .prpane :is(.pri,summary):focus-visible { outline: var(--focus) }
+CSS | .prpane .prctx summary::before { background: var(--muted) }
+CSS | @media (forced-colors: active) | .prpane .prctx summary::before { forced-color-adjust: none; background: CanvasText }
+CSS | .prpane .prctx summary:hover { background: var(--selected) }
+CSS | .prpane .prctx pre { border: var(--line) }
+CSS | .prpane .muted { color: var(--muted) }
 cssText | color: var(--muted)
 cssText | border-top: rgba(var(--muted-rgb),.14)
 innerHTML | fill: none

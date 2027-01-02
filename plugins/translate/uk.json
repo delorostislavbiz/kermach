@@ -2226,7 +2226,7 @@
  "history.nothing": "Нічого не знайдено",
  "history.empty": "Розмов поки немає",
  "history.found": "Знайдено {n} · за збігом",
- "history.groupCount": "{name} · {n}",
+ "history.groupCount": "{name}, {n}",
  "history.otherFolders": "Інші папки",
  "history.showMore": "Показати ще",
  "history.copied": "Скопійовано",

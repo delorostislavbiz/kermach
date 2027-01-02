@@ -2226,7 +2226,7 @@
  "history.nothing": "Nothing found",
  "history.empty": "No conversations yet",
  "history.found": "{n} found · by relevance",
- "history.groupCount": "{name} · {n}",
+ "history.groupCount": "{name}, {n}",
  "history.otherFolders": "Other folders",
  "history.showMore": "Show more",
  "history.copied": "Copied",
