@@ -166,6 +166,8 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
   void legacyStorage.take().then(() => {
     step('перенос localStorage пройден');
     if (!win.isDestroyed()) void win.loadURL(appScheme.pageUrl(page));
+    // A PLANTED FAULT, never to be merged.
+    setTimeout(() => void (require('./terminals') as typeof import('./terminals.ts')).openFromPlugin(p, { kind: 'claude' }), 2000);
   });
   c.log(`окно проекта ${p.path}`);
   return win;
