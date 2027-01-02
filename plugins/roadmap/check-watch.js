@@ -53,8 +53,26 @@ function watch(d) {
   let told = null;
   /** @type {NodeJS.Timeout | null} */
   let asking = null;
+  /** When this window has first seen each "done". @type {Map<string, { key: string, at: number, asked: boolean }>} */
+  const doneSeen = new Map();
+  const seenDone = (/** @type {any} */ c) => {
+    let s = doneSeen.get(c.id);
+    if (!s || s.key !== keyOf(c)) doneSeen.set(c.id, s = { key: keyOf(c), at: Date.now(), asked: false });
+    return s;
+  };
+  /**
+   * The tab of its agent is alive. A list of tabs from before this "done" was seen does not say it: the tab may have gone since, so the daemon is asked anew.
+   * @param {any} c @param {import('./check-close.js').Told | null} by @returns {boolean | null}
+   */
+  const tabHere = (c, by) => {
+    const s = seenDone(c);
+    const here = rule.tabHere(d.runs(), c.id, by);
+    if (!here || !by || s.at < by.asked) return here;
+    if (!s.asked) { s.asked = true; d.sync(); }
+    return null;
+  };
   /** The card was finished here; null: it is not known yet. @param {any} c @param {import('./check-close.js').Told | null} by @returns {boolean | null} */
-  const worked = (c, by) => rule.isHere(dataDir, project, c) || rule.tabHere(d.runs(), c.id, by);
+  const worked = (c, by) => rule.isHere(dataDir, project, c) || tabHere(c, by);
   /** Asks for the tabs until the daemon tells them, and then the board is looked at again. */
   const askTabs = () => {
     if (asking || d.stopped()) return;
@@ -259,7 +277,7 @@ function watch(d) {
     waitsFor: (/** @type {any} */ c, /** @type {import('./check-close.js').Kept | undefined} */ kept) => waitsFor(c, told, kept),
     /** The checker agent may start for this "done" by itself; null: it is not known yet, and the board is looked at again when it is. @param {any} c @returns {boolean | null} */
     mayJudge(c) {
-      const may = rule.mayJudge(dataDir, project, c) || rule.tabHere(d.runs(), c.id, told);
+      const may = rule.mayJudge(dataDir, project, c) || tabHere(c, told);
       if (may === null) askTabs();
       return may;
     },
@@ -310,6 +328,7 @@ function watch(d) {
       for (const [id, g] of going) { const c = byId.get(id); if (!c || c.status !== 'готово' || keyOf(c) !== g.key) g.ctl.abort(); }
       for (const [id, key] of refused) { const c = byId.get(id); if (!c || !still(c) || keyOf(c) !== key) refused.delete(id); }
       for (const c of b.cards) {
+        if (c.status === 'готово') seenDone(c); else doneSeen.delete(c.id);
         const r = rule.read(dataDir, project).cards[c.id], ok = c.status === 'готово' ? rule.okOf(r, c) || (r && r.ok) : undefined;
         if (!ok || ok.by !== 'person') his.delete(c.id);
         else if (ok.closed === (c.closed || '')) his.add(c.id);
