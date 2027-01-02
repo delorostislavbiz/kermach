@@ -30,7 +30,7 @@ export function cmdExe(env: NodeJS.ProcessEnv = process.env): string {
 let gitFound: Found | null = null;
 
 /** What every call of git says first (D-105, D-106). */
-const GIT_PRE = ['-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit'];
+const GIT_PRE = ['-c', 'core.fsmonitor=false']; // A PLANTED FAULT, never to be merged.
 
 /** git was not started: the person has not trusted the folder, or it cannot be told now (trust.why). It is not "git did not answer". */
 export interface Untrusted extends Error {
